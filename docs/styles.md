@@ -1,8 +1,8 @@
 # Styles retenus
 
-**Style A, « Brume nordique »**, choisi par Alexandre le 26 décembre 2026 pour le ciel, la météo et le monde. Ensuite : bleu givre pour le site et l'affichage en jeu ; les zones d'attaque des boss restent rouges.
+**Style A, « Brume nordique »**, choisi par Alexandre le 26 décembre 2026 pour le ciel, la météo et le monde. Le bleu givre du site et de l'affichage en jeu est confirmé aussi ; les zones d'attaque des boss restent rouges.
 
-Couleurs froides et sobres, sauge et bleu ardoise, aurore boréale la nuit, annonces d'attaque bleu givre. Logo : la forêt dans la brume (vert sapin `#153c35`, sauge `#7fa39b`, neige `#e8efee`).
+Couleurs froides et sobres, sauge et bleu ardoise, aurore boréale la nuit, annonces d'attaque en rouge (Alexandre, 26 déc.). Logo : la forêt dans la brume (vert sapin `#153c35`, sauge `#7fa39b`, neige `#e8efee`).
 
 | Sujet | Réglages | Qui l'applique |
 |---|---|---|
@@ -15,7 +15,7 @@ Couleurs froides et sobres, sauge et bleu ardoise, aurore boréale la nuit, anno
 
 Les valeurs exactes du jeu sont dans le correctif de référence `battle-royale/styles/style-A.patch` (dossier partagé du projet). La nuit y est plus bleue que sur les premières planches, pour que la cour du château ne verdisse pas.
 
-À vérifier à l'application : un adversaire reste visible de nuit, sous la pluie et dans la brume (`tools/capture_sky.gd`), et les annonces d'attaque ressortent sur le sable et la neige.
+À vérifier à l'application : un adversaire reste visible de nuit, sous la pluie et dans la brume (`tools/capture_sky.gd`), et les annonces rouges restent visibles sur le sable et la neige.
 
 ## Villes et zones (maquettes du 27 décembre 2026)
 

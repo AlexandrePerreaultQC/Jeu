@@ -11,8 +11,11 @@ const Decor := preload("res://src/view/decor.gd")
 
 const MOVE_STEP := 6.0 ## mètres marchés avant de chercher les morceaux à faire
 const FLOOR_EDGE := 0.15 ## herbe tenue à cette distance des murs (m)
+const BARE_EDGE := [0.88, 0.26] ## bord d'un rond nu : part du rayon, puis ce qu'il en varie d'un brin à l'autre
 const NO_TASK := -1
 const FLOATS := 16      ## par touffe dans MultiMesh.buffer : placement (12) et couleur (4)
+
+var bare: Array[Vector3] = []  ## ronds où rien ne pousse : (x, z, rayon) ; à donner avant update()
 
 var _data: IslandData
 var _material: Material
@@ -21,6 +24,7 @@ var _ground_at: Callable     ## case de la grille -> couleur du sol, sa sorte da
 var _lawn: ArrayMesh         ## une touffe d'herbe rase, ou null
 var _chunks := {}            ## Vector2i -> Node3D, ou null s'il n'y a rien
 var _floors: Array[Dictionary] = [] ## bâtiments autour du morceau en calcul
+var _rounds: Array[Vector3] = [] ## de même, les ronds nus
 var _wanted: Array[Vector2i] = []
 var _last := Vector3.INF
 var _task := NO_TASK
@@ -103,6 +107,8 @@ func _compute(key: Vector2i) -> void:
 	var middle := _centre(key)
 	var origin := Vector3(middle.x, _data.height_at(middle.x, middle.y), middle.y)
 	_floors = _floors_near(middle, side)
+	_rounds = bare.filter(func(c: Vector3) -> bool:
+			return middle.distance_to(Vector2(c.x, c.y)) < side * 0.71 + c.z * (BARE_EDGE[0] + BARE_EDGE[1]))
 	var mb := MeshBuilder.new()
 	for entry: Dictionary in Style.DETAILS:
 		if entry.get("extra", false) and not _extras:
@@ -125,7 +131,11 @@ func _floors_near(middle: Vector2, side: float) -> Array[Dictionary]:
 					< side * 0.71 + Vector2(b.size.x, b.size.z).length() * 0.5)
 
 
-func _indoors(p: Vector2) -> bool:
+## Sous un plancher, ou dans un rond nu ?
+func _covered(p: Vector2) -> bool:
+	for c in _rounds:
+		if p.distance_to(Vector2(c.x, c.y)) < c.z * (BARE_EDGE[0] + BARE_EDGE[1] * fposmod(p.x * 7.13 + p.y * 3.71, 1.0)):
+			return true
 	for b in _floors:
 		var local := (p - Vector2(b.pos.x, b.pos.z)).rotated(b.rot).abs()
 		if local.x < b.size.x * 0.5 + FLOOR_EDGE and local.y < b.size.z * 0.5 + FLOOR_EDGE:
@@ -174,7 +184,7 @@ func _sow(corner: Vector2, origin: Vector3, rng: RandomNumberGenerator) -> Packe
 				grounds[i] = _ground_at.call(i) if _data.blocked[i] == 0 and _data.road_dist[i] > Style.ROAD_HALF + 1.5 \
 						else Color(0, 0, 0, 0)
 			var ground: Color = grounds[i]
-			if ground.a != Style.KIND_GRASS or _indoors(p) or _data.slope_at(p.x, p.y) > Style.LAWN_SLOPE:
+			if ground.a != Style.KIND_GRASS or _covered(p) or _data.slope_at(p.x, p.y) > Style.LAWN_SLOPE:
 				continue
 			var b := Basis(Vector3.UP, turn).scaled(Vector3.ONE * size)
 			var at := Vector3(p.x, _data.height_at(p.x, p.y), p.y) - origin
@@ -209,7 +219,7 @@ func _place(mb: MeshBuilder, entry: Dictionary, p: Vector2, origin: Vector3,
 	if maxf(absf(p.x), absf(p.y)) > IslandData.HALF - 4.0:
 		return
 	var i: int = _data.index_at(p.x, p.y)
-	if _data.blocked[i] != 0 or _ground_at.call(i).a != float(entry.on) or _indoors(p):
+	if _data.blocked[i] != 0 or _ground_at.call(i).a != float(entry.on) or _covered(p):
 		return
 	if entry.on == Style.KIND_GRASS and _data.slope_at(p.x, p.y) > Style.LAWN_SLOPE:
 		return

@@ -26,6 +26,10 @@ uniform vec3 mouth_shallow : source_color = vec3(0.5, 0.7, 0.6);
 uniform vec3 mouth_deep : source_color = vec3(0.1, 0.5, 0.6);
 uniform float mouth_depth = 2.8;
 uniform vec2 mouth_height = vec2(0.05, 0.9);
+uniform float mouth_fade = 0.45;
+uniform float source_length = 45.0;
+uniform float source_half = 0.5;
+uniform float wide_half = 9.0;
 
 varying vec2 flow;
 varying float steep;
@@ -40,7 +44,18 @@ void fragment() {
 	if (world.y < 0.0) {
 		discard; // sous la mer, qui se dessine elle-même
 	}
-	float depth = world.y - ground_at(world.xz);
+	float bed = ground_at(world.xz);
+	float ragged = noise(world.xz * 0.9) * 0.6 + noise(world.xz * 2.7 + 5.0) * 0.4;
+	// À l'embouchure, le ruban s'effiloche dans la mer au lieu de s'arrêter en rectangle.
+	if (world.y < mouth_height.y && ragged < smoothstep(0.0, mouth_fade, -bed)) {
+		discard;
+	}
+	// À la source, un mince filet qui s'élargit.
+	float grown = smoothstep(0.0, source_length, UV.y);
+	if (abs(UV.x) > mix(source_half, wide_half, grown * grown) + (ragged - 0.5) * 1.2) {
+		discard;
+	}
+	float depth = world.y - bed;
 	float far = length(VERTEX);
 	float near = 1.0 - smoothstep(detail_near, detail_far, far);
 	// Repère du courant, qui défile vers l'aval.

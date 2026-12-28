@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://cp5mvmh2yx7d7"
+path="res://.godot/imported/dragon_bite_0.wav-6b3899eaad775ec69eea34b4c5f5fca8.sample"
+
+[deps]
+
+source_file="res://assets/sounds/dragon_bite_0.wav"
+dest_files=["res://.godot/imported/dragon_bite_0.wav-6b3899eaad775ec69eea34b4c5f5fca8.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

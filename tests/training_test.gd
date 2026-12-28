@@ -262,6 +262,18 @@ func _play_roll(before: int) -> void:
 		_wait(1.2)
 
 
+func _play_power(before: int) -> void:
+	var dummy: Fighter = _sim.fighters[Course.DUMMY - 1]
+	for shot in 4:
+		if _course.successes > before:
+			return
+		var aim := dummy.pos + Vector3.UP * 1.0 - (_me.pos + Vector3.UP * Rules.SHOT_HEIGHT)
+		_stay(aim, false, false)
+		_act("power", 0)
+		for k in 200:
+			_stay(aim, false, false)
+
+
 func _play_bow(before: int) -> void:
 	var dummy: Fighter = _sim.fighters[Course.DUMMY - 1]
 	for shot in 6:

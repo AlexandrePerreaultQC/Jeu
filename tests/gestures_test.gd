@@ -126,7 +126,7 @@ func _walk() -> void:
 ## Chaque coup de chaque arme : la main droite suit le geste, la gauche reste sur le manche.
 func _strikes() -> void:
 	for weapon: String in _carried():
-		if CombatAnim.is_ranged(weapon) or Rules.is_instrument(weapon):
+		if CombatAnim.is_ranged(weapon) or Rules.is_weaponless(weapon):
 			continue
 		var held: Dictionary = Gestures.CARRY.get(weapon, {})
 		for turn_of in (Gestures.STRIKES[CombatAnim.style(weapon)] as Array).size():
@@ -280,14 +280,35 @@ func _bosses() -> void:
 				last = motion.feet.duplicate()
 				was = motion.planted.duplicate()
 			_check(speed == 0.0 or planted > 10, "%s à %.1f m/s : aucun pied ne se pose" % [kind, speed])
+		# Jambes raides : pendant ses gestes, le pied posé le plus loin touche le sol sans s'y enfoncer.
+		if view._joints.is_empty():
+			for move: String in Catalog.KINDS[kind].get("moves", []):
+				view.play_warn(move, [], 0.4)
+				var sunk := _sunk(view, leg)
+				_check(sunk < 0.03, "%s, %s : un pied s'enfonce de %.2f m" % [kind, move, sunk])
 		view.play_hurt()
-		view._process(0.05)
+		var hurt := _sunk(view, leg, 1)
 		_check(view._rig.rotation.x > 0.02, "%s : touché, il ne recule pas le buste" % kind)
+		_check(view._joints.size() > 0 or hurt < 0.03, "%s touché : un pied s'enfonce de %.2f m" % [kind, hurt])
 		view.play_death()
 		for frame in 240:
 			view._process(1.0 / 60.0)
 		_check(absf(absf(view._rig.rotation.x) - PI * 0.5) < 0.15, "%s mort : il ne finit pas couché" % kind)
 		view.free()
+
+
+## Fait jouer « frames » images et rend de combien un pied posé passe sous le sol, au pire (m).
+func _sunk(view: BossView, leg: float, frames := 45) -> float:
+	var worst := 0.0
+	for frame in frames:
+		view._process(1.0 / 30.0 if frames > 1 else 0.05)
+		var reach := -INF
+		for k in 2:
+			if view._motion.planted[k]:
+				reach = maxf(reach, view._legs[k].position.distance_to(view._motion.feet[k]))
+		if reach > -INF:
+			worst = maxf(worst, leg - reach)
+	return worst
 
 
 ## En selle : le cavalier suit sa monture (il monte et descend avec elle, se lève au trot, se

@@ -13,7 +13,7 @@ const CampFight := preload("res://tools/camp_fight.gd")
 
 const ISLANDS := 4 ## îles examinées, à partir de celle demandée
 const RUINS := ["ruin_tower", "ruin_chapel"]
-const SITES := ["ruin_tower", "ruin_chapel", "wreck", "bandit_camp"]
+const SITES := ["ruin_tower", "ruin_chapel", "wreck", "bandit_camp", "wrecker_wreck"]
 
 
 const CAMP_WATCH := 32.0 ## d'où un bot voit le camp sans être déjà poursuivi
@@ -106,7 +106,7 @@ func _test_loot_of_places() -> void:
 			_check(near.size() == loot.each.size() + int(loot.random), "%s : %d objets" % [place.kind, near.size()])
 			for thing: Array in loot.each:
 				_check([thing[0], thing[1], -1] in near, "%s sans %s %s" % [place.kind, thing[0], thing[1]])
-			var allowed: Array = loot.items.map(func(t: Array) -> Array: return [t[0], t[1], -1])
+			var allowed: Array = (loot.items + loot.each).map(func(t: Array) -> Array: return [t[0], t[1], -1])
 			_check(near.all(func(l: Array) -> bool: return l in allowed), "%s : %s" % [place.kind, near])
 
 
@@ -394,7 +394,9 @@ func _test_site_numbers() -> void:
 			_check(d.zone_tier(p.pos.x, p.pos.y) >= 2, "île %d : ruine sur la côte" % s)
 		for p: Dictionary in camps:
 			_check(d.zone_tier(p.pos.x, p.pos.y) == 2, "île %d : camp hors de l'arrière-pays" % s)
-		for p: Dictionary in wrecks:
+		var guarded: Array = of.call(["wrecker_wreck"])
+		_check(guarded.size() >= 1 and guarded.size() <= 2, "île %d : %d épaves gardées" % [s, guarded.size()])
+		for p: Dictionary in wrecks + guarded:
 			var pos: Vector2 = p.pos
 			var sea := pos + pos.normalized() * 30.0
 			_check(d.height_at(sea.x, sea.y) < 0.3, "île %d : épave loin de l'eau" % s)
@@ -457,6 +459,15 @@ func _test_camp_crews() -> void:
 		for c: Creature in crew:
 			_check(sim.ground.is_free(c.pos.x, c.pos.z), "bandit dans un obstacle")
 		_check(sim.population.outlaws_near(place.pos, 14.0), "camp vide")
+	for place in _data.places:
+		if place.kind != "wrecker_wreck":
+			continue
+		var crew := sim.population.list.filter(func(c: Creature) -> bool:
+				return c.kind in ["wrecker", "wreck_master"] and c.home.distance_to(place.pos) < 14.0)
+		_check(crew.size() >= 2 and crew.size() <= 3, "%d naufrageurs" % crew.size())
+		_check(crew.filter(func(c: Creature) -> bool: return c.kind == "wreck_master").size() == 1, "pas un seul maître")
+		for c: Creature in crew:
+			_check(sim.ground.is_free(c.pos.x, c.pos.z), "naufrageur dans un obstacle")
 
 
 ## Ils attaquent à vue joueurs et bots, sans alerter les gardes.
@@ -553,6 +564,7 @@ func _bait_run(kit: Dictionary) -> Dictionary:
 	var f := _arena(0)
 	var sim := _server.sim
 	sim.fighters[1].human = true
+	sim.dragon.active = false # près de sa montagne, un bot équipé partirait plutôt pour la quête
 	for id: int in sim.loot.keys():
 		sim.remove_loot(id)
 	var home := _site_home(sim, "bandit_camp")
@@ -624,9 +636,14 @@ func _test_half_equipped_bot_avoids() -> void:
 func _test_camp_rushes_shooter() -> void:
 	var f := _arena()
 	_put(f, Vector2.ZERO)
+	# Du côté où rien ne barre la charge : le terrain dégagé ne l'est qu'à 28 m.
+	var side := 0.0
+	while side < TAU and not _server.nav.straight_clear(_place + Vector2(50, 0).rotated(side), _place):
+		side += TAU / 16.0
+	_check(side < TAU, "aucun côté dégagé pour la charge")
 	var crew: Array[Creature] = []
 	for k in 3:
-		var c := _spawn("bandit", Vector2(50, k * 3.0 - 3.0))
+		var c := _spawn("bandit", Vector2(50, k * 3.0 - 3.0).rotated(side))
 		c.group = 2000
 		crew.append(c)
 	var far: float = crew[0].pos.distance_to(f.pos)

@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://dm7i6ipwokexx"
+path="res://.godot/imported/dragon_wings_0.wav-0e6fa1d698b88749e83f011cafc765d8.sample"
+
+[deps]
+
+source_file="res://assets/sounds/dragon_wings_0.wav"
+dest_files=["res://.godot/imported/dragon_wings_0.wav-0e6fa1d698b88749e83f011cafc765d8.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

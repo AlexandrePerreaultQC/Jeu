@@ -24,11 +24,13 @@ const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0
 ## Arme du jeu -> pièce de tools/blender/armes.py.
 const WEAPONS := {"dagger": "dague", "sword": "epee", "lordblade": "epee_seigneur", "troll_club": "massue_troll",
 		"leech_blade": "lame_sangsue", "frost_blade": "lame_givre", "lute": "luth", "axe": "hache", "mace": "masse", "spear": "lance",
+		"warhammer": "marteau", "halberd": "hallebarde", "cutlass": "sabre", "spyglass": "longue_vue",
 		"bow": "arc", "crossbow": "arbalete"}
 ## Armes peintes ailleurs que dans l'image commune « armes » : arme -> image.
 const PICTURES := {"frost_blade": "sommet"}
 ## Boucliers par niveau : rond de bois, écu de fer, écu du chevalier maudit.
 const SHIELDS: Array[String] = ["bouclier_1", "bouclier_2", "bouclier_3"]
+const SHIELD_RELIEF := -0.06 ## une pièce qui avance au-delà est un ornement (bosse, croix)
 const BOW_TIP := Vector3(0, 0.30, 0.75) ## bout de l'arc, où s'attache la corde
 
 static var _cache := {}
@@ -234,12 +236,44 @@ static func _bar(mb: MeshBuilder, a: Vector3, b: Vector3, r: float, color: Color
 	mb.box(xf, Vector3(-r, -r, -half), Vector3(r, r, half), color)
 
 
-## Bouclier debout, face vers -Z, centré à l'origine.
-static func shield_mesh(level: int) -> ArrayMesh:
+## Bouclier debout, face vers -Z, centré à l'origine. bare : sans ornement au milieu, pour un blason.
+static func shield_mesh(level: int, bare := false) -> ArrayMesh:
 	var piece: String = SHIELDS[clampi(level, 1, SHIELDS.size()) - 1]
-	if not _cache.has(piece):
-		_cache[piece] = _painted(piece)
-	return _cache[piece]
+	var key := piece + ("/nu" if bare else "")
+	if not _cache.has(key):
+		_cache[key] = _without_relief(_painted(piece)) if bare else _painted(piece)
+	return _cache[key]
+
+
+## La maille sans ses pièces détachées qui dépassent SHIELD_RELIEF.
+static func _without_relief(mesh: ArrayMesh) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var parent := {} # point -> point voisin, jusqu'au représentant de sa pièce
+	var top := func(p: Vector3) -> Vector3:
+		while parent[p] != p:
+			p = parent[p]
+		return p
+	for p: Vector3 in points:
+		parent[p] = p
+	for k in range(0, index.size(), 3):
+		var a: Vector3 = top.call(points[index[k]])
+		for j in [1, 2]:
+			parent[top.call(points[index[k + j]])] = a
+	var raised := {}
+	for p: Vector3 in points:
+		if p.z < SHIELD_RELIEF:
+			raised[top.call(p)] = true
+	var kept := PackedInt32Array()
+	for k in range(0, index.size(), 3):
+		if not raised.has(top.call(points[index[k]])):
+			kept.append_array(index.slice(k, k + 3))
+	arrays[Mesh.ARRAY_INDEX] = kept
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	out.surface_set_material(0, mesh.surface_get_material(0))
+	return out
 
 
 static func _bandage_mesh() -> ArrayMesh:

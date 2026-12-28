@@ -98,7 +98,7 @@ immobiles. Vues : `tools/capture_ground.gd`.
 | Maisons | lierre au coin des murs, jardinières sous les fenêtres : `greenery` de chaque sorte dans `home_catalog.gd`, dessin dans `home_greenery.gd` ; près de la caméra seulement |
 | Vêtements | tissu qui fonce vers le bas, ourlet, emmanchures, plis, genoux |
 | Armures | pièces à pans : plastron bombé, épaulières à lames, casque arrondi ; le devant reste à 0,20 m pour les blasons |
-| Accueil | le château repose sur un terrain plat plus large, fondations sous le sol (`CASTLE_*` dans `menu_backdrop.gd`) |
+| Accueil | le vrai château du jeu la nuit, sous l'aurore : `assets/menu/accueil.jpg`, prise par `tools/capture_menu.gd` (à refaire quand les graphismes changent) ; brume et respiration dans `shaders/menu_backdrop.gdshader` |
 
 Coût (rendu logiciel, village2, île 1, affichage normal) : triangles +14 %, appels de dessin
 +2 %, temps par image 538 puis 594 ms (+10 %, pour 15 % de variation habituelle).
@@ -191,7 +191,7 @@ Gros plans des personnages : `tools/capture_body.gd`.
 |---|---|
 | Défis, personnage, son, réglages sur fond uni | voile sur l'île animée du menu et cadre (`VEIL`, `FRAME`, `frame()` dans `src/ui/menu_theme.gd`) |
 | Annonces du haut illisibles sur le ciel et le sable | bandeau sombre derrière (`src/ui/hud.gd`) |
-| Un arbre qui remplit l'écran | troué en points entre la caméra et le joueur, jamais au-delà, ombres entières, tous les affichages (`CAMERA_CLEAR` dans `src/view/surface_settings.gd`) |
+| Un arbre qui remplit l'écran | feuilles effacées et tronc troué en points entre la caméra et le joueur, jamais au-delà, ombres entières, tous les affichages (`CAMERA_CLEAR` dans `src/view/surface_settings.gd`) |
 
 ## Sol, eau et décor posé (26 décembre)
 
@@ -202,3 +202,19 @@ Gros plans des personnages : `tools/capture_body.gd`.
 | Eau | vagues et dentelle d'écume tirées d'un bruit doux (`water_common.gdshaderinc`, réglages dans `water_settings.gd`) ; la rivière prend la couleur de la mer à l'embouchure |
 | Ombre des creux | `crevices.gdshader` lit la profondeur au centre des points ; sinon elle laisse des points et des traits sur le sol |
 | Rien ne flotte | `tools/audit_sol.gd` écrit toute la géométrie posée, `tools/audit_sol.py` mesure l'écart avec le sol ; ni rocher ni buisson sur une paroi (`STEEPEST_SEAT`), ni herbe à travers un plancher |
+
+## Chasse aux défauts (2026-12-26)
+
+`tools/capture_tour.gd` fait la tournée d'une ou plusieurs îles à hauteur de joueur (villages,
+lieux, repaires, grottes, ponts, rivières, rivages, églises, château).
+
+| Défaut | Ce qui a été fait |
+|---|---|
+| Rivière qui finit en rectangle dans la mer | elle s'effiloche dans la mer (`mouth_fade`) |
+| Source coupée net, large comme la rivière | un filet qui s'élargit (`source_length`) |
+| Sol des camps et rampes des ponts en faux plancher | un aplat (alpha 1) prend le veinage du bois : la terre porte `RAW_ROCK` |
+| Églises : fentes noires sur les flancs | fenêtres en ogive encadrées de pierre |
+| Rivières en facettes | tracé adouci et sinueux (`_wander`), rive en une seule pente (`RIVER_SHORE`, `SHORE_SLOPE`), berge basse (`LEVEE`) dans `island_generator.gd` |
+| Deux portes de ville côte à côte, chemin sous un pilier | `TOWN_GATE` : écart minimal, et le chemin passe droit au milieu de l'arche (`_reroute`) |
+| Chemins coupés après coup | `_ensure_roads` passe avant la mesure des départs ; un village encore coupé rouvre son chemin plus large (`ROAD_WALK_WIDE`) |
+| Buissons troués, chaume uni, cheminées en planches | coque de feuilles pleine (`nature.py`), textures `chaume` et `fumee` (`textures.py`), cheminées de pierre (`home_mesh.gd`) |

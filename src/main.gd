@@ -31,6 +31,7 @@ const Invite := preload("res://src/net/invite.gd")
 const Secure := preload("res://src/net/secure.gd")
 const PortMapper := preload("res://src/net/port_mapper.gd")
 const MatchView := preload("res://src/view/match_view.gd")
+const MeteorView := preload("res://src/view/meteor_view.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const Sharpness := preload("res://src/view/sharpness.gd")
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
@@ -63,8 +64,10 @@ const UpdatePanel := preload("res://src/ui/update_panel.gd")
 const Boot := preload("res://src/boot/boot.gd")
 const Resume := preload("res://src/update/resume.gd")
 const Language := preload("res://src/text/language.gd")
+const Opening := preload("res://src/intro/opening.gd")
 const LandingScreen := preload("res://src/ui/landing_screen.gd")
 const LandingView := preload("res://src/view/landing_view.gd")
+const PauseMenu := preload("res://src/ui/pause_menu.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
 const CONFIRM_MS := 2000 ## délai du second appui sur R en pleine partie
@@ -79,6 +82,7 @@ var mode := Mode.OFFLINE
 var match_mode := Rules.DEFAULT_MODE ## hors ligne : clé de Rules.MODES
 var ask_mode := false ## montrer l'écran de départ (les outils peuvent le demander)
 var _menu: MainMenu
+var _opening: Opening ## la vidéo d'intro, au lancement
 ## Choisir sa plage avant la partie (docs/arrivee.md) : le jeu seulement, sauf demande
 ## (tests, outils) ; « --sans-barque » le coupe.
 var beach_choice := false
@@ -142,6 +146,7 @@ var _after_update := {} ## ce que le joueur voulait faire quand la mise à jour 
 var _restarting := false
 var _frames := 0
 var _controls_panel: ControlsPanel
+var _pause: PauseMenu ## Échap en partie
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
 var _loading_label: Label
@@ -194,6 +199,7 @@ func _ready() -> void:
 	_controls_panel = ControlsPanel.new()
 	add_child(_controls_panel)
 	_controls_panel.closed.connect(_on_controls_closed)
+	_build_pause()
 	add_child(Gamepad.new())
 	_settings_panel = SettingsPanel.new()
 	add_child(_settings_panel)
@@ -266,16 +272,36 @@ func _ready() -> void:
 			var port: int = target[1] if target[1] > 0 or code != "" else NetRules.DEFAULT_PORT
 			join_game(LobbyScreen.load_prefs().name, target[0], port, code)
 	elif ask_mode:
-		_show_menu(seed_value)
 		var resume := Resume.take() if _keep_saves else {}
-		if _keep_saves and _updater.usable():
-			_updater.clean()
-			_updater.watch()
-		if crashed and resume.is_empty():
-			_bug_panel.open(true)
-		_resume(resume)
+		# Ni après un plantage (elle en est peut-être la cause), ni en revenant d'une mise à jour.
+		if _keep_saves and not crashed and resume.is_empty() and Opening.enabled() \
+				and not Opening.SKIP_ARGUMENT in OS.get_cmdline_user_args():
+			await _play_opening()
+		_welcome(seed_value, resume, crashed)
 	else:
 		new_island(seed_value)
+
+
+func _play_opening() -> void:
+	_loading.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	_sound.director.held = true
+	_opening = Opening.new()
+	_opening.setup(DisplaySettings.resolve(quality, shadows), _sound.library)
+	add_child(_opening)
+	await _opening.finished
+	_opening = null
+	_sound.director.held = false
+
+
+func _welcome(seed_value: int, resume: Dictionary, crashed: bool) -> void:
+	_show_menu(seed_value)
+	if _keep_saves and _updater.usable():
+		_updater.clean()
+		_updater.watch()
+	if crashed and resume.is_empty():
+		_bug_panel.open(true)
+	_resume(resume)
 
 
 ## Écran de départ (main_menu.gd). Ici, seulement ce que font ses boutons.
@@ -305,6 +331,9 @@ func _show_menu(seed_value: int) -> void:
 		if _keep_saves:
 			TalkSettings.save_choice(talk))
 	speech.pressed.connect(func() -> void: speech.text = TalkSettings.label(talk))
+	var film := _menu.add_option(Opening.label(Opening.enabled()), "", func() -> void:
+		Opening.set_enabled(not Opening.enabled()))
+	film.pressed.connect(func() -> void: film.text = Opening.label(Opening.enabled()))
 	_menu.add_option(BugPanel.BUTTON_TEXT, "", _bug_panel.open.bind(false))
 	# Dans les deux langues : on doit pouvoir revenir en arrière sans lire celle-ci.
 	_menu.add_option("Langue / Language : " + Language.LANGUAGES[Language.current].name, "",
@@ -313,7 +342,6 @@ func _show_menu(seed_value: int) -> void:
 	_menu.cover([_challenge_panel, _wardrobe, _sound_panel, _controls_panel, _settings_panel,
 			_bug_panel, _update_panel]
 			as Array[CanvasLayer])
-	_menu.backdrop.apply_quality(quality)
 	if first_time:
 		_menu.put_forward(Lessons.COURSES[Lessons.QUICK].mode,
 				"Première fois ? Le tutoriel est facultatif (touche 3).")
@@ -367,6 +395,65 @@ func _next_language() -> void:
 		get_tree().reload_current_scene()
 
 
+# --- Menu en partie -------------------------------------------------------------
+
+func _build_pause() -> void:
+	_pause = PauseMenu.new()
+	add_child(_pause)
+	_pause.resumed.connect(_close_pause)
+	_pause.map_requested.connect(func() -> void:
+		_close_pause()
+		_hud.toggle_map())
+	_pause.controls_requested.connect(_controls_panel.open)
+	_pause.sound_requested.connect(_show_sound)
+	_pause.quit_requested.connect(_quit_match)
+
+
+## En pleine partie ou en spectateur, sans autre écran devant.
+func _can_pause() -> bool:
+	if _pause.visible or _hud == null or client == null or not _hud.visible or _hud.at_end() \
+			or _menu != null or (lobby != null and lobby.visible) or _loading.visible:
+		return false
+	for panel: CanvasLayer in [_wardrobe, _challenge_panel, _sound_panel, _controls_panel,
+			_settings_panel, _bug_panel, _update_panel]:
+		if panel.visible:
+			return false
+	return true
+
+
+func _open_pause() -> void:
+	for row: Node in _pause.options.get_children(): # les choix d'affichage du moment
+		row.free()
+	_add_display_buttons(_pause.options)
+	_add_frame_buttons(_pause.options)
+	(_pause.options.get_child(-1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_update_pause()
+	_pause.open()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_pause() -> void:
+	_pause.close()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _update_pause() -> void:
+	_pause.show_stats(client.alive, int(client.me.get("kills", 0)), Hud.clock_text(client.time))
+
+
+## « Quitter la partie » : en réseau comme un second R ; sinon l'écran de départ.
+func _quit_match() -> void:
+	_pause.close()
+	if mode == Mode.ONLINE:
+		_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
+		_leave_pressed()
+	elif _thread == null and data != null:
+		var seed_value := data.seed_value
+		_leave_island()
+		training = false
+		_show_menu(seed_value)
+
+
 ## « P · Personnaliser » devient « Personnaliser » (le raccourci s'affiche à part).
 static func _plain(text: String, instead := "") -> String:
 	return instead if instead != "" else text.get_slice(" · ", 1)
@@ -398,9 +485,7 @@ func _add_display_buttons(box: VBoxContainer) -> void:
 			DisplaySettings.save_choice(quality, DisplaySettings.PATH, shadows)
 	display.pressed.connect(func() -> void:
 		quality = DisplaySettings.next(quality)
-		keep.call()
-		if _menu != null:
-			_menu.backdrop.apply_quality(quality))
+		keep.call())
 	shade.pressed.connect(func() -> void:
 		shadows = DisplaySettings.toggle_shadows(quality, shadows)
 		keep.call())
@@ -1052,6 +1137,7 @@ func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: St
 ## En refermant les commandes, les écrans à boutons gardent la souris.
 func _on_controls_closed() -> void:
 	if (_hud != null and _hud.at_end()) \
+			or _pause.visible \
 			or (training and server != null and (server as TrainingServer).lesson_state().finished):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -1066,7 +1152,12 @@ func _process(delta: float) -> void:
 		return
 	if player != null: # en partie, le jeu continue : mon personnage s'arrête
 		var landing := client != null and not client.landing.is_empty()
-		player.input_blocked = _controls_panel.visible or landing
+		if _pause.visible:
+			if _hud == null or _hud.at_end(): # la partie a fini derrière le menu
+				_pause.close()
+			elif client != null:
+				_update_pause()
+		player.input_blocked = _controls_panel.visible or landing or _pause.visible
 		if _hud != null:
 			_hud.visible = not landing
 		if _landing_screen != null:
@@ -1192,9 +1283,13 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_match_view = MatchView.new()
 		add_child(_match_view)
 		_match_view.setup(data, client, player)
+		var meteor_view := MeteorView.new()
+		_match_view.add_child(meteor_view)
+		meteor_view.setup(data, client)
 		_match_view.speech.mode = talk
 		_match_view.speech.keep_saves = _keep_saves
 		_match_view.speech.spoke.connect(_sound.speak)
+		_match_view.work.hammered.connect(_sound.anvil)
 		player.action_requested.connect(client.send_action)
 		player.ping_requested.connect(client.send_ping)
 		client.position_fixed.connect(_on_position_fixed)
@@ -1370,6 +1465,7 @@ func _add_missing_lights() -> void:
 func _free_island() -> void:
 	if _match_view != null:
 		talk = _match_view.speech.mode # changé avec B en partie
+	_pause.close()
 	_confirm_until = 0
 	_notice.visible = false
 	_waiting_label.visible = false
@@ -1494,7 +1590,22 @@ func _toggle_mute() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _opening != null: # la vidéo garde le clavier
+		return
 	if _settings_panel.visible: # la page garde le clavier
+		return
+	# Échap (ou Menu à la manette) : ouvre et ferme le menu en partie.
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+		var pad_menu: bool = key == Controls.MENU_KEY and event.has_meta(Gamepad.MINE)
+		if _pause.visible and (key == Controls.CANCEL_KEY or pad_menu) and not _controls_panel.visible \
+				and not _sound_panel.visible:
+			_close_pause()
+			return
+		if (key == Controls.CANCEL_KEY or pad_menu) and _can_pause():
+			_open_pause()
+			return
+	if _pause.visible:
 		return
 	# F2 : depuis l'écran de départ comme en partie (le jeu continue derrière).
 	if event is InputEventKey and event.pressed and not event.echo and not _loading.visible \

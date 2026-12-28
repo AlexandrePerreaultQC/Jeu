@@ -4,6 +4,7 @@ extends Node3D
 const CaveMesh := preload("res://src/world/cave_mesh.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
+const CaveTorches := preload("res://src/view/cave_torches.gd")
 const Massif := preload("res://src/world/massif.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
@@ -25,7 +26,9 @@ const BushShader := preload("res://shaders/bush.gdshader")
 const GroundShader := preload("res://shaders/ground.gdshader")
 const GroundLightShader := preload("res://shaders/ground_light.gdshader")
 const Style := preload("res://src/world/ground_style.gd")
+const Surroundings := preload("res://src/world/lair_surroundings.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
+const AltarView := preload("res://src/view/powers/altar_view.gd")
 const VillageDressing := preload("res://src/view/village_dressing.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
 const BuiltShader := preload("res://shaders/built.gdshader")
@@ -94,6 +97,7 @@ const GLASS := Color(0.16, 0.19, 0.24)
 const BACK := Transform3D(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3.ZERO) ## demi-tour
 const BANNER := Color(0.70, 0.13, 0.13)
 const CHURCH_WALL := Color(0.92, 0.89, 0.80, Surface.STONE)
+const CHURCH_TRIM := Color(0.99, 0.96, 0.86, Surface.STONE)
 const CHURCH_GOLD := Color(0.95, 0.76, 0.25)
 
 var data: IslandData
@@ -198,6 +202,7 @@ func build(island) -> void:
 	dressing.setup(data, _solid, display.dressing_range)
 	_details = GroundDetails.new()
 	add_child(_details)
+	_details.bare = AltarView.clearings(data)
 	var marks := _ground_marks(data)
 	if _tufts != null:
 		_lawn = ShaderMaterial.new()
@@ -320,10 +325,9 @@ static func _ground_marks(island: IslandData) -> PackedByteArray:
 static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h: float, up: float,
 		relief := false) -> Color:
 	var p: Vector2 = island.cell_pos(i)
-	var noise := fposmod(sin(p.x * 12.9898 + p.y * 78.233) * 43758.5453, 1.0)
+	var noise := Style.grain(p)
 	var patch := sin(p.x * 0.031 + sin(p.y * 0.017) * 2.0) * sin(p.y * 0.027)
-	var shore := Style.SHORE_LINE + Style.SHORE_WOBBLE \
-			* (sin(p.x * 0.093 + p.y * 0.041) + sin(p.y * 0.117 - p.x * 0.067) + noise - 0.5)
+	var shore := Style.shore_at(p, noise)
 	var c: Color
 	var kind := Style.KIND_GRASS
 	var lair: Variant = island.rock_cells.get(i)
@@ -348,7 +352,7 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 	elif island.river_dist[i] < 2.5:
 		c = BANK
 		kind = Style.KIND_DIRT
-	elif island.inland[i] < shore and h < 4.5:
+	elif island.inland[i] < shore and h < Style.SHORE_HEIGHT:
 		c = Style.SAND_WET.lerp(SAND, clampf(h / Style.WET_HEIGHT, 0.0, 1.0))
 		kind = Style.KIND_SAND
 	elif not relief and h > 100.0 + 14.0 * patch and up > 0.55:
@@ -374,6 +378,12 @@ static func _ground_color(island: IslandData, marks: PackedByteArray, i: int, h:
 				kind = Style.KIND_DIRT
 				break
 		c = c.lerp(FOREST, marks[i] / 255.0)
+		# Aux abords d'un repaire, le sol s'abîme peu à peu.
+		var blight := Surroundings.ground(island, p)
+		if blight[1] > 0.0:
+			c = c.lerp(blight[0], blight[1])
+			if blight[1] > 0.6:
+				kind = Style.KIND_DIRT
 	var k := 0.97 + noise * 0.05
 	return Color(c.r * k, c.g * k, c.b * k, kind)
 
@@ -708,6 +718,10 @@ func _build_lair_roofs() -> void:
 		var crust := MeshBuilder.new()
 		rock.set_faces(CaveMesh.build(chunk.mb, crust, data, lair, spec, _peak_trees))
 		_build_crust(crust, centre)
+		var torches := CaveMesh.wall_torches(data, lair, spec)
+		for torch: Dictionary in torches:
+			CaveNetMesh.bracket(chunk.mb, torch)
+		_add_torches(chunk, torches)
 		_collide(chunk.body, rock, Transform3D.IDENTITY)
 		for at: Vector3 in CaveMesh.fires(data, lair, spec):
 			CaveMesh.brazier(chunk.mb, chunk.glow, at)
@@ -748,9 +762,9 @@ func _build_cave(cave: Dictionary) -> void:
 	rock.backface_collision = true
 	rock.set_faces(parts.faces)
 	_collide(chunk.body, rock, Transform3D.IDENTITY)
-	chunk.mb.verts.append_array(parts.outside.verts)
-	chunk.mb.normals.append_array(parts.outside.normals)
-	chunk.mb.colors.append_array(parts.outside.colors)
+	# Chaque face à part : fondue dans le bloc, elle dépasserait la limite de lumières par maillage.
+	for front: MeshBuilder in parts.fronts:
+		_place(chunk.node, front, _built, front.without_crumbs(WALL_CRUMBS))
 	for mb: MeshBuilder in parts.pieces:
 		if mb.is_empty():
 			continue
@@ -763,20 +777,13 @@ func _build_cave(cave: Dictionary) -> void:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		node.visibility_range_end = CAVE_SEEN
 		chunk.node.add_child(node)
-	var torch: Dictionary = CaveNetMesh.TORCH
-	for k in cave.net.torches.size():
-		var at: Vector3 = cave.net.torches[k]
-		CaveNetMesh.flame(chunk.glow, at)
-		var light := OmniLight3D.new()
-		light.light_color = torch.light
-		light.omni_range = torch.range
-		light.light_energy = torch.energy
-		light.light_specular = 0.0
-		light.position = at + Vector3.UP * (float(torch.tall) + 0.5)
-		light.distance_fade_enabled = true
-		# Celles des entrées, posées les premières, se voient de loin (une sur deux suffit).
-		light.distance_fade_begin = torch.mouth_seen if k < cave.net.mouths.size() * 2 and k % 2 == 0 else torch.seen
-		chunk.node.add_child(light)
+	_add_torches(chunk, parts.torches)
+
+
+func _add_torches(chunk: Dictionary, torches: Array) -> void:
+	var node := CaveTorches.new()
+	node.setup(torches)
+	chunk.node.add_child(node)
 
 
 ## Le plan et le maillage d'une maison, null pour les autres bâtiments. Plusieurs à la fois.
@@ -901,8 +908,30 @@ func _church(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, d
 	mb.box(xf, Vector3(-0.8, s.y + 3.6, hz + 0.05), Vector3(0.8, s.y + 5.8, hz + 0.14), GLASS)
 	for side: float in [-1.0, 1.0]:
 		for z: float in [-3.0, 0.5]:
-			mb.box(xf, Vector3(side * hx - 0.06, 1.8, z - 0.5), Vector3(side * hx + 0.06, 4.2, z + 0.5), GLASS)
+			_church_window(mb, xf, side * hx, z)
 	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
+
+
+## Fenêtre en ogive d'un flanc (x), centrée en z : vitrail, meneau, pierres d'encadrement et
+## pointe au-dessus. Sans relief de collision.
+func _church_window(mb: MeshBuilder, xf: Transform3D, x: float, z: float) -> void:
+	var out := signf(x)
+	var at := xf * Transform3D(Basis.IDENTITY, Vector3(x, 0, z))
+	var slab := func(z0: float, z1: float, y0: float, y1: float, depth: float, color: Color) -> void:
+		mb.box(at, Vector3(minf(0.0, out * depth), y0, z0), Vector3(maxf(0.0, out * depth), y1, z1), color)
+	slab.call(-0.5, 0.5, 1.8, 3.8, 0.05, GLASS)
+	for k in 3: # la pointe, en trois marches
+		var half := 0.38 - k * 0.14
+		slab.call(-half, half, 3.8 + k * 0.2, 4.0 + k * 0.2, 0.05, GLASS)
+		for s: float in [-1.0, 1.0]:
+			slab.call(minf(s * half, s * (half + 0.2)), maxf(s * half, s * (half + 0.2)),
+					3.8 + k * 0.2, 4.02 + k * 0.2, 0.16, CHURCH_TRIM)
+	slab.call(-0.1, 0.1, 4.4, 4.62, 0.16, CHURCH_TRIM)
+	for s: float in [-1.0, 1.0]:
+		slab.call(minf(s * 0.5, s * 0.68), maxf(s * 0.5, s * 0.68), 1.8, 3.8, 0.16, CHURCH_TRIM)
+	slab.call(-0.82, 0.82, 1.62, 1.82, 0.24, CHURCH_TRIM) # l'appui
+	slab.call(-0.035, 0.035, 1.82, 4.3, 0.08, CHURCH_TRIM)
+	slab.call(-0.5, 0.5, 2.95, 3.02, 0.08, CHURCH_TRIM)
 
 
 ## Créneaux le long de x, au bord z.
@@ -1164,7 +1193,8 @@ func _build_bridges() -> void:
 			var top: Array = []
 			for v: Vector3 in bottom:
 				top.append(v + Vector3(0, 1.2, 0))
-			mb.hexa(xf, bottom, top, DIRT.darkened(0.1))
+			# De la terre : un aplat prendrait le veinage du bois.
+			mb.hexa(xf, bottom, top, Color(DIRT.darkened(0.1), Surface.RAW_ROCK))
 			var shape := ConvexPolygonShape3D.new()
 			shape.points = PackedVector3Array(bottom + top)
 			_collide(body, shape, xf)
@@ -1172,24 +1202,18 @@ func _build_bridges() -> void:
 
 # --- Végétation et rochers --------------------------------------------------
 
-## Formes simples et pleines : l'arbre au loin (far), ou son ombre, bien moins chère que celle
-## de milliers de feuilles découpées.
-func _plain_tree(kind: String, far: bool) -> ArrayMesh:
+## Formes simples et pleines : l'arbre au loin.
+func _plain_tree(kind: String) -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var id := Transform3D.IDENTITY
 	match kind:
 		"oak":
-			if far:
-				mb.cone(id, Vector3.ZERO, 0.5, 0.35, 2.4, 3, WOOD_DARK)
-				mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, OAK_FAR)
-				mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, OAK_FAR.lightened(0.08))
-			else:
-				mb.cone(id, Vector3.ZERO, 0.36, 0.26, 3.0, 5, WOOD_DARK)
-				mb.blob(Vector3(0, 4.2, 0), Vector3(2.6, 1.6, 2.6), OAK_FAR, 0.12, 3)
-				mb.blob(Vector3(0.1, 5.3, 0), Vector3(1.5, 1.1, 1.5), OAK_FAR, 0.12, 5)
+			mb.cone(id, Vector3.ZERO, 0.5, 0.35, 2.4, 3, WOOD_DARK)
+			mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, OAK_FAR)
+			mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, OAK_FAR.lightened(0.08))
 		"pine":
-			mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4 if far else 7, PINE_FAR)
-			mb.cone(id, Vector3.ZERO, 0.30, 0.2, 2.0, 3 if far else 5, WOOD_DARK)
+			mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4, PINE_FAR)
+			mb.cone(id, Vector3.ZERO, 0.30, 0.2, 2.0, 3, WOOD_DARK)
 		"rock":
 			mb.blob(Vector3(0, 0.45, 0), Vector3(1.55, 1.15, 1.25), Color(0.54, 0.51, 0.48), 0.2, 11)
 	return mb.mesh(_solid)
@@ -1210,10 +1234,11 @@ func _build_vegetation() -> void:
 	var meshes := {} # sorte -> formes, de près à loin
 	for kind: String in ["oak", "pine", "palm", "rock"]:
 		meshes[kind] = [Decor.tree(kind, false, _leaves), Decor.tree(kind, true, _leaves),
-				_plain_tree(kind, true) if kind != "palm" else Decor.tree(kind, true, _leaves),
-				_plain_tree(kind, false) if kind != "palm" else null]
-	# Bornes des trois formes ; palmiers et rochers n'en ont que deux. La quatrième ne sert
-	# qu'aux ombres des chênes et des sapins, jusqu'où on les calcule.
+				_plain_tree(kind) if kind != "palm" else Decor.tree(kind, true, _leaves)]
+		meshes[kind].append(meshes[kind][1])
+	# Bornes des trois formes ; palmiers et rochers n'en ont que deux. La quatrième ne
+	# sert qu'aux ombres, jusqu'où on les calcule : les feuilles et le tronc du modèle allégé, de
+	# même silhouette que le modèle de près et bien moins cher.
 	var fine: bool = display.tree_near > 0.0
 	var reach := [0.0, display.tree_near + PROP_CHUNK * 0.71 if fine else 0.0, display.tree_detail, 0.0]
 	var shade_reach: float = display.shadow_range + PROP_CHUNK * 0.71
@@ -1330,6 +1355,13 @@ func set_night(night: float) -> void:
 	_ground.set_shader_parameter("lift", night * Style.NIGHT_LIFT)
 	if _lawn != null:
 		_lawn.set_shader_parameter("lift", night * Style.NIGHT_LIFT)
+
+
+## wet : de 0 (sec) à 1 (trempé), d'après la pluie passée.
+func set_wet(wet: float) -> void:
+	_ground.set_shader_parameter("wet", wet)
+	if _lawn != null:
+		_lawn.set_shader_parameter("wet", wet)
 
 
 ## wind : de 0 (calme) à 1 (grand vent), d'après la météo.

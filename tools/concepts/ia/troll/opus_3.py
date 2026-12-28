@@ -32,6 +32,8 @@ import opus_peinture as T
 F = np.float32
 STEP = 1.5 if DRAFT and not FACE else 1.0
 QUALITY = dict(size=1024, samples=8) if DRAFT else dict(size=2048, samples=24)
+if L.LIGHT:
+    QUALITY = dict(size=1024, samples=24)
 rnd = random.Random(33)
 EARTH = dict(low=(53, 45, 42), high=(126, 109, 95), warm=(132, 84, 61), cool=(70, 67, 75))
 HAIR = ((22, 18, 17), (58, 50, 45), (122, 112, 101))

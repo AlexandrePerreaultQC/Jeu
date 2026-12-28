@@ -67,6 +67,7 @@ const CRUMB_STEP_INDOORS := 0.6
 const CRUMBS := 250           ## longueur de la trace gardée
 const CRUMB_LOOK := 8         ## repères examinés en avant, à chaque réflexion
 const CRUMB_HERE := 4.0       ## repère à portée de main : le dernier posé l'emporte
+const CRUMB_KEPT := 2         ## repères d'avance gardés quand on y va déjà
 const CRUMB_LOST := 30.0      ## trace plus loin : on cherche un chemin droit au meneur
 const PASS_WIDE := 1.8      ## écart pour contourner un coéquipier qui barre la route
 const FOOT_WAIT := 10.0       ## meneur sur la montagne du dragon : attente à tant de m du sentier
@@ -505,7 +506,10 @@ func _catch_up(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, tar
 	if nearest >= 0 and best < CRUMB_LOST * CRUMB_LOST:
 		for k in range(mini(nearest + CRUMB_LOOK, _crumbs.size() - 1), nearest - 1, -1):
 			if nav.straight_clear(pos, _crumbs[k]):
-				var points := _crumbs.slice(k)
+				# Le long d'un mur, le repère suivant peut paraître caché tout près du but : on garde
+				# celui où l'on va déjà, sinon on revient au précédent, puis on repart, sans fin.
+				var headed := _crumbs.find(brain.heading())
+				var points := _crumbs.slice(headed if headed > k and headed <= k + CRUMB_KEPT else k)
 				points.append(target)
 				brain.walk_path(points, run)
 				return

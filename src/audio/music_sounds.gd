@@ -4,7 +4,7 @@ extends Node3D
 
 const MatchClient := preload("res://src/net/match_client.gd")
 const Library := preload("res://src/audio/music_library.gd")
-const Tunes := preload("res://src/audio/tunes.gd")
+const Recordings := preload("res://src/audio/music_catalog.gd")
 const Catalog := preload("res://src/audio/sound_catalog.gd")
 const Settings := preload("res://src/audio/sound_settings.gd")
 const Rules := preload("res://src/game/rules.gd")
@@ -35,6 +35,14 @@ func playing() -> Dictionary:
 	return _players
 
 
+## Mètres jusqu'au musicien le plus proche qu'on entend, INF sans personne.
+func nearest() -> float:
+	var best := INF
+	for voice: Dictionary in _players.values():
+		best = minf(best, listener.distance_to(voice.node.position))
+	return best
+
+
 func _process(delta: float) -> void:
 	if _client == null:
 		return
@@ -53,12 +61,15 @@ func _process(delta: float) -> void:
 			if _check <= 0.0:
 				_muffle(_players[id].node, info.pos)
 			continue
-		var sound := _library.stream(info.tune)
+		var sound: AudioStream = Recordings.recording(Recordings.TUNE_FILES[info.tune], true) \
+				if info.tune < Recordings.TUNE_FILES.size() else null
+		if sound == null:
+			sound = _library.stream(info.tune) # fichier manquant : cordes de synthèse
 		if sound == null: # pas encore fabriqué : au prochain tour
 			continue
 		var node := _voice(sound, info.pos)
 		# Tous l'entendent au même point : d'après l'heure de la partie.
-		node.play(fposmod(_client.time - info.since, Tunes.seconds(info.tune)))
+		node.play(fposmod(_client.time - info.since, sound.get_length()))
 		_players[id] = {"node": node, "tune": info.tune, "since": info.since}
 	if _check <= 0.0:
 		_check = WALL_CHECK
@@ -85,7 +96,7 @@ func _heard() -> Dictionary:
 	return out
 
 
-func _voice(sound: AudioStreamWAV, pos: Vector3) -> AudioStreamPlayer3D:
+func _voice(sound: AudioStream, pos: Vector3) -> AudioStreamPlayer3D:
 	var node := AudioStreamPlayer3D.new()
 	node.stream = sound
 	node.bus = Settings.EFFECTS

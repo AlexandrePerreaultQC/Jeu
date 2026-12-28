@@ -10,7 +10,8 @@ const MAX_BYTES := 1024
 const DEFAULT_WEIGHT := 1.0
 ## Poids d'une arme : multiplie le recul de la victime et la secousse.
 const WEIGHT := {"fists": 0.6, "dagger": 0.75, "leech_blade": 0.85, "sword": 1.0, "frost_blade": 1.15, "spear": 1.0,
-		"axe": 1.35, "mace": 1.45, "troll_club": 1.7, "lordblade": 1.35, "claws": 1.2}
+		"axe": 1.35, "mace": 1.45, "troll_club": 1.7, "lordblade": 1.35, "claws": 1.2,
+		"warhammer": 1.7, "halberd": 1.4, "cutlass": 0.85}
 
 ## lean : bascule du buste (rad) ; push : recul visuel (m) ; seconds : durée du recul.
 ## shake_deal, shake_take : secousse (m) de l'attaquant et de la victime, si c'est moi.
@@ -23,6 +24,9 @@ const FEEL := {
 	"head": {"lean": 0.45, "push": 0.2, "seconds": 0.3, "shake_deal": 0.045, "shake_take": 0.09,
 			"stop": 0.09, "burst": {"color": Color(1.0, 0.86, 0.15), "rays": 12, "reach": 0.62,
 			"width": 0.045, "core": 0.14, "seconds": 0.3, "height": 1.72}},
+	"technique": {"lean": 0.4, "push": 0.24, "seconds": 0.3, "shake_deal": 0.05, "shake_take": 0.09,
+			"stop": 0.09, "burst": {"color": Color(1.0, 0.62, 0.12), "rays": 10, "reach": 0.5,
+			"width": 0.055, "core": 0.12, "seconds": 0.24, "height": 1.15}},
 	"block": {"lean": 0.0, "push": 0.1, "seconds": 0.18, "shake_deal": 0.02, "shake_take": 0.03,
 			"stop": 0.03, "burst": {}},
 	"parry": {"lean": 0.0, "push": 0.0, "seconds": 0.2, "shake_deal": 0.06, "shake_take": 0.02,
@@ -34,6 +38,8 @@ const BURST_FRONT := 0.18 ## l'éclat est sur le corps touché : d'autant devant
 const SHAKE_SECONDS := 0.18
 const SHAKE_SPEED := 70.0 ## oscillations (rad/s)
 const SHAKE_MAX := 0.1    ## mètres, à réglage plein
+## Une explosion (boule de feu) : secousse au plus près (m) et distance où elle s'éteint.
+const BLAST := {"shake": 0.09, "far": 14.0}
 
 
 static func weight(weapon: String) -> float:

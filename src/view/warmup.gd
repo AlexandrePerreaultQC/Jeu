@@ -1,7 +1,7 @@
 extends Node3D
-## Derrière l'écran de chargement, montre une fois chaque silhouette du jeu : ses modèles se
-## lisent sur le disque et la carte graphique prépare ses couleurs maintenant, plutôt qu'au
-## milieu d'un combat (la première coûtait jusqu'à cinq images).
+## Derrière l'écran de chargement, montre une fois chaque silhouette du jeu et chaque effet des
+## pouvoirs : ses modèles se lisent sur le disque et la carte graphique prépare ses couleurs
+## maintenant, plutôt qu'au milieu d'un combat (la première coûtait jusqu'à cinq images).
 ## Tout sort des catalogues : une arme ou une bête ajoutée y passe sans rien changer ici.
 
 const Rules := preload("res://src/game/rules.gd")
@@ -10,6 +10,7 @@ const Cosmetics := preload("res://src/game/cosmetics.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
+const PowerSamples := preload("res://src/view/powers/power_samples.gd")
 
 signal finished
 
@@ -49,6 +50,9 @@ func setup(camera: Camera3D) -> void:
 		count += 1
 	for holder: Node3D in get_children():
 		holder.get_child(0).position = Vector3.ZERO # setup() l'a posée ailleurs
+	var powers := PowerSamples.new()
+	add_child(powers)
+	powers.setup(global_transform * Vector3(0, 0, -AWAY))
 	_kept.clear()
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		if node.mesh != null and not node.mesh in _kept:

@@ -6,11 +6,14 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const Creature := preload("res://src/creatures/creature.gd")
 const Catalog := preload("res://src/creatures/routine_catalog.gd")
+const WorkSpots := preload("res://src/world/work_spots.gd")
 
 var list: Array[Creature] = [] ## les habitants qui ont une journée
 
 var _homes := {}  ## village -> Array : maisons habitées où l'on peut aller
 var _seats := {}  ## numéro de maison (taverne) -> places déjà données
+var _spots := {}  ## [village, lieu] -> poste de métier (WorkSpots)
+var _hired := {}  ## [village, métier] -> vrai dès que quelqu'un le tient
 var _seed := 0
 
 
@@ -19,6 +22,8 @@ func setup(sim: RefCounted, residents: Array, reach: PackedInt32Array) -> void:
 	list.clear()
 	_homes.clear()
 	_seats.clear()
+	_spots.clear()
+	_hired.clear()
 	var data: IslandData = sim.data
 	_seed = data.seed_value
 	var taverns: Array[Dictionary] = []
@@ -46,6 +51,7 @@ func setup(sim: RefCounted, residents: Array, reach: PackedInt32Array) -> void:
 		if c.village >= 0 and c.stats.temper == "meek" and not c.stats.has("post") \
 				and Catalog.DAYS.has(c.kind):
 			_plan(sim, c, reach, taverns, fields.get(c.village, []))
+			_hire(sim, c, reach)
 			list.append(c)
 
 
@@ -107,6 +113,21 @@ func _spot(sim: RefCounted, c: Creature, place: String, reach: PackedInt32Array,
 			# À tour de rôle : les maisons se remplissent également.
 			var home: Dictionary = homes[c.id % homes.size()]
 			return _inside(sim, c, home, "lit")
+		"meal":
+			if homes.is_empty():
+				return Vector2.INF
+			var home: Dictionary = homes[c.id % homes.size()]
+			return _inside(sim, c, home, "table")
+		"market":
+			var stalls: Array = data.buildings.filter(func(b: Dictionary) -> bool:
+				return b.kind == "stall" and Vector2(b.pos.x, b.pos.z).distance_to(v.pos) < float(v.radius) + 10.0)
+			if stalls.is_empty():
+				return Vector2.INF
+			var stall: Dictionary = stalls[int(_roll(c, "etal") * stalls.size())]
+			var front := Vector2(sin(stall.rot), cos(stall.rot)) # le devant de l'étal
+			return _open(sim, reach, func(k: int) -> Vector2:
+				return Vector2(stall.pos.x, stall.pos.z) + front * (1.6 + 0.3 * k) \
+						+ front.orthogonal() * (_roll(c, "e%d" % k) - 0.5) * 2.0)
 		"tavern":
 			var best := {}
 			var best_gap := Catalog.TAVERN_REACH
@@ -120,6 +141,26 @@ func _spot(sim: RefCounted, c: Creature, place: String, reach: PackedInt32Array,
 			_seats[best.id] = int(_seats.get(best.id, 0)) + 1
 			return _inside(sim, c, best, "table")
 	return Vector2.INF
+
+
+## Lui confie un métier libre de son village : ce poste remplace un moment de sa journée.
+func _hire(sim: RefCounted, c: Creature, reach: PackedInt32Array) -> void:
+	if _spots.is_empty():
+		for spot: Dictionary in WorkSpots.find(sim.data):
+			_spots[[spot.village, spot.place]] = spot.pos
+	for job: String in Catalog.JOBS:
+		var entry: Dictionary = Catalog.JOBS[job]
+		if entry.kind != c.kind or _hired.has([c.village, job]) or not c.day.has(entry.instead):
+			continue
+		var key := [c.village, entry.place]
+		if not _spots.has(key):
+			continue
+		var at: Vector2 = _spots[key]
+		if reach[sim.data.index_at(at.x, at.y)] < 0 or not sim.ground.is_free(at.x, at.y):
+			continue
+		_hired[[c.village, job]] = true
+		c.day[entry.instead] = {"at": at, "roam": float(Catalog.PLACES[entry.place].roam), "place": entry.place}
+		return
 
 
 ## Le premier point libre et accessible parmi ceux proposés.

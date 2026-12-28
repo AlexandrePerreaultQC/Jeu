@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://bf4xbecwyxnx7"
+path="res://.godot/imported/knight_clang_0.wav-6857808eb100b6b0db939d7626b8c56c.sample"
+
+[deps]
+
+source_file="res://assets/sounds/knight_clang_0.wav"
+dest_files=["res://.godot/imported/knight_clang_0.wav-6857808eb100b6b0db939d7626b8c56c.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

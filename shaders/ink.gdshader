@@ -18,6 +18,12 @@ float far_at(vec2 uv, mat4 inv) {
 	return min(-view.z / view.w, 9000.0);
 }
 
+// Hauteur, dans le monde, du point dessiné à cet endroit de l'image.
+float height_at(vec2 uv, mat4 inv, mat4 to_world) {
+	vec4 view = inv * vec4(vec3(uv, texture(depth_texture, uv).r) * 2.0 - 1.0, 1.0);
+	return (to_world * vec4(view.xyz / view.w, 1.0)).y;
+}
+
 void fragment() {
 	vec2 step_uv = width * (VIEWPORT_SIZE.y / 720.0) / VIEWPORT_SIZE;
 	float mid = far_at(SCREEN_UV, INV_PROJECTION_MATRIX);
@@ -28,6 +34,10 @@ void fragment() {
 	// En inverse de la distance, un plan reste plat : seules les vraies cassures ressortent.
 	float bend = max(abs(1.0 / l + 1.0 / r - 2.0 / mid), abs(1.0 / u + 1.0 / d - 2.0 / mid)) * mid;
 	float near = min(mid, min(min(l, r), min(u, d)));
+	// Sous l'eau, le bord du fond marin n'a pas de trait : la mer le cache.
+	vec2 at = near == mid ? SCREEN_UV : near == l ? SCREEN_UV - vec2(step_uv.x, 0.0) : near == r ? SCREEN_UV + vec2(step_uv.x, 0.0)
+			: near == u ? SCREEN_UV - vec2(0.0, step_uv.y) : SCREEN_UV + vec2(0.0, step_uv.y);
+	float dry = smoothstep(-0.6, -0.2, height_at(at, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX));
 	ALBEDO = ink.rgb;
-	ALPHA = ink.a * smoothstep(bite, bite * 2.0, bend) * (1.0 - smoothstep(reach * 0.35, reach, near));
+	ALPHA = ink.a * dry * smoothstep(bite, bite * 2.0, bend) * (1.0 - smoothstep(reach * 0.35, reach, near));
 }
