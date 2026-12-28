@@ -247,10 +247,10 @@ class Tete:
             return np.where(core, 0.16, np.where(face, 0.32, np.where(ear, 0.55, 1.0)))
         return self.f.object(name, mat, tris, weight, factor=0.0014)
 
-    def yeux(self, bag, mat='lueur_oeil'):
+    def yeux(self, bag, mat='lueur_oeil', cotes=(-1, 1)):
         x, y, f, r = self.oeil
         gx, gy = self.t['regard']
-        for side in (-1, 1):
+        for side in cotes:
             A.eyeball(bag, mat, self.at(side * x, y, f), np.array([side * 0.06 + gx, gy, -1.0]), r, rings=8, sides=18)
 
     def dents(self, bag, mat='dent_gob', haut=9, bas=9, crocs=(0.60, 0.034), seed=1, manque=0.12):
@@ -472,6 +472,7 @@ PEAUX = {   # (creux, plein, ventre, sang, tache)
     'terre': ((40, 30, 22), (98, 78, 56), (140, 120, 92), (120, 56, 42), (62, 44, 32)),
     'marais': ((25, 34, 21), (66, 84, 47), (122, 128, 86), (114, 54, 42), (34, 44, 24)),
     'prune': ((38, 26, 38), (92, 66, 86), (138, 114, 124), (140, 60, 70), (58, 36, 54)),
+    'basalte': ((32, 30, 40), (88, 84, 104), (134, 124, 142), (132, 62, 96), (50, 45, 64)),
     'soufre': ((52, 48, 16), (122, 116, 48), (160, 152, 96), (130, 64, 36), (84, 66, 24)),
 }
 
@@ -586,14 +587,18 @@ def peindre(p, v, teinte='olive', iris=(196, 128, 20), seed=0, taches=0.6, corps
     p.finesse('tete_lueur_oeil', 1.8)
 
 
-def nu(p, v, ventre=1.0, maigre=0.4, bosse=1.0, gros=1.0, carrure=1.0, mamelles=0.0, taille=0.86, dents=None, tris=(2300, 1500, 4400), nus='d'):
-    """Tout le corps nu d'un gobelin, prêt à habiller. Rend les volumes : tronc et membres."""
+def nu(p, v, ventre=1.0, maigre=0.4, bosse=1.0, gros=1.0, carrure=1.0, mamelles=0.0, taille=0.86, dents=None, tris=(2300, 1500, 4400), nus='d', sculpte=None, poids=None, yeux=(-1, 1)):
+    """Tout le corps nu d'un gobelin, prêt à habiller. Rend les volumes : tronc et membres.
+    sculpte(tronc) : ce qu'on y creuse avant de le mailler ; poids : où garder de la finesse ;
+    yeux : côtés qui ont un œil."""
     out = membres(p, gros, maigre, nus=nus)
     out['tronc'] = f = tronc(ventre, maigre, bosse, carrure, mamelles)
-    B.haut_bas(p, f, 'peau', 'chair_gob', tris[:2], cut=taille)
+    if sculpte:
+        sculpte(f)
+    B.haut_bas(p, f, 'peau', 'chair_gob', tris[:2], cut=taille, weight=poids)
     p.put('tete', v.peau(mat='chair_visage', tris=tris[2]))
     bag = L.Kitbag()
-    v.yeux(bag)
+    v.yeux(bag, cotes=yeux)
     p.bag('tete', bag, 80)
     bag = L.Kitbag()
     v.dents(bag, **(dents or {}))

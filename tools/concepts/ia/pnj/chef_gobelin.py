@@ -10,6 +10,7 @@ import armures as R
 import attirail as X
 import base as B
 import cuisine as U
+import geode as Y
 import gobelin_corps as G
 import habits as H
 import marine as S
@@ -414,5 +415,211 @@ def deux():
     return p, D.masse_morille(), D.bouclier_grave()
 
 
+def trois():
+    """Cœur-de-Géode : il croque les cristaux de la mine depuis l'enfance, et ils ont fini par percer.
+    Ils lui font une couronne, des défenses, une crête dans le dos et un cœur qui luit. Manteau de
+    peaux de rats, roue de wagonnet à la ceinture, lampe de mineur."""
+    fresh()
+    regime(0.60)
+    p = Perso('corps')
+    rnd = random.Random(203)
+    v = G.Tete(largeur=1.04, crane=0.96, machoire=1.20, menton=1.30, galoche=1.00, joues=0.10, pommettes=1.40, arcade=1.35, fronce=1.10, leve=0.42, tombe=-0.05, oreille=0.96, oreille_haut=1.08, sourire=0.10, gueule=0.62, bouche=1.06, nez=0.74, nez_gros=1.16, crochu=1.30, bosse=1.90, oeil=1.06, ouvert=0.72, pente=0.30, rides=1.10, verrues=3, dechire=((1, 0.62, 1.0, 0.020), (-1, 0.48, -1.0, 0.016), (-1, 0.80, 1.0, 0.012)), seed=203)
+    ex, ey, ef, er = v.oeil
+    zig = lambda pts: [v.at(*q) for q in pts]
+    fentes_tete = Y.fendre(v.f, [zig([(ex + 0.030, ey - 0.020, 0.170), (ex + 0.040, ey - 0.052, 0.160), (ex + 0.026, ey - 0.078, 0.160), (ex + 0.044, ey - 0.112, 0.130)]),
+                                 zig([(ex + 0.004, ey - 0.036, 0.180), (ex - 0.010, ey - 0.056, 0.180), (ex + 0.002, ey - 0.080, 0.170)]),
+                                 zig([(ex + 0.040, ey + 0.010, 0.160), (ex + 0.062, ey + 0.000, 0.130), (ex + 0.076, ey + 0.016, 0.100), (ex + 0.092, ey - 0.004, 0.070)]),
+                                 zig([(ex - 0.006, ey + 0.040, 0.190), (ex - 0.022, ey + 0.060, 0.190), (ex - 0.012, ey + 0.084, 0.170)])], 0.0085, 0.0052, 12)
+    note = {}
+    X0, Y0, OV = 0.0, 1.168, 1.18                                         # le cœur : milieu et étirement
+
+    def sculpte(f):
+        f.ell((0.092, 1.262, -0.108), (0.084, 0.052, 0.034), 0.030, (0.10, 0.28, 0.22), both=True)          # pectoraux
+        for y in (1.040, 0.984, 0.930):                                   # ventre en tablettes
+            f.stroke([np.asarray(f.front(x, y - 0.10 * abs(x)), float) for x in np.linspace(-0.082, 0.082, 7)], 0.0150, 0.0062, 0.0020, 0.6)
+        f.stroke([np.asarray(f.front(0.0, y), float) for y in np.linspace(1.080, 0.890, 8)], 0.0140, 0.0065, 0.0020, 0.5)
+        q = np.asarray(f.front(X0, Y0), float)
+        note['coeur'] = q
+        a = np.arange(17) / 16 * math.tau
+        f.path([np.asarray(f.front(X0 + 0.084 * math.sin(k), Y0 + 0.084 * OV * math.cos(k)), float) + (0, 0, 0.006) for k in a], [0.017] * 17, 0.024, 34)
+        f.ell(q + (0, 0, -0.004), (0.070, 0.070 * OV, 0.052), 0.010, None, 'cut')
+        lines = []
+        for k, sens in enumerate((0.45, 1.20, 1.95, 2.60, 3.35, 4.15, 4.90, 5.75)):
+            for P in Y.brisees((X0 + 0.100 * math.sin(sens), Y0 + 0.100 * OV * math.cos(sens)), sens, 0.027, 5 if k % 2 else 6, 40 + k, 0.62):
+                P = P[np.abs(P[:, 0]) < 0.158]
+                P = P[(P[:, 1] > 0.900) & (P[:, 1] < 1.392)]
+                if len(P) > 2:
+                    lines.append([np.asarray(f.front(x, y), float) for x, y in P])
+        note['fentes'] = Y.fendre(f, lines, 0.0100, 0.0065, 12)
+    pres_coeur = lambda q: np.where((q[:, 2] < -0.02) & (np.abs(q[:, 0]) < 0.19) & (q[:, 1] > 0.90), 0.45, 1.0)
+    vol = G.nu(p, v, ventre=0.55, maigre=0.55, bosse=1.10, gros=1.28, carrure=1.16, dents=dict(haut=9, bas=7, crocs=None, seed=5, manque=0.15), tris=(3300, 1000, 4600), sculpte=sculpte, poids=pres_coeur, yeux=(-1,))
+    trunk = vol['tronc']
+    # Bassin : pagne de fourrure, ceinture à roue, bannière de la mine, lampe, chaîne
+    ob, sac = jupon(trunk, 0.560, (0.282, 0.258), 9, 0.012, 0.045, 31, name='pagne', mat='poil_masse', tris=800, r0=(0.214, 0.188))
+    p.put('bassin', ob)
+    low, poil = L.Kitbag(), L.Kitbag()
+    fil = lambda a: 0.858 - 0.032 * math.cos(a) - 0.012
+    A_ = np.linspace(0.46, math.tau - 0.46, 41)
+    vers_bas = np.stack([np.sin(A_) * 0.42, -np.ones(41), -np.cos(A_) * 0.42], 1)
+    for dy, long, seed in ((0.040, 0.120, 3), (0.140, 0.125, 5), (0.232, 0.120, 7)):
+        B.ourlet_fourrure(poil, 'poil_col', np.array([H._around(sac, fil(a) - dy, a, VENTRE, 0.005) for a in A_], float), L.unit(vers_bas), long, 0.046, seed, rows=1, wide=0.078)
+    p.bag('bassin', poil, 60, False)
+    B.ceinture(p, sac, 0.858, 0.062, tilt=0.032, bag=low, a=0.0, boucle=None, lift=0.010, clous=0.080)
+    q, out = _attache(sac, fil(0.0) + 0.012, 0.0, 0.034)
+    Y.roue(low, 'metal_jante', q, out + (0, 0.10, 0), 0.052, 6, 0.0096, 0.3)
+    H.pan(low, 'etoffe_banniere', sac, 0.0, fil(0.0) - 0.004, 0.415, 0.214, 0.022, 0.040, 11, 7, 0.0055, 0.010, 1.02, 0.030, 8, VENTRE, point=0.055)
+    for s in (-1, 1):                                                     # tôles de wagonnet sur les hanches
+        Gp, Np = H.pan(low, 'metal_tole', sac, s * 0.86, fil(0.86) - 0.004, 0.660, 0.138, 0.030, 0.026, 4, 4, 0.0060, 0.0, 0.92, 0.0, 6 + s, VENTRE)
+        H.jonc(low, 'metal_fers', Gp, Np, 0.0050, 5, 0.002)
+        for i, j in ((0, 0), (0, -1), (-1, 0), (-1, -1)):
+            K.dome(low, 'metal_fers', Gp[i, j] * 0.72 + Gp[1, 1 if j == 0 else 2] * 0.28 + Np[i, j] * 0.004, Np[i, j], 0.0075, 0.6, 7, 1)
+    for a0, a1, drop in ((0.95, 2.05, 0.085),):                           # chaîne, du côté que l'écu ne cache pas
+        P, N_ = [], []
+        for u in np.linspace(0, 1, 9):
+            a = a0 + (a1 - a0) * u
+            P.append(H._around(sac, fil(a) - 0.004 - drop * math.sin(math.pi * u), a, VENTRE, 0.056))
+            N_.append((math.sin(a), 0, -math.cos(a)))
+        K.chain(low, 'metal_fers', np.array(P, float), 0.046, 0.0062, np.array(N_), 8, 4)
+    q, out = _attache(sac, fil(0.52) - 0.020, 0.52, 0.074)
+    L.tube(low, 'metal_laiton', [q + (0, 0.032, 0) - out * 0.040, q + (0, 0.030, 0) - out * 0.012, q + (0, 0.006, 0)], [0.0042, 0.0042, 0.0036], 5, n=6)
+    lampe = K.lantern(low, 'metal_laiton', 'lueur_lampe', q, 0.040, 0.078)
+    p.bag('bassin', low, 46)
+    # Torse : le cœur, ses éclats et ses fentes
+    bag = L.Kitbag()
+    bord = Y.demi(bag, note['coeur'] + (0, 0, 0.003), (0, 0.06, -1.0), 0.080, 5, nombre=15, long=1.30, gros=0.185, ecorce=False, pans=22, profond=0.44, ecarte=0.95, ovale=OV)
+    Y.eboulis(bag, trunk, bord + L.unit(bord - note['coeur']) * 0.010, 8, (0.012, 0.022))
+    Y.filets(bag, 'lueur_filon', note['fentes'], 0.0036)
+    # Crête de cristaux le long du dos
+    for k in range(8):
+        y = 1.420 - 0.064 * k
+        q = np.asarray(trunk.back(0.014 * (1 if k % 2 else -1), y), float)
+        big = 0.45 + 0.55 * math.sin(math.pi * (k + 1.4) / 9.2)
+        N.cristal(bag, 'lueur_cristal', q + (0, 0, -0.030 + 0.010 * k), (rnd.uniform(-0.18, 0.18), 0.70 - 0.05 * k, 1.0), 0.420 * big, 0.041 * (0.6 + 0.4 * big), 200 + k, 6, 0.30, 0.4)
+        for s in (-1, 1):
+            q = np.asarray(trunk.back(s * (0.052 + 0.012 * (k % 2)), y - 0.026), float)
+            N.cristal(bag, 'lueur_cristal', q + (0, 0, -0.026 + 0.008 * k), (s * rnd.uniform(0.40, 0.70), 0.46, 1.0), 0.270 * big * rnd.uniform(0.8, 1.2), 0.0255, 220 + 2 * k + (s > 0), 6, 0.30, 0.4)
+    # Manteau de peaux de rats, col à queues, chaîne d'agrafe
+    fur = L.Kitbag()
+    Gc, Nc_ = H.cape(bag, 'poil_masse', 1.450, 0.470, 1.42, None, 0.300, 0.075, (0.215, 0.305), 12, 27, 6, 0.022, 0.009, 0.050, 14, (0, 0.020))
+    for i, long, seed in ((11.0, 0.115, 21), (9.1, 0.158, 23), (7.2, 0.158, 25), (5.3, 0.152, 27), (3.4, 0.140, 28)):
+        c = np.linspace(0, 26, 40)
+        r_ = np.clip(i + (0.55 * np.sin(c * 0.55 + seed) + 0.30 * np.sin(c * 1.35 + 2 * seed)) * (i < 11), 0, 10.999)
+        j, k = np.minimum(r_.astype(int), 10), np.minimum(c.astype(int), 25)
+        fr, fc = (r_ - j)[:, None], (c - k)[:, None]
+        lit = lambda Z: (Z[j, k] * (1 - fc) + Z[j, k + 1] * fc) * (1 - fr) + (Z[j + 1, k] * (1 - fc) + Z[j + 1, k + 1] * fc) * fr
+        row, nor = lit(Gc), L.unit(lit(Nc_))
+        B.ourlet_fourrure(fur, 'poil_col', row + nor * 0.007, L.unit(nor * 0.30 + (0, -1.0, 0)), long, 0.049, seed, rows=1, wide=0.096)
+    hem = lambda a: 1.362 - 0.010 * math.cos(a) - (0.060 if math.cos(a) < 0 else 0.0) * abs(math.cos(a))
+    Gm, Nm = H.mantelet(bag, 'poil_masse', trunk, hem, 0.62, 0.88, 1.468, 6, 25, 0.014, 0.018, seed=5)
+    for i, long in ((5, 0.085), (3, 0.075), (1, 0.060)):
+        row, nor = K.resample(Gm[i], 40), L.unit(K.resample(Nm[i], 40))
+        B.ourlet_fourrure(fur, 'poil_col', row + nor * 0.008, L.unit(nor * 0.60 + (0, -0.80, 0)), long, 0.033, 30 + i, rows=1, wide=0.057)
+    p.bag('torse', fur, 60, False)
+    row, nor = K.resample(Gm[5], 13), L.unit(K.resample(Nm[5], 13))
+    N.queues(bag, 'queue_rat', [row[i] + nor[i] * 0.010 for i in (0, 1, 2, 10, 11, 12)], [nor[i] for i in (0, 1, 2, 10, 11, 12)], 0.190, 0.0085, 4)
+    agrafes = [np.asarray(H._around(trunk, 1.392, a, (0, 0.012), 0.034), float) for a in (-0.80, 0.80)]
+    for q, a in zip(agrafes, (-0.80, 0.80)):
+        n = np.array([math.sin(a), 0.25, -math.cos(a)])
+        K.dome(bag, 'metal_jante', q, n, 0.030, 0.40, 12, 3)
+        X.anneau(bag, 'metal_fers', q, 0.031, 0.0060, n, 14, 5)
+    K.chain(bag, 'metal_fers', [agrafes[0] + (0.012, -0.020, -0.004)] + [np.asarray(H._around(trunk, y, a, (0, 0.012), 0.014), float) for a, y in ((-0.45, 1.335), (0.0, 1.312), (0.45, 1.335))] + [agrafes[1] + (-0.012, -0.020, -0.004)], 0.040, 0.0056, None, 8, 4)
+    p.bag('torse', bag, 38)
+    # Bras : épaules éclatées en géodes, fentes jusqu'au coude
+    b = L.Kitbag()
+    arm = vol['bras']
+    bord = Y.demi(b, (0.030, 0.052, -0.010), (0.72, 0.80, -0.46), 0.096, 7, nombre=12, long=1.95, gros=0.265, profond=0.40, ecarte=0.85)
+    Y.eboulis(b, arm, [H._around(arm, y, a, (0, 0), 0.0) for a, y in ((-0.7, -0.045), (0.1, -0.060), (0.9, -0.058), (1.7, -0.050), (2.5, -0.058), (0.5, -0.098), (1.4, -0.092))], 9, (0.013, 0.025))
+    lines = []
+    for k, (a0, y0) in enumerate(((-0.25, -0.085), (0.95, -0.110), (2.20, -0.080))):
+        for P in Y.brisees((a0 * 0.075, y0), math.pi, 0.030, 5, 70 + k, 0.60):
+            lines.append([H._around(arm, max(y, -0.255), x / 0.075, (0, 0), 0.0) for x, y in P])
+    Y.filets(b, 'lueur_filon', Y.fendre(arm, lines, n=11, creuse=False), 0.0034, 0.0010)
+    p.bag('bras_d', b, 38)
+    b = L.Kitbag()
+    fore = vol['avant']
+    H.fut(b, 'cuir_lacet', fore, (-0.040, -0.110, -0.170, -0.232), 14, 0.006, (0, -0.010), 0.0050, 0.0040, 'cuir_lacet')
+    for y0, y1, lift in ((-0.158, -0.216, 0.0120), (-0.108, -0.170, 0.0155), (-0.056, -0.120, 0.0190)):
+        H.fut(b, 'metal_tole', fore, (y0, (y0 + y1) / 2, y1), 14, lift, (0, -0.010), 0.0060, 0.0050, 'metal_fers')
+    for y in (-0.074, -0.196):
+        for a in np.arange(7) / 7 * math.tau:
+            K.dome(b, 'metal_fers', np.asarray(H._around(fore, y, a, (0, -0.010), 0.0245 if y > -0.1 else 0.0175), float), (math.sin(a), 0, -math.cos(a)), 0.0068, 0.6, 6, 1)
+    N.grappe(b, 'lueur_cristal', H._around(fore, -0.128, 1.20, (0, -0.010), 0.010), (1.0, 0.30, -0.40), 6, 0.078, 0.0125, 6, 0.022, 0.8, 'roche')
+    G.deux_cotes(p, 'avant_bras', b, 38)
+    # Jambes : genoux de géode, jambières de tôle
+    b = L.Kitbag()
+    shin = vol['tibia']
+    N.grappe(b, 'lueur_cristal', (0.002, 0.006, -0.048), (0.05, 0.42, -1.0), 7, 0.092, 0.0165, 12, 0.030, 0.85, 'roche')
+    H.fut(b, 'cuir_lacet', shin, (-0.060, -0.150, -0.230, -0.300), 14, 0.006, (0, 0.010), 0.0050, 0.0040, 'cuir_lacet')
+    for y0, y1, lift, wide in ((-0.196, -0.274, 0.0130, 1.15), (-0.138, -0.212, 0.0165, 1.25), (-0.080, -0.154, 0.0200, 1.35)):   # lames de tôle, une arête devant
+        A2 = np.linspace(-wide, wide, 9)
+        Gj = np.array([[H._around(shin, y - 0.012 * (1 - abs(a) / wide) * (y < (y0 + y1) / 2), a, (0, 0.010), lift + 0.012 * max(1 - abs(a) / 0.5, 0)) for a in A2] for y in np.linspace(y0, y1, 4)], float)
+        Nj = H.coque(b, 'metal_tole', Gj, 0.0060)
+        H.jonc(b, 'metal_fers', Gj, Nj, 0.0048, 5, 0.001)
+        for j in (1, -2):
+            K.dome(b, 'metal_fers', (Gj[1, j] + Gj[2, j]) / 2 + Nj[1, j] * 0.004, Nj[1, j], 0.0078, 0.6, 6, 1)
+    p.bag('tibia_d', b, 38)
+    f_ = L.Kitbag()
+    C_ = np.arange(19) / 18 * math.tau
+    B.ourlet_fourrure(f_, 'poil_col', np.array([H._around(shin, -0.285, a, (0, 0.006), 0.004) for a in C_], float), L.unit(np.stack([np.sin(C_) * 0.6, -np.ones(19), -np.cos(C_) * 0.6], 1)), 0.070, 0.024, 9, rows=1, wide=0.040)
+    p.bag('tibia_d', f_, 60, False)
+    # Tête : cercle de fer percé par la couronne de cristaux, défenses, œil de pierre
+    b, g = L.Kitbag(), L.Kitbag()
+    os_ = v.casque(0.0030)
+    tour = lambda a, y, lift=0.0: np.asarray(os_.around(y - 0.010 * math.cos(a), a, (0, G.CENTRE[2])), float) + np.array([math.sin(a), 0, -math.cos(a)]) * lift
+    loop = K.smooth_line(np.array([tour(a, 1.584, 0.004) for a in np.arange(36) / 36 * math.tau]), 2, True)
+    R.cercle(b, 'metal_tole', loop, 0.038, 0.0065, (0, 1.0, 0.10), 12, 'metal_fers')
+    for k in range(13):                                                   # la couronne : courte devant, haute derrière
+        a = k / 13 * math.tau + rnd.uniform(-0.08, 0.08)
+        arr = (1 - math.cos(a)) / 2
+        q = tour(a, 1.604)
+        d = np.array([0.42 * math.sin(a), 1.0, -0.34 * math.cos(a) + 0.10])
+        N.cristal(g, 'lueur_cristal', q * 0.88 + np.array([0, 1.590, G.CENTRE[2]]) * 0.12, d + (rnd.uniform(-0.08, 0.08), 0, rnd.uniform(-0.08, 0.08)), (0.150 + 0.170 * arr) * (1.0 if k % 2 == 0 else 0.72) * rnd.uniform(0.92, 1.08), 0.0235 + 0.011 * arr, 300 + k, 6, 0.28, 0.4)
+        for e in (-1, 1):
+            c = a + e * 0.17
+            N.cristal(g, 'lueur_cristal', tour(c, 1.602, -0.006), (0.75 * math.sin(c), 1.0, -0.70 * math.cos(c)), 0.074 * rnd.uniform(0.75, 1.25), 0.0125, 330 + 2 * k + (e > 0), 6, 0.30, 0.4)
+    for k in range(6):                                                    # au sommet, les plus hauts
+        a, q = k * 2.4, 0.070 * math.sqrt(k / 5)
+        top = np.asarray(os_.top(q * math.sin(a), G.CENTRE[2] + 0.030 - q * math.cos(a)), float)
+        N.cristal(g, 'lueur_cristal', top + (0, -0.030, 0), (0.30 * math.sin(a) * (k > 0) + 0.03, 1.0, -0.26 * math.cos(a) * (k > 0) + 0.14), 0.355 - 0.026 * k, 0.0330 - 0.002 * k, 360 + k, 6, 0.24, 0.4)
+    Y.eboulis(b, os_, [tour(a, 1.612) for a in np.arange(15) / 15 * math.tau + 0.1], 14, (0.011, 0.020))
+    N.grappe(g, 'lueur_cristal', v.at(ex + 0.004, ey + 0.002, ef - 0.004), (0.62, 0.42, -0.90), 9, 0.128, 0.0205, 41, 0.030, 0.95)        # l'œil de pierre
+    Y.filets(b, 'lueur_filon', fentes_tete, 0.0036)
+    line = L.spline(np.array([v.at(*q) for q in v.fente], float), 61)
+    for i, s, long, r in ((12, -1, 0.098, 0.0150), (48, 1, 0.112, 0.0160), (19, -1, 0.052, 0.0098), (41, 1, 0.046, 0.0092)):     # défenses
+        N.cristal(g, 'lueur_cristal', line[i] + (0, -v.baille - 0.014, 0.006), (s * 0.20, 1.0, -0.36), long, r, 370 + i, 6, 0.55, 0.3)
+    for k, x in enumerate((0.0, 0.026, -0.024, 0.050, -0.048)):           # barbiche
+        q = np.asarray(v.f.settle(np.array([v.at(x, -0.176 + 1.2 * x * x, 0.176 - 1.0 * abs(x))]))[0], float)
+        N.cristal(g, 'lueur_cristal', q + (0, 0.010, 0.008), (x * 5, -1.0, -0.30), 0.088 - 0.9 * abs(x), 0.0125 - 0.05 * abs(x), 380 + k, 6, 0.40, 0.3)
+    for s, part, n_, long in ((1, 0.34, 4, 0.070), (-1, 0.40, 4, 0.066), (1, 0.86, 3, 0.050), (-1, 0.62, 3, 0.054)):               # oreilles
+        N.grappe(g, 'lueur_cristal', v.oreille(s, part, 0.78), (s * 0.25, 1.0, -0.12), n_, long, 0.0105, 50 + int(part * 100) + s, 0.016, 0.6)
+    for s, part in ((1, 0.55), (-1, 0.66)):
+        X.anneau(b, 'metal_fers', v.oreille(s, part, -0.90) + np.array([0, -0.014, 0]), 0.0190, 0.0038, (0.3, 0, 1.0), 14, 5)
+    p.bag('tete', b, 46)
+    p.bag('tete', g, 18)
+    # --- Peinture : la peau tourne à la pierre autour du cœur, la lueur y déteint
+    o = note['coeur'].astype(F)
+
+    def pierreuse(t, c, h):
+        d = np.sqrt(((t.P - o) * np.array([1.0, 1.0 / OV, 1.0], F) ** 1).astype(F) ** 2 @ np.ones(3, F))
+        n = L.pmap(lambda q: L.fbm(q, 24, 3, 6), t.P)
+        roc, relief = M.rock(t, (38, 36, 48), (116, 110, 128), 4, cell=18.0)
+        k = L.step(0.200, 0.095, d + 0.045 * n) * (t.P[:, 1] > 0.6)
+        c = L.mix(c, roc, k * 0.85)
+        halo = np.clip(0.55 * L.step(0.150, 0.075, d) + 0.70 * Y.pres(t.P, note['fentes'], 0.016), 0, 1) * (t.P[:, 1] > 0.6)
+        return L.mix(c, (128, 78, 186), halo * 0.55), h + relief * k
+
+    def fendue(t, q, c, h):
+        return L.mix(c, (128, 78, 186), Y.pres(t.P, fentes_tete, 0.013) * 0.50), h
+    G.peindre(p, v, 'basalte', (226, 166, 44), 43, 0.5, corps=G.peau('basalte', 43, 0.5, G.ventre_clair, extra=pierreuse), extra=fendue)
+    Y.matieres(p)
+    p.paint(poil_masse=N.fourrure_rat((18, 17, 20), (46, 43, 48), (84, 78, 80), (0, -1.0, 0), 6), etoffe_banniere=Y.banniere(lambda t: E.drap(t, (34, 20, 44), (82, 54, 98), 9, dirt=0.55, worn=0.45, bleach=1.2), Y.PICS, (0.0, 0.665), 0.52, 0.086),
+            metal_fers=acier(0.45, 0.6, 4), metal_tole=lambda t: E.acier(t, (30, 30, 34), (104, 104, 110), 0.55, 0.70, 8, scratch=0.9), metal_laiton=lambda t: E.laiton(t, seed=5, verdigris=0.25), metal_boucle=acier(0.45, 0.6, 4), metal_jante=lambda t: E.acier(t, (40, 41, 46), (150, 152, 158), 0.80, 0.20, 6, scratch=1.0), cuir_ceinture=E.cuir((28, 21, 17), (78, 56, 40), width=0.062, seed=6), cuir_lacet=E.cuir((26, 20, 17), (72, 54, 40), seed=5))
+    p.tile(lueur_lampe=T.Swatch(M.lamp_tile((70, 34, 12), (214, 124, 40), (255, 214, 128), 6), 0.10, 0.20, 0.9, unit=True, shade=1.0))
+    p.finesse('tete_lueur_cristal', 1.25)
+    p.finesse('torse_lueur_cristal', 1.2)
+    p.finesse('bassin_etoffe_banniere', 1.4)
+    return p, Y.etoile(), Y.bouclier_agate()
+
+
 if __name__ == '__main__':
-    B.finir(*{1: un, 2: deux}[CHOICE](), tete=1.50)
+    B.finir(*{1: un, 2: deux, 3: trois}[CHOICE](), tete=1.50)

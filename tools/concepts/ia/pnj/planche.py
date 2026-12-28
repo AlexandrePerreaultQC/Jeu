@@ -85,6 +85,13 @@ FICHES = {
              tete=1.64, rayon=0.46, lampes='0,1.46,-0.62,1.9,1.4,0.30,1.0,0.86;-0.05,1.10,-0.62,1.7,1.0,0.30,1.0,0.86;-0.20,1.62,0.55,1.9,1.1,0.30,1.0,0.86'),
         dict(titre='Le tireur aveugle', mots="Né au fond des galeries, il vise à l'oreille : cristaux cousus sur le bandeau, arc fait des os d'une aile, et ses chauves-souris dorment sur leur perchoir.",
              tete=1.62, rayon=0.46, lampes='0,1.52,-0.66,2.1,1.6,0.64,0.36,1.0;-0.15,1.72,0.42,2.2,1.5,0.64,0.36,1.0;-0.80,1.70,-1.30,3.4,0.7,1.0,0.80,0.70'))),
+    20: dict(nom='Chef gobelin', type='goblin', kind='goblin_chief', arme='mace', decor='stalagmites', instant=2, choix=(
+        dict(titre='Le roi Casserole', mots="Il a mangé toute l'auberge, puis il a mis la cuisine : lustre en couronne, chaudron en cuirasse, nappe en manteau, plaque de cheminée en bouclier.",
+             bouclier=1, tete=1.62, rayon=0.50, lampes='0,1.92,-0.45,2.6,2.0,1.0,0.66,0.28;-0.40,1.05,-0.80,1.8,1.3,1.0,0.42,0.14;0.75,0.95,-0.70,1.7,1.1,1.0,0.50,0.18'),
+        dict(titre='La vieille Amanite', mots="La mère du sous-bois : chapeau grand comme un parapluie, robe de champignons, pipe de racine, et ses petits qui regardent derrière elle.",
+             bouclier=1, tete=1.62, rayon=0.50, lampes='0,1.46,-0.66,2.0,1.5,0.30,1.0,0.86;-0.42,1.10,-0.80,1.7,1.1,0.30,1.0,0.86;0.75,0.95,-0.70,1.8,1.2,0.30,1.0,0.86'),
+        dict(titre='Cœur-de-Géode', mots="Il croque les cristaux de la mine depuis l'enfance, et ils ont fini par percer : couronne, défenses, cœur qui luit. Son rat préféré garde le bouclier.",
+             bouclier=1, tete=1.66, rayon=0.52, lampes='0,1.98,-0.40,2.6,1.7,0.64,0.36,1.0;0.05,1.18,-0.62,1.7,1.5,0.64,0.36,1.0;-0.42,1.05,-0.85,1.7,0.9,0.64,0.36,1.0;0.16,0.72,-0.62,1.3,1.1,1.0,0.62,0.26'))),
 }
 
 
