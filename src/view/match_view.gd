@@ -309,6 +309,11 @@ func _on_dashed(id: int, dir: Vector3) -> void:
 		_fighters[id].play_dash(dir)
 
 
+## Un combattant ou un habitant, tel qu'on le voit ; null pour moi, une bête ou un absent.
+func _person_of(id: int) -> FighterView:
+	return _fighters[id] if _fighters.has(id) else _creatures.person(id)
+
+
 ## Le corps d'un combattant, pour les effets qui s'y accrochent ; null si on ne le voit pas.
 func _body_of(id: int) -> Node3D:
 	if id == _client.my_id:
@@ -317,9 +322,10 @@ func _body_of(id: int) -> Node3D:
 
 
 func _on_hurt(id: int, by: int, _amount: float) -> void:
-	if by == 0: # la brume : un sursaut, ni éclat ni secousse
-		if _fighters.has(id):
-			_fighters[id].play_hurt()
+	if by == 0: # la brume, une plaie : un sursaut, ni éclat ni secousse
+		var struck := _person_of(id)
+		if struck != null:
+			struck.play_hurt()
 		return
 	_feel("hit", id, by)
 
@@ -360,17 +366,18 @@ func _feel(kind: String, id: int, by: int) -> void:
 	var from := _where(by)
 	var at := _where(id)
 	var mine := id == _client.my_id
+	var struck := _person_of(id)
 	if mine:
 		_kick = kind
 		_kick_time = 0.0
 		_kick_heft = heft
 		_kick_from = from
-	elif _fighters.has(id):
+	elif struck != null:
 		# La garde a déjà son geste et ses étincelles : on n'ajoute que le recul.
 		if data.burst.is_empty():
-			_fighters[id].kick(kind, from, heft)
+			struck.kick(kind, from, heft)
 		else:
-			_fighters[id].play_hurt(kind, from, heft)
+			struck.play_hurt(kind, from, heft)
 	if not data.burst.is_empty() and at != Vector3.INF:
 		_burst(kind, id, at, from)
 	var dealt := by == _client.my_id
@@ -447,6 +454,9 @@ func _fall_player() -> void:
 			"heading": 0.0 if heading == null else heading, "armor": _client.me.armor,
 			"boots": _client.me.get("boots", 0), "mount": _horse_shown.get_slice("/", 0),
 			"look": Cosmetics.encode(_mine)})
+	var velocity: Variant = _player.get("velocity")
+	corpse.stand_in(_player.body().global_transform, _pose, Vector3.ZERO if velocity == null else velocity,
+			_kick_from if _kick != "" else Vector3.INF)
 	corpse.play_death()
 	_anim.stop()
 	_kick = ""
@@ -592,6 +602,8 @@ func _update_player(delta: float) -> void:
 	_update_kick(delta)
 	motion.fill(_pose)
 	_anim.apply(_pose, motion)
+	if FighterView.stands(_held_weapon):
+		motion.plant(_pose, FighterView.butt_of(_held.mesh))
 	_player.body().pose(_pose)
 	_update_shield(_player.shield_anchor() if _player.has_method("shield_anchor") else null)
 	_update_body()

@@ -7,6 +7,7 @@ extends RefCounted
 
 const Body := preload("res://src/view/body_parts.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
+const BodyRig := preload("res://src/view/body_rig.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Gaits := preload("res://src/view/gaits.gd")
 const Spring := preload("res://src/view/spring.gd")
@@ -109,9 +110,11 @@ const RIDE_GUESS := {"paces": [[7.0, "gallop"], [3.0, "trot"], [0.0, "walk"]], "
 ## baissée, rad), lead (il se pose d'avance du chemin que le corps fera en tant de secondes) ; hurry :
 ## le pas presse d'autant par rad/s, pour que le pied ne soit jamais semé ; most : jamais plus de
 ## travers (rad) ; weight : le poids passe sur l'autre jambe (m) ; hips : le bassin garde cette part
-## du retard des pieds ; below : seulement sous cette allure (m/s).
+## du retard des pieds ; below : seulement sous cette allure (m/s) ; other : l'autre pied commence s'il est
+## plus de travers d'autant (rad) ; ahead : le pas devance le corps d'au plus tant (rad) ; release : en
+## marchant, les pieds reviennent droit à cette vitesse (par seconde).
 const PIVOT := {"slack": 0.50, "seconds": 0.26, "lift": 0.075, "toe": -0.30, "lead": 0.12, "hurry": 0.45, "most": 1.1,
-		"weight": 0.035, "hips": 0.5, "below": 0.6}
+		"weight": 0.035, "hips": 0.5, "below": 0.6, "other": 0.05, "ahead": 0.4, "release": 14.0}
 ## Sur une pente (m par m, footing.gd) : les pieds la suivent jusqu'à « most », le bassin descend de
 ## cette part (give) vers le plus bas des deux, et le buste se penche vers le haut de la côte (lean).
 const SLOPE := {"most": 0.65, "give": 0.85, "lean": 0.35, "smooth": 12.0}
@@ -120,6 +123,9 @@ const SLOPE := {"most": 0.65, "give": 0.85, "lean": 0.35, "smooth": 12.0}
 ## garde. Boiter : sur la jambe raide, le corps descend (dip, m) et se penche (lurch, rad), et ce pied se
 ## pose moins loin devant (short, m).
 const BEAR := {"hips": 0.3, "back": 0.2, "plumb": 0.85, "calm": 0.45, "dip": 0.05, "lurch": 0.12, "short": 0.09}
+## Une lance portée debout touche le sol : clear : son talon passe à tant du sol en marche (m) ; near : à
+## l'arrêt, il s'y pose s'il en est à moins (m) ; upright : à partir de quand elle est debout (cosinus).
+const BUTT := {"clear": 0.07, "near": 0.16, "upright": [0.7, 0.9]}
 ## Jupes, manteaux et capes : ils traînent avec la vitesse (drag, m par m et par m/s), un départ ou un arrêt
 ## les lance (kick, par m/s gagné ou perdu), puis leur ressort (spring.gd : quick, loose) les ramène ; most :
 ## au plus.
@@ -248,7 +254,7 @@ func advance(delta: float, now: Dictionary) -> void:
 func _turn_feet(delta: float, turn: float, planted: bool) -> void:
 	if not planted:
 		for i in 2:
-			_pivot[i] = lerpf(_pivot[i], 0.0, 1.0 - exp(-delta * 14.0))
+			_pivot[i] = lerpf(_pivot[i], 0.0, 1.0 - exp(-delta * float(PIVOT.release)))
 			_pivot_step[i] = -1.0
 		return
 	var most := float(PIVOT.most)
@@ -257,7 +263,7 @@ func _turn_feet(delta: float, turn: float, planted: bool) -> void:
 		_pivot_from[i] = clampf(_pivot_from[i] - turn * delta, -most, most)
 	if _pivot_step[0] < 0.0 and _pivot_step[1] < 0.0:
 		var first := 0 if turn > 0.0 else 1
-		if absf(_pivot[1 - first]) > absf(_pivot[first]) + 0.05:
+		if absf(_pivot[1 - first]) > absf(_pivot[first]) + float(PIVOT.other):
 			first = 1 - first
 		if absf(_pivot[first]) > float(PIVOT.slack):
 			_pivot_step[first] = 0.0
@@ -266,7 +272,7 @@ func _turn_feet(delta: float, turn: float, planted: bool) -> void:
 		if _pivot_step[i] < 0.0:
 			continue
 		_pivot_step[i] += delta / float(PIVOT.seconds) * (1.0 + absf(turn) * float(PIVOT.hurry))
-		var ahead := clampf(turn * float(PIVOT.lead), -0.4, 0.4)
+		var ahead := clampf(turn * float(PIVOT.lead), -float(PIVOT.ahead), float(PIVOT.ahead))
 		_pivot[i] = lerpf(_pivot_from[i], ahead, smoothstep(0.0, 1.0, _pivot_step[i]))
 		if _pivot_step[i] >= 1.0:
 			_pivot_step[i] = -1.0
@@ -299,9 +305,25 @@ func stand(p: BodyPose) -> void:
 		p.foot_turn[i] = (tilt * Basis.from_euler(p.foot_turn[i], EULER_ORDER_XYZ)).get_euler(EULER_ORDER_XYZ)
 		low = minf(low, rise)
 	low *= float(SLOPE.give)
-	p.hips_at.y += low
-	for i in 2: # bras et arme descendent avec le buste
-		p.hands[i].y += low
+	p.hips_at.y += low # les bras et l'arme suivent : ils sont vus du buste
+
+
+## Une arme portée debout, à « butt » mètres sous la main : son talon se pose au sol à l'arrêt et s'en écarte
+## en marche, au lieu de passer dessous ou de flotter. La main la tient un peu plus haut ou plus bas (slide).
+func plant(p: BodyPose, butt: float) -> void:
+	if p.ride:
+		return
+	var trunk := BodyRig.trunk(p.hips_at, p.chest)
+	var down := trunk.basis * p.weapon.z
+	var k := smoothstep(float(BUTT.upright[0]), float(BUTT.upright[1]), -down.y) * (1.0 - air) * (1.0 - swim)
+	if k <= 0.0:
+		return
+	var end := trunk * p.hands[1] + down * (butt + p.slide)
+	var moving := minf(gait, 1.0)
+	var low := rise_at(end) + float(BUTT.clear) * moving - end.y
+	if low < 0.0:
+		low *= (1.0 - smoothstep(float(BUTT.near) * 0.5, float(BUTT.near), -low)) * (1.0 - moving)
+	p.slide += low / down.y * k
 
 
 ## La pente qu'il suit : montée vers la droite et vers l'arrière (m par m), bosse sous lui (m).
