@@ -13,6 +13,7 @@ const Rules := preload("res://src/game/rules.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
 const FolkLooks := preload("res://src/view/folk_looks.gd")
+const Bearing := preload("res://src/view/bearing.gd")
 const Glow := preload("res://src/view/breed_looks.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const LootView := preload("res://src/view/loot_view.gd")
@@ -79,7 +80,7 @@ func _test_data() -> void:
 			_check(not models.has(line.model), "%s : modèle donné deux fois" % line.model)
 			models[line.model] = kind
 			_check(not line.has("weapon") or Rules.WEAPONS.has(line.weapon), "%s : réservé à une arme inconnue" % line.model)
-	for model: String in FolkLooks.LOOKS:
+	for model: String in FolkLooks.LOOKS.merged(Bearing.BEARINGS):
 		_check(models.has(model), "%s : réglages sans personne" % model)
 	for kind: String in Catalog.KINDS:
 		if Catalog.is_resident(kind):
