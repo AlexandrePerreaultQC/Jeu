@@ -301,7 +301,42 @@ class Etoffe:
         t = self.V[col] + np.clip(v, -1, 1) * step_v
         if self.closed:
             t = t[:, :1] + (t - t[:, :1] + self.wide / 2) % self.wide - self.wide / 2
-        return (s * w).sum(1), (t * w).sum(1)
+        s, t = (s * w).sum(1), (t * w).sum(1)
+        return s, self._flank(Q, t) if self.flanks else t
+
+    flanks = False                                             # vrai : un vêtement de buste cousu à ses manches
+
+    def even_rows(self, sides=(1.08, 2.08), top=(1.41, 1.36)):
+        """Refait S sur les flancs d'un vêtement de buste. Ses rangs y viennent du dessus de l'épaule, un
+        chemin plus long que devant : un motif en rangs y plongerait d'un coup. S y va, à la même hauteur,
+        de sa valeur devant à sa valeur derrière (sides : angles), jusque sous l'aisselle (top)."""
+        a, y, S = np.arctan2(self.P[..., 0], -self.P[..., 2]), self.P[..., 1], np.array(self.S, float)
+        grid = np.linspace(float(y.min()), top[0] + 0.02, 140)
+        for s in (1, -1):
+            b, ends = a * s, []
+            for c in sides:
+                k = np.abs(b - c) < 0.11
+                w = np.exp(-((grid[:, None] - y[k][None]) / 0.010) ** 2) + 1e-9
+                ends.append((w * S[k][None]).sum(1) / w.sum(1))
+            t = np.clip((b - sides[0]) / (sides[1] - sides[0]), 0, 1)
+            aim = np.interp(y, grid, ends[0]) * (1 - t) + np.interp(y, grid, ends[1]) * t
+            w = L.step(sides[0] - 0.12, sides[0] + 0.04, b) * L.step(sides[1] + 0.12, sides[1] - 0.04, b) * L.step(*top, y)
+            S += w * (aim - S)
+        self.S = S.astype(np.asarray(self.S).dtype)
+
+    def _flank(self, Q, v):
+        """V sous les bras : là l'étoffe est pincée, ses colonnes se serrent et un motif y ferait des
+        rayures. Sur les flancs, V suit donc l'angle autour du corps."""
+        if not hasattr(self, '_front'):
+            ring = self.P[int(np.argmin(np.abs(self.P[:, :, 1].mean(1) - 1.20)))]
+            a = np.arctan2(ring[:, 0], -ring[:, 2])
+            self._front = float(self.V[int(np.argmin(np.abs(a)))])
+            self._way = np.sign((self.V[int(np.argmin(np.abs(a - 0.6)))] - self._front + self.wide / 2) % self.wide - self.wide / 2)
+        a = np.arctan2(Q[:, 0], -Q[:, 2])
+        side = L.step(0.75, 1.20, np.abs(a)) * L.step(math.pi - 0.45, math.pi - 0.90, np.abs(a))
+        w = side * L.step(1.41, 1.34, Q[:, 1]) * L.step(0.96, 1.08, Q[:, 1])
+        off = self._front + a * self._way * self.wide / math.tau - v
+        return v + w * ((off + self.wide / 2) % self.wide - self.wide / 2)
 
     def spot(self, y, angle=0.0, center=(0.0, 0.0)):
         """(S, V) du point de l'étoffe à la hauteur y, vu sous cet angle (0 : devant, + : côté +x)."""
@@ -310,7 +345,8 @@ class Etoffe:
         d = np.abs((a - angle + math.pi) % math.tau - math.pi) * 0.15 + np.abs(P[:, 1] - y)
         i = int(np.argmin(d))
         m = self.P.shape[1]
-        return float(self.S.reshape(-1)[i]), float(self.V[i % m])
+        v = np.array([self.V[i % m]])
+        return float(self.S.reshape(-1)[i]), float((self._flank(P[i:i + 1], v) if self.flanks else v)[0])
 
     def hem_at(self, t, up=0.0, row=-1):
         """S du bord (l'ourlet, ou une autre rangée) en face de chaque point peint, remonté de up :

@@ -22,6 +22,7 @@ PIT = 0.011                               # l'éventail tourne un peu sous le ba
 HEAD = (0.20, 1.0)                        # entre ces parts de l'éventail, la manche passe de l'épaule du vêtement à la rondeur du bras
 SERRE = 0.11                              # sur cette longueur sous l'aisselle, la manche est serrée entre le bras et le corps (m)
 TENU = 0.80                               # jusqu'à cette part de l'éventail, le dessus de l'épaule est épinglé
+PLONGE = (0.009, 0.55)                    # passé la couture, l'étoffe du buste plonge à son tour sous la manche : longueur (m), pente
 ECART = 0.010                             # la tête de manche ne s'écarte pas plus d'un arrondi régulier : l'étoffe du buste peut finir court ou en plis (m)
 
 
@@ -229,6 +230,21 @@ def sleeve(hole, build, radii, to=-0.462, ease=0.14, stretch=1.14, fabric='laine
     out.row = lambda y: int(np.argmin(np.abs(out.axis[:, 1] - y)))
     out.seam = ring                                                # la couture, où sa maille reste fine
     return out
+
+
+def sunk(ob, hole, depth=0.0):
+    """Passé la couture (depth), l'étoffe du buste plonge en pente douce sous la manche, dont le haut fait
+    de même dessous : les deux se croisent, sans jour ni marche, d'où qu'on regarde."""
+    v = L.points(ob).astype(float)
+    for s in (np.array([1.0, 1, 1]), np.array([-1.0, 1, 1])):
+        w = v * s - hole.c
+        past = w @ hole.a - depth
+        w = w - (w @ hole.a)[:, None] * hole.a
+        far = np.interp(np.arctan2(w @ hole.up, w @ hole.front) % math.tau, hole.t, hole.far, period=math.tau)
+        r = np.linalg.norm(w, axis=1)
+        on = (past > 0) & (past < 0.03) & (r < far + 0.035)
+        v[on] -= (w[on] / np.maximum(r[on], 1e-6)[:, None] * (past[on] * PLONGE[1])[:, None]) * s
+    L.set_points(ob, v)
 
 
 def turned_in(ob, hole, depth=0.0, deep=0.010):

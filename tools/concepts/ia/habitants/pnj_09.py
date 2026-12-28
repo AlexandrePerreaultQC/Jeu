@@ -369,7 +369,7 @@ def guetteuse(draft, out):
     hd = h.head
     sel = ((106, 84, 58), (164, 138, 102), (208, 186, 146))
     h.visage(red=0.75, freckles=0.45, tired=0.25, spots=0.25, brows=(98, 74, 50), brow_size=1.15, look=(0.14, 0.02), eyes=dict(iris=((112, 134, 138), (62, 84, 92), (142, 138, 108)), red=0.20))
-    Q.hair(h, 'tete', sel, line=[(-20, 30), (30, 48), (60, 62), (100, 66)], thick=5, length=0.046, gap=0.0125, size=0.0088, curl=0.004, sway=0.4, tris=300, style='raie', part=6, want=lambda v: (lambda x, y, z: (z > 30) & (np.hypot(x / 55, (y + 8) / 77) < 1))(*hd.local(v)))
+    Q.hair(h, 'tete', sel, line=[(-20, 30), (30, 48), (60, 62), (100, 66)], thick=5, length=0.046, gap=0.0125, size=0.0088, curl=0.004, sway=0.4, tris=300, style='raie', part=6, want=lambda v: (lambda x, y, z: (z > 22) & (np.hypot(x / 62, (y + 8) / 90) < 1))(*hd.local(v)))
     capuche, bord = Q.hood(h, 'poil_ras', opening=(63.0, 84.0, -8.0), thick=12.0, back=20.0, low=-156.0, tris=1500, folds=0.5, seed=5)
     D.fur(h, 'tete', 'bord_capuche', bord, 0.0135, ARGENTE, way=(0, -0.35, 0), rows=(-0.2, 0.7, 1.6), back=0, teeth=0.0130, length=1.9, out=0.55, seed=7)
     h.hands('poing', 'poing', bar=0.0145, bar_left=0.0165, red=0.7, veins=0.5, dirt=0.2)

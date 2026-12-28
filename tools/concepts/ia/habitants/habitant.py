@@ -118,6 +118,7 @@ class Habitant:
         self.face = dict(face or {})
         self.head = V.Head(self.face, step=0.0015 * self.step, chest=A.torso_table({**self.b, 'cap': 0.0, 'shoulders': 0.0, 'deltoid': 0.0}), **{'scale': 1.12 if self.b['sex'] == 'f' else 1.17, 'eye_y': 1.668, **(head or {})})
         self.absent = set()                   # pièces qui n'existent pas (« pied_g » : jambe de bois)
+        self.hems = []                        # hauteurs de leurs ourlets
         self.worn = []                        # étoffes portées, de dessous en dessus
         self.draped = []                      # nappes posées sur les épaules (drapes.sheet) : (étoffe, vêtements dessous)
         self.sleeves = set()                  # noms des objets de manche déjà en place
@@ -560,19 +561,24 @@ class Habitant:
         """Trace les emmanchures d'un vêtement (x : leur distance au milieu du corps) et fait passer son
         étoffe par la couture, une fois pour toutes ; arm_cloth y coud les manches."""
         if not hasattr(cloth, 'sewn'):
+            cloth.even_rows()
             cloth.hole = Co.armhole(cloth, x or self.seam_x())
             cloth.sewn = Co.conform(cloth, cloth.hole)
+            cloth.flanks = cloth.sewn.flanks = cloth.closed
         self.sewn = cloth.sewn
         return cloth.sewn
 
-    def cut_armholes(self, obs, hole, depth=0.0):
-        """Retire de ces objets le bout des épaules, passé la couture (depth) ; le bord rentre dessous,
-        l'envers s'arrête avant."""
+    def cut_armholes(self, obs, hole, depth=0.0, sewn=True):
+        """Retire de ces objets le bout des épaules, passé la couture (depth). sewn : l'étoffe plonge
+        d'abord sous la manche ; sinon son bord se voit et rentre à angle droit. L'envers s'arrête avant."""
         for ob in obs:
             inner = ob.name.endswith('_envers')
-            maille.clip(ob, lambda v: hole.kept(v, depth - 0.008 * inner))
+            past = Co.PLONGE[0] if sewn and not inner else 0.0
+            maille.clip(ob, lambda v: hole.kept(v, depth + past - 0.008 * inner))
+            if past:
+                Co.sunk(ob, hole, depth)
             if not inner:
-                Co.turned_in(ob, hole, depth)
+                Co.turned_in(ob, hole, depth + past)
 
     def armholes(self, cloth, name, inside=0.012):
         """Les emmanchures d'un vêtement sans manches (ses objets du buste dont le nom commence par name),
@@ -580,7 +586,7 @@ class Habitant:
         laine."""
         if not hasattr(cloth, 'hole'):
             hole = cloth.hole = Co.armhole(cloth, self.seam_x() - inside)
-            self.cut_armholes([ob for ob in self.pieces['torse'] if ob.name.startswith(name)], hole)
+            self.cut_armholes([ob for ob in self.pieces['torse'] if ob.name.startswith(name)], hole, sewn=False)
         return [(cloth.hole.ring * s, cloth.hole.a * s) for s in (np.array([1.0, 1, 1]), np.array([-1.0, 1, 1]))]
 
     def garment(self, cloth, mat, tris=(2600, 2600), waist=0.945, name='tunique', hem=0.016, collar=0.012, hem_mat=None, collar_mat=None, inside=0.05, plug=True, lined=True, show=None, deep=1.415, holes=True):
@@ -594,16 +600,19 @@ class Habitant:
             cloth = self.sew(cloth, None if holes is True else holes)
             hole = cloth.hole
             if show is None:                  # ce qui est porté dessous s'arrête avant la couture
-                self.cut_armholes([ob for ob in self.pieces['torse'] if ob.name.startswith(tuple(self.clothes) or '?')], hole, -0.012)
+                self.cut_armholes([ob for ob in self.pieces['torse'] if ob.name.startswith(tuple(self.clothes) or '?')], hole, -0.012, sewn=False)
             fine = lambda v: np.where(hole.near(v) < 0.016, 0.10, np.where(hole.near(v) < 0.030, 0.4, 1.0))
         w = cloth.row(waist)
         n = len(cloth.P)
         self.clothes.append(name)
+        low = float(cloth.P[-1, :, 1].mean())
+        deep_lining = 0.055 if any(y < low + 0.03 for y in self.hems) else 0.24      # une autre jupe dépasse dessous : on ne voit que le bas de l'envers
+        self.hems.append(low)
         self.recipes['fond_ombre'] = lambda t: (np.tile(np.array([74, 60, 52], F), (len(t), 1)), np.zeros(len(t), F))
         self.dense['fond_ombre'] = 0.2
         if show is not None:                  # vêtement de dessous : seulement son col, et sa jupe sous show
             if show:
-                self.skirt(cloth, name, mat, tris[1], (cloth.row(show), n - 1), lined)
+                self.skirt(cloth, name, mat, tris[1], (cloth.row(show), n - 1), lined, deep_lining)
                 self.pieces['bas'] += maille.hemmed(self.made(cloth, 'bas'), cloth.hem(name + '_ourlet', hem_mat or mat, 'low', hem, inside)) if hem else []
             if collar:
                 high = cloth.object(name + '_haut', mat, tris[0] or 420, rows=(0, cloth.row(deep)))
@@ -616,7 +625,7 @@ class Habitant:
             self.pieces[up] += cloth.object(name, mat, sum(tris) if w <= 1 else tris[0], weight=fine)
         else:
             self.pieces['torse'] += cloth.object(name + '_buste', mat, tris[0], rows=(0, w + 2), weight=fine)
-            self.skirt(cloth, name, mat, tris[1], (w - 2, n - 1), lined)
+            self.skirt(cloth, name, mat, tris[1], (w - 2, n - 1), lined, deep_lining)
         if fine is not None:
             self.cut_armholes([ob for ob in self.pieces[up] if ob.name.startswith(name) and not ob.name.endswith('_jupe')], hole)
         if collar:
@@ -628,14 +637,16 @@ class Habitant:
 
     def skirt(self, cloth, name, mat, tris, rows, lined=True, deep=0.24):
         """La jupe d'un vêtement. Son envers ne monte que de deep au-dessus de l'ourlet : plus haut,
-        un fond sombre arrête le regard."""
+        un fond sombre arrête le regard, ou la jupe de dessous."""
         obs = cloth.object(name + '_jupe', mat, tris, rows=rows, back=0.003 if lined else 0.0, lining=mat + '_envers')
         self.pieces['bas'] += obs
         if not lined:
             return
         self.inside(mat)
         y = float(cloth.P[-1, :, 1].mean()) + deep
-        if cloth.closed and cloth.P[rows[0], :, 1].mean() > y + 0.08:
+        if cloth.closed and deep < 0.10:
+            maille.clip(obs[1], lambda v: y - v[:, 1])
+        elif cloth.closed and cloth.P[rows[0], :, 1].mean() > y + 0.08:
             maille.clip(obs[1], lambda v: y - v[:, 1])
             self.pieces['bas'] += cloth.plug(name + '_ombre', 'fond_ombre', -0.02, row=cloth.row(y - 0.012), step=4, off=0.0034, below=True)
 

@@ -412,7 +412,7 @@ def bascinet(h, mat='metal_casque', line=(40.0, 30.0, -58.0), cheek=(0.98, 1.16)
     """Bacinet ouvert, forgé d'une pièce : le timbre, en pointe et à arête, descend sur les joues et la
     nuque. line : bord au front, au bord des yeux, sur la nuque (mm) ; cheek : angles (rad) où le bord
     tombe vers la mâchoire ; peak : hauteur et recul de la pointe ; half : demi-largeur, avant, arrière.
-    Rend le bord et cachee(points), positif pour ce que le casque couvre."""
+    Rend le bord et cachee(points, side), vrai pour ce que le casque couvre ; side : marge (rad) derrière la joue, qu'on voit de biais."""
     hd = h.head
     brow_y = 36.0
 
@@ -455,9 +455,10 @@ def bascinet(h, mat='metal_casque', line=(40.0, 30.0, -58.0), cheek=(0.98, 1.16)
         K.dome(bag, trim, p, n, 0.0050, 0.7, 7, 1)
     h.add('tete', bag, name + '_bord', 60)
 
-    def hidden(v):
+    def hidden(v, side=0.0):
         q, y, _ = Q.around(hd, np.asarray(v, float))
-        return y > edge(q) + 8
+        b = np.abs((q + math.pi) % math.tau - math.pi)
+        return y > edge(np.maximum(b - side, 0)) + 8
     return G[-1], hidden
 
 
@@ -545,7 +546,7 @@ def spaulder(bag, mat, rim='metal_garde', lames=4, center=(-0.022, -0.020, 0.0),
         rows = [(a, off), ((a + b) / 2, off + 0.0025), (b - 0.06, off + 0.0035), (b, off + flare)]
         w = 1.0 - 0.10 * abs(j - 1.0)
         G = np.array([[at(q, p * w, o) for p in phi] for q, o in rows])
-        shell(bag, mat, G, 0.0032, rim if j in (0, lames - 1) else None, 0.0030, C + np.array([0, -0.03, 0]))
+        shell(bag, mat, G, 0.0032, rim if j == lames - 1 else None, 0.0030, C + np.array([0, -0.03, 0]))
         if rivet and j:
             for p in (-half * 0.84 * w, half * 0.84 * w):
                 e = at(cuts[j] - 0.02, p, off + 0.0035)
