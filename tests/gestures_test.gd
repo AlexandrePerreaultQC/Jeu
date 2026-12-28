@@ -12,6 +12,8 @@ const BodyPose := preload("res://src/view/body_pose.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
 const Collapse := preload("res://src/view/collapse.gd")
 const Gaits := preload("res://src/view/gaits.gd")
+const Bearing := preload("res://src/view/bearing.gd")
+const CreaturesView := preload("res://src/view/creatures_view.gd")
 const Folk := preload("res://src/creatures/folk.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
@@ -68,6 +70,7 @@ func _run() -> void:
 	_steps()
 	_walk()
 	_gaits()
+	_bearings()
 	_turns()
 	_slopes()
 	_held()
@@ -202,6 +205,55 @@ func _gaits() -> void:
 					_check(_rig.neck.global_position.y > 1.1, "%s : tête à %.2f m" % [what, _rig.neck.global_position.y])
 				last = now
 				feet = pose.feet.duplicate()
+
+
+## Le maintien de chacun (bearing.gd) et son arme : ses bras arrivent où il le demande, aucune main ne saute,
+## une lance ou un bâton ne passe pas sous le sol et n'y glisse pas quand il est posé, et il ne reste rien du
+## maintien quand il se bat.
+func _bearings() -> void:
+	for kind: String in Folk.LOOKS:
+		var stats: Dictionary = Catalog.KINDS[kind]
+		for breed in Folk.of(kind).size():
+			var view: FighterView = CreaturesView.make(kind)
+			root.add_child(view)
+			view.set_process(false)
+			view.setup({"id": 1, "kind": kind, "breed": breed, "weapon": stats.get("archer", stats.get("weapon", "fists")),
+					"armor": stats.get("armor", 0), "shield": stats.get("shield", 0)})
+			var who: String = Folk.of(kind)[breed].model
+			for act: Array in [["à l'arrêt", 0.0, 13.0], ["en marche", 1.3, 3.0], ["en course", 6.0, 1.5], ["qui s'arrête", 0.0, 2.0]]:
+				_carries_on(view, "maintien « %s » %s" % [who, act[0]], act[1], act[2])
+			view.anim._alert = 9.0
+			for frame in 40:
+				view._animate(1.0 / 30.0)
+			var fighting := view._pose.hands.duplicate()
+			view.set("_bearing", null)
+			view._animate(0.0)
+			for i in 2:
+				_check(fighting[i].distance_to(view._pose.hands[i]) < 0.01, "maintien « %s » : il en garde quelque chose en se battant" % who)
+			view.free()
+
+
+func _carries_on(view: FighterView, what: String, speed: float, seconds: float) -> void:
+	view._speed = speed
+	var last: Array[Vector3] = []
+	var foot := Vector3.UP
+	for frame in int(seconds * 30.0):
+		view._animate(1.0 / 30.0)
+		var trunk := view._rig.chest.transform
+		var hands: Array[Vector3] = []
+		for i in 2:
+			hands.append(view._rig.arms[i].transform * view._rig.elbows[i].transform * view._rig.wrists[i].position)
+			if i == 1 or view._pose.grip_k == 0.0:
+				var gap := hands[i].distance_to(view._pose.hands[i])
+				_check(gap < NEAR, "%s : main %d à %.2f m de là où elle doit être" % [what, i, gap])
+			_check(last.is_empty() or hands[i].distance_to(last[i]) < 0.16 + speed * 0.015, "%s : main %d saute" % [what, i])
+		last = hands
+		var end := trunk * view._rig.arms[1].transform * view._rig.elbows[1].transform * view._rig.hand.transform * Vector3(0, 0, view._butt)
+		_check(end.y > -0.02, "%s : l'arme passe à %.2f m sous le sol" % [what, -end.y])
+		if frame > 20 and end.y < 0.005 and foot.y < 0.005: # posé au sol, il y reste
+			var slid := absf(end.z - foot.z - speed / view.scale.y / 30.0)
+			_check(slid < 0.02, "%s : le bout posé glisse de %.3f m" % [what, slid])
+		foot = end
 
 
 ## Tourner sur place : un pied posé ne glisse pas, l'autre se lève seul pour se remettre droit, et

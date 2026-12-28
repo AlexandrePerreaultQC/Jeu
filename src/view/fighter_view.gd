@@ -31,6 +31,9 @@ const DEATH_SECONDS := 5.0
 ## blend : secondes pour quitter la roulade ou la selle ; long : demi-longueur du corps couché (m) ;
 ## sink : à la fin, il s'enfonce (m/s).
 const DEAD := {"slide": 0.16, "slide_most": 1.1, "stop": 5.0, "step": 0.35, "blend": 0.15, "long": 0.6, "sink": 0.6}
+## Une lance debout touche le sol : clear : son talon passe à tant du sol en marche (m) ; near : à l'arrêt,
+## il s'y pose s'il en est à moins (m) ; upright : à partir de quand elle est debout (cosinus).
+const BUTT := {"clear": 0.07, "near": 0.16, "upright": [0.7, 0.9]}
 const SNAP_DISTANCE := 8.0
 ## Grand saut vu de loin : le serveur le compte comme s'il finissait à plat, mais sur un toit ou
 ## une butte il s'est reposé avant. À plus de « below » m sous le plus haut, il devrait tomber
@@ -73,6 +76,7 @@ var _head: MeshInstance3D
 var _far: MeshInstance3D
 var _hand: Node3D
 var _weapon_node: MeshInstance3D
+var _butt := 0.0 ## m : de la main au talon de l'arme
 var _lute: MeshInstance3D  ## l'instrument tenu à deux mains pendant qu'il joue
 var _swoosh: MeshInstance3D
 var _body: StaticBody3D
@@ -482,6 +486,7 @@ func _animate(delta: float) -> void:
 			_kick = ""
 	_motion.fill(_pose)
 	anim.apply(_pose, _motion)
+	_plant()
 	_settle(delta)
 	_rig.pose(_pose)
 	var playing := anim.playing_now()
@@ -525,6 +530,24 @@ func _animate(delta: float) -> void:
 		_hurt -= delta
 		if _hurt <= 0.0:
 			Flash.light(_meshes, false)
+
+
+## Une lance portée debout : son talon se pose au sol à l'arrêt et s'en écarte en marche, au lieu de passer
+## dessous ou de flotter. La main la tient un peu plus haut ou plus bas (slide).
+func _plant() -> void:
+	if _butt <= 0.0 or _pose.ride:
+		return
+	var trunk := BodyRig.trunk(_pose.hips_at, _pose.chest)
+	var down := trunk.basis * _pose.weapon.z
+	var k := smoothstep(float(BUTT.upright[0]), float(BUTT.upright[1]), -down.y) * (1.0 - _motion.air) * (1.0 - _motion.swim)
+	if k <= 0.0:
+		return
+	var end := trunk * _pose.hands[1] + down * (_butt + _pose.slide)
+	var moving := minf(_motion.gait, 1.0)
+	var low := _motion.rise_at(end) + float(BUTT.clear) * moving - end.y
+	if low < 0.0:
+		low *= (1.0 - smoothstep(float(BUTT.near) * 0.5, float(BUTT.near), -low)) * (1.0 - moving)
+	_pose.slide += low / down.y * k
 
 
 ## Ce qui s'ajoute à la pose avant qu'elle n'atteigne les os (resident_view.gd).
@@ -645,6 +668,7 @@ func _set_weapon(value: String) -> void:
 		return
 	weapon = value
 	_weapon_node.mesh = _weapon_mesh(value)
+	_butt = _weapon_node.mesh.get_aabb().end.z if _weapon_node.mesh != null else 0.0
 
 
 ## L'arme telle que cette personne la tient ; pull : de combien la corde d'un arc est tirée (m).

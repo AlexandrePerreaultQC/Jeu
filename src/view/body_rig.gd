@@ -19,6 +19,8 @@ const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac", "hips
 ## La silhouette « femme » : pièces « …_f » et bras un peu plus fins.
 const SLIM := Vector3(0.88, 1.0, 0.9)
 const SLANT := 0.42      ## de combien, au plus, un manche passe en biais dans la paume (rad)
+const WRIST_PASSES := 4    ## au plus, pour que la main d'un poignet qui plie arrive à WRIST_NEAR (m) de sa place
+const WRIST_NEAR := 0.004
 const RIDER_KNEE := 0.95 ## pli du genou en selle (rad)
 const RIDER_HEEL := 0.70 ## le pied reste presque à plat, talon bas (rad)
 
@@ -260,9 +262,16 @@ func _pose_arm(i: int, target: Vector3, pole: Vector3, haft: Vector3, grip: floa
 	_aim_arm(i, target, _fore, pole)
 	var closed := _closed_fist(i, haft, grip)
 	if _wrist > 0.0:
-		for pass_ in 2:
-			_aim_arm(i, target - closed.x * _side(i) * _wrist, _fore - _wrist, pole)
+		# Le poing tourne avec l'avant-bras, qui vise selon où est le poing : on s'en approche, à mi-chemin
+		# à chaque fois pour ne pas passer d'un côté à l'autre.
+		var out := closed.x * _side(i) * _wrist
+		for pass_ in WRIST_PASSES:
+			_aim_arm(i, target - out, _fore - _wrist, pole)
 			closed = _closed_fist(i, haft, grip)
+			var now := closed.x * _side(i) * _wrist
+			if now.distance_squared_to(out) < WRIST_NEAR * WRIST_NEAR:
+				break
+			out = (out + now).normalized() * _wrist
 	_set_wrist(i, (arms[i].basis * elbows[i].basis).transposed() * closed)
 
 

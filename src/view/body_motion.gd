@@ -279,7 +279,7 @@ func stand(p: BodyPose) -> void:
 		return
 	var still := (1.0 - minf(gait / 1.2, 1.0)) * (1.0 - air)
 	for i in 2:
-		var by := _pivot[i] * still
+		var by := pivot(i)
 		p.feet[i] = p.feet[i].rotated(Vector3.UP, by)
 		p.foot_turn[i].y += by
 		p.hips.y += by * 0.5 * float(PIVOT.hips)
@@ -290,12 +290,11 @@ func stand(p: BodyPose) -> void:
 			p.hips_at.x += float(PIVOT.weight) * up * (1.0 if i == 0 else -1.0)
 	if _slope.length_squared() < 0.0004 or air >= 1.0:
 		return
-	var side := clampf(_slope.x, -float(SLOPE.most), float(SLOPE.most)) * (1.0 - air)
-	var rear := clampf(_slope.y, -float(SLOPE.most), float(SLOPE.most)) * (1.0 - air)
-	var tilt := Basis(Quaternion(Vector3.UP, Vector3(-side, 1.0, -rear).normalized()))
+	var climb := _climb()
+	var tilt := Basis(Quaternion(Vector3.UP, Vector3(-climb.x, 1.0, -climb.y).normalized()))
 	var low := 0.0
 	for i in 2:
-		var rise := side * p.feet[i].x + rear * p.feet[i].z + _slope.z * (1.0 - air)
+		var rise := rise_at(p.feet[i])
 		p.feet[i].y += rise
 		p.foot_turn[i] = (tilt * Basis.from_euler(p.foot_turn[i], EULER_ORDER_XYZ)).get_euler(EULER_ORDER_XYZ)
 		low = minf(low, rise)
@@ -303,6 +302,23 @@ func stand(p: BodyPose) -> void:
 	p.hips_at.y += low
 	for i in 2: # bras et arme descendent avec le buste
 		p.hands[i].y += low
+
+
+## La pente qu'il suit : montée vers la droite et vers l'arrière (m par m), bosse sous lui (m).
+func _climb() -> Vector3:
+	var most := float(SLOPE.most)
+	return Vector3(clampf(_slope.x, -most, most), clampf(_slope.y, -most, most), _slope.z) * (1.0 - air)
+
+
+## Hauteur du relief à cet endroit, vu du corps (m) : sous un pied, sous le bout d'un bâton.
+func rise_at(at: Vector3) -> float:
+	var climb := _climb()
+	return climb.x * at.x + climb.y * at.z + climb.z
+
+
+## De combien un pied posé reste en arrière du corps qui tourne sur place (rad).
+func pivot(i: int) -> float:
+	return _pivot[i] * (1.0 - minf(gait / 1.2, 1.0)) * (1.0 - air)
 
 
 static func cadence(speed: float) -> float:
@@ -403,10 +419,10 @@ func fill(p: BodyPose) -> void:
 ## sur la jambe gauche.
 func _bear(p: BodyPose, weight: float) -> void:
 	var stoop := float(manner.stoop) * (1.0 - float(BEAR.calm) * maxf(ready, run))
-	var lame := maxf(-weight, 0.0) * float(manner.limp)
+	var lame := maxf(-weight * signf(manner.limp), 0.0) * float(manner.limp)
 	p.chest += Vector3(-stoop, 0, -float(BEAR.lurch) * lame)
 	p.hips.x -= stoop * float(BEAR.hips)
-	p.hips_at += Vector3(0, -float(manner.bend) * (1.0 - float(BEAR.calm) * run) - float(BEAR.dip) * lame, sin(stoop) * float(BEAR.back))
+	p.hips_at += Vector3(0, -float(manner.bend) * (1.0 - float(BEAR.calm) * run) - float(BEAR.dip) * absf(lame), sin(stoop) * float(BEAR.back))
 	p.head += Vector3(manner.chin, 0, manner.tilt)
 	var plumb := Basis(Vector3.RIGHT, stoop * float(BEAR.plumb))
 	for i in 2:
@@ -432,7 +448,7 @@ func _fill_feet(p: BodyPose, moving: float, shift: float) -> void:
 		var turn := Vector3(0, float(IDLE.toes[i]) + out, 0)
 		if moving > 0.0:
 			var step := step_at(fposmod(phase + 0.5 * i, 1.0), maxf(gait, 0.4), reach, lift, quick)
-			var along := float(step.along) - (float(BEAR.short) * float(manner.limp) if i == 1 else 0.0)
+			var along := float(step.along) - float(BEAR.short) * maxf(float(manner.limp) * side, 0.0)
 			var place := aside * Vector3(side * float(STEP.width) * wide * lerpf(1.0, 0.6, run), 0, 0) + go * along
 			var pitch: float = step.pitch
 			# Pointe baissée, le talon monte : la semelle reste au-dessus du sol.

@@ -9,14 +9,14 @@ extends RefCounted
 ## des bras ; wide : écart des pieds.
 ## Écarts en plus. stoop : dos voûté, < 0 cambré (rad), les bras pendent d'aplomb ; chin : menton levé
 ## (rad) ; tilt : tête penchée vers la gauche (rad) ; bend : genoux fléchis (m) ; toes : pieds en dehors
-## (rad) ; limp : boite de la jambe droite, de 0 à 1.
+## (rad) ; limp : boite de la jambe droite, de 0 à 1, ou de la gauche, de 0 à -1.
 const PLAIN := {"quick": 1.0, "lift": 1.0, "bob": 1.0, "roll": 1.0, "twist": 1.0, "arms": 1.0, "wide": 1.0,
 		"stoop": 0.0, "chin": 0.0, "tilt": 0.0, "bend": 0.0, "toes": 0.0, "limp": 0.0}
 const GAITS := {
 	# Droit dans son armure, le pas compté.
 	"garde_braises": {"quick": 0.94, "bob": 0.8, "roll": 0.7, "arms": 0.7, "wide": 1.15, "stoop": -0.03},
 	# Trente ans de route : une jambe raide et le dos un peu rond.
-	"garde_routier": {"quick": 0.96, "roll": 1.3, "stoop": 0.06, "bend": 0.015, "limp": 0.55},
+	"garde_routier": {"quick": 0.96, "roll": 1.3, "stoop": 0.06, "bend": 0.015, "limp": -0.55},
 	# Lent, cambré, le menton haut.
 	"seigneur_noir": {"quick": 0.92, "bob": 0.7, "roll": 0.8, "twist": 1.2, "wide": 1.2, "stoop": -0.06, "chin": 0.05},
 	# Il rôde plié en deux, sans rebond.

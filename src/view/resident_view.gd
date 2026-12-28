@@ -7,6 +7,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Folk := preload("res://src/creatures/folk.gd")
 const FolkLooks := preload("res://src/view/folk_looks.gd")
 const Gaits := preload("res://src/view/gaits.gd")
+const Bearing := preload("res://src/view/bearing.gd")
 const Glow := preload("res://src/view/breed_looks.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const WorkCatalog := preload("res://src/view/work_catalog.gd")
@@ -51,6 +52,7 @@ var _winded: WindedMark ## créé à son premier répit (les boss seuls)
 var _kind := ""
 var _model := ""           ## son modèle complet, ou rien
 var _own := {}             ## ce qu'il porte à lui (folk_looks.gd)
+var _bearing: Bearing      ## où sont ses mains quand il ne se bat pas (bearing.gd), ou rien
 var _lamps: Array[Array] = [] ## [lumière portée, ses réglages]
 var _phase := 0.0          ## décale la danse de ses flammes
 var _variant := 0          ## tenue : couleur et coiffure, d'après son numéro
@@ -133,6 +135,12 @@ func work(place: String, yaw: float, clock: float) -> void:
 
 func working() -> bool:
 	return _work_left > 0.0 and not dying and not _sleeping
+
+
+func _settle(delta: float) -> void:
+	if _bearing != null:
+		_bearing.butt = _butt
+		_bearing.apply(_pose, _motion, delta, not (anim.on_guard() or working() or _saddle > 0.0), "")
 
 
 ## L'outil et le geste du poste (work_catalog.gd), posés sur la pose.
@@ -241,6 +249,7 @@ func _build() -> void:
 		anim.arm = ((arms.elbow as Vector3).length() + (arms.hand as Vector3).length()) / (Body.ELBOW.length() + (Body.HAND - Body.ELBOW).length())
 		_motion.arm = anim.arm
 	_motion.manner = Gaits.of(_model)
+	_bearing = Bearing.of(_model, int(_phase))
 	if _own.has("arrow"):
 		_nock.mesh = LootView.painted(_own.arrow)
 	if _own.has("left"):
