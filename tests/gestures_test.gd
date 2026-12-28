@@ -108,6 +108,7 @@ func _run() -> void:
 	_fallen_beasts()
 	_crawlers()
 	_bosses()
+	await _casts_stopped("troll_epaves", "wreck_anchor")
 	_dragons()
 	_things()
 	_riders()
@@ -1552,13 +1553,14 @@ func _boss_killed_aloft(kind: String, move: String) -> void:
 
 
 ## Son arme lancée va d'un trait au bout de la zone, autour de l'impact, puis revient dans sa main, sans saut ni
-## passer sous le sol. Tué pendant ce temps, elle reste par terre là où elle est tombée.
+## passer sous le sol. Tué pendant ce temps, elle reste par terre là où elle est tombée ; tué avant, elle ne part pas.
 func _boss_casts(kind: String, move: String) -> void:
 	var what := "%s, %s" % [kind, move]
 	var data: Dictionary = Moves.MOVES[move]
 	var flies: Dictionary = BossGestures.GESTURES[data.gesture].flies
 	var far := float(data.length)
-	for killed: float in [INF, 0.0, 0.5 * (float(flies.out) + float(flies.back)) + float(flies.stay)]:
+	for killed: float in [INF, -0.5, 0.0, 0.5 * (float(flies.out) + float(flies.back)) + float(flies.stay)]:
+		var kept := killed < -0.5 * float(flies.out)
 		var view := BossView.new()
 		root.add_child(view)
 		view.setup({"id": 9, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "health": 1.0})
@@ -1578,15 +1580,42 @@ func _boss_casts(kind: String, move: String) -> void:
 			low = minf(low, view._tip().y)
 			if gone < 0.5 * float(flies.out):
 				reached = -view._tip().z
-		_check(absf(reached - far) < 1.6, "%s : lancée, elle s'arrête à %.1f m sur %.1f" % [what, reached, far])
+		_check(kept or absf(reached - far) < 1.6, "%s : lancée, elle s'arrête à %.1f m sur %.1f" % [what, reached, far])
 		_check(worst < far / float(flies.out) / 60.0 * 1.5, "%s : elle saute de %.2f m en une image" % [what, worst])
 		_check(low > -0.12 * float(view._shape.size), "%s : elle passe à %.2f m sous le sol" % [what, -low])
-		if killed == INF:
+		if killed == INF or kept:
 			_check(not view._tether.flying() and view._held.position.distance_to(view._hands[0].transform * BossView.HAND) < 0.01,
-					"%s : elle ne revient pas dans sa main" % what)
+					"%s%s : elle n'est pas dans sa main" % [what, ", tué avant de la lancer" if kept else ""])
 		else:
 			_check(view._tether.flying() and view._tip().y < 0.6, "%s, tué à %.1f s : son arme reste en l'air (%.1f m)" % [what, killed, view._tip().y])
 		view.free()
+
+
+## Un rocher l'arrête, comme il protège celui qui est derrière.
+func _casts_stopped(kind: String, move: String) -> void:
+	for near: float in [8.0, 2.5]:
+		var rock := StaticBody3D.new()
+		var box := CollisionShape3D.new()
+		box.shape = BoxShape3D.new()
+		box.shape.size = Vector3(3, 3, 2)
+		rock.collision_layer = Footing.FLOORS
+		rock.add_child(box)
+		rock.position = Vector3(0, 1.5, -near - 1.0)
+		root.add_child(rock)
+		await physics_frame
+		var view := BossView.new()
+		root.add_child(view)
+		view.setup({"id": 9, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "health": 1.0})
+		view.set_process(false)
+		view.play_warn(move, [ZONE.merged({"shape": "line", "length": Moves.MOVES[move].length}, true)], 1.0)
+		var reached := 0.0
+		for frame in 120:
+			view._process(1.0 / 60.0)
+			reached = maxf(reached, -view._tip().z if view._tether.flying() else 0.0)
+		var reach: float = view._reach * float(view._shape.size) # le rocher est trop près : elle va au bout de son bras
+		_check(absf(reached - maxf(near, reach)) < 1.2, "%s, %s : un rocher à %.1f m, elle va à %.1f m" % [kind, move, near, reached])
+		view.free()
+		rock.free()
 
 
 ## Il se lève : à demi, rien ne passe sous le sol ; debout, il a sa pose à lui.

@@ -6,13 +6,15 @@ extends Node3D
 
 const Dust := preload("res://src/view/dust.gd")
 
-const LOB := 0.05          ## son vol monte de cette part de sa longueur
+const LOB := 0.015         ## son vol monte de cette part de sa longueur : tendu, à hauteur de ceux qu'elle frappe
 const DIVE := -0.22        ## rad : elle s'abat la tête un peu plus basse
 const TURNED := 0.35       ## part du vol pour passer de la pose de sa main à celle du vol
 const CAUGHT := 0.68       ## à cette part du retour, elle quitte le sol pour sa main
 const RUTS := 2.0          ## traînée, elle lève un nuage tous les tant de mètres
 ## La corde : morceaux, épaisseur (m), teinte ; slack : part de sa longueur dont elle pend, en vol puis tirée.
 const ROPE := {"parts": 18, "thick": 0.07, "color": Color(0.45, 0.34, 0.21), "slack": [0.045, 0.012]}
+
+static var _piece: CylinderMesh ## un morceau de corde, gardé pour toute la séance
 
 var _how := {}             ## « flies » du geste (boss_gestures.gd) : out, vol ; stay, plantée ; back, retour (s)
 var _gone := INF           ## secondes depuis l'impact, négatif avant
@@ -40,9 +42,11 @@ func cast(how: Dictionary, seconds: float, from: Vector3, tip: Vector3, size: fl
 	_end.origin = tip + Vector3.UP * thick * size - _end.basis * Vector3(0, 0, -reach)
 
 
-## dead : il ne la ramène plus. En vol, elle finit de tomber ; au sol, elle reste où elle est.
+## dead : pas encore lancée, elle reste à son poing ; en vol, elle finit de tomber ; au sol, elle y reste.
 func advance(delta: float, dead := false) -> void:
-	if dead and flying():
+	if dead and not flying():
+		return
+	if dead:
 		var fallen := 0.5 * float(_how.out) + float(_how.stay)
 		if _gone < fallen + CAUGHT * float(_how.back):
 			_gone = maxf(_gone, minf(_gone + delta, fallen))
@@ -107,20 +111,33 @@ func _stretch(a: Vector3, b: Vector3, slack: float) -> void:
 
 
 func _twist() -> void:
-	var strand := CylinderMesh.new()
-	strand.top_radius = 1.0
-	strand.bottom_radius = 1.0
-	strand.height = 1.0
-	strand.radial_segments = 6
-	strand.rings = 1
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = ROPE.color
-	paint.roughness = 1.0
 	_rope = MultiMeshInstance3D.new()
 	_rope.top_level = true
 	_rope.multimesh = MultiMesh.new()
 	_rope.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	_rope.multimesh.mesh = strand
+	_rope.multimesh.mesh = _strand()
 	_rope.multimesh.instance_count = int(ROPE.parts)
-	_rope.material_override = paint
 	add_child(_rope)
+
+
+## Un morceau de corde et sa matière, les mêmes pour toutes.
+static func _strand() -> Mesh:
+	if _piece == null:
+		_piece = CylinderMesh.new()
+		_piece.top_radius = 1.0
+		_piece.bottom_radius = 1.0
+		_piece.height = 1.0
+		_piece.radial_segments = 6
+		_piece.rings = 1
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = ROPE.color
+		_piece.material = paint
+	return _piece
+
+
+## Une corde tendue en « at », pour que la première d'une partie n'arrête pas l'image (warmup.gd).
+static func sample(parent: Node3D, at: Vector3) -> void:
+	var one := new()
+	parent.add_child(one)
+	one._twist()
+	one._stretch(at, at + Vector3.RIGHT, 0.0)

@@ -242,8 +242,9 @@ Une attaque dont le geste « lance » (`throws`) doit nommer ce qui vole (`falls
 dans `boss_catalog.gd`), sinon ce qu'il tient disparaît en l'air. Le troll des épaves, lui, lance sa
 proue au bout d'un cordage et la hale (`cast`) ; celui des clochers se redresse d'un coup pour
 faire voler la cire de ses cierges (`shed`). Une longue annonce ne laisse pas un boss sur une
-jambe : son pied ne se lève que dans la dernière seconde (`TEETER`). Voir une attaque :
-`tools/capture_gestes.gd -- --scene=boss --armes=troll_epaves:wreck_anchor`.
+jambe : son pied ne se lève que dans la dernière seconde (`TEETER`). Voir une attaque avec sa zone,
+sans quoi l'arme ne quitte pas sa main :
+`tools/capture_attaques.gd -- --boss=troll_epaves --moves=wreck_anchor --instants=-0.25,-0.05,0.25,0.6`.
 
 ## Les dragons
 

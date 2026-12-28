@@ -93,6 +93,7 @@ const BENT := 1.4            ## m : marge d'affichage, son buste plié sort de s
 const LIGHT_FADE := 40.0     ## au-delà, ses lumières s'éteignent (m)
 const DUST_EVERY := 1.6      ## en chargeant, un nuage de poussière tous les tant de mètres
 const HEAVY := 1.9           ## à cette taille, ses chocs soulèvent toute la terre qu'ils peuvent (dust.gd)
+const SIGHT := 1.0           ## m : un rocher plus haut que cela arrête son arme lancée (comme CHEST de boss_moves.gd)
 const BAR_PIXEL := 0.008
 
 var delay := 0.15
@@ -219,14 +220,24 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 	var how: Dictionary = Gestures.GESTURES.get(_gesture, {})
 	if how.has("flies") and _held != null and not zones.is_empty() and is_inside_tree(): # il lance son arme au bout de la zone
 		var zone: Dictionary = zones[0]
-		var tip: Vector3 = zone.pos + Vector3(zone.dir.x, 0, zone.dir.y) * float(zone.length)
-		_tether.cast(how.flies, _windup, _path.at, tip, float(_shape.size), _reach, _tail, _thick)
+		var way := Vector3(zone.dir.x, 0, zone.dir.y)
+		var far := float(zone.length)
+		if Moves.MOVES[move].get("sight", false): # un rocher en protège : elle s'y arrête
+			far = _clear(zone.pos, way, far)
+		_tether.cast(how.flies, _windup, _path.at, zone.pos + way * far, float(_shape.size), _reach, _tail, _thick)
 	if how.get("throws", false): # il soulève ce qu'il va lancer
 		var load := ZoneThings.held(Moves.MOVES[move])
 		_prop.mesh = load.mesh
 		_prop.material_override = load.paint
 		_load = load.at
 		_bulk = _load.basis.get_scale().x * load.mesh.get_aabb().size.x * 0.5
+
+
+## Jusqu'où va ce qui part de « from » vers « way », au plus « far » : un rocher ou la paroi l'arrête (m).
+func _clear(from: Vector3, way: Vector3, far: float) -> float:
+	var eye := from + Vector3.UP * SIGHT
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + way * far, Footing.FLOORS))
+	return far if hit.is_empty() else minf(far, maxf(eye.distance_to(hit.position), _reach * float(_shape.size)))
 
 
 ## Il reprend son souffle, « seconds » durant ; spent : à bout.
