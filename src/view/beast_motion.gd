@@ -248,6 +248,8 @@ func die() -> void:
 	# Désormais, tout se compte le long de la pente ; la mort part de la pose du moment.
 	_left_at = body_at - Vector3(0, _slope.z, 0)
 	_left_turn = body_turn - Vector3(_lean(), 0, _bank())
+	_neck_up.x = neck.x # l'encolure aussi, même le museau au sol
+	_neck_side.x = neck.y
 	var flat := bed(1.0).inverse()
 	for k in 4:
 		_spot[k] = flat * feet[k]
@@ -416,8 +418,8 @@ func _go(delta: float, drive: float) -> void:
 			var far := _spot[k].distance_to(spot)
 			if far > near: # pris de court par un départ, un arrêt ou un changement d'allure : il se hâte
 				if _air[k] < 0.0:
-					_air[k] = 0.0
 					_from[k] = _spot[k]
+				_air[k] = 1.0 # si son temps d'envol arrive avant, il part d'où il est
 				var up := minf(far * float(FOOT.haste[1]), float(_now.lift) * _leg)
 				_spot[k] = _spot[k].lerp(spot + Vector3(0, up, 0), _share(FOOT.haste[0], delta))
 				_load[k] = clampf(1.0 - far / lost, 0.0, 1.0)

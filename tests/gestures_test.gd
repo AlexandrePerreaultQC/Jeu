@@ -1230,18 +1230,21 @@ func _footholds() -> void:
 
 
 ## Une bête part en course puis s'arrête, à plusieurs moments de son pas, sur le plat et en montée : son corps
-## ne plonge pas vers un pied resté derrière, même si une image dure une seconde.
+## ne plonge pas vers un pied resté derrière, même si une image dure une seconde. Un pied s'envole d'où il est.
 func _no_dive() -> void:
 	const STEP := 1.0 / 60.0
 	for kind: String in _quadrupeds():
 		var bounds: bool = AnimalView.SHAPES[kind].get("pace", "") == "bound" # un lapin s'écrase à chaque bond
 		for slope: float in [0.0, -0.25, -0.5]:
 			var low := INF
+			var leap := 0.0
 			for n in 6:
 				var view := _beast(kind, n)
 				var motion: BeastMotion = view._motion
 				var speed := 0.0
 				var late := 240 + n * 5
+				var held := [false, false, false, false]
+				var spots := motion._spot.duplicate()
 				for frame in 420:
 					var wish := Rules.RUN_SPEED if frame > 60 and frame < 180 + n * 5 or frame > late else 0.0
 					speed = move_toward(speed, wish, 12.0 * STEP) if view._shape.has("mane") else wish
@@ -1250,9 +1253,16 @@ func _no_dive() -> void:
 					motion.advance(span, Vector3(0, 0, -speed * span), 0.0)
 					if motion._stand.x < 0.05 and motion._sit.x < 0.05:
 						low = minf(low, 1.0 + motion.body_at.y / view._roots[0].y)
+					for k in 4:
+						var down: bool = motion._going and fposmod(motion.phase - motion._beats[k], 1.0) < motion._duty
+						if held[k] and not down and motion._going:
+							leap = maxf(leap, motion._from[k].distance_to(spots[k]) - speed * span)
+						held[k] = down
+					spots = motion._spot.duplicate()
 				view.free()
 			_check(low > (0.35 if bounds else 0.6), "%s, pente %.2f : au départ ou à l'arrêt, son corps plonge à %.2f de sa hauteur" % [
 					kind, slope, low])
+			_check(leap < 0.02, "%s, pente %.2f : au départ ou à l'arrêt, un pied s'envole à %.2f m d'où il est" % [kind, slope, leap])
 
 
 ## Une bête tuée sur une côte tombe de la pose où elle est, sans sauter, et se couche le long de la pente.
@@ -1283,6 +1293,18 @@ func _fallen_beasts() -> void:
 				_check(absf(high - float(shape.wide) * 0.5) < 0.12 * float(shape.wide),
 						"%s mort, pente %s : couché à %.2f m du sol au lieu de %.2f" % [kind, ground, high, float(shape.wide) * 0.5])
 			view.free()
+		var view := _beast(kind)
+		for frame in 170: # le museau au sol
+			view._motion._act = "graze"
+			view._motion._act_time = 0.0
+			view._motion.advance(STEP, Vector3.ZERO, 0.0)
+		view._pose()
+		var muzzle: Vector3 = view._rig.transform * view._flex.neck_point(view._flex.muzzle)
+		view.play_death()
+		view._animate_death(STEP)
+		var jump := muzzle.distance_to(view._rig.transform * view._flex.neck_point(view._flex.muzzle))
+		_check(jump < 0.03 + 0.08 * float(shape.leg), "%s tué en broutant : sa tête saute de %.2f m" % [kind, jump])
+		view.free()
 
 
 ## Les araignées : un pied posé ne glisse pas, en ligne droite ou en tournant, la pointe de la patte

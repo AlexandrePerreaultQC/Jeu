@@ -15,6 +15,7 @@ const Looks := preload("res://src/view/breed_looks.gd")
 
 const SEE := 150.0
 const DEATH_SECONDS := 6.0
+const SINK := [0.9, 1.7] ## la dernière seconde, le cadavre s'enfonce d'autant : au moins (m), et tant de fois sa largeur
 const BITE_SECONDS := 0.45
 const HURT_SECONDS := 0.18
 ## Pattes [avant, arrière] : slack, longueur de la patte en parts de la hauteur de l'épaule
@@ -89,6 +90,7 @@ static var _cache := {}
 var delay := 0.15
 var dying := false
 var led := false          ## tenu par le joueur local, qui le place lui-même
+var towed := false        ## attelée (cart_view.gd) : sa place ne bouge pas, on ne connaît que sa vitesse
 
 var _shape: Dictionary
 var _kind := ""
@@ -271,7 +273,7 @@ func _interpolate(delta: float) -> void:
 ## Ce qu'elle a parcouru à l'écran depuis la dernière pose, dans son repère (m) : ses pieds posés n'en
 ## glissent pas, même quand les nouvelles du serveur arrivent par à-coups.
 func _travel(delta: float) -> Vector3:
-	var gone := _gone * basis if _gone.is_finite() else Vector3(0, 0, -_speed * delta)
+	var gone := _gone * basis if _gone.is_finite() and not towed else Vector3(0, 0, -_speed * delta)
 	_gone = Vector3.INF
 	return gone
 
@@ -306,7 +308,7 @@ func _animate_death(delta: float) -> void:
 		_motion.advance(delta, Vector3.ZERO, 0.0)
 		_pose()
 	if _dead_time > DEATH_SECONDS - 1.0:
-		_rig.position.y -= 0.9 * delta
+		_rig.position.y -= maxf(float(SINK[0]), float(SINK[1]) * float(_shape.wide)) * delta
 
 
 ## Met le corps, la tête et les quatre pattes dans la pose de _motion.

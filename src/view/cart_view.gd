@@ -63,6 +63,7 @@ func _harness(id: int) -> void:
 		for side: float in [-0.3, 0.3]:
 			_box(self, Vector3(0.035, 0.035, ahead - 1.0), Vector3(x + side, 0.92, -1.35 - (ahead - 1.0) * 0.5), DARK)
 		var horse := AnimalView.new()
+		horse.towed = true
 		add_child(horse)
 		var at := Vector3(x, 0.0, -ahead)
 		horse.setup({"id": id * 2 + _horses.size(), "kind": team.kind, "pos": at, "heading": 0.0, "speed": 0.0})

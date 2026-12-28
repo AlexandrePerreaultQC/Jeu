@@ -215,7 +215,7 @@ func _labour(k: float) -> void:
 	var entry: Dictionary = WorkCatalog.WORK[_work]
 	var left: Dictionary = entry.left
 	var up := WorkCatalog.lift(entry, _work_clock)
-	_pose.chest.x += lerpf(entry.low.lean, entry.high.lean, up) * k
+	_pose.chest.x = lerpf(_pose.chest.x, lerpf(entry.low.lean, entry.high.lean, up), k) # même voûté, ses mains arrivent aux outils
 	_pose.head = _pose.head.lerp(Vector3(entry.gaze, 0, 0), k)
 	var trunk := BodyRig.trunk(_pose.hips_at, _pose.chest).affine_inverse()
 	var gap := WorkCatalog.gap(entry, Basis(Vector3.UP, -_work_yaw) * (_work_mark - position) / scale.y)
