@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://boa8xi4paserw"
+path="res://.godot/imported/troll_roar_1.wav-8e33ed6fea50f0d51b705a354b025673.sample"
+
+[deps]
+
+source_file="res://assets/sounds/troll_roar_1.wav"
+dest_files=["res://.godot/imported/troll_roar_1.wav-8e33ed6fea50f0d51b705a354b025673.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

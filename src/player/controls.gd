@@ -40,6 +40,7 @@ const ACTIONS := {
 	"run": {"name": "Courir, galoper", "group": "move", "keys": [KEY_SHIFT]},
 	"crouch": {"name": "S'accroupir (vol : descendre)", "group": "move", "keys": [KEY_C]},
 	"roll": {"name": "Rouler", "group": "move", "keys": ["left:%d" % KEY_CTRL, SIDE]},
+	"power": {"name": "Utiliser le pouvoir", "group": "fight", "keys": [KEY_F]},
 	"attack": {"name": "Attaquer, tirer", "group": "fight", "keys": ["m:1"]},
 	"block": {"name": "Bloquer, viser", "group": "fight", "keys": ["m:2", KEY_V]},
 	"swap": {"name": "Changer d'arme", "group": "fight", "keys": ["m:3", KEY_Q]},
@@ -67,7 +68,7 @@ const ACTIONS := {
 	"lesson_quit": {"name": "Entraînement : menu", "group": "other", "keys": [KEY_BACKSPACE]},
 }
 ## Actions qui peuvent partager une touche sans conflit : le jeu choisit selon la situation.
-const SHARED := [["interact", "mount"], ["block", "watch"]]
+const SHARED := [["interact", "mount"], ["block", "watch"], ["power", "fly"]]
 const SUPPLY_PREFIX := "use_"
 const SUPPLY_FIRST_KEY := KEY_3
 

@@ -11,6 +11,9 @@ extends RefCounted
 ## cast : {as: fighter, animal, boss ou boat, path: suite de [seconde, x, avant], …} ;
 ## face : où regarder à l'arrêt (x, avant) ; foes : suite de [seconde, numéro (dans cast)],
 ## l'adversaire qu'on ne quitte pas des yeux de près (-1 : personne) ; cues : suite de [seconde, méthode, arguments] ;
+## boat : sail (BoatView.SAILS), turn (rad) ; son chemin fini, elle est échouée. Les barques
+## viennent en premier dans cast. aboard : [numéro de la barque, siège] de qui est à bord ;
+## leap : seconde où il saute à terre, au premier point de son chemin.
 ## from : seconde d'apparition. Ils se posent au sol tout seuls.
 ## lift : suite de [seconde, mètres au-dessus du sol, tours], pour qui descend dans la lumière.
 ## haze : part de la brume de l'air qu'on garde (1 par défaut), pour voir l'île de haut.
@@ -30,24 +33,30 @@ const ISLAND := 1        ## l'île du tournage
 const FOE_NEAR := 5.0    ## mètres : en deçà, on fait face à son adversaire
 const IRIS_SECONDS := 0.55
 const CAPTION_SECONDS := 0.4 ## fondu des phrases
-## Fabriquée par tools/music/compose_intro.py, qui affiche où commence chaque partie : aube 0 s,
-## marche 6,67, bataille 13,33, lumière 26,67, couronne 33,33, dernier coup 43,33.
+## « A Legend Will Rise » (docs/credits.md), montée pour tomber sur les plans : le premier combat
+## à 13,33 s, le titre à 43,2 s. Déplacer un de ces plans demande de refaire le montage.
 const MUSIC := "res://assets/music/intro.ogg"
 
 const SHOTS: Array[Dictionary] = [
 	{"name": "aube", "air": "sea", "seconds": 6.67, "place": "island", "haze": 0.02, "near": 15.0, "hour": 9.4, "cloud": 0.12, "fov": 48.0,
 		"camera": [[0.0, Vector3(-700, 620, -1500), Vector3(0, 0, -100)], [6.67, Vector3(-240, 400, -1110), Vector3(0, 0, -100)]],
 		"caption": "Cinquante aventuriers, une seule île.", "iris": true},
-	{"name": "plage", "air": "sea", "floor": "sand", "seconds": 6.66, "place": "beach", "hour": 7.6, "cloud": 0.12, "fov": 55.0,
-		"camera": [[0.0, Vector3(9, 2.2, 13), Vector3(-1, 1.6, -6)], [6.66, Vector3(5, 1.7, 17), Vector3(-1, 1.5, 2)]],
+	{"name": "plage", "air": "sea", "floor": "sand", "seconds": 6.66, "place": "beach", "hour": 7.6, "cloud": 0.12, "fov": 52.0,
+		"noises": [[2.2, "land", -4.0, -20.0, 1.2], [3.2, "land", 5.5, -17.0, 1.0]], "shakes": [[2.2, 0.02]],
+		"camera": [[0.0, Vector3(1.6, 1.5, -13.5), Vector3(-3.6, 1.7, -28)], [2.3, Vector3(2.2, 1.6, -11.5), Vector3(-2.6, 1.4, -20)],
+			[6.66, Vector3(3.2, 1.7, 5.0), Vector3(-0.6, 1.4, -8)]],
 		"cast": [
-			{"as": "boat", "at": Vector2(-5, -13), "turn": 0.25},
-			{"as": "boat", "at": Vector2(5, -16), "turn": -0.2},
-			{"as": "fighter", "look": "azur", "weapon": "sword", "path": [[0.0, -4, -11], [3.2, -2.2, 5], [6.7, 1, 24]]},
-			{"as": "fighter", "look": "ecarlate", "weapon": "axe", "path": [[0.0, -6, -12], [3.4, -6.2, 4], [7.0, -4, 22]]},
-			{"as": "fighter", "look": "soleil", "weapon": "bow", "path": [[0.0, 4, -14], [3.3, 2.4, 2], [6.8, 3, 21]]},
-			{"as": "fighter", "look": "violette", "weapon": "mace", "path": [[0.0, 6, -15], [3.4, 6.4, -3], [7.0, 8, 11]]},
-			{"as": "fighter", "look": "lagon", "weapon": "spear", "path": [[0.0, -5, -13], [3.4, -7.4, -1], [7.0, -8, 13]]},
+			{"as": "boat", "sail": 0, "turn": 0.10, "path": [[0.0, -5.4, -34.5], [1.5, -4.4, -25.2], [2.2, -4.0, -22.6]]},
+			{"as": "boat", "sail": 1, "turn": 0.12, "path": [[0.0, 9.0, -40.0], [2.4, 6.2, -23.0], [3.2, 5.6, -19.8]]},
+			{"as": "boat", "sail": 2, "turn": 0.16, "path": [[0.0, 24.0, -62.0], [7.5, 14.5, -24.0]]},
+			{"as": "fighter", "look": "azur", "weapon": "sword", "aboard": [0, 0], "leap": 2.3, "path": [[2.92, -3.5, -18.1], [4.6, -1.7, -8.0], [7.0, 0.6, 8.0]]},
+			{"as": "fighter", "look": "ecarlate", "weapon": "axe", "aboard": [0, 1], "leap": 2.55, "path": [[3.17, -1.9, -20.6], [5.0, 0.2, -11.0], [7.2, 1.6, 2.5]]},
+			{"as": "fighter", "look": "soleil", "weapon": "bow", "aboard": [0, 2], "leap": 2.75, "path": [[3.37, -6.3, -20.9], [5.0, -4.6, -11.5], [7.2, -2.2, 3.0]]},
+			{"as": "fighter", "look": "violette", "weapon": "mace", "aboard": [0, 3], "leap": 3.0, "path": [[3.62, -1.7, -22.2], [5.2, -1.6, -14.0], [7.4, -0.6, -1.0]]},
+			{"as": "fighter", "look": "lagon", "weapon": "spear", "aboard": [0, 4], "leap": 3.2, "path": [[3.82, -6.4, -23.2], [5.4, -6.4, -14.5], [7.4, -5.0, -2.0]]},
+			{"as": "fighter", "look": "ivoire", "weapon": "axe", "aboard": [1, 0], "leap": 3.4, "path": [[4.02, 5.9, -15.3], [7.2, 4.6, 1.5]]},
+			{"as": "fighter", "look": "ecarlate", "weapon": "sword", "aboard": [1, 1], "leap": 3.7, "path": [[4.32, 7.7, -17.6], [7.4, 7.4, -1.0]]},
+			{"as": "fighter", "look": "azur", "weapon": "bow", "aboard": [1, 2], "leap": 3.9, "path": [[4.52, 3.5, -17.8], [7.6, 3.0, -2.5]]},
 		]},
 	{"name": "village", "air": "village", "floor": "earth", "seconds": 5.0, "place": "village", "hour": 11.0, "cloud": 0.12, "fov": 50.0,
 		"camera": [[0.0, Vector3(5.4, 1.9, -5.2), Vector3(-0.4, 1.2, 0.4)], [2.4, Vector3(2.8, 1.4, -5.2), Vector3(-0.2, 1.1, 0.0)],
@@ -72,7 +81,7 @@ const SHOTS: Array[Dictionary] = [
 	{"name": "troll", "air": "wind", "floor": "grass",
 		"noises": [[0.1, "troll_roar", 0.0, 6.0, 0.7], [0.6, "land", 0.0, 0.0, 1.2], [1.2, "land", 0.0, 0.0, 1.3], [2.8, "hit_heavy", 0.0, -1.0, 1.1], [2.82, "guard_break", 0.0, -1.0, 1.0]],
 		"seconds": 4.33, "place": "troll", "hour": 15.0, "cloud": 0.3, "fov": 58.0,
-		"camera": [[0.0, Vector3(2.4, 0.8, -8.5), Vector3(0, 2.0, 0)], [4.33, Vector3(1.8, 0.7, -7.2), Vector3(0, 2.2, 0)]],
+		"camera": [[0.0, Vector3(0.7, 0.9, -8.6), Vector3(0, 2.1, 1.5)], [2.2, Vector3(0.9, 0.8, -6.8), Vector3(0, 2.3, 0.6)], [4.33, Vector3(1.1, 1.0, -6.4), Vector3(0, 1.8, -0.4)]],
 		"cast": [
 			{"as": "boss", "kind": "troll", "path": [[0.0, 0, 9], [1.9, 0, 1.4]], "face": Vector2(0, -1),
 				"cues": [[1.7, "play_warn", ["troll_slam", [], 1.1]]]},

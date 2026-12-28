@@ -3,7 +3,7 @@ extends RefCounted
 
 const CHOICE_SECONDS := 45.0   ## pour choisir
 const ALL_CHOSEN_SECONDS := 5.0 ## dès que tout le monde a choisi
-const SAIL_SECONDS := 6.0      ## la barque approche (passable)
+const SAIL_SECONDS := 7.5      ## la barque approche, puis on saute à terre (passable)
 const BOT_FIRST := 3.0         ## les bots choisissent à des moments étalés entre ces deux-là
 const BOT_LAST := 26.0
 ## Serveur de recherche (landing.gd, « masked ») : un allié bot suit son joueur après ce délai.

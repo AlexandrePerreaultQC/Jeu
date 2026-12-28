@@ -29,17 +29,20 @@ const Surface := preload("res://src/view/surface_settings.gd")
 
 const ROCK := Color(0.40, 0.37, 0.35, Surface.RAW_ROCK)
 const WOOD := Color(0.36, 0.24, 0.14)
-const FLAME := Color(1.0, 0.55, 0.12)
 const BONE := Color(0.86, 0.82, 0.70)
 const RAG := Color(0.52, 0.13, 0.10)
 const WEB := Color(0.80, 0.82, 0.84)
-const TORCH := {"tall": 1.75, "light": Color(1.0, 0.60, 0.27), "range": 16.0, "energy": 3.2, "seen": 70.0,
-		"mouth_seen": 220.0}
+## Torches des parois (m). up : hauteur visée au-dessus du sol ; band : écart toléré ; porch :
+## à cette distance de l'axe sur la face d'une entrée (au ras de l'arche) ; flame : de la paroi à la flamme.
+const WALL_TORCH := {"up": 2.3, "band": 0.7, "reach": 12.0, "porch": 3.9, "flame": Vector3(0, 0.45, 0.27)}
+const IRON := Color(0.20, 0.19, 0.21)
 const FRAME := {"half": 3.15, "tall": 3.3, "thick": 0.16}
 
 
-## {pieces: morceaux de l'intérieur [MeshBuilder], outside: MeshBuilder de la face des entrées,
-## faces: triangles pour la collision (caméra, joueur)}.
+## {pieces: morceaux de l'intérieur [MeshBuilder], fronts: la face de chaque entrée, une par une [MeshBuilder] (séparées : le rendu limite
+## les lumières par maillage),
+## faces: triangles pour la collision (caméra, joueur), torches: [{at (sur la paroi), out,
+## flame, entrance}]}.
 static func build(data: IslandData, cave: Dictionary) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(cave.net.first) * 31 + 7
@@ -49,18 +52,22 @@ static func build(data: IslandData, cave: Dictionary) -> Dictionary:
 	for mb: MeshBuilder in pieces.values():
 		faces.append_array(mb.verts)
 	faces.append_array(cover(data, cave))
-	var outside := MeshBuilder.new()
-	for k in cave.net.mouths.size():
-		_face(outside, rng, data, cave, cave.net.mouths[k])
-	faces.append_array(outside.verts)
+	var fronts: Array[MeshBuilder] = []
+	for mouth: Dictionary in cave.net.mouths:
+		var front := MeshBuilder.new()
+		_face(front, rng, data, cave, mouth)
+		faces.append_array(front.verts)
+		fronts.append(front)
+	var torches := _wall_torches(data, cave, pieces.values(), fronts)
 	_floor(pieces, data, cave)
 	for frame: Array in cave.net.frames:
 		_frame(_piece(pieces, frame[0]), data, frame[0], frame[1])
-	for at: Vector3 in cave.net.torches:
-		_post(_piece(pieces, Vector2(at.x, at.z)), at)
-	for mouth: Dictionary in cave.net.mouths:
-		_sign(outside, rng, data, cave, mouth)
-	return {"pieces": pieces.values(), "outside": outside, "faces": faces}
+	for torch: Dictionary in torches:
+		var mb: MeshBuilder = fronts[torch.mouth] if torch.entrance else _piece(pieces, Vector2(torch.at.x, torch.at.z))
+		bracket(mb, torch)
+	for k in cave.net.mouths.size():
+		_sign(fronts[k], rng, data, cave, cave.net.mouths[k])
+	return {"pieces": pieces.values(), "fronts": fronts, "faces": faces, "torches": torches}
 
 
 static func _piece(pieces: Dictionary, p: Vector2) -> MeshBuilder:
@@ -364,18 +371,86 @@ static func _frame(mb: MeshBuilder, data: IslandData, at: Vector2, along: Vector
 	mb.box(xf, Vector3(-t * 1.2, high, -w - 0.35), Vector3(t * 1.2, high + 0.32, w + 0.35), WOOD)
 
 
-static func _post(mb: MeshBuilder, at: Vector3) -> void:
-	mb.cone(Transform3D.IDENTITY, at + Vector3.DOWN * 0.3, 0.09, 0.06, float(TORCH.tall) + 0.3, 5, WOOD)
-	mb.cone(Transform3D.IDENTITY, at + Vector3.UP * (float(TORCH.tall) - 0.12), 0.08, 0.16, 0.24, 6, WOOD.darkened(0.45))
-	for k in 3: # calée par des pierres
-		var a := k * TAU / 3.0 + at.x
-		mb.blob(at + Vector3(cos(a) * 0.17, 0.05, sin(a) * 0.17), Vector3(0.16, 0.13, 0.16), ROCK, 0.2, k)
+## Les torches, accrochées à la roche la plus proche des places prévues (net.torches) ; à
+## l'entrée, de part et d'autre de l'arche, sur la face.
+static func _wall_torches(data: IslandData, cave: Dictionary, pieces: Array, fronts: Array[MeshBuilder]) -> Array:
+	var rock := PackedVector3Array()
+	for mb: MeshBuilder in pieces:
+		rock.append_array(mb.verts)
+	var out: Array = []
+	var porches: int = cave.net.mouths.size() * 2
+	for k in cave.net.torches.size():
+		var at: Vector3 = cave.net.torches[k]
+		var found := {}
+		if k < porches:
+			var mouth: Dictionary = cave.net.mouths[k >> 1]
+			var dir := Vector3(mouth.dir.x, 0, mouth.dir.y)
+			var foot := CaveNet.mouth_spot(cave, mouth)
+			var side := Vector3(-dir.z, 0, dir.x) * (1.0 if k % 2 == 0 else -1.0)
+			var aim := Vector3(foot.x, data.height_at(foot.x, foot.y) + float(WALL_TORCH.up), foot.y) \
+					+ side * float(WALL_TORCH.porch) + dir * 0.6
+			found = _on_face(fronts[k >> 1].verts, aim, side, dir)
+		else:
+			var aim := Vector3(at.x, data.height_at(at.x, at.z) + float(WALL_TORCH.up), at.z)
+			found = _on_wall(rock, aim, aim)
+		if found.is_empty():
+			continue
+		var mount := Transform3D(Basis.looking_at(-found.out, Vector3.UP), found.at)
+		out.append({"at": found.at, "out": found.out, "flame": mount * (WALL_TORCH.flame as Vector3),
+				"entrance": k < porches, "mouth": k >> 1})
+	return out
 
 
-static func flame(glow: MeshBuilder, at: Vector3) -> void:
-	var y: float = TORCH.tall
-	glow.cone(Transform3D.IDENTITY, at + Vector3.UP * y, 0.14, 0.0, 0.55, 6, FLAME)
-	glow.cone(Transform3D.IDENTITY, at + Vector3(0.05, y, 0.03), 0.08, 0.0, 0.36, 5, FLAME.lightened(0.35), 0.7)
+## La facette presque verticale la plus proche d'« aim », tournée vers « seen_from » :
+## {at (sur la facette), out (horizontale, hors de la roche)} ; {} s'il n'y en a pas.
+static func _on_wall(verts: PackedVector3Array, aim: Vector3, seen_from: Vector3) -> Dictionary:
+	var best: float = WALL_TORCH.reach
+	var found := {}
+	for i in range(0, verts.size(), 3):
+		var middle := (verts[i] + verts[i + 1] + verts[i + 2]) / 3.0
+		if absf(middle.y - aim.y) > float(WALL_TORCH.band):
+			continue
+		var away := middle.distance_to(aim)
+		if away >= best:
+			continue
+		var normal := (verts[i + 2] - verts[i]).cross(verts[i + 1] - verts[i]).normalized()
+		var toward := seen_from - middle
+		if normal.dot(toward) < 0.0: # la face qui regarde la place
+			normal = -normal
+		if absf(normal.y) > 0.45 or Vector2(normal.x, normal.z).dot(Vector2(toward.x, toward.z)) <= 0.0:
+			continue
+		best = away
+		found = {"at": middle, "out": Vector3(normal.x, 0, normal.z).normalized()}
+	return found
+
+
+## Le point de la face d'une entrée droit devant « aim » (ou un peu à côté, faute de roche) :
+## comme _on_wall.
+static func _on_face(verts: PackedVector3Array, aim: Vector3, side: Vector3, dir: Vector3) -> Dictionary:
+	for shift: float in [0.0, 0.3, 0.6, 1.0, 1.5]:
+		var from := aim + side * shift + dir * 6.0
+		var best := 8.0
+		var found := {}
+		for i in range(0, verts.size(), 3):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(from, -dir, verts[i], verts[i + 1], verts[i + 2])
+			if hit == null or from.distance_to(hit) >= best:
+				continue
+			best = from.distance_to(hit)
+			var normal := (verts[i + 2] - verts[i]).cross(verts[i + 1] - verts[i]).normalized()
+			normal *= signf(normal.dot(dir))
+			found = {"at": hit, "out": Vector3(normal.x, 0, normal.z).normalized()}
+		if not found.is_empty():
+			return found
+	return {}
+
+
+## Une torche au mur : platine scellée dans la roche, bras de fer, manche et godet.
+static func bracket(mb: MeshBuilder, torch: Dictionary) -> void:
+	var xf := Transform3D(Basis.looking_at(-(torch.out as Vector3), Vector3.UP), torch.at)
+	mb.box(xf, Vector3(-0.11, -0.2, -0.12), Vector3(0.11, 0.18, 0.05), IRON)
+	mb.box(xf, Vector3(-0.03, -0.05, 0.0), Vector3(0.03, 0.01, 0.27), IRON)
+	mb.cone(xf, Vector3(0, -0.24, 0.27), 0.035, 0.065, 0.58, 6, WOOD)
+	mb.cone(xf, Vector3(0, 0.3, 0.27), 0.08, 0.13, 0.13, 6, IRON)
 
 
 ## Ce qui annonce l'habitant (cave_catalog.gd « sign ») : planté ou tendu à l'entrée.

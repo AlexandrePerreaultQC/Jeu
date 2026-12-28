@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://dgcckge4uwa1a"
+path="res://.godot/imported/wings_0.wav-8bc7c563fb3941175a7ee47bec1eb643.sample"
+
+[deps]
+
+source_file="res://assets/sounds/wings_0.wav"
+dest_files=["res://.godot/imported/wings_0.wav-8bc7c563fb3941175a7ee47bec1eb643.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

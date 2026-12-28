@@ -11,6 +11,9 @@ const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Language := preload("res://src/text/language.gd")
 
 const BUTTON := Vector2(214, 62)
+const VEIL := 0.28       ## opacité du fond d'un cadre : on voit la côte dessous
+const VEIL_HOVER := 0.1  ## sous la souris, presque rien
+const OUTLINE := 7       ## contour sombre des lettres, lisibles sur le sable comme sur la mer
 const NAMES_SHOWN := 1 ## alliés nommés sur une plage, au-delà : « +3 »
 
 var buttons: Array[Button] = []
@@ -62,6 +65,10 @@ func setup(data: IslandData, map: Image, client: MatchClient) -> void:
 		button.custom_minimum_size = BUTTON
 		button.clip_text = true
 		button.add_theme_font_size_override("font_size", 16)
+		button.add_theme_constant_override("outline_size", OUTLINE)
+		button.add_theme_color_override("font_outline_color", MenuTheme.OUTLINE)
+		for tint: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+			button.add_theme_color_override(tint, MenuTheme.TEXT)
 		button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		button.pressed.connect(choose.bind(k))
 		_back.add_child(button)
@@ -159,9 +166,12 @@ func _show_choice(state: Dictionary, view: Vector2) -> void:
 		buttons[k].text = "%s\n%s" % [Language.t(_beaches[k].name), second]
 		var mine: bool = state.mine == k
 		var ally: bool = allies > 0
-		buttons[k].add_theme_stylebox_override("normal", MenuTheme.box(
-				MenuTheme.GOLD_PANEL if mine else MenuTheme.PANEL,
-				MenuTheme.GOLD if mine else (Rules.ALLY_COLOR if ally else MenuTheme.EDGE)))
+		var fill := MenuTheme.GOLD_PANEL if mine else MenuTheme.PANEL
+		var edge := MenuTheme.GOLD if mine else (Rules.ALLY_COLOR if ally else MenuTheme.EDGE)
+		buttons[k].add_theme_stylebox_override("normal", MenuTheme.box(Color(fill, VEIL), edge))
+		for state_name: String in ["hover", "pressed"]:
+			buttons[k].add_theme_stylebox_override(state_name,
+					MenuTheme.box(Color(fill, VEIL_HOVER), MenuTheme.GOLD))
 
 
 func _input(event: InputEvent) -> void:

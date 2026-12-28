@@ -61,6 +61,7 @@ SOURCES = {
     "creature2": ("80-cc0-creture-sfx-2", "rubberduck", "80 CC0 creture SFX #2"),
     "magic": ("80-cc0-rpg-sfx", "rubberduck", "80 CC0 RPG SFX"),
     "bones": ("deep-bone-crackbreak-sfx", "Zane Little Music", "Deep Bone Crack/Break SFX"),
+    "drips": ("dripping-water-loop", "qubodup", "Dripping water loop"),
 }
 
 used = {}  # fichier de sortie -> sources
@@ -160,8 +161,10 @@ def write(name, k, x):
         w.setframerate(RATE)
         w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
     used[file] = sorted(_now)
-    with open(os.path.join(OUT, file + ".import"), "w") as f:
-        f.write('[remap]\n\nimporter="keep"\n')
+    imported = os.path.join(OUT, file + ".import")
+    if not os.path.exists(imported):  # Godot complète le reste ; un .import déjà là est gardé
+        with open(imported, "w") as f:
+            f.write('[remap]\n\nimporter="wav"\n\n[params]\n\ncompress/mode=2\n')
 
 
 def mix(name, k, layers):
@@ -330,6 +333,7 @@ def build():
                      S("metalwood", "wood_slam_01.ogg", at=2.25, pitch=0.6),
                      thud(7, at=2.25, pitch=0.5, gain=0.8)])
     more(mix)
+    drips(mix)
     # Ambiances
     loop("wind", load("park", "park_ambience_wind.wav")[60 * RATE:70 * RATE], 0.11)
     # La mer : quatre vagues qui se chevauchent, la dernière revenant sur le début.
@@ -494,6 +498,20 @@ def more(mix):
                             troll(3, at=1.1, pitch=0.5, gain=0.5),
                             thud(7, at=2.5, pitch=0.35), S("magic", "stones_03.ogg", at=2.55, pitch=0.5, gain=0.6),
                             S("sfx1", "explosion.ogg", at=2.5, pitch=0.5, lp=400, gain=0.6)])
+
+
+# Instants (s) des gouttes isolées de l'enregistrement de cave.
+DRIP_ONSETS = [1.52, 2.7, 5.56, 9.57, 12.7, 13.56]
+
+
+def drips(mix):
+    """Une goutte par variante, avec ses échos sur la roche."""
+    for k, start in enumerate(DRIP_ONSETS):
+        x = load("drips", "*.flac")[int((start - 0.02) * RATE):int((start + 0.36) * RATE)]
+        x = fade(x, 0.008, 0.2)
+        x = x / np.abs(x).max() * np.minimum(1.0, np.exp(-9.0 * (np.arange(len(x)) / RATE - 0.08)))
+        echoes = [(0.0, 1.0), (0.17, 0.38), (0.33, 0.2), (0.55, 0.1)]
+        mix("drip", k, [(int(at * RATE), x * gain) for at, gain in echoes])
 
 
 def read_catalog():

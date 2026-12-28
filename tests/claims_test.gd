@@ -63,7 +63,8 @@ func _run() -> void:
 		for k in RUNS:
 			var angle := TAU * k / RUNS + rng.randf() * 0.5
 			var at := centre + Vector3(cos(angle), 0, sin(angle)) * reach
-			if not sim.ground.is_free(at.x, at.z):
+			# Ni dans un obstacle, ni sur une paroi où personne ne tient debout.
+			if not sim.ground.is_free(at.x, at.z) or _too_steep(data, at):
 				continue
 			at.y = sim.ground.ground_y(at.x, at.z) + 0.2
 			var player := Player.new()
@@ -120,6 +121,14 @@ func _run() -> void:
 	print("RÉSUMÉ : joueur honnête, île %d, %d positions, %d refusée(s), sortes %s, %d erreur(s) de script" % [
 			seed_value, sent, refused, done.keys(), _errors.count])
 	quit(0 if ok else 1)
+
+
+## La pente sous les pieds, sur un pas, dépasse-t-elle ce qu'un joueur peut tenir ?
+func _too_steep(data: IslandData, at: Vector3) -> bool:
+	const STEP := 0.25
+	var dx := data.height_at(at.x + STEP, at.z) - data.height_at(at.x - STEP, at.z)
+	var dz := data.height_at(at.x, at.z + STEP) - data.height_at(at.x, at.z - STEP)
+	return Vector2(dx, dz).length() / (2.0 * STEP) > tan(deg_to_rad(Player.MAX_FLOOR_ANGLE))
 
 
 ## Gel du serveur de 1 à 3 s : le joueur honnête court (autour d'une maison aussi), ses
@@ -199,11 +208,31 @@ func _mountain() -> bool:
 	var walls := 0
 	var entered := 0
 	var stuck := 0
+	var flats := 0
+	var flat_refused := 0
 	for seed_value: int in [4, 7]:
 		var data := IslandGenerator.generate(seed_value)
 		var sim := MatchSim.new()
 		sim.setup(data, 1, 1)
 		var f := sim.fighters[0]
+		# Sol plat au bord de la roche : on y marche, quel que soit le côté où elle se trouve.
+		for i in data.blocked.size():
+			var corner := data.cell_pos(i)
+			if data.blocked[i] != 1 or not data.mountains.any(func(m: Dictionary) -> bool:
+					return corner.distance_to(m.pos) < 80.0):
+				continue
+			for side: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				var far: Vector2 = corner + side * IslandData.CELL
+				var h := data.height_at(corner.x, corner.y)
+				if data.blocked[data.index_at(far.x, far.y)] != 0 or data.height_at(far.x, far.y) != h \
+						or data.height_at(far.x, corner.y) != h or data.height_at(corner.x, far.y) != h:
+					continue
+				var p: Vector2 = corner + side * IslandData.CELL * 0.25
+				flats += 1
+				f.pos = Vector3(far.x, sim.ground.ground_y(far.x, far.y), far.y)
+				sim._footing.erase(f.id)
+				sim._budget[f.id] = 100.0
+				flat_refused += int(not sim._apply_claim(f, Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)))
 		for lair: Dictionary in data.lairs:
 			if not LairCatalog.LAIRS[lair.kind].has("massif"):
 				continue
@@ -236,7 +265,8 @@ func _mountain() -> bool:
 						break
 				stuck += int(not out)
 	print("montagnes des îles 4 et 7 : %d entrées acceptées, %d sorties refusées sur %d" % [entered, stuck, walls])
-	return walls > 50 and entered == 0 and stuck == 0
+	print("sol plat au pied de la roche : %d pas, %d refusé(s)" % [flats, flat_refused])
+	return walls > 50 and entered == 0 and stuck == 0 and flats > 50 and flat_refused == 0
 
 
 ## La montagne du dragon, porte ouverte : le vrai personnage monte la corniche jusqu'au

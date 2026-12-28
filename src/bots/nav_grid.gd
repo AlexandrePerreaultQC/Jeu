@@ -37,6 +37,8 @@ var _walk := PackedByteArray()     ## 1 : case praticable
 var _moves := PackedByteArray()    ## bit k : le pas dans la direction k est permis
 var _offsets := PackedInt32Array([1, -1, N, -N, N + 1, N - 1, -N + 1, -N - 1])
 var _steps: Array[PackedInt32Array] = [] ## « _moves » -> décalages des pas permis
+var _ways := PackedInt32Array()    ## décalage + N + 1 -> début de ligne dans « _fresh »
+var _fresh := PackedByteArray()    ## sens d'arrivée, pas permis de la case d'avant -> pas à essayer
 var _steep := PackedByteArray()
 var _closed := PackedByteArray()
 var _blocked := PackedByteArray()
@@ -61,6 +63,7 @@ func setup(island: IslandData) -> void:
 			if mask & (1 << k):
 				steps.append(_offsets[k])
 		_steps[mask] = steps
+	_sort_fresh()
 	_fields.clear()
 	_pending.clear()
 	_building = false
@@ -91,6 +94,25 @@ func setup(island: IslandData) -> void:
 	_building = false
 	for home in homes.list:
 		home.cell = homes.open_cell(data, home.outside, _gate_field)
+
+
+## Pour _expand : arrivé sur une case, inutile d'essayer celles que la précédente a déjà
+## atteintes, ni la précédente elle-même. Dernière ligne : un point de départ, tout est neuf.
+func _sort_fresh() -> void:
+	_ways.resize(N * 2 + 3)
+	_ways.fill(8 * 256)
+	_fresh.resize(9 * 256)
+	_fresh.fill(255)
+	for k in 8:
+		_ways[_offsets[k] + N + 1] = k * 256
+		for mask in 256:
+			var keep := 255
+			for j in 8:
+				var back := _offsets[k] + _offsets[j]
+				var seen := _offsets.find(back)
+				if back == 0 or (seen >= 0 and mask & (1 << seen)):
+					keep &= ~(1 << j)
+			_fresh[k * 256 + mask] = keep
 
 
 ## Relie la case c à ses voisines « en avant » (+x, +z et les deux diagonales +z).
@@ -378,7 +400,8 @@ func _expand(budget: int) -> bool:
 	while head < tail and head < stop:
 		var c := _queue[head]
 		head += 1
-		for offset: int in _steps[_moves[c]]:
+		var before := _next[c]
+		for offset: int in _steps[_moves[c] & _fresh[_ways[c - before + N + 1] | _moves[before]]]:
 			var n := c + offset
 			if _next[n] == -1:
 				_next[n] = c

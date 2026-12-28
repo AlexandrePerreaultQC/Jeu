@@ -44,8 +44,9 @@ func show_zones(move: String, zones: Array, seconds: float) -> void:
 		if falls != "":
 			thing = _falling(falls, float(zone.radius))
 			root.add_child(thing)
-		_zones.append({"root": root, "fill": fill, "outline": outline, "falls": thing, "left": seconds,
-				"total": seconds, "flash": 0.0, "line": zone.shape == "line"})
+		var due := seconds + float(zone.get("delay", 0.0)) # les vagues se remplissent à leur tour
+		_zones.append({"root": root, "fill": fill, "outline": outline, "falls": thing, "left": due,
+				"total": due, "flash": 0.0, "line": zone.shape == "line"})
 
 
 func _process(delta: float) -> void:

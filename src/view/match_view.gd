@@ -11,6 +11,8 @@ const LootView := preload("res://src/view/loot_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const BellView := preload("res://src/view/bell_view.gd")
+const WorkView := preload("res://src/view/work_view.gd")
+const ShuttersView := preload("res://src/view/shutters_view.gd")
 const DragonSiteView := preload("res://src/view/dragon_site_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
@@ -23,6 +25,7 @@ const SpeechView := preload("res://src/view/speech_view.gd")
 const HitFeel := preload("res://src/view/hit_feel.gd")
 const HitBurst := preload("res://src/view/hit_burst.gd")
 const Rules := preload("res://src/game/rules.gd")
+const PowerView := preload("res://src/view/power_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
@@ -31,6 +34,7 @@ const STUCK_SECONDS := 4.0 ## flèche plantée
 const MAX_FLIGHT := 2.5
 
 var mist: MistView
+var work: WorkView ## forgerons et pêcheurs à leur poste
 var tracks: TracksView
 var speech: SpeechView     ## ce que disent les habitants
 var _crown: CrownView      ## la mienne, si je la porte
@@ -86,6 +90,9 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	add_child(rituals)
 	add_child(pings)
 	client.fighter_revived.connect(_on_revived)
+	var powers := PowerView.new()
+	add_child(powers)
+	powers.setup(data, client, player)
 	mist = MistView.new()
 	add_child(mist)
 	mist.setup(client)
@@ -102,6 +109,12 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	_creatures = creatures
 	add_child(creatures)
 	creatures.setup(client)
+	work = WorkView.new()
+	add_child(work)
+	work.setup(data, client, creatures)
+	var shutters := ShuttersView.new()
+	add_child(shutters)
+	shutters.setup(data, client, player)
 	speech = SpeechView.new()
 	add_child(speech)
 	speech.setup(data, client, player, creatures)
@@ -122,6 +135,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	client.charge_cancelled.connect(_on_cancelled)
 	client.fighter_hurt.connect(_on_hurt)
 	client.headshot.connect(_on_headshot)
+	client.technique.connect(_on_technique)
 	client.fighter_died.connect(_on_died)
 	client.arrow_fired.connect(_on_arrow_fired)
 	client.arrow_ended.connect(_on_arrow_ended)
@@ -265,7 +279,8 @@ func _on_blocked(id: int, by: int, parry: bool, broken: bool) -> void:
 ## La roulade part tout de suite chez le joueur : son animation aussi. « v » est l'angle
 ## en degrés ; sans assez d'endurance, la demande ne sert qu'à signaler la fatigue.
 func _on_action(action: String, value: int) -> void:
-	if action == "roll" and _client.me.get("stamina", 0.0) >= Rules.ROLL_COST:
+	if action == "roll" and _client.me.get("power", "") != "dash" \
+			and _client.me.get("stamina", 0.0) >= Rules.ROLL_COST:
 		_anim.play_roll(Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(value)))
 		_predicted = Rules.ROLL_SECONDS + 0.3
 
@@ -289,6 +304,11 @@ func _on_hurt(id: int, by: int, _amount: float) -> void:
 ## Suit fighter_hurt : le coup à la tête remplace le coup ordinaire.
 func _on_headshot(id: int, by: int) -> void:
 	_feel("head", id, by)
+
+
+## Un coup de technique se sent plus lourd (« technique » dans hit_feel.gd).
+func _on_technique(id: int, by: int, _key: String) -> void:
+	_feel("technique", id, by)
 
 
 ## Arme de celui qui frappe, "" s'il est inconnu.
@@ -592,12 +612,8 @@ func _update_shield(hold: Node3D) -> void:
 		_shield = MeshInstance3D.new()
 		hold.add_child(_shield)
 		_shield_level = 0
-		var badge := MeshInstance3D.new()
-		badge.mesh = CosmeticMesh.badge(_mine.crest, Vector2(0.14, 0.17), true)
-		badge.position.z = -0.06
-		_shield.add_child(badge)
 	if _anim.shield != _shield_level and _anim.shield > 0:
-		_shield.mesh = LootView.shield_mesh(_anim.shield)
+		_shield.mesh = CosmeticMesh.shield(_anim.shield, _mine.crest)
 	_shield_level = _anim.shield
 	_shield.visible = _shield_level > 0
 	_shield.transform = _anim.shield_transform(_player.body())

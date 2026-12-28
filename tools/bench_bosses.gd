@@ -122,7 +122,7 @@ func _fight(kind: String, s: int, real: bool) -> Dictionary:
 		for e in sim.events:
 			if e.t == "warn" and e.id == boss.id:
 				zones = e.zones
-				impact = sim.time + float(e.seconds)
+				impact = sim.time + float(e.seconds) + BossMoves.last_delay(e.zones)
 				react = sim.time + 0.25
 				blockable = not Rules.cause(Moves.MOVES[e.move].cause).get("unblockable", false)
 				if last >= 0.0:

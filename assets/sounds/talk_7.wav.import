@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://ca8u8jkvo3rqd"
+path="res://.godot/imported/talk_7.wav-e6375607238702a81b0a32e151c12d61.sample"
+
+[deps]
+
+source_file="res://assets/sounds/talk_7.wav"
+dest_files=["res://.godot/imported/talk_7.wav-e6375607238702a81b0a32e151c12d61.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

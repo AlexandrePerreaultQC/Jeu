@@ -1,3 +1,24 @@
 [remap]
 
-importer="keep"
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://4345eyugxm8t"
+path="res://.godot/imported/ice_crack_1.wav-27569dca037ef071e2c3abf4f8b19b05.sample"
+
+[deps]
+
+source_file="res://assets/sounds/ice_crack_1.wav"
+dest_files=["res://.godot/imported/ice_crack_1.wav-27569dca037ef071e2c3abf4f8b19b05.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

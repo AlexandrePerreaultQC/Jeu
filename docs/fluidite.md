@@ -11,6 +11,7 @@ But : une partie à 50 sans à-coups, même sur un PC modeste.
 - **On ne dessine que les morceaux regardés** : murs par 64 m, relief et arbres par 256 m (`WALL_CHUNK`, `TERRAIN_CHUNK`, `PROP_CHUNK` dans `src/world/island_view.gd`). Les détails de murs (`WALL_CRUMBS`) plus petits qu'un point de l'écran ne sont pas dessinés. Des morceaux plus petits coûtent plus d'appels de dessin au processeur : relief et arbres en 128 m l'ont ralenti de 40 % sur un vrai PC, sans rien gagner à l'image.
 - **Les images de 1024 points et plus restent compressées dans la carte graphique** (`tools/blender/graver.gd`) : celles des bêtes, des tenues et du dragon y prennent six fois moins de mémoire.
 - **La brume du dragon a moins de bouffées sur les affichages léger et minimal** (`puff_share`), chacune plus opaque pour un voile d'ensemble proche.
+- **Le tic écarte d'abord ce qui n'a rien à faire** : bêtes endormies, comptes à zéro, combattants loin de la montagne du dragon. Un calcul ajouté à chaque être et à chaque tic commence par un test bon marché. Pendant que bots et bêtes réfléchissent, `hold_still()` (`src/game/match_sim.gd`) garde les places relevées une fois : ils n'écrivent que des intentions, jamais une place.
 
 ## Le chargement
 

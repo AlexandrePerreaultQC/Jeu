@@ -4,6 +4,14 @@ extends "res://src/view/fighter_view.gd"
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
+const WorkCatalog := preload("res://src/view/work_catalog.gd")
+const WindedMark := preload("res://src/view/winded_mark.gd")
+
+## Assis (le seigneur sur son trône) : cuisses et genoux pliés (rad), recul sur le siège (m).
+const SEATED := {"bend": 1.5, "back": 0.75}
+
+## Essoufflé (le seigneur) : buste penché (rad), qui monte et descend au rythme « rate ».
+const PANT := {"lean": 0.42, "heave": 0.1, "rate": 1.3}
 
 const STRAW := Color(0.88, 0.74, 0.40)
 const HAIR := Color(0.27, 0.17, 0.10)
@@ -13,7 +21,8 @@ const TRADES := {
 	"farmer": "tenue_fermier", "villager": "tenue_villageois", "burgher": "tenue_bourgeois",
 	"pauper": "tenue_pauvre", "merchant": "tenue_marchand", "pedlar": "tenue_colporteur",
 	"militia": "tenue_milice", "soldier": "tenue_soldat", "castle_guard": "tenue_garde",
-	"bandit": "tenue_bandit", "bandit_chief": "tenue_chef", "lord": "tenue_seigneur",
+	"bandit": "tenue_bandit", "bandit_chief": "tenue_chef",
+	"wrecker": "tenue_bandit", "wreck_master": "tenue_chef", "lord": "tenue_seigneur",
 	"musician": "tenue_musicien", "patron": "tenue_patron",
 }
 ## Coiffures du catalogue : la tête (body_parts.gd) et ce qu'elle porte.
@@ -36,6 +45,8 @@ const LYING_HEIGHT := 0.2 ## épaisseur d'un dormeur au-dessus du sol
 
 const BAR := 10 ## crans de la barre de vie du seigneur
 
+var _wake := 1.0 ## un boss qui se lève : 0 assis, 1 debout
+var _winded: WindedMark ## créé à son premier répit (les boss seuls)
 var _kind := ""
 var _variant := 0          ## tenue : couleur et coiffure, d'après son numéro
 var _hat := "none"
@@ -49,6 +60,11 @@ var _turn := 0.0            ## écart actuel du corps au cap
 var _head_turn := 0.0
 var _lift := 0.0            ## debout sur une estrade
 var _sleeping := false      ## couché sur le dos
+var _work := ""             ## poste où il travaille (world/work_spots.gd), ou rien
+var _work_yaw := 0.0
+var _work_clock := 0.0
+var _work_left := 0.0       ## sans rappel, il lâche l'outil
+var _tool: MeshInstance3D
 
 
 func setup(info: Dictionary) -> void:
@@ -74,8 +90,10 @@ func apply(info: Dictionary) -> void:
 	super.apply(info)
 	_lift = info.get("lift", 0.0)
 	_sleeping = info.get("sleep", false)
+	_wake = info.get("wake", 1.0)
 	if info.has("health") and not dying:
 		_show_health(info.health)
+		_bar.visible = _wake >= 1.0
 
 
 ## Sommet de la tête, là où il est affiché.
@@ -88,11 +106,67 @@ func look_toward(point: Vector3) -> void:
 	_gaze_left = GAZE_SECONDS
 
 
+## work_view.gd : il est à son poste, tourné vers son ouvrage.
+func work(place: String, yaw: float, clock: float) -> void:
+	if place != _work and _tool != null:
+		_tool.queue_free()
+		_tool = null
+	_work = place
+	_work_yaw = yaw
+	_work_clock = clock
+	_work_left = GAZE_SECONDS
+
+
+func working() -> bool:
+	return _work_left > 0.0 and not dying and not _sleeping
+
+
+## L'outil et le geste du poste (work_catalog.gd), posés sur la pose.
+func _animate(delta: float) -> void:
+	super._animate(delta)
+	_work_left -= delta
+	var busy := working()
+	if busy and _tool == null:
+		_tool = MeshInstance3D.new()
+		_tool.mesh = _tool_mesh(WorkCatalog.WORK[_work].tool)
+		_rig.hand.add_child(_tool)
+	if _tool != null:
+		_tool.visible = busy
+	if not busy:
+		return
+	_weapon_node.visible = false
+	var entry: Dictionary = WorkCatalog.WORK[_work]
+	var up := WorkCatalog.lift(entry, _work_clock)
+	for i in 2: # « hands » : droite puis gauche ; la pose : gauche puis droite
+		_pose.hands[1 - i] = (entry.low.hands[i] as Vector3).lerp(entry.high.hands[i], up)
+	_pose.weapon = Basis(Vector3.RIGHT, lerpf(entry.low.weapon, entry.high.weapon, up))
+	_pose.chest.x += lerpf(entry.low.lean, entry.high.lean, up)
+	_pose.fist_axis = _pose.weapon * Vector3.FORWARD
+	_pose.grip_k = 0.0
+	_rig.pose(_pose)
+
+
+static func _tool_mesh(tool_name: String) -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	var id := Transform3D.IDENTITY
+	var wood := Color(0.40, 0.27, 0.15)
+	match tool_name:
+		"hammer":
+			mb.box(id, Vector3(-0.022, -0.022, -0.36), Vector3(0.022, 0.022, 0.08), wood)
+			mb.box(id, Vector3(-0.055, -0.09, -0.46), Vector3(0.055, 0.09, -0.34), Color(0.24, 0.25, 0.28))
+		"rod": # le fil descend sous l'eau : le surplus ne se voit pas
+			mb.box(id, Vector3(-0.018, -0.018, -2.3), Vector3(0.018, 0.018, 0.25), wood)
+			mb.box(id, Vector3(-0.004, -2.9, -2.3), Vector3(0.004, 0.0, -2.292), Color(0.85, 0.86, 0.88))
+	return mb.mesh(LootView.material())
+
+
 func _turn_to_gaze(delta: float) -> void:
 	var want := 0.0
 	var head_want := 0.0
 	_gaze_left -= delta
-	if _gaze_left > 0.0 and _speed < 0.3 and not dying and not _sleeping:
+	if working():
+		want = angle_difference(rotation.y, _work_yaw)
+	elif _gaze_left > 0.0 and _speed < 0.3 and not dying and not _sleeping:
 		var to := _gaze - position
 		if Vector2(to.x, to.z).length() > 0.2:
 			var off := angle_difference(rotation.y, atan2(-to.x, -to.z))
@@ -127,6 +201,18 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 	anim.slow_windup = seconds
 	super.play_attack(weapon)
 	_marks.show_zones(move, zones, seconds)
+	if _winded != null:
+		_winded.stop()
+
+
+func play_rest(seconds: float, spent: bool) -> void:
+	if dying:
+		return
+	if _winded == null:
+		_winded = WindedMark.new()
+		_winded.setup(Vector3(0, 1.55, -0.35), 2.85, 1.0)
+		add_child(_winded)
+	_winded.start(seconds, spent)
 
 
 ## Vrai tant qu'une zone est au sol.
@@ -147,8 +233,24 @@ func _process(delta: float) -> void:
 				_rig.position.y = _lift
 			_far.position.y = _lift
 			_far.rotation.x = 0.0
+			if _winded != null and _winded.left > 0.0: # plié en deux, il halète
+				_rig.rotation.x = -(float(PANT.lean) + float(PANT.heave)
+						* sin(_winded.time * TAU * float(PANT.rate))) * _winded.weight()
+			elif _winded != null:
+				_rig.rotation.x = 0.0
 			if _sleeping:
 				_lie_down()
+			if _wake < 1.0:
+				_stay_seated()
+
+
+func _stay_seated() -> void:
+	var down := 1.0 - smoothstep(0.0, 1.0, _wake)
+	for i in 2:
+		_rig.legs[i].basis = Basis(Vector3.RIGHT, float(SEATED.bend) * down)
+		_rig.knees[i].rotation = Vector3(-float(SEATED.bend) * down, 0, 0)
+		_rig.ankles[i].basis = Basis.IDENTITY
+	_rig.position.z = float(SEATED.back) * down
 
 
 ## Allongé sur le dos, immobile, les bras le long du corps.
@@ -162,6 +264,8 @@ func _lie_down() -> void:
 
 func play_death() -> void:
 	super.play_death()
+	if _winded != null:
+		_winded.stop()
 	if _bar != null:
 		_bar.visible = false
 	_marks.clear()
@@ -205,6 +309,16 @@ func _add_outfit(mb: MeshBuilder, level: int) -> void:
 ## Tenue de métier de la silhouette lointaine ; de près : TRADES.
 func _add_extras(mb: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
+	var look: Dictionary = Catalog.KINDS[_kind].look
+	if look.get("sash", false): # hors-la-loi : ceinture et épaule rouges, baudrier
+		mb.box(id, Vector3(-0.27, 0.86, -0.24), Vector3(0.27, 1.0, 0.23), RED)
+		mb.box(id, Vector3(0.14, 0.62, -0.25), Vector3(0.25, 0.9, -0.2), RED.darkened(0.15))
+		mb.blob(Vector3(-0.36, 1.45, 0.0), Vector3(0.16, 0.11, 0.18), RED)
+		mb.hexa(id, [Vector3(-0.25, 0.98, -0.23), Vector3(-0.13, 0.98, -0.23), Vector3(-0.13, 0.98, -0.19), Vector3(-0.25, 0.98, -0.19)],
+				[Vector3(0.13, 1.45, -0.23), Vector3(0.25, 1.45, -0.23), Vector3(0.25, 1.45, -0.19), Vector3(0.13, 1.45, -0.19)], LEATHER)
+	if look.get("collar", false): # chef : col de fourrure et cape courte
+		mb.box(id, Vector3(-0.33, 1.38, -0.21), Vector3(0.33, 1.52, 0.23), FUR.darkened(0.45))
+		mb.box(id, Vector3(-0.3, 0.55, 0.2), Vector3(0.3, 1.42, 0.27), RED.darkened(0.25))
 	if _quiver: # carquois de cuir en biais, empennages clairs
 		var tilt := Transform3D(Basis(Vector3.BACK, -0.45), Vector3(0.06, 1.2, 0.29))
 		mb.box(tilt, Vector3(-0.08, -0.33, -0.06), Vector3(0.08, 0.27, 0.07), LEATHER.darkened(0.2))
@@ -257,15 +371,6 @@ func _add_extras(mb: MeshBuilder) -> void:
 			for z: float in [-0.235, 0.205]:
 				mb.box(id, Vector3(-0.19, 0.62, z), Vector3(0.19, 1.42, z + 0.03), _tunic)
 			mb.box(id, Vector3(-0.19, 1.14, -0.248), Vector3(0.19, 1.24, -0.23), LootView.GOLD)
-		"bandit", "bandit_chief": # ceinture et épaule rouges, baudrier
-			mb.box(id, Vector3(-0.27, 0.86, -0.24), Vector3(0.27, 1.0, 0.23), RED)
-			mb.box(id, Vector3(0.14, 0.62, -0.25), Vector3(0.25, 0.9, -0.2), RED.darkened(0.15))
-			mb.blob(Vector3(-0.36, 1.45, 0.0), Vector3(0.16, 0.11, 0.18), RED)
-			mb.hexa(id, [Vector3(-0.25, 0.98, -0.23), Vector3(-0.13, 0.98, -0.23), Vector3(-0.13, 0.98, -0.19), Vector3(-0.25, 0.98, -0.19)],
-					[Vector3(0.13, 1.45, -0.23), Vector3(0.25, 1.45, -0.23), Vector3(0.25, 1.45, -0.19), Vector3(0.13, 1.45, -0.19)], LEATHER)
-			if _kind == "bandit_chief": # col de fourrure et cape courte
-				mb.box(id, Vector3(-0.33, 1.38, -0.21), Vector3(0.33, 1.52, 0.23), FUR.darkened(0.45))
-				mb.box(id, Vector3(-0.3, 0.55, 0.2), Vector3(0.3, 1.42, 0.27), RED.darkened(0.25))
 		"lord": # cape, col de fourrure, épaulières et plastron d'or
 			var cape: Color = Catalog.KINDS[_kind].look.cape
 			mb.hexa(id, [Vector3(-0.44, 0.22, 0.34), Vector3(0.44, 0.22, 0.34), Vector3(0.44, 0.22, 0.40), Vector3(-0.44, 0.22, 0.40)],

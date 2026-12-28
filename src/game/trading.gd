@@ -61,7 +61,7 @@ static func problem(deal: Dictionary, me: Dictionary) -> String:
 	var arrows: int = me.arrows
 	match give[0]:
 		"weapon":
-			if me.weapons[me.slot] == "" or Rules.is_instrument(me.weapons[me.slot]):
+			if me.weapons[me.slot] == "" or Rules.is_weaponless(me.weapons[me.slot]):
 				return Language.t("il faut une arme en main")
 			if me.weapons[me.slot] == deal.get[1]:
 				return Language.t("vous l'avez déjà")
