@@ -56,7 +56,7 @@ const ROAD_JAG := [1.7, 0.7]  ## avancées et reculs du bord : grands, petits
 ## assombris cacheraient mieux un combattant qu'avant.
 const NIGHT_LIFT := 0.33
 
-const SQUARE_RADIUS := 10.0   ## place pavée autour du puits d'un bourg de l'arrière-pays
+const SQUARE_RADIUS := 13.0   ## place pavée autour du puits d'un bourg de l'arrière-pays
 const TOWN_PAVING_INSET := 3.0 ## la haute ville est pavée jusqu'à tant de mètres de son bord
 
 # Petits objets posés au sol près du joueur (ground_details.gd). Tous bas (moins de

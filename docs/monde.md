@@ -52,6 +52,22 @@ Ajouter une forme :
 
 Une aile à étage demande que la maison ait `upstairs` (hauteur du plancher) et que l'escalier (`stair`, une entrée de `DeckPlan.UPSTAIRS`) tienne dans la première aile.
 
+## Styles des bourgs, hautes villes et citadelle
+
+Tout est dans `src/world/town_catalog.gd` : une entrée de `STYLES`, puis son nom dans `ORDER` (par niveau de village). `town_plan.gd` bâtit (terrasses, canal, douves, ponts, beffroi), `town_mesh.gd` dessine.
+
+| Style | Où | Ce qui change |
+| --- | --- | --- |
+| `timbers` | les cinq bourgs | colombages, tuiles rouges, maisons autour d'une place pavée, beffroi à horloge |
+| `slate` | une haute ville | pierre claire, ardoise bleue, bannières bleues |
+| `terraces` | une haute ville | deux terrasses de 3,2 m, cinq grands escaliers praticables, beffroi en haut |
+| `canals` | une haute ville | douve d'eau autour du rempart, canal à gradins, deux ponts de pierre ; l'eau compte comme une rivière |
+
+- La citadelle est l'entrée `CITADEL` : quatre portes, chacune avec son pont de pierre sur la douve rouge ; elles s'ouvrent toutes ensemble. La salle du trône garde sa porte unique.
+- Les tours rondes (`IslandData.round_towers()`) sont des cylindres pour l'écran, la simulation et les bots.
+- `GATE_LANE` (générateur) : une porte de ville est décalée ou élargie jusqu'à ce que la grille de marche y passe.
+- Images : `tools/capture_towns.gd` (`--seed`, `--out`, `--only=slate,castle`, `--night`).
+
 ## Toits
 
 `src/world/roof_plan.gd` est la seule description des toits (`BuildingPlan.make(b).roof`). Le dessin (`facade_mesh.gd`, `home_mesh.gd`), la collision à l'écran (`island_view.gd`), les flèches (`homes.gd`), la marche sur les toits (`decks.gd`), les cheminées et les caisses la lisent. Tout est dans le repère de la maison (x le long, z vers la façade, y = 0 au sol ; `Transform3D(Basis(Vector3.UP, b.rot), b.pos)` mène au monde).

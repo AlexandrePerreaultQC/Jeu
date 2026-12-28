@@ -4,6 +4,8 @@ extends RefCounted
 
 const GroundStyle := preload("res://src/world/ground_style.gd")
 const IslandData := preload("res://src/world/island_data.gd")
+const TownCatalog := preload("res://src/world/town_catalog.gd")
+const TownPlan := preload("res://src/world/town_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -68,7 +70,7 @@ const TIERS := {
 ## Placement des maisons : essais par village et par maison, espace entre deux maisons, devant
 ## une porte, autour du puits, d'une route, d'une rivière, sous le rempart, et distance à
 ## laquelle deux voisines évitent d'avoir la même forme.
-const HOUSING := {"tries": 1800, "per_home": 90, "gap": 1.6, "porch_gap": 2.0, "well": 3.5,
+const HOUSING := {"tries": 1800, "per_home": 90, "gap": 1.6, "porch_gap": 2.0, "terrace_gap": 4.0, "edge": 6.0, "well": 3.5,
 		"mouth": 3.0, "road": 3.8, "river": 6.0, "wall": 2.5, "alike": 19.0}
 
 
@@ -111,12 +113,15 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	_shape_terrain()
 	_carve_rivers()
 	_place_villages()
+	TownPlan.citadel(self)
 	_build_roads()
 	if not stop.is_empty():
 		return null
+	TownPlan.shape(self)
 	_place_castle()
 	_place_houses()
 	_place_gates()
+	TownPlan.gate_bridges(d)
 	_place_stairs() # après les portes : un pilier peut couper le chemin d'un escalier
 	_place_places(false)
 	_mark_blocked()
@@ -556,9 +561,11 @@ func _place_villages() -> void:
 			var site := _find_site(t)
 			if site == Vector2.INF:
 				continue
+			site = site.snapped(Vector2.ONE * CELL) # terrasses et canaux suivent la grille
 			_flatten(site, t.radius, tier)
 			d.villages.append({"pos": site, "y": d.height_at(site.x, site.y),
 					"tier": tier, "radius": t.radius})
+		TownPlan.settle(self, tier)
 
 
 func _find_site(t: Dictionary) -> Vector2:
@@ -654,7 +661,7 @@ func _road_tree() -> PackedInt32Array:
 				var pn := d.cell_pos(fn)
 				if d.heights[fn] < 1.0 and d.river_dist[fn] > 0.0:
 					continue
-				if maxf(absf(pn.x), absf(pn.y)) < IslandData.CASTLE_HALF + 6.0:
+				if maxf(absf(pn.x), absf(pn.y)) < IslandData.CASTLE_HALF + 6.0 or TownPlan.off_bridge(pn):
 					continue
 				var run := pc.distance_to(pn)
 				var slope := absf(d.heights[fn] - d.heights[fc]) / run
@@ -793,9 +800,12 @@ func _place_castle() -> void:
 			_add_building("castle_wall", out * half + along * s * (7.0 + wing * 0.5), rot,
 					Vector3(wing, 11, 4), y)
 		_add_building("castle_gate", out * half, rot, Vector3(14, 14, 6), y)
-		_add_building("castle_tower", (out + along) * half, rot, Vector3(12, 18, 12), y)
+		var corner: Dictionary = TownCatalog.CITADEL.towers.corner
+		_add_building("castle_tower", (out + along) * half, rot,
+				Vector3(corner.radius * 2.0, corner.top, corner.radius * 2.0), y)
 	_add_building("castle_keep", Vector2.ZERO, 0.0,
 			Vector3(ThroneHall.OUTER * 2.0, ThroneHall.HEIGHT, ThroneHall.OUTER * 2.0), y)
+	TownPlan.dress_citadel(self)
 
 
 func _place_houses() -> void:
@@ -816,7 +826,10 @@ func _place_houses() -> void:
 ## tirage. La porte regarde le centre et personne ne bâtit devant.
 func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void:
 	var well := centre + IslandData.WELL_OFFSET
-	var table: Array = TIERS[tier].homes
+	var style := TownCatalog.of(d.villages[index])
+	var taken := TownPlan.belfry(self, index, d.villages[index])
+	var walls := TownPlan.terrace_areas(d, index)
+	var table := home_table(d.villages[index])
 	var queue: Array[String] = []
 	for line: Array in table:
 		for k in int(line[2]):
@@ -834,8 +847,21 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 			slot = queue.pop_front() if slot == "" and not queue.is_empty() else _pick_home(table, tally)
 			tries = 0
 		tries += 1
-		var a := rng.randf() * TAU
-		var p := centre + Vector2.from_angle(a) * rng.randf_range(12.0, radius * 0.84)
+		var p := Vector2.ZERO
+		var size := Vector3.ZERO
+		var turn := 0.0
+		if style.is_empty():
+			p = centre + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(12.0, radius * 0.84)
+			turn = atan2(centre.x - p.x, centre.y - p.y)
+		else:
+			size = _home_size(slot)
+			var site := TownPlan.home_site(rng, d.villages[index], size)
+			if site.is_empty():
+				continue
+			p = site.c
+			turn = site.rot
+			if p.distance_to(centre) > radius - float(HOUSING.edge): # son butin compte dans le village
+				continue
 		# Pas la forme de la plus proche voisine.
 		var kind := slot
 		var closest := float(HOUSING.alike)
@@ -845,15 +871,16 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 				closest = p.distance_to(other.c)
 				alike = other.kind
 		if kind == alike:
+			if not style.is_empty(): # la place dépend de la taille : à l'essai suivant
+				slot = _pick_home(table, tally, alike)
+				continue
 			kind = _pick_home(table, tally, alike)
-		var style: Dictionary = HomeCatalog.HOMES[kind]
-		var size: Vector3 = style.size_min
-		for axis in 3:
-			size[axis] = rng.randf_range(style.size_min[axis], style.size_max[axis])
-		var turn := atan2(centre.x - p.x, centre.y - p.y)
+		if style.is_empty():
+			size = _home_size(kind)
 		var area := {"kind": kind, "c": p, "half": Vector2(size.x, size.z) * 0.5, "rot": turn}
 		# Du moins cher au plus cher : le terrain n'est lu que pour une place libre.
 		if _point_gap(area, well) < float(HOUSING.well) \
+				or taken.any(func(o: Dictionary) -> bool: return not _apart(area, o, HOUSING.gap)) \
 				or homes.any(func(o: Dictionary) -> bool: return not _apart(area, o, HOUSING.gap)) \
 				or porches.any(func(q: Vector2) -> bool: return _point_gap(area, q) < float(HOUSING.porch_gap)):
 			continue
@@ -865,7 +892,8 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 		var door := BuildingPlan.door_of(kind, size)
 		var porch := p + Vector2(door.x, door.y + BuildingPlan.PORCH).rotated(-turn)
 		if porch.distance_to(well) < 4.0 \
-				or homes.any(func(o: Dictionary) -> bool: return _point_gap(o, porch) < float(HOUSING.porch_gap)):
+				or (homes + taken).any(func(o: Dictionary) -> bool: return _point_gap(o, porch) < float(HOUSING.porch_gap)) \
+				or walls.any(func(o: Dictionary) -> bool: return _point_gap(o, porch) < float(HOUSING.terrace_gap)):
 			continue
 		# Devant une cour, l'entrée de la cour reste libre aussi.
 		var mouth := p + Vector2(door.x, size.z * 0.5 + float(HOUSING.mouth)).rotated(-turn)
@@ -883,16 +911,34 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 		_add_building(kind, p, turn, size)
 		d.buildings[-1].village = index
 	_convert_homes(index, tier)
+	if style.has("home"):
+		for b in d.buildings:
+			if b.get("village", -1) == index and not b.kind in TownCatalog.OWN_LOOK:
+				b.look = style.home
+
+
+## Les formes de maisons d'un village : celles de son style, sinon de son niveau (TIERS).
+static func home_table(village: Dictionary) -> Array:
+	return TownCatalog.of(village).get("homes", TIERS[village.tier].homes)
+
+
+func _home_size(kind: String) -> Vector3:
+	var shape: Dictionary = HomeCatalog.HOMES[kind]
+	var size: Vector3 = shape.size_min
+	for axis in 3:
+		size[axis] = rng.randf_range(shape.size_min[axis], shape.size_max[axis])
+	return size
 
 
 ## Change la sorte d'une maison du village (TIERS « convert ») sans déplacer quoi que ce soit :
 ## la nouvelle emprise tient dans l'ancienne. Son hasard est à part.
 func _convert_homes(index: int, tier: int) -> void:
-	var table: Array = TIERS[tier].homes
+	var town := TownCatalog.of(d.villages[index])
+	var table := home_table(d.villages[index])
 	var minimum := {}
 	for line: Array in table:
 		minimum[line[0]] = int(line[2])
-	var wishes: Dictionary = TIERS[tier].get("convert", {})
+	var wishes: Dictionary = town.get("convert", TIERS[tier].get("convert", {}))
 	for kind: String in wishes:
 		var mine := d.buildings.filter(func(b: Dictionary) -> bool: return b.get("village", -1) == index)
 		var host := {}
@@ -994,13 +1040,13 @@ func _place_town_wall(index: int, centre: Vector2, radius: float) -> void:
 		# Une ouverture par route, plus quatre passages fixes.
 		if _wall_opens(p, length, s) and not doubles.has(s):
 			continue
-		var y := d.height_at(centre.x, centre.y) # un chemin de ronde de niveau
+		var y: float = d.villages[index].y # un chemin de ronde de niveau
 		_add_building("town_wall", p, PI * 0.5 - a, Vector3(length, DeckPlan.WALL.height, DeckPlan.WALL.thick), y)
-		d.buildings[-1].merge({"ring": index, "side": s, "towered": s % 5 == 2, "stair": false})
+		d.buildings[-1].merge({"ring": index, "town": index, "side": s, "towered": s % 5 == 2, "stair": false})
 		if s % 5 == 2:
 			_add_building("town_tower", p, PI * 0.5 - a, 
 					Vector3(DeckPlan.TOWER.side, DeckPlan.TOWER.height, DeckPlan.TOWER.side), y)
-			d.buildings[-1].merge({"ring": index, "walk": DeckPlan.WALL.height})
+			d.buildings[-1].merge({"ring": index, "town": index, "walk": DeckPlan.WALL.height})
 
 
 func _wall_opens(p: Vector2, length: float, side: int) -> bool:
@@ -1130,6 +1176,8 @@ func _road_crossing(mid: Vector2, reach: Vector2) -> Vector2:
 	return out
 
 
+## Recherche du passage d'une porte : voisinage lu, décalages puis élargissements essayés.
+const GATE_LANE := {"reach": 14.0, "shifts": [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0], "widths": [0.0, 1.5, 3.0, 4.5]}
 ## Portes des hautes villes : à chaque ouverture du rempart, deux piliers et une arche là où
 ## passe la route (au milieu sans route), deux battants ouverts vers le bourg et des courtines
 ## jusqu'au rempart. passage : largeur libre au moins ; clear : jeu voulu autour des maisons ;
@@ -1152,7 +1200,7 @@ func _place_gates() -> void:
 			continue
 		var centre: Vector2 = v.pos
 		var radius: float = v.radius
-		var y := d.height_at(centre.x, centre.y)
+		var y: float = v.y
 		for side in SIDES:
 			if standing.has([index, side]):
 				continue
@@ -1172,11 +1220,15 @@ func _place_gates() -> void:
 			var at := _arch_at(crossing, half)
 			if width * 0.5 + post.x > half + 0.5:
 				continue # la route longe le pan : il reste ouvert
+			var opening := _gate_opening(others, mid, rot, half, at, width, _crossed(crossing))
+			at = opening.x
+			width = opening.y
 			for end: float in [-1.0, 1.0]:
 				var edge := at + end * (width * 0.5 + post.x * 0.5)
 				var piece := _gate_piece(others, "gate_post", mid + along * edge, rot, post, y)
 				if piece.is_empty():
 					continue
+				piece.town = index
 				if end < 0.0:
 					piece.span = width
 				_gate_piece(others, "gate_leaf", mid + along * (at + end * (width * 0.5 + leaf.x * 0.5))
@@ -1185,8 +1237,63 @@ func _place_gates() -> void:
 				var length := half - end * from
 				if length > 1.0:
 					var wing: Vector3 = PlaceCatalog.PROPS.gate_wing.size
-					_gate_piece(others, "gate_wing", mid + along * (from + end * length * 0.5), rot,
+					var part := _gate_piece(others, "gate_wing", mid + along * (from + end * length * 0.5), rot,
 							Vector3(length, wing.y, wing.z), y)
+					if not part.is_empty():
+						part.town = index
+
+
+## Milieu et largeur d'une porte dont le passage contient un chemin de cases libres : la grille
+## de marche, de 4 m, peut manquer un passage de 5 m qui tombe entre deux rangs. On décale
+## d'abord la porte (sauf sur une route), puis on l'élargit. Sans tirage.
+func _gate_opening(others: Array, mid: Vector2, rot: float, half: float, at: float, width: float,
+		on_road: bool) -> Vector2:
+	var post: float = PlaceCatalog.PROPS.gate_post.size.x
+	var near := others.filter(func(b: Dictionary) -> bool:
+			return not b.kind.begins_with("town_") and Vector2(b.pos.x, b.pos.z).distance_to(mid) < 40.0)
+	var full := {} # cases du voisinage prises par une maison
+	_for_cells(mid, GATE_LANE.reach, func(i: int, _dist: float) -> void:
+		for b: Dictionary in near:
+			var local := (d.cell_pos(i) - Vector2(b.pos.x, b.pos.z)).rotated(b.rot)
+			if absf(local.x) <= maxf(b.size.x * 0.5 + 0.6, 2.1) and absf(local.y) <= maxf(b.size.z * 0.5 + 0.6, 2.1):
+				full[i] = true)
+	for wider: float in GATE_LANE.widths:
+		for shift: float in ([0.0] if on_road else GATE_LANE.shifts):
+			var size := width + wider
+			var room := half - size * 0.5 - post
+			if room >= -0.5 and absf(at + shift) <= maxf(room, absf(at)) \
+					and _lane_through(mid, rot, at + shift, size, full):
+				return Vector2(at + shift, size)
+	return Vector2(at, width)
+
+
+## Va-t-on de dehors à dedans par des cases libres, entre les piliers et les battants ?
+func _lane_through(mid: Vector2, rot: float, at: float, width: float, full: Dictionary) -> bool:
+	var free := {}
+	var queue: Array[int] = []
+	_for_cells(mid, GATE_LANE.reach, func(i: int, _dist: float) -> void:
+		var p := (d.cell_pos(i) - mid).rotated(rot)
+		var side := absf(p.x - at) - width * 0.5
+		var in_wall := absf(p.y) <= 2.1 and side >= -1.3 # mêmes marges que _mark_blocked
+		var in_leaf := p.y <= -0.5 and p.y >= -5.3 and absf(side) <= 2.25
+		if not in_wall and not in_leaf and not full.has(i):
+			free[i] = p.y
+			if p.y > 6.0:
+				queue.append(i))
+	var seen := {}
+	while not queue.is_empty():
+		var c: int = queue.pop_back()
+		if seen.has(c):
+			continue
+		seen[c] = true
+		if free[c] < -7.0:
+			return true
+		for dz in [-1, 0, 1]:
+			for dx in [-1, 0, 1]:
+				var n: int = c + dz * N + dx
+				if free.has(n) and free.has(c + dx) and free.has(c + dz * N):
+					queue.append(n)
+	return false
 
 
 ## Pose une pièce de porte si elle ne traverse aucun bâtiment ; {} sinon. L'arche n'est
@@ -1527,10 +1634,10 @@ func _mark_blocked() -> void:
 			var local := (d.cell_pos(i) - p).rotated(b.rot)
 			if local.x >= x0 - gap and local.x <= x1 + gap and local.y >= out - gap and local.y <= 0.0:
 				d.blocked[i] = 1)
-	# Tourelles du donjon : toute case qui touche le disque est pleine.
-	for turret in d.keep_turrets():
+	# Tours rondes du château : toute case qui touche le disque est pleine.
+	for turret in d.round_towers():
 		var centre: Vector2 = turret.pos
-		var reach := IslandData.TURRET_RADIUS + CELL * 0.71
+		var reach: float = float(turret.radius) + CELL * 0.71
 		_for_cells(centre, reach + CELL, func(i: int, _dist: float) -> void:
 			if d.cell_pos(i).distance_to(centre) < reach:
 				d.blocked[i] = 1)

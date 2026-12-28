@@ -91,7 +91,9 @@ func _test_places() -> void:
 							"île %d : caisses dans %s en %s" % [s, o.kind, p])
 		var able := {}
 		for b in d.buildings:
-			if b.has("village") and CratePlan.CRATES.kinds.has(b.kind):
+			# Sans place derrière aucune maison (contre un rempart), un village s'en passe.
+			if b.has("village") and CratePlan.CRATES.kinds.has(b.kind) \
+					and (CratePlan._fits(d, b, 1) or CratePlan._fits(d, b, -1)):
 				able[b.village] = true
 		_check(villages.size() == able.size(),
 				"île %d : caisses dans %d villages sur %d" % [s, villages.size(), able.size()])

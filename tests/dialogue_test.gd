@@ -196,9 +196,9 @@ func _open_spot() -> Vector3:
 		var y := _data.height_at(p.x, p.y)
 		var clear := true
 		for dx in range(-9, 10, 3):
-			for dz in range(-9, 10, 3):
+			for dz in range(-21, 10, 3): # les essais placent des gens jusqu'à 20 m devant
 				clear = clear and _ground.is_free(p.x + dx, p.y + dz) and _ground.homes.at(p.x + dx, p.y + dz).is_empty() \
-						and absf(_data.height_at(p.x + dx, p.y + dz) - y) < 0.8
+						and absf(_data.height_at(p.x + dx, p.y + dz) - y) < (0.8 if dz >= -9 else 3.0)
 		if clear:
 			return Vector3(p.x, y, p.y)
 	_check(false, "aucun terrain dégagé")

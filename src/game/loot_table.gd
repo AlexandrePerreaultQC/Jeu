@@ -72,6 +72,8 @@ static func fill(sim: RefCounted) -> PackedInt32Array:
 			var pool := left
 			if freed < FREE_SHARE * k:
 				var empty := left.filter(func(r: Dictionary) -> bool: return r.home.vacant)
+				if empty.is_empty(): # peu de maisons : on retourne dans une vide
+					empty = rooms.filter(func(r: Dictionary) -> bool: return r.home.vacant)
 				if not empty.is_empty():
 					pool = empty
 			var room: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]

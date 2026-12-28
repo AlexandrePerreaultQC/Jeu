@@ -329,7 +329,11 @@ func _test_house() -> void:
 		var all := _duo(2)
 		var sim := _server.sim
 		var home: Dictionary = {}
-		for h: Dictionary in sim.ground.homes.list:
+		# Les plus grandes : dans une petite maison, l'allié est déjà à portée devant la porte.
+		var homes: Array = sim.ground.homes.list.duplicate()
+		homes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				return a.half.x * a.half.y > b.half.x * b.half.y or (a.half.x * a.half.y == b.half.x * b.half.y and a.id < b.id))
+		for h: Dictionary in homes:
 			if h.village >= 0 and not used.has(h.id) \
 					and not _server.nav.path(h.outside + (h.outside - h.inside) * 3.0, h.outside).is_empty():
 				home = h

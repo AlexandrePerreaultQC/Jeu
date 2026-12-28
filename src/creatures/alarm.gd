@@ -40,10 +40,23 @@ func setup(sim: RefCounted, _match_seed: int, creatures: Array, reach: PackedInt
 		_shelters[home.village].append(home.middle)
 
 
-## Où se tient le sonneur du village.
+## Où se tient le sonneur du village : la case libre la plus proche du puits, à portée de la
+## corde (un point entre deux cases serait parfois trop collé au puits pour y arriver), de
+## préférence côté place.
 static func bell_spot(data: IslandData, village: int) -> Vector2:
-	var well: Vector2 = data.villages[village].pos + IslandData.WELL_OFFSET
-	return well + well.direction_to(data.villages[village].pos) * float(Catalog.BELL.stand)
+	var centre: Vector2 = data.villages[village].pos
+	var well: Vector2 = centre + IslandData.WELL_OFFSET
+	var best := well + well.direction_to(centre) * float(Catalog.BELL.stand)
+	var best_gap := INF
+	for dz in range(-1, 3):
+		for dx in range(-1, 3):
+			var cell := data.index_at(well.x + (dx - 0.5) * IslandData.CELL, well.y + (dz - 0.5) * IslandData.CELL)
+			var p := data.cell_pos(cell)
+			var gap := p.distance_to(well) + p.distance_to(centre) * 0.01
+			if data.blocked[cell] == 0 and p.distance_to(well) < float(Catalog.BELL.reach) - 0.3 and gap < best_gap:
+				best = p
+				best_gap = gap
+	return best
 
 
 static func bell_pos(data: IslandData, village: int) -> Vector3:

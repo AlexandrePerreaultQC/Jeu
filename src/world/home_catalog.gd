@@ -42,6 +42,12 @@ const STONE_DARK := Color(0.50, 0.47, 0.45)
 static var HOMES: Dictionary = _build()
 
 
+## Le style d'un bâtiment : celui de sa sorte, changé par son village (« look », town_catalog.gd).
+static func style_of(b: Dictionary) -> Dictionary:
+	var style: Dictionary = HOMES[b.kind]
+	return style.merged(b.look, true) if b.has("look") else style
+
+
 static func _build() -> Dictionary:
 	var out: Dictionary = BASE.duplicate(true)
 	for kind: String in VARIANTS:

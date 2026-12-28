@@ -1029,7 +1029,7 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		# Un bond accordé monte plus haut qu'un saut, jamais plus que sa hauteur.
 		var lift: float = PowerRules.POWERS.leap.height if f.leap_left > 0.0 else 0.0
 		# On ne s'élève pas dans les airs : on monte une pente ou un escalier en avançant.
-		var under := maxf(ground.ground_y(claim.x, claim.z, f.pos.y), SWIM_Y)
+		var under := maxf(ground.support_y(claim.x, claim.z, f.pos.y), SWIM_Y)
 		# Loin au-dessus du sol : un saut depuis le dernier appui, ou une chute (on ne
 		# remonte pas). Sans ce repère, de petits pas vers le haut répétés feraient voler.
 		if not _footing.has(f.id):
@@ -1046,7 +1046,7 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		ok = Massif.is_wall(data, f.pos)
 	ok = ok and dragon.claim_ok(self, f, claim)
 	if ok:
-		if claim.y - maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
+		if claim.y - maxf(ground.support_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
 				or ground.homes.on_solid(claim, CLAIM_STANDING):
 			_footing[f.id] = claim.y
 		f.pos = claim

@@ -4,6 +4,7 @@ extends RefCounted
 
 const Language := preload("res://src/text/language.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
+const TownCatalog := preload("res://src/world/town_catalog.gd")
 
 const N := 513            ## points par côté de la grille
 const CELL := 4.0         ## mètres entre deux points
@@ -130,7 +131,23 @@ func keep_turrets() -> Array[Dictionary]:
 			for z: float in [-0.5, 0.5]:
 				var at: Vector3 = Transform3D(Basis(Vector3.UP, b.rot), b.pos) \
 						* Vector3(x * b.size.x, 0.0, z * b.size.z)
-				found.append({"pos": Vector2(at.x, at.z), "top": b.pos.y + b.size.y + TURRET_RISE})
+				found.append({"pos": Vector2(at.x, at.z), "top": b.pos.y + b.size.y + TURRET_RISE,
+						"radius": TURRET_RADIUS})
+	return found
+
+
+## Toutes les tours rondes du château : donjon, coins, et deux par porte. Mêmes clés.
+func round_towers() -> Array[Dictionary]:
+	var found := keep_turrets()
+	var spec: Dictionary = TownCatalog.CITADEL.towers
+	for b in buildings:
+		var at := Vector2(b.pos.x, b.pos.z)
+		if b.kind == "castle_tower":
+			found.append({"pos": at, "top": b.pos.y + b.size.y, "radius": b.size.x * 0.5})
+		elif b.kind == "castle_gate":
+			for x: float in [-spec.gate.x, spec.gate.x]:
+				found.append({"pos": at + Vector2(x, 0).rotated(-b.rot), "top": b.pos.y + float(spec.gate.top),
+						"radius": spec.gate.radius})
 	return found
 
 
