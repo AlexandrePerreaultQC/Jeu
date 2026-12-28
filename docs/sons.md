@@ -38,6 +38,12 @@ note de `ALTAR.notes` (`_ring_stones` dans `game_sounds.gd`) ; interrompue, elle
 pouvoir reçu a son accord (`power_gain`). La boule de feu a trois sons : l'incantation
 (`fire_cast`), le lancer (`fire_throw`), l'explosion (`fire_boom`).
 
+## Boss et chocs d'armes
+
+Recettes dans `bosses()` (`build_sounds.py`) : cris de gorille, chameau, ours et troll
+(peu ralentis, pour ne pas sonner étouffé ou creux), chocs de haches, masses et sabres
+réels et filtrés. Pas de tôle ni de tintement long (« boîte de conserve »).
+
 ## Où changer quoi
 
 | Pour changer | Fichier |
