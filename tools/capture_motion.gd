@@ -10,7 +10,8 @@ extends SceneTree
 ## --pente=20 (degrés, elle monte ; négatif : elle descend).
 ## Un boss (« figure » de creature_catalog.gd) avance vraiment, une nouvelle tous les dixièmes de seconde comme en
 ## partie, et la caméra le suit : pas, repos, tourne, virage, arret, touche, mort, reveil, essouffle, ou une
-## attaque de boss_catalog.gd par son nom ; --avant=0.4 : secondes montrées avant son annonce.
+## attaque de boss_catalog.gd par son nom ; --avant=0.4 : secondes montrées avant son annonce. Un dragon aussi, avec
+## en plus vol, envol et pose (dragon_quest.gd : ses cercles au-dessus du plateau, en montant, en descendant).
 
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
@@ -19,6 +20,8 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Footing := preload("res://src/view/footing.gd")
 const BossView := preload("res://src/view/boss_view.gd")
+const DragonView := preload("res://src/view/dragon_view.gd")
+const Dragon := preload("res://src/world/dragon_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
 const Flat := preload("res://tools/capture_attaques.gd").Flat
@@ -44,6 +47,7 @@ var _warn := ""              ## … attaque à annoncer dans « _until »
 var _until := INF
 var _hop := Vector3.INF      ## … où elle le mène, à l'impact
 var _wake := 1.0
+var _flight := -1.0          ## dragon : secondes depuis son envol, -1 au sol
 var _eye := Vector3.ZERO
 
 
@@ -71,9 +75,14 @@ func _creature(kind: String) -> Node3D:
 	_view.add_child(view)
 	view.setup({"id": 3, "kind": kind, "breed": int(_asked.breed), "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0, "health": 1.0})
 	view.set_process(false)
-	if view is BossView:
+	if _big(view):
 		view._bar.layers = 2 # son nom cacherait la rangée du dessus
 	return view
+
+
+## Un boss ou un dragon : la partie le déplace pour de vrai.
+func _big(view: Node3D) -> bool:
+	return view is BossView or view is DragonView
 
 
 func _frame(kind: String) -> void:
@@ -96,7 +105,8 @@ func _begin(view: Node3D, act: String) -> void:
 	_heading = 0.0
 	_until = INF
 	_hop = Vector3.INF
-	if view is BossView:
+	_flight = -1.0
+	if _big(view):
 		_begin_boss(view, act)
 	elif act in PACES or act.begins_with("vitesse:"):
 		_speed = PACES[act] if act in PACES else float(act.get_slice(":", 1))
@@ -174,6 +184,15 @@ func _begin_boss(view: Node3D, act: String) -> void:
 		"mort":
 			_play(view, 0.5)
 			view.play_death()
+		"envol":
+			_play(view, 1.0)
+			_flight = 0.0
+		"vol":
+			_flight = Dragon.FLIGHT_RISE
+			_play(view, 2.0)
+		"pose":
+			_flight = Dragon.FLIGHT_SECONDS - Dragon.FLIGHT_RISE - 0.5
+			_play(view, 0.5)
 		_:
 			_play(view, 0.5 if act != "repos" else 1.0)
 
@@ -182,6 +201,8 @@ func _begin_boss(view: Node3D, act: String) -> void:
 func _drive(view: Node3D) -> void:
 	_heading += _turn * STEP
 	_place += Vector3(0, 0, -_speed * STEP).rotated(Vector3.UP, _heading)
+	if _flight >= 0.0:
+		_fly()
 	_until -= STEP
 	if _wake < 1.0 and _wake > 0.0:
 		_wake = minf(_wake + STEP / float(Catalog.KINDS[view._kind].sleep.rise), 1.0)
@@ -206,13 +227,30 @@ func _drive(view: Node3D) -> void:
 	_told += STEP
 	if _told >= 0.1:
 		_told = 0.0
-		view.apply({"pos": _place, "heading": _heading, "wake": _wake})
+		view.apply({"pos": _place, "heading": _heading, "wake": _wake, "speed": _speed, "aloft": _flight >= 0.0})
 	view._process(STEP)
-	_camera.position = _eye + Vector3(view.position.x, 0, view.position.z)
+	_camera.position = _eye + Vector3(view.position.x, view.position.y, view.position.z)
+
+
+## Le vol d'un dragon, comme dragon_quest.gd._aloft : il monte, tourne au-dessus du plateau et revient se poser.
+func _fly() -> void:
+	_flight += STEP
+	if _flight >= Dragon.FLIGHT_SECONDS:
+		_flight = -1.0
+		_speed = 0.0
+		_place = Vector3.ZERO
+		return
+	var up := smoothstep(0.0, 1.0, clampf(minf(_flight, Dragon.FLIGHT_SECONDS - _flight) / Dragon.FLIGHT_RISE, 0.0, 1.0))
+	var a := Dragon.FLIGHT_SPIN * _flight
+	var to := Vector3(cos(a) * Dragon.FLIGHT_CIRCLE * up, Dragon.FLIGHT_HEIGHT * up, sin(a) * Dragon.FLIGHT_CIRCLE * up)
+	var moved := to - _place
+	if Vector2(moved.x, moved.z).length() > 0.001:
+		_heading = atan2(-moved.x, -moved.z)
+	_place = to
 
 
 func _play(view: Node3D, seconds: float) -> void:
-	if view is BossView:
+	if _big(view):
 		for k in maxi(roundi(seconds / STEP), 0):
 			_drive(view)
 		return
@@ -302,7 +340,7 @@ func _build() -> void:
 	_view.add_child(sun)
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2.ONE * (60.0 if Catalog.KINDS[String(_asked.kind).get_slice(",", 0)].has("figure") else 16.0)
+	plane.size = Vector2.ONE * (60.0 if Catalog.KINDS[String(_asked.kind).get_slice(",", 0)].get("boss", false) else 16.0)
 	_floor = ShaderMaterial.new()
 	_floor.shader = Shader.new()
 	_floor.shader.code = """shader_type spatial;
