@@ -110,6 +110,17 @@ Le zip Mac approche la limite de GitHub (104,8 Mo). `graver.gd` range donc chaqu
 
 Après avoir réuni une branche dont `graver.gd` range encore à l'ancienne : `godot --headless --path . -s tools/blender/tasser.gd`. Il ne touche pas aux pièces déjà tassées. Si git signale un conflit sur une pièce de `assets/decor/corps`, garder celle de la branche qui l'a refaite, puis lancer `tasser.gd`.
 
+## Godot et Unreal
+
+Règle d'Alexandre (28 déc. 2026) : un nouveau modèle 3D doit pouvoir servir dans Godot et dans Unreal. `tools/portable/exporter.sh <modèle> <dossier>` sort n'importe quelle personne de `folk.gd` telle que le jeu la montre, en une quinzaine de secondes :
+
+- `relever.gd` prend au jeu ses pièces, leurs parts de souplesse et ses gestes (repos, habitude, marche, course, garde, coups ou tir, mort), avec son allure et son maintien à elle ;
+- `rendre_portable.py` en fait un seul corps souple sur un squelette aux noms d'Unreal, des images PBR, un `.glb` (partout), un `.fbx` (Unreal) et un `LISEZ-MOI.md` avec la durée, la vitesse et l'instant d'impact de chaque geste.
+
+À faire quand le modèle est gravé et que ses tests passent. Il faut un Python avec `bpy` (Blender 5) ; `IMAGE=<image de gens.py>` garde l'image d'origine, plus fine que celle du jeu. Dans un modèle, ne rien faire faire au seul shader du jeu : ce qui bouge doit tenir à une articulation (ou pendre sous la ceinture, ce que l'outil rend par des os `skirt_…`).
+
+Vérifié : validateur glTF officiel sans erreur, `.glb` et `.fbx` relus dans un projet Godot vide. Jamais essayé dans Unreal. Pas encore rendus : les couleurs teintées par le jeu (`tunique`, `peau`…, l'outil le dit), les lumières portées, les bêtes, montures, trolls et boss, qui ont d'autres os.
+
 ## Outils communs
 
 Les outils communs (formes fondues, peinture, cuisson) sont dans `forme.py`. Le château reste construit par `island_view.gd` ; sa pierre taillée est dans `src/world/castle_dress.gd`.
