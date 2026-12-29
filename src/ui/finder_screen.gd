@@ -103,17 +103,19 @@ func show_room(players: Array, me: int, mode: String, _port: int,
 				client.fighters]
 		if client.state == "queued":
 			_count.text = "Serveur chargé : en attente d'une place"
-	_list.columns = COLUMNS if players.size() > 4 else 1
+	var team := client.team_ids() # les autres joueurs ne sont que comptés
+	_list.columns = COLUMNS if team.size() > 4 else 1
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
 	for k in players.size():
+		if k != me and not players[k].id in team:
+			continue
 		var label := Label.new()
 		label.text = Names.shown(players[k].name) + (Language.t(" (vous)") if k == me else "")
 		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		label.add_theme_font_size_override("font_size", 18)
-		var friend: bool = players[k].id in client.friends
-		label.add_theme_color_override("font_color", GOLD if friend else TEXT)
+		label.add_theme_color_override("font_color", GOLD if k == me else TEXT)
 		label.custom_minimum_size.x = _wide(COLUMNS, LIST_GAP) - 6.0 # la barre de défilement
 		label.clip_text = true
 		_list.add_child(label)
