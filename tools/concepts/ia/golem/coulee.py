@@ -265,8 +265,8 @@ def gear(f, c, r, half, teeth=12, hub=0.45):
 
 
 # --- Runes ----------------------------------------------------------------------------------------------------
-# Traits droits dans une case de hauteur 1 centrée sur l'origine. Des lettres de l'ancien futhark, sauf o, s, t et z :
-# des groupes haineux se sont emparés des vraies, celles-ci sont inventées (de même dans armes/dessin.py). Ne pas les remettre.
+# Traits droits dans une case de hauteur 1 centrée sur l'origine. Des lettres de l'ancien futhark, sauf s, t et z,
+# inventées, et o, qui prend le losange d'une autre lettre : des groupes haineux se sont emparés des vraies. Ne pas les remettre.
 
 RUNES = {
     'f': (((-0.14, -0.5), (-0.14, 0.5)), ((-0.14, 0.02), (0.24, 0.40)), ((-0.14, -0.26), (0.24, 0.12))),
