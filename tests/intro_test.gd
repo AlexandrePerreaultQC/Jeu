@@ -150,11 +150,12 @@ func _test_opening() -> void:
 	_expect(absf(opening._video.get_stream_length() - Film.seconds()) < 0.2,
 			"le film dure %.2f s, le scénario %.2f : relancer tools/filmer_intro.sh" % [opening._video.get_stream_length(), Film.seconds()])
 	await process_frame
-	var event := InputEventKey.new()
-	event.keycode = KEY_ESCAPE
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = root.get_visible_rect().size * 0.5
 	event.pressed = true
 	root.push_input(event)
 	await process_frame
-	_expect(ends[0] == 1, "au lancement, Échap la termine %d fois" % ends[0])
+	_expect(ends[0] == 1, "au lancement, un clic la termine %d fois" % ends[0])
 	await process_frame
 	_expect(root.find_children("*", "CanvasLayer", false, false).is_empty(), "la vidéo reste après coup")

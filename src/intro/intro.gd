@@ -63,11 +63,6 @@ func prepare(data: IslandData, display: Dictionary, library: Library = null) -> 
 	_music.bus = SoundSettings.MUSIC
 
 
-## Montre un plan sans le jouer : ce qu'il charge ne fera plus d'accroc.
-func rehearse(shot: int) -> void:
-	stage.start(Film.SHOTS[shot], true)
-
-
 func begin() -> void:
 	_music.play()
 	_playing = true

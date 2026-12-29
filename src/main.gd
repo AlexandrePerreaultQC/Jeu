@@ -296,7 +296,8 @@ func _ready() -> void:
 	elif ask_mode:
 		var resume := Resume.take() if _keep_saves else {}
 		# Ni après un plantage (elle en est peut-être la cause), ni en revenant d'une mise à jour.
-		if _keep_saves and not crashed and resume.is_empty() and Opening.enabled() \
+		if _keep_saves and not crashed and resume.is_empty() \
+				and Opening.enabled() and not Opening.shown \
 				and not Opening.SKIP_ARGUMENT in OS.get_cmdline_user_args():
 			await _play_opening(seed_value)
 		_welcome(seed_value, resume, crashed)

@@ -24,6 +24,8 @@ var _music := AudioStreamPlayer.new()
 var _titles := Titles.new()
 var _over := false
 
+static var shown := false ## une fois par lancement : changer de langue recharge la scène
+
 
 static func enabled(path := PATH) -> bool:
 	return LocalFile.read(path, MAX_BYTES).get("play") != false
@@ -42,12 +44,15 @@ func _init() -> void:
 	var back := ColorRect.new()
 	back.color = BACK
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE # un clic passe la vidéo
 	add_child(back)
 	var frame := AspectRatioContainer.new() # écran plus large ou plus haut : bandes noires
 	frame.ratio = RATIO
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(frame)
 	_video.expand = true
+	_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_video.bus = SoundSettings.EFFECTS
 	frame.add_child(_video)
 	add_child(_titles)
@@ -55,12 +60,16 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	shown = true
 	_video.stream = load(Film.REEL)
 	_video.finished.connect(_finish)
 	_music.stream = load(Film.MUSIC)
 	_music.volume_db = VOLUME
 	_music.bus = SoundSettings.MUSIC
 	_video.play()
+	if not _video.is_playing(): # film absent ou illisible : le jeu continue sans lui
+		_finish.call_deferred()
+		return
 	_music.play()
 
 
