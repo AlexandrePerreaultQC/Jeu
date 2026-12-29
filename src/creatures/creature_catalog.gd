@@ -204,7 +204,9 @@ const KINDS := {
 
 	# Mini-boss, un par repaire (world/lair_catalog.gd). moves : leurs attaques
 	# (boss_catalog.gd). leash : il s'en prend à qui est à cette distance du milieu de son
-	# repaire ; pursuit : jusqu'où il riposte à qui le frappe ; arena : il ne s'en éloigne pas.
+	# repaire ; pursuit : jusqu'où il riposte à qui le frappe ; arena : il ne s'en éloigne pas ;
+	# penned : même d'un bond (les dragons, longs de quinze mètres : au-delà, ils passeraient à
+	# travers les rochers de leur sommet, qui commencent à treize mètres du milieu).
 	# think : tics entre deux décisions ; turn : vivacité du demi-tour à l'écran.
 	# keep : distance qu'il garde. figure : silhouette (view/boss_view.gd).
 	"troll": {"name": "le troll des cavernes", "temper": "hunter", "boss": true,
@@ -305,21 +307,21 @@ const KINDS := {
 			"summoned": true, "fallen": "Le Vieux Roi des glaces est tombé !",
 			"moves": DRAGON_MOVES, "own": ["king_harpoons", "king_ridges", "king_frost", "king_crystals", "king_roar"],
 			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,
-			"leash": 34.0, "pursuit": 70.0, "arena": 17.0, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
+			"leash": 34.0, "pursuit": 70.0, "arena": 4.0, "penned": true, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
 			"reset": 40.0, "fierce": true, "still": true,
 			"drops": [["weapon", "frost_blade", 0, 1.0], ["potion", "", 2, 1.0], ["armor", "", 3, 1.0]]},
 	"aurora_dragon": {"name": "le Dragon des aurores", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
 			"summoned": true, "fallen": "Le Dragon des aurores est tombé !",
 			"moves": DRAGON_MOVES, "own": ["aurora_curtains", "aurora_stars", "aurora_whorl", "aurora_trail", "aurora_night"],
 			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,
-			"leash": 34.0, "pursuit": 70.0, "arena": 17.0, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
+			"leash": 34.0, "pursuit": 70.0, "arena": 4.0, "penned": true, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
 			"reset": 40.0, "fierce": true, "still": true,
 			"drops": [["weapon", "aurora_spear", 0, 1.0], ["potion", "", 2, 1.0], ["armor", "", 3, 1.0]]},
 	"hill_dragon": {"name": "le Dormeur sous la colline", "temper": "hunter", "boss": true, "view": "dragon", "din": false,
 			"summoned": true, "fallen": "Le Dormeur sous la colline est tombé !",
 			"moves": DRAGON_MOVES, "own": ["hill_rocks", "hill_pines", "hill_stones", "hill_crush", "hill_roots", "hill_bury"],
 			"hp": 820.0, "pace": 0.9, "think": 2, "turn": 5.0, "notice": 40.0, "armor": 2, "roam": 0.0,
-			"leash": 34.0, "pursuit": 70.0, "arena": 17.0, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
+			"leash": 34.0, "pursuit": 70.0, "arena": 4.0, "penned": true, "den": 40.0, "keep": 5.0, "tall": 4.4, "girth": 1.7,
 			"reset": 40.0, "fierce": true, "still": true,
 			"drops": [["shield", "", 4, 1.0], ["potion", "", 2, 1.0], ["armor", "", 3, 1.0]]},
 

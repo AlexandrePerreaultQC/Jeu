@@ -22,12 +22,15 @@ const Footing := preload("res://src/view/footing.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const DragonView := preload("res://src/view/dragon_view.gd")
 const Dragon := preload("res://src/world/dragon_catalog.gd")
+const DragonFlight := preload("res://src/world/dragon_flight.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
 const Flat := preload("res://tools/capture_attaques.gd").Flat
 const Someone := preload("res://tools/capture_attaques.gd").Someone
 
 const STEP := 1.0 / 60.0
+const SITE := {"pos": Vector2.ZERO, "y": 0.0, "turn0": 0.0, "layout": "glacier"} ## où vole un dragon
+const HIGH_AT := 3.8 ## s après son envol : il a fini de monter
 const YAWS := {"profil": PI * 0.5, "face": PI * 0.86, "dos": 0.35, "trois": PI * 0.70, "gauche": -PI * 0.5}
 ## Vitesse montrée (m/s) de chaque geste de marche, en part de la première et de la dernière allure.
 const PACES := {"pas": 1.2, "trot": 4.4, "galop": 8.5}
@@ -48,6 +51,7 @@ var _until := INF
 var _hop := Vector3.INF      ## … où elle le mène, à l'impact
 var _wake := 1.0
 var _flight := -1.0          ## dragon : secondes depuis son envol, -1 au sol
+var _outing := DragonFlight.outing(SITE, Vector2.ZERO, 0.0)
 var _eye := Vector3.ZERO
 
 
@@ -152,7 +156,7 @@ func _begin_boss(view: Node3D, act: String) -> void:
 	var pace := float(Catalog.KINDS[view._kind].pace) * Rules.WALK_SPEED
 	if Moves.MOVES.has(act):
 		if act == Dragon.RAIN: # il la crache du ciel
-			_flight = Dragon.FLIGHT_RISE
+			_flight = HIGH_AT
 		_play(view, 1.0)
 		_warn = act
 		_until = float(_asked.avant)
@@ -190,15 +194,15 @@ func _begin_boss(view: Node3D, act: String) -> void:
 			_play(view, 1.0)
 			_flight = 0.0
 		"vol":
-			_flight = Dragon.FLIGHT_RISE
+			_flight = HIGH_AT
 			_play(view, 2.0)
 		"chute":
-			_flight = Dragon.FLIGHT_RISE
+			_flight = HIGH_AT
 			_play(view, 1.5)
 			view.play_death()
 		"pose":
-			_flight = Dragon.FLIGHT_RISE
-			_play(view, Dragon.FLIGHT_SECONDS - Dragon.FLIGHT_RISE * 2.0 + 0.4)
+			_flight = HIGH_AT
+			_play(view, float(_outing.seconds) - HIGH_AT - 2.0)
 		_:
 			_play(view, 0.5 if act != "repos" else 1.0)
 
@@ -238,21 +242,17 @@ func _drive(view: Node3D) -> void:
 	_camera.position = _eye + Vector3(view.position.x, view.position.y, view.position.z)
 
 
-## Le vol d'un dragon, comme dragon_quest.gd._aloft : il monte, tourne au-dessus du plateau et revient se poser.
+## Le vol d'un dragon, comme dragon_quest.gd : il monte, tourne au-dessus du plateau et revient se poser.
 func _fly() -> void:
 	_flight += STEP
-	if _flight >= Dragon.FLIGHT_SECONDS:
+	if _flight >= float(_outing.seconds):
 		_flight = -1.0
 		_speed = 0.0
 		_place = Vector3.ZERO
 		return
-	var up := smoothstep(0.0, 1.0, clampf(minf(_flight, Dragon.FLIGHT_SECONDS - _flight) / Dragon.FLIGHT_RISE, 0.0, 1.0))
-	var a := Dragon.FLIGHT_SPIN * _flight
-	var to := Vector3(cos(a) * Dragon.FLIGHT_CIRCLE * up, Dragon.FLIGHT_HEIGHT * up, sin(a) * Dragon.FLIGHT_CIRCLE * up)
-	var moved := to - _place
-	if Vector2(moved.x, moved.z).length() > 0.001:
-		_heading = atan2(-moved.x, -moved.z)
-	_place = to
+	var now := DragonFlight.at(SITE, _outing, _flight)
+	_place = now[0]
+	_heading = now[1]
 
 
 func _play(view: Node3D, seconds: float) -> void:

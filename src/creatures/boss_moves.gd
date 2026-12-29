@@ -219,6 +219,8 @@ static func zones_for(sim: RefCounted, c: RefCounted, move: Dictionary, target: 
 				centres.append(_floor(sim, p))
 		"target":
 			centres.append(target.pos)
+			if move.get("effect", "") == "leap":
+				centres[0] = _floor(sim, leaps_at(c, aim))
 			for f: RefCounted in sim.fighters_near(target.pos, float(c.stats.pursuit)):
 				if centres.size() >= count:
 					break
@@ -382,6 +384,11 @@ static func _may_stand(sim: RefCounted, c: RefCounted, p: Vector2) -> bool:
 	if c.stats.has("domain") and maxf(absf(p.x), absf(p.y)) > float(c.stats.domain) - 0.5:
 		return false
 	return sim.ground.is_free(p.x, p.y)
+
+
+## Où un bond vers « p » peut le mener : là, ou au bord de son repaire s'il y est tenu (« penned »).
+static func leaps_at(c: RefCounted, p: Vector2) -> Vector2:
+	return c.home + (p - c.home).limit_length(float(c.stats.arena)) if c.stats.get("penned", false) else p
 
 
 ## Il retombe là où il a visé, ou au plus près sur la même droite.

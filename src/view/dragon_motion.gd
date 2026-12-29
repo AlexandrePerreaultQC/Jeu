@@ -36,13 +36,15 @@ const GAZE := {"far": [0.55, 0.12], "every": [1.8, 4.5], "turn": 0.32, "most": 0
 const AIM := {"most": 1.25, "body": 0.35, "body_most": 0.45, "early": 0.15} ## il vise : au plus de côté, part que prend le corps, avance sur l'impact (s)
 ## Un tour sur lui-même : secondes ; il s'arme à contresens (rad) ; il regarde par-dessus son épaule ; retard de la queue sur lui (rad).
 const SPIN := {"seconds": 1.3, "back": 0.45, "look": 0.95, "late": 0.8, "least": 1.0}
-## Battements. glide, cruise, climb, brake : [force, battements par seconde]. series : battements d'une série ;
+## Battements. glide, cruise, climb, brake, haul (freiner un plongeon) : [force, battements par seconde]. series : battements d'une série ;
 ## rest : secondes de plané entre deux.
-const STROKE := {"glide": [0.0, 0.55], "cruise": [0.56, 0.62], "climb": [1.0, 0.92], "brake": [0.62, 1.15],
+const STROKE := {"glide": [0.0, 0.55], "cruise": [0.56, 0.62], "climb": [1.0, 0.92], "brake": [0.62, 1.15], "haul": [1.0, 1.35],
 		"series": [2, 4], "rest": [1.0, 1.9], "ease": 3.2,
 		"lift": 0.82, "sweep": 0.20, "feather": 0.32, "elbow": 0.85, "hand": [0.42, 0.85], "shut": 0.40, "late": 0.07, ## à pleine force ; hand : la main que l'air relève, puis qui traîne
 		"billow": [0.10, 0.38], "heave": 0.24, "nose": 0.05} ## toile gonflée [en planant, en battant] (m) ; le corps monte (m) et bascule
-const FLIGHT := {"climbs": 2.0, "sinks": -1.5, "nose": 0.6, "nose_most": 0.5, "bank": 0.78, "bank_most": 0.80, "span": 8.5, "smooth": 3.5, "flare": 5.5, "wander": 0.03} ## span : bout d'aile, qui ne doit pas toucher le sol
+const FLIGHT := {"climbs": 2.0, "sinks": -1.5, "nose": 0.6, "nose_most": 0.5, "bank": 0.78, "bank_most": 0.80, "span": 8.5, "smooth": 3.5, "wander": 0.03, ## span : bout d'aile, qui ne doit pas toucher le sol
+		"flare": 5.5, "lands": 4.0, "early": 0.8, ## il freine sous « flare » (m) ; s'il tombe plus vite que « lands » (m/s), « early » mètres plus tôt par m/s de trop
+		"dives": -8.0, "soars": 11.0, "clear": 6.0, "quick": 6.5} ## m/s : il plonge, ou monte à la verticale une fois à « clear » mètres ; vivacité pour s'y mettre et en sortir
 const OPEN := [0.15, 0.85]   ## l'aile passe du sol à l'air entre ces parts de « open »
 const HIT := {"neck": 2.6, "side": 1.6, "dip": 0.5} ## coup reçu : élan donné au cou, à la tête, au corps
 ## Mort au sol : dernier sursaut (s), puis il s'affaisse. Tombé du ciel : il s'affaisse aussitôt.
@@ -213,7 +215,7 @@ func advance(delta: float, place: Vector3, heading: float, high: float, climb: f
 	_carry_trunk(delta, high, climb, air)
 	_set_wings(high)
 	_set_legs()
-	_carry_neck(delta)
+	_carry_neck(delta, high if air else 0.0)
 	_carry_tail(delta, air)
 
 
@@ -242,8 +244,14 @@ func _change_pose(delta: float, high: float, climb: float) -> void:
 	elif crouching:
 		name = "crouch"
 		quick = Gestures.SETTLE
-	elif flying and climb < 0.0 and high < float(FLIGHT.flare):
+	elif flying and _braking(high, climb):
 		name = "flare"
+		quick = Gestures.CALM if climb > -float(FLIGHT.lands) else float(FLIGHT.quick)
+	elif flying and climb < float(FLIGHT.dives):
+		name = "dive"
+		quick = float(FLIGHT.quick)
+	elif flying and climb > float(FLIGHT.soars) and high > float(FLIGHT.clear):
+		name = "soar"
 	elif panting > 0.0 and not flying:
 		name = "pant"
 	var want := Gestures.pose(name, flying or falling)
@@ -261,6 +269,11 @@ func _change_pose(delta: float, high: float, climb: float) -> void:
 		_rates[key] = state.y
 	_face(delta, quick)
 	_look(delta)
+
+
+## Freine-t-il pour se poser ? D'autant plus haut qu'il tombe vite.
+func _braking(high: float, climb: float) -> bool:
+	return climb < 0.0 and high < float(FLIGHT.flare) + maxf(-climb - float(FLIGHT.lands), 0.0) * float(FLIGHT.early)
 
 
 ## Le corps se tourne vers ce qu'il vise, ou fait un tour complet.
@@ -345,7 +358,7 @@ func _carry_trunk(delta: float, high: float, climb: float, air: bool) -> void:
 	var most := minf(float(FLIGHT.bank_most), asin(clampf(high / float(FLIGHT.span), 0.0, 1.0)))
 	_bank = Spring.pull(_bank, clampf(_turn * float(FLIGHT.bank), -most, most) if flying else 0.0, float(FLIGHT.smooth), 0.0, delta)
 	var slope := clampf(atan2(climb, maxf(_speed, 4.0)) * float(FLIGHT.nose), -float(FLIGHT.nose_most), float(FLIGHT.nose_most))
-	_nose = Spring.pull(_nose, slope if flying and high > float(FLIGHT.flare) or climb > 0.0 else 0.0, float(FLIGHT.smooth), 0.0, delta)
+	_nose = Spring.pull(_nose, 0.0 if _braking(high, climb) or not flying and climb <= 0.0 else slope, float(FLIGHT.smooth), 0.0, delta)
 	var push := _force.x * float(pose.flap)
 	var pitch := float(pose.pitch) + (fore - rear) / 2.2 + _nose.x + breath * float(BREATH.heave) * pant + float(STROKE.nose) * push * sin(TAU * (_beat - 0.1))
 	var turn := Basis.from_euler(Vector3(pitch, yaw, float(pose.roll) + roll + _bank.x + shiver.x))
@@ -416,8 +429,8 @@ func _stroke(delta: float, high: float, climb: float) -> void:
 	elif climb > float(FLIGHT.climbs):
 		how = "climb"
 		_series = maxf(_series, 1.0)
-	elif climb < 0.0 and high < float(FLIGHT.flare):
-		how = "brake"
+	elif _braking(high, climb):
+		how = "brake" if climb > -float(FLIGHT.lands) else "haul"
 	elif climb > float(FLIGHT.sinks) and _series > 0.0:
 		how = "cruise"
 	_rate = lerpf(_rate, STROKE[how][1], 1.0 - exp(-delta * float(STROKE.ease)))
@@ -466,13 +479,14 @@ func _set_wings(high: float) -> void:
 
 # --- Cou et queue ------------------------------------------------------------------------
 
-func _carry_neck(delta: float) -> void:
+## high : hauteur du sol sous lui (m) ; en vol, son cou peut descendre plus bas que ses pattes.
+func _carry_neck(delta: float, high: float) -> void:
 	var limp := LIMP if dead >= float(DEATH.agony) or falling else 1.0
 	var pitch := trunk.basis.get_euler().x
 	var nod := cos(TAU * 2.0 * (steps.phase - steps.beat(0)) - 0.9) * float(WALK.nod) * steps.moving * (0.0 if flying else 1.0)
 	var pant := sin(_breath * TAU - 0.8) * float(BREATH.heave) * panting
 	var before := Vector2(pitch, _yaw)
-	var y := (trunk * (Limbs.SHAPE.neck[0] as Vector3)).y
+	var y := (trunk * (Limbs.SHAPE.neck[0] as Vector3)).y + high
 	for k in 4:
 		var up: float = (pose.neck[k] if k < 3 else pose.head)
 		up += pitch * float(NECK.follow[k]) + (nod if k < 3 else -nod * 0.5) + pant + _gaze.y * (1.0 - steps.moving) * (1.0 if gesture == "" and dead < 0.0 else 0.0) * 0.5

@@ -255,7 +255,7 @@ func _test_egg_and_arrival() -> void:
 	_check(_events("egg").size() == DragonCatalog.EGG_HITS and _events("dragon_cry").size() == 1, "l'œuf ou le cri ne s'annoncent pas")
 	var cry: Dictionary = _events("dragon_cry")[0]
 	var top := Vector3(site.pos.x, site.y, site.pos.y)
-	_check(cry.pos.y - top.y > DragonCatalog.ARRIVE_HEIGHT * 0.5 and Vector2(cry.pos.x - top.x, cry.pos.z - top.z).length() > DragonCatalog.ARRIVE_FAR * 0.5,
+	_check(cry.pos.y - top.y > 40.0 and Vector2(cry.pos.x - top.x, cry.pos.z - top.z).length() > 70.0,
 			"il ne paraît pas loin dans le ciel")
 	var beast: RefCounted = quest.beast
 	_heard.clear()
@@ -287,16 +287,18 @@ func _test_flights() -> void:
 		f.pos = top + Vector3(9, 0, 0)
 	_ticks(DragonCatalog.ARRIVE_SECONDS + 5.0, safe)
 	_check(not beast.boss.get("aloft", false), "il ne s'est pas posé")
+	var plan: Dictionary = DragonCatalog.FLIGHTS[site.layout]
+	var highest: float = plan.keys.map(func(key: Array) -> float: return key[2]).max()
 	for share: float in DragonCatalog.TAKEOFF_AT:
 		beast.hp = float(beast.stats.hp) * share - 1.0
 		_heard.clear()
 		var seen := {"flew": false, "high": 0.0}
-		_ticks(DragonCatalog.FLIGHT_SECONDS + 9.0, func(k: int) -> void:
+		_ticks(float(plan.seconds) + 9.0, func(k: int) -> void:
 			safe.call(k)
 			beast.hp = float(beast.stats.hp) * share - 1.0
 			seen.flew = seen.flew or beast.boss.get("aloft", false)
 			seen.high = maxf(seen.high, beast.pos.y - top.y))
-		_check(seen.flew and seen.high > DragonCatalog.FLIGHT_HEIGHT * 0.8, "à %d %% de sa vie, il ne s'envole pas" % roundi(share * 100.0))
+		_check(seen.flew and highest > 11.0 and seen.high > highest * 0.8, "à %d %% de sa vie, il ne s'envole pas" % roundi(share * 100.0))
 		_check(not beast.boss.get("aloft", false), "il ne revient pas de son envol")
 		_check(_events("warn").any(func(e: Dictionary) -> bool: return e.move == DragonCatalog.RAIN), "pas de pluie de givre pendant l'envol")
 		_check(_events("warn").any(func(e: Dictionary) -> bool: return e.move == DragonCatalog.LANDING), "il se repose sans prévenir")
@@ -311,7 +313,7 @@ func _test_flights() -> void:
 			"tombé sur la corniche, il y reste")
 	# En vol, hors d'atteinte des lames.
 	beast.boss.aloft = true
-	beast.pos = top + Vector3(0, DragonCatalog.FLIGHT_HEIGHT, 0)
+	beast.pos = top + Vector3(0, highest, 0)
 	_check(absf(beast.pos.y - f.pos.y) >= Rules.MELEE_HEIGHT, "en vol, une épée l'atteint")
 	beast.boss.erase("aloft")
 

@@ -38,6 +38,7 @@ const DragonGestures := preload("res://src/view/dragon_gestures.gd")
 const DragonLimbs := preload("res://src/view/dragon_limbs.gd")
 const DragonMotion := preload("res://src/view/dragon_motion.gd")
 const Dragon := preload("res://src/world/dragon_catalog.gd")
+const DragonFlight := preload("res://src/world/dragon_flight.gd")
 const Footing := preload("res://src/view/footing.gd")
 const Slumber := preload("res://src/view/slumber.gd")
 const Days := preload("res://src/creatures/routine_catalog.gd")
@@ -1727,7 +1728,7 @@ func _dragons() -> void:
 func _dragon(kind: String, aloft: bool) -> DragonView:
 	var view := DragonView.new()
 	root.add_child(view)
-	view.setup({"id": 7, "kind": kind, "pos": Vector3.UP * (Dragon.FLIGHT_HEIGHT if aloft else 0.0), "heading": 0.0, "health": 1.0, "aloft": aloft})
+	view.setup({"id": 7, "kind": kind, "pos": Vector3.UP * (14.0 if aloft else 0.0), "heading": 0.0, "health": 1.0, "aloft": aloft})
 	view.set_process(false)
 	return view
 
@@ -1797,12 +1798,15 @@ func _dragon_flies() -> void:
 	var top := 0.0
 	var beat := Vector2(INF, -INF)
 	var tips := INF
-	for frame in roundi((Dragon.FLIGHT_SECONDS + 1.5) * 60.0):
+	var highest := 0.0
+	var site := {"pos": Vector2.ZERO, "y": 0.0, "turn0": 0.0, "layout": "glacier"}
+	var flight := DragonFlight.outing(site, Vector2.ZERO, 0.0)
+	for frame in roundi((float(flight.seconds) + 1.5) * 60.0):
 		var t := frame / 60.0
-		var up := smoothstep(0.0, 1.0, clampf(minf(t, Dragon.FLIGHT_SECONDS - t) / Dragon.FLIGHT_RISE, 0.0, 1.0))
-		var at := Vector3(cos(t * Dragon.FLIGHT_SPIN), 0, sin(t * Dragon.FLIGHT_SPIN)) * Dragon.FLIGHT_CIRCLE * up + Vector3.UP * Dragon.FLIGHT_HEIGHT * up
+		var now := DragonFlight.at(site, flight, t)
+		highest = maxf(highest, now[0].y)
 		if frame % 6 == 0:
-			view.apply({"pos": at, "heading": -t * Dragon.FLIGHT_SPIN + PI, "aloft": t < Dragon.FLIGHT_SECONDS})
+			view.apply({"pos": now[0], "heading": now[1], "aloft": t < float(flight.seconds)})
 		view._process(1.0 / 60.0)
 		top = maxf(top, view.position.y)
 		if t > 3.0 and t < 8.0:
@@ -1810,7 +1814,7 @@ func _dragon_flies() -> void:
 		if t > 1.5:
 			for k in 2:
 				tips = minf(tips, view._hands[k].to_global(Vector3(4.0 if k == 0 else -4.0, 0, 0)).y if float(view._pose.shut) < 0.3 else INF)
-	_check(top > Dragon.FLIGHT_HEIGHT * 0.95, "un dragon ne monte qu'à %.1f m" % top)
+	_check(highest > 13.0 and top > highest * 0.95, "un dragon ne monte qu'à %.1f m" % top)
 	_check(beat.y - beat.x > 0.5, "en vol, ses ailes ne battent que de %.2f" % (beat.y - beat.x))
 	_check(tips > -0.4, "en se posant, le bout d'une aile passe à %.2f m sous le sol" % -tips)
 	_check(view.position.length() < 0.1 and not view._motion.flying, "posé, il est en %s" % view.position)

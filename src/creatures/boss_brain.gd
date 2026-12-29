@@ -59,7 +59,8 @@ func think(c: Creature) -> void:
 			elif not m.has("close_since"):
 				m.close_since = _sim.time
 		if float(waits.get(key, 0.0)) <= _sim.time and gap >= float(move.near) and gap <= float(move.far) \
-				and (not move.get("sight", false) or _sim.ground.line_clear(c.pos + Vector3.UP, foe.pos + Vector3.UP)):
+				and (not move.get("sight", false) or _sim.ground.line_clear(c.pos + Vector3.UP, foe.pos + Vector3.UP)) \
+				and (move.get("effect", "") != "leap" or Cast.leaps_at(c, _flat(foe.pos)).distance_to(_flat(foe.pos)) <= float(move.radius)):
 			ready.append(key)
 	if not ready.is_empty() and _sim.time >= _sim.truce:
 		var first := ""
