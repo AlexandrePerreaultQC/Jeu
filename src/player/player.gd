@@ -34,6 +34,8 @@ const JUMP_SPEED := 6.5
 const GRAVITY := 18.0
 const MAX_FLOOR_ANGLE := 48.0 ## degrés
 const STEP_HEIGHT := 0.4      ## marche franchie sans sauter (bord de pont, pierre)
+const WEDGED_AFTER := 0.25    ## s sans bouger, « en chute » entre deux parois : il peut sauter pour en sortir
+const WEDGED_MOVE := 0.02     ## m par pas de physique, au plus, quand il est ainsi pris
 const SWIM_Y := -1.25         ## hauteur des pieds à la nage (mer à y = 0)
 const SWIM_SINK := 3.0        ## on ne s'enfonce pas plus vite (m/s)
 const MIN_GAP := Rules.MIN_SEPARATION
@@ -121,6 +123,7 @@ var _roll_dir := Vector3.ZERO
 var _roll_dashing := false ## la roulade en cours est un Dash
 var _jump_held := false ## un grand saut par appui
 var _leap_left := 0.0     ## grand saut en cours, chez le joueur
+var _wedged := 0.0        ## s passées pendu entre deux parois trop raides pour s'y tenir
 var _leap_dir := Vector3.ZERO
 ## Coup ou échange parti d'ici, pas encore visible dans « combat » : une roulade
 ## demandée entre-temps serait refusée par le serveur, on ne l'anime pas.
@@ -444,7 +447,7 @@ func _start_jump(delta: float) -> void:
 		_leap_left = 0.0
 	var pressed := wants_jump and not _jump_held
 	_jump_held = wants_jump
-	if not pressed or not ride.is_empty() or swimming or not is_on_floor() or _leap_left > 0.0 \
+	if not pressed or not ride.is_empty() or swimming or not (is_on_floor() or _wedged > WEDGED_AFTER) or _leap_left > 0.0 \
 			or _roll_left > 0.0:
 		return
 	if not combat.is_empty() and combat.stamina < Rules.JUMP.cost:
@@ -722,6 +725,8 @@ func _walk_or_swim(delta: float) -> void:
 	var before := global_transform
 	var wanted := Vector3(velocity.x, 0.0, velocity.z) * delta
 	move_and_slide()
+	var falls := not is_on_floor() and not swimming and velocity.y <= 0.0
+	_wedged = _wedged + delta if falls and global_position.distance_to(before.origin) < WEDGED_MOVE else 0.0
 	if grounded and velocity.y <= 0.0 and is_on_wall() and flat.length() > 0.1:
 		_try_step(before, wanted)
 

@@ -103,6 +103,7 @@ func _check_gusts(where: String) -> void:
 	var never := 0     # un endroit sans rafale, ou sans calme assez long
 	var unseen := 0    # emporté sans l'avoir vue venir
 	var untold := 0    # wait() dit autre chose que push()
+	var spared := 0    # épargné ailleurs que là où elle naît et meurt, ou emporté là où elle ne se voit pas
 	var s := float(WIND.from) + 1.0
 	while s < float(WIND.to) - 0.5:
 		for across: float in [-DragonCatalog.RAMP_HALF + 1.0, 0.0, DragonCatalog.RAMP_HALF - 1.0]:
@@ -125,19 +126,23 @@ func _check_gusts(where: String) -> void:
 					untold += int(DragonWind.wait(site, s, time) <= 0.0 and DragonWind.pressure(site, s, time) > 0.0)
 				else:
 					untold += int(DragonWind.wait(site, s, time) > 0.0)
-					unseen += int(calm > 0.0 and k > 20 and seen < float(WIND.swell) * 0.7 and s > float(WIND.from) + float(WIND.soft)
-							and s < float(WIND.to) - float(WIND.soft))
+					var ends := s < float(WIND.from) + float(WIND.soft) or s > float(WIND.to) - float(WIND.soft) # elle y naît, elle y meurt
+					unseen += int(calm > 0.0 and k > 20 and seen < float(WIND.swell) * (0.45 if ends else 0.7))
 					calm = 0.0
 					astray += int(push.y != 0.0 or Vector2(push.x, push.z).normalized().dot(down.normalized()) < 0.97)
 					astray += int(not DragonWind.push(site, p + Vector3.UP * 3.0, time).is_equal_approx(push)) # sauter n'y change rien
 				seen = DragonWind.strength(site, s, time)
 				strongest = maxf(strongest, speed)
+			if not DragonWind.blows(s):
+				spared += int(strongest > 0.0 or minf(s - float(WIND.from), float(WIND.to) - s) > float(WIND.soft) * 0.5)
+				continue
 			weak += int(strongest <= Rules.RUN_SPEED)
 			never += int(strongest == 0.0 or longest < 4.0)
 		s += 3.0
 	_check(tried > 80, "%s : presque partout à l'abri (%d endroits exposés)" % [where, tried])
 	_check(astray == 0, "%s : la rafale n'emporte pas vers le bas du sentier (%d fois)" % [where, astray])
 	_check(weak == 0, "%s : on remonte la rafale en courant (%d endroits)" % [where, weak])
+	_check(spared == 0, "%s : la rafale n'emporte pas là où elle se voit, et seulement là (%d endroits)" % [where, spared])
 	_check(never == 0, "%s : sans rafale ou sans calme (%d endroits)" % [where, never])
 	_check(unseen == 0, "%s : la rafale frappe sans s'être levée (%d fois)" % [where, unseen])
 	_check(untold == 0, "%s : l'attente annoncée est fausse (%d fois)" % [where, untold])

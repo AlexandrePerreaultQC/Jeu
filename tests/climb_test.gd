@@ -2,7 +2,8 @@ extends SceneTree
 ## La montée du dragon, sur chacune de ses montagnes : le vrai personnage, avec ses collisions, gagne le sommet
 ## de colonne en colonne entre deux rafales, puis redescend, sans un refus du serveur ; qui les ignore est
 ## ramené en bas, sans refus non plus. Il bute contre la porte close, court et saute autour des pierres, de la
-## placette au sommet, et saute dans le vide ; par la falaise, personne n'entre sur le plateau.
+## placette au sommet ; ils sautent dans le vide de partout, et ressortent des creux de la roche. Par la falaise,
+## personne n'entre sur le plateau.
 ## godot --headless --fixed-fps 60 --path . -s tests/climb_test.gd -- [--seed=1]
 
 const IslandData := preload("res://src/world/island_data.gd")
@@ -28,8 +29,11 @@ const RASH := 45.0           ## s que s'entête celui qui ignore les rafales
 const STONES := 10           ## pierres de la montagne que l'on longe, de la placette au sommet
 const RUNS := 3              ## courses par pierre
 const RUSH := 40             ## positions envoyées par course
-const LEAPS := 8             ## sauts dans le vide, du bord du plateau et de la corniche
-const FALL := 160            ## positions envoyées par saut dans le vide
+const CREW := 24             ## sauteurs à la fois
+const HOLDS := [16, 45, 90]  ## tics où ils courent, par fournée : qui s'arrête tôt tombe au ras de la paroi
+const FALL := 200            ## tics d'une fournée, le temps de tomber et de se poser
+const HOLES := 48            ## creux de la roche où l'on pose quelqu'un
+const TRY := 15              ## tics qu'il y passe à courir et à sauter vers chacun de huit côtés
 
 var _errors := ErrorCounter.new()
 var _failures := 0
@@ -67,7 +71,7 @@ func _climb(seed_value: int) -> void:
 	root.add_child(view)
 	view.build(data)
 	var sim := MatchSim.new()
-	sim.setup(data, 1, 1)
+	sim.setup(data, 1, CREW)
 	for c in sim.population.list:
 		c.alive = false
 	sim.population._cells.clear()
@@ -84,6 +88,11 @@ func _climb(seed_value: int) -> void:
 	await _off_the_edge(sim, data, where)
 	_check(_refused == 0, "%s : en sautant dans le vide, %d position(s) honnêtes refusées" % [where, _refused])
 	_refused = 0
+	await _out_of_holes(sim, data, where)
+	_check(_refused == 0, "%s : dans les creux de la roche, %d position(s) honnêtes refusées" % [where, _refused])
+	_refused = 0
+	for other in sim.fighters.slice(1):
+		other.alive = false
 
 	var up := await _walk(sim, data, -1, true, PATIENT)
 	_check(up.done, "%s : on n'arrive pas au sommet en %.0f s (%s)" % [where, PATIENT, up.at])
@@ -137,7 +146,14 @@ func _walk(sim: MatchSim, data: IslandData, way: int, careful: bool, limit: floa
 
 ## Le vrai personnage, posé là et connu du serveur.
 func _put(sim: MatchSim, data: IslandData, at: Vector2, toward: Vector2) -> Player:
-	var f := sim.fighters[0]
+	var player := _new_player(sim, data, sim.fighters[0], at, toward)
+	for i in 10:
+		await physics_frame
+	sim.fighters[0].pos = player.global_position
+	return player
+
+
+func _new_player(sim: MatchSim, data: IslandData, f: Fighter, at: Vector2, toward: Vector2) -> Player:
 	var foot := Vector3(at.x, sim.ground.ground_y(at.x, at.y) + 0.2, at.y)
 	var player := Player.new()
 	player.local_control = false
@@ -145,9 +161,8 @@ func _put(sim: MatchSim, data: IslandData, at: Vector2, toward: Vector2) -> Play
 	root.add_child(player)
 	player.place(foot, Vector3(toward.x, foot.y, toward.y))
 	player.clock = sim.time - LATE
-	for i in 10:
-		await physics_frame
-	f.pos = player.global_position
+	f.pos = foot
+	f.alive = true
 	f.stamina = Rules.MAX_STAMINA
 	f.leap_left = 0.0
 	sim._budget.erase(f.id)
@@ -223,23 +238,128 @@ func _at_the_gate(sim: MatchSim, data: IslandData, where: String) -> void:
 	view.free()
 
 
-## Du bord du plateau, tout autour, puis de la corniche : il court, saute et tombe jusqu'en bas.
+## Tous à la fois, un tic : chacun fait ce que veut son intention, le serveur juge les positions ; refusé, un joueur
+## est remis où le serveur le croit, comme dans une vraie partie.
+func _move_all(sim: MatchSim, crew: Array[Player], jumps: bool) -> void:
+	for i in 3:
+		for n in crew.size():
+			var f := sim.fighters[n]
+			crew[n].clock = sim.time - LATE + i / 60.0
+			crew[n].set_intent(f.intent.move_dir, jumps and i == 0, f.intent.run)
+		await physics_frame
+	for n in crew.size():
+		var f := sim.fighters[n]
+		f.intent.has_claim = true
+		f.intent.claim = crew[n].global_position
+		f.hp = Rules.MAX_HP
+		f.stamina = Rules.MAX_STAMINA
+	sim.refused.clear()
+	sim.step()
+	_sent += crew.size()
+	for n in crew.size():
+		var f := sim.fighters[n]
+		if f.id in sim.refused:
+			_refused += 1
+			if _refused < 6:
+				print("refus : de %s à %s, à %.1f m du sol" % [f.pos, crew[n].global_position,
+						crew[n].global_position.y - sim.ground.ground_y(crew[n].global_position.x, crew[n].global_position.z)])
+			crew[n].global_position = f.pos + Vector3.UP * 0.1
+			crew[n].velocity = Vector3.ZERO
+
+
+func _aim(f: Fighter, way: Vector2, runs: bool) -> void:
+	f.intent.move_dir = Vector3(way.x, 0.0, way.y) if runs else Vector3.ZERO
+	f.intent.aim = Vector3(way.x, 0.0, way.y)
+	f.intent.run = runs
+
+
+## Du bord du plateau, tout autour, et de la corniche : ils courent, sautent et tombent jusqu'en bas.
 func _off_the_edge(sim: MatchSim, data: IslandData, where: String) -> void:
 	var site: Dictionary = data.dragon
+	var leaps := 0
 	var fell := 0
-	for k in LEAPS:
-		var from := (site.pos as Vector2) + Vector2.from_angle(TAU * k / LEAPS) * (DragonCatalog.PLATEAU - 6.0)
-		var out := (site.pos as Vector2).direction_to(from)
-		if k % 2 == 1:
-			var s := 12.0 + 14.0 * k
-			from = DragonPlan.point(site, s, 0.0)
-			out = from.direction_to(DragonPlan.point(site, s, DragonCatalog.RAMP_HALF))
-		if not sim.ground.is_free(from.x, from.y):
-			continue
-		var start: float = sim.ground.ground_y(from.x, from.y)
-		var reached := await _rush(sim, data, from, from + out * 10.0, 0.0, FALL)
-		fell += int(reached.y < start - 12.0)
-	_check(fell >= LEAPS / 4, "%s : on ne tombe du bord que %d fois sur %d" % [where, fell, LEAPS])
+	for turn in HOLDS.size():
+		var crew: Array[Player] = []
+		var ways: Array[Vector2] = []
+		var starts: Array[float] = []
+		var part := float(turn) / HOLDS.size()
+		for k in CREW:
+			var out := Vector2.from_angle(TAU * (k + part) / CREW)
+			var from := (site.pos as Vector2) + out * (DragonCatalog.PLATEAU - 6.0)
+			if k % 3 == 2:
+				var s := 10.0 + (float(site.foot) - 20.0) * (k + part) / CREW
+				from = DragonPlan.point(site, s, 0.0)
+				out = from.direction_to(DragonPlan.point(site, s, DragonCatalog.RAMP_HALF))
+			if sim.ground.is_free(from.x, from.y):
+				crew.append(_new_player(sim, data, sim.fighters[crew.size()], from, from + out * 10.0))
+				ways.append(out)
+				starts.append(crew[-1].global_position.y)
+		for t in FALL:
+			for n in crew.size():
+				_aim(sim.fighters[n], ways[n], t < HOLDS[turn])
+			await _move_all(sim, crew, t == 14)
+		for n in crew.size():
+			fell += int(crew[n].global_position.y < starts[n] - 12.0)
+			crew[n].queue_free()
+		leaps += crew.size()
+		await physics_frame
+	_check(leaps > 50 and fell * 4 >= leaps, "%s : on ne tombe du bord que %d fois sur %d" % [where, fell, leaps])
+	print("%s : %d sauts, %d chutes" % [where, leaps, fell])
+
+
+## Au fond des creux de la roche, tout autour : en courant et en sautant de huit côtés, chacun en ressort.
+func _out_of_holes(sim: MatchSim, data: IslandData, where: String) -> void:
+	var holes := _holes(data)
+	_check(holes.size() >= CREW, "%s : %d creux seulement" % [where, holes.size()])
+	var stuck := 0
+	for turn in HOLES / CREW:
+		var crew: Array[Player] = []
+		var starts: Array[Vector3] = []
+		var gone: Array[bool] = []
+		for k in CREW:
+			var at := holes[(turn * CREW + k) * holes.size() / HOLES]
+			crew.append(_new_player(sim, data, sim.fighters[k], at, at + Vector2.RIGHT))
+			gone.append(false)
+		for i in 60: # posé contre la roche, il s'en écarte d'abord
+			await physics_frame
+		for n in CREW:
+			starts.append(crew[n].global_position)
+			sim.fighters[n].pos = starts[n]
+			sim._footing.erase(sim.fighters[n].id)
+		for t in TRY * 8 * 2:
+			var way := Vector2.from_angle(TAU * (t / TRY) * 3.0 / 8.0)
+			for n in CREW:
+				_aim(sim.fighters[n], way, true)
+				gone[n] = gone[n] or crew[n].global_position.distance_to(starts[n]) > 3.0
+			await _move_all(sim, crew, t % TRY == 2 or t % TRY == 9)
+		for n in CREW:
+			if not gone[n]:
+				stuck += 1
+				print("%s : pris en %s, à %.0f m du milieu" % [where, starts[n], Vector2(starts[n].x, starts[n].z).distance_to(data.dragon.pos)])
+			crew[n].queue_free()
+		await physics_frame
+	_check(stuck == 0, "%s : on reste pris dans %d creux sur %d" % [where, stuck, HOLES])
+
+
+## Les fonds de la roche, là où l'on finit en tombant : pas plus hauts que ce qui les entoure.
+func _holes(data: IslandData) -> Array[Vector2]:
+	var peak: RefCounted = data.peak
+	var out: Array[Vector2] = []
+	for iz in range(2, peak.deep - 2):
+		for ix in range(2, peak.wide - 2):
+			var here: float = peak.heights[iz * peak.wide + ix]
+			if here <= peak.NONE:
+				continue
+			var least := INF
+			var most := -INF
+			for side: int in [1, -1, peak.wide, -peak.wide, 1 + peak.wide, 1 - peak.wide, peak.wide - 1, -1 - peak.wide]:
+				var h: float = peak.heights[iz * peak.wide + ix + side]
+				least = minf(least, h)
+				most = maxf(most, h)
+			if least >= here and most > here + 1.5:
+				var p: Vector3 = peak.frame * Vector3(peak.first.x + ix * peak.step, 0.0, peak.first.y + iz * peak.step)
+				out.append(Vector2(p.x, p.z))
+	return out
 
 
 ## Autour des pierres, de la placette au sommet : contre elles, dessus, et jusqu'au bord du vide.

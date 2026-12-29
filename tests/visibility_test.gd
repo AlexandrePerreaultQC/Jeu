@@ -12,6 +12,7 @@ const Crown := preload("res://src/game/crown.gd")
 const Player := preload("res://src/player/player.gd")
 const FinderRules := preload("res://src/net/finder_rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const AFAR := Visibility.FAR - 1.0 ## loin, mais du bon côté du seuil : pile dessus, l'arrondi décide
 
 var _errors := ErrorCounter.new()
 var _failures := 0
@@ -107,8 +108,8 @@ func _run() -> void:
 	var a := sim.fighters[0]
 	var b := sim.fighters[1]
 	_check(server.hide_unseen, "en réseau, le filtre devrait être actif")
-	var hill := _behind_hill(120.0)
-	var open := _in_sight(server, 120.0)
+	var hill := _behind_hill(AFAR)
+	var open := _in_sight(server, AFAR)
 	_check(not hill.is_empty() and not open.is_empty(), "pas de terrain d'essai")
 	if hill.is_empty() or open.is_empty():
 		return

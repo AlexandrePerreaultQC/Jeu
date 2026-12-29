@@ -53,6 +53,7 @@ const CLAIM_TURN_REGEN := 0.25 ## mètres de ce pardon rendus par seconde
 const CLAIM_STANDING := 0.5  ## écart au sol en deçà duquel un humain est posé
 const CLAIM_HOVER := 15.0    ## plus haut que cela au-dessus du sol, ce ne peut être qu'une chute (_fall_from)
 const CLAIM_LATE := 0.8      ## secondes de retard admis, au plus, d'une position sur cette chute
+const CLAIM_HUNG := 1.5      ## secondes de refus d'affilée, en l'air, avant de rendre un joueur à son dernier appui
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const WADE_LOOK := 1.5       ## alentours regardés pour l'eau d'un humain (m)
 const PERCH_MARGIN := 2.5    ## un toit déborde d'autant de son bâtiment (m)
@@ -112,7 +113,9 @@ var _budget := {}            ## id humain -> mètres qu'il peut encore parcourir
 var _jumped := {}  ## humain -> a sauté et n'a pas retouché le sol connu
 var _structures := PackedByteArray() ## cases couvertes par un bâtiment ou un décor (à la demande)
 var _footing := {}           ## id humain -> hauteur du dernier appui
-var _footed_at := {}         ## id humain -> heure de ce dernier appui
+var _stood := {}             ## id humain -> où il s'est appuyé en dernier
+var _fall := {}              ## id humain -> (hauteur, heure) de la dernière place d'où il ait pu tomber
+var _hung := {}              ## id humain -> heure du premier refus, en l'air, depuis sa dernière position admise
 var _grace := {}             ## id humain -> mètres rendus après un gel du serveur
 var _grace_until := 0        ## dernier tic où ils servent
 var _damage: Array[Dictionary] = []
@@ -155,7 +158,9 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_budget.clear()
 	_turn.clear()
 	_footing.clear()
-	_footed_at.clear()
+	_stood.clear()
+	_fall.clear()
+	_hung.clear()
 	_jumped.clear()
 	_structures.clear()
 	_grace.clear()
@@ -734,7 +739,7 @@ func _start_jump(f: Fighter) -> void:
 		# d'un saut au-dessus de ce que le serveur connaît : des sauts enchaînés feraient voler.
 		if _jumped.has(f.id) and _on_structure(f.pos):
 			var top := maxf(ground.support_y(f.pos.x, f.pos.z, f.pos.y), SWIM_Y) + float(Rules.JUMP.height)
-			_stand(f, maxf(_footing.get(f.id, f.pos.y), minf(f.pos.y, top)))
+			_footing[f.id] = maxf(_footing.get(f.id, f.pos.y), minf(f.pos.y, top))
 		_jumped[f.id] = true
 
 
@@ -1115,11 +1120,13 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	var grace: float = _grace.get(f.id, 0.0) if tick <= _grace_until else 0.0
 	var ok := claim.is_finite() and dist <= budget + grace + 0.001 \
 			and absf(claim.x) <= limit and absf(claim.z) <= limit
+	var low := false # près du sol, ou contre une paroi : une chute peut repartir d'ici
 	if ok:
 		if not _footing.has(f.id):
-			_stand(f, f.pos.y)
+			_stand(f, f.pos)
 		var floor_y := maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y)
-		ok = claim.y >= floor_y - 2.0 and (claim.y <= floor_y + CLAIM_HOVER or claim.y <= _fall_from(f))
+		low = claim.y <= floor_y + CLAIM_HOVER or ground.brushes(claim)
+		ok = claim.y >= floor_y - 2.0 and (low or claim.y <= _fall_from(f))
 		# Un grand saut accordé monte plus haut que la marge, jamais plus que sa hauteur.
 		# Après un saut, on peut tenir et marcher sur un toit, un rocher ou des caisses que
 		# seul le client connaît au détail : la même hauteur reste permise au-dessus d'eux.
@@ -1143,9 +1150,12 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	if ok:
 		if claim.y - maxf(ground.support_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
 				or ground.homes.on_solid(claim, CLAIM_STANDING):
-			_stand(f, claim.y)
+			_stand(f, claim)
 			if f.leap_left <= 0.0:
 				_jumped.erase(f.id)
+		elif low:
+			_fall[f.id] = Vector2(claim.y, time)
+		_hung.erase(f.id)
 		f.pos = claim
 		_turn[f.id] = _turn.get(f.id, CLAIM_TURN) - forgiven
 		_slide[f.id] = _slide.get(f.id, CLAIM_SLIDE_BANK) - carried
@@ -1155,20 +1165,34 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 			_budget[f.id] = 0.0
 			_grace[f.id] = maxf(grace - (dist - budget), 0.0)
 	else:
+		_unhang(f)
 		refused.append(f.id)
 	return ok
 
 
-func _stand(f: Fighter, y: float) -> void:
-	_footing[f.id] = y
-	_footed_at[f.id] = time
+func _stand(f: Fighter, at: Vector3) -> void:
+	_footing[f.id] = at.y
+	_stood[f.id] = at
+	_fall[f.id] = Vector2(at.y, time)
 
 
-## Le plus haut où puisse être un joueur depuis son dernier appui : un grand saut, puis la chute. Au bord d'une
-## falaise, le sol est d'un coup bien plus bas : sans ce repère, qui en saute y serait ramené sans fin.
+## Le plus haut où puisse être un joueur depuis la dernière place d'où il ait pu tomber : un grand saut, puis la
+## chute. Au bord d'une falaise, le sol est d'un coup bien plus bas : sans ce repère, qui en saute y serait ramené
+## sans fin.
 func _fall_from(f: Fighter) -> float:
-	var t := maxf(time - float(_footed_at.get(f.id, time)) - CLAIM_LATE, Rules.jump_seconds() * 0.5)
-	return float(_footing[f.id]) + CLAIM_AIR + Rules.jump_up() * t - 0.5 * float(Rules.JUMP.gravity) * t * t
+	var from: Vector2 = _fall.get(f.id, Vector2(f.pos.y, time))
+	var t := maxf(time - from.y - CLAIM_LATE, Rules.jump_seconds() * 0.5)
+	return from.x + CLAIM_AIR + Rules.jump_up() * t - 0.5 * float(Rules.JUMP.gravity) * t * t
+
+
+## Un refus de plus. Sans fin et en l'air, un joueur honnête y resterait suspendu : il est rendu à son dernier appui.
+func _unhang(f: Fighter) -> void:
+	if not _stood.has(f.id) or f.pos.y - maxf(ground.support_y(f.pos.x, f.pos.z, f.pos.y), SWIM_Y) < CLAIM_STANDING:
+		return
+	if time - float(_hung.get_or_add(f.id, time)) >= CLAIM_HUNG:
+		_hung.erase(f.id)
+		f.pos = _stood[f.id]
+		_stand(f, f.pos)
 
 
 ## Dans l'enceinte ? Devant une porte, la limite passe par les battants, au fond de

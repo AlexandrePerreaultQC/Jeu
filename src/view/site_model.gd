@@ -16,33 +16,45 @@ const FOLDER := "res://assets/decor/lieux/%s.res"
 const PAINTS := "matieres_"
 ## Matière de chaque sorte de case : vue d'un côté, des deux (toiles, herbes), à travers (filets) ; et d'une pièce à part.
 const SHADERS := {"plein": preload("res://shaders/site.gdshader"), "mince": preload("res://shaders/site_thin.gdshader"),
-		"filet": preload("res://shaders/site_net.gdshader"), "à part": preload("res://shaders/site_part.gdshader")}
+		"filet": preload("res://shaders/site_net.gdshader"), "apart": preload("res://shaders/site_part.gdshader")}
 const LAYERS := 32         ## couches au plus (site_common.gdshaderinc)
 
 static var night := 0.0     ## de 0 (jour) à 1, le dernier donné à set_night
 
+static var _notes := {}    ## nom -> ce qui accompagne le modèle : {fires, slots, parts: {pièce à part -> {frame, fires}}}
 static var _places := {}   ## nom -> {family, lots: {pièce à part ("" : le lieu lui-même) -> [{mesh, sort, end}]}}
 static var _paints := {}   ## famille -> sorte -> matière
 static var _part := 1.0    ## part de leur côté que gardent les images de matières
 
 
 static func fires(name: String, part := "") -> Dictionary:
-	var file: Resource = load(FOLDER % name)
-	return file.get_meta("feux") if part == "" else file.get_meta("pieces")[part].feux
+	return _note(name).fires if part == "" else _note(name).parts[part].fires
 
 
 static func parts(name: String) -> Array:
-	return load(FOLDER % name).get_meta("pieces", {}).keys()
+	return _note(name).parts.keys()
 
 
 static func slots(name: String) -> PackedVector3Array:
-	return load(FOLDER % name).get_meta("places")
+	return _note(name).slots
 
 
 ## Où une pièce à part se pose dans le repère du lieu : elle tourne et bouge autour de là.
 static func frame(name: String, part: String) -> Transform3D:
-	var p: Dictionary = load(FOLDER % name).get_meta("pieces")[part]
-	return Transform3D(Basis(Vector3.UP, deg_to_rad(p.cap)), p.pos)
+	return _note(name).parts[part].frame
+
+
+## Gardé pour toute la séance, sans les maillages : relire le fichier à chaque image coûterait 10 ms.
+static func _note(name: String) -> Dictionary:
+	if not _notes.has(name):
+		var file: Resource = load(FOLDER % name)
+		var apart := {}
+		var pieces: Dictionary = file.get_meta("pieces", {})
+		for part: String in pieces:
+			var p: Dictionary = pieces[part]
+			apart[part] = {"frame": Transform3D(Basis(Vector3.UP, deg_to_rad(p.cap)), p.pos), "fires": p.feux}
+		_notes[name] = {"fires": file.get_meta("feux"), "slots": file.get_meta("places", PackedVector3Array()), "parts": apart}
+	return _notes[name]
 
 
 ## Déplie un lieu, ses pièces à part et ses matières, sur tous les cœurs : environ 0,3 s. Gardé pour toute la séance.
@@ -67,7 +79,7 @@ static func prepare(name: String) -> Dictionary:
 		out.lots[part] = []
 		for cell: Resource in lots[part]:
 			var sort: String = cell.get_meta("sorte")
-			out.lots[part].append({"mesh": PackedMesh.build(loose[k]), "sort": "à part" if part != "" and sort == "plein" else sort, "end": cell.get_meta("fin")})
+			out.lots[part].append({"mesh": PackedMesh.build(loose[k]), "sort": "apart" if part != "" and sort == "plein" else sort, "end": cell.get_meta("fin")})
 			k += 1
 	_places[name] = out
 	return out

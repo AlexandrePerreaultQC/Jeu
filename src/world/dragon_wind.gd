@@ -18,6 +18,7 @@ const WIND := Catalog.WIND
 const RANK_STEP := 0.617   ## d'une rafale à la suivante, leur durée change sans se répéter
 const NOWHERE := Vector2(-1.0, 0.0)
 const HEAR_STEP := 6.0     ## pour savoir où elle passe au plus près de l'oreille (m de sentier)
+const SHOWN := 0.5         ## elle n'emporte que là où l'œil la voit : au moins cette part de sa force
 
 
 ## [rang de la rafale, secondes depuis qu'elle s'est levée] à « s » mètres du plateau.
@@ -57,9 +58,14 @@ static func _reach(s: float) -> float:
 			* (1.0 - smoothstep(float(WIND.to) - float(WIND.soft), float(WIND.to), s))
 
 
+## Y a-t-il ici assez de vent pour emporter quelqu'un ?
+static func blows(s: float) -> bool:
+	return _reach(s) >= SHOWN
+
+
 ## Secondes avant que le vent emporte ici ; 0 : il emporte déjà.
 static func wait(dragon: Dictionary, s: float, time: float) -> float:
-	if s <= float(WIND.from) or s >= float(WIND.to):
+	if not blows(s):
 		return INF
 	var now := gust(s, time)
 	if now.y < float(WIND.rise):
@@ -92,7 +98,7 @@ static func exposed(dragon: Dictionary, p: Vector3) -> Vector2:
 	if at.distance_squared_to(dragon.pos) > pow(DragonPlan.path_reach(dragon), 2.0): # presque tous
 		return NOWHERE
 	var where := DragonPlan.locate(dragon, at)
-	if where.x <= float(WIND.from) or where.x >= float(WIND.to) or absf(where.y) > Catalog.RAMP_HALF + 1.0:
+	if not blows(where.x) or absf(where.y) > Catalog.RAMP_HALF + 1.0:
 		return NOWHERE
 	var above := p.y - DragonPlan.ramp_y(dragon, where.x)
 	if above > float(WIND.high) or above < -DragonPlan.ON_PATH or sheltered(where):

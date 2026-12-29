@@ -130,7 +130,7 @@ Une matière de plus : son image dans `matieres.py`, son nom à la fin de sa fam
 
 ### Les montagnes du dragon
 
-47.1 l'Escalier des géants (`escalier`), 47.2 le Glacier aux ossements (`glacier`) et 47.3 les Orgues de l'aurore (`orgues`) : même principe, mais le lieu se joue. Le sentier, ses douze colonnes, la placette et le plateau sont à la même place sur les trois ; le reste de chacune est à elle. Dossiers : `images` (`matieres.py`), `os` (`ossements.py`, `gardiens.py`) et `T`, un dossier de travail.
+47.1 l'Escalier des géants (`escalier`), 47.2 le Glacier aux ossements (`glacier`) et 47.3 les Orgues de l'aurore (`orgues`) : même principe, mais le lieu se joue. Le sentier, ses dix colonnes, la placette et le plateau sont à la même place sur les trois ; le reste de chacune est à elle. Dossiers : `images` (`matieres.py`), `os` (`ossements.py`, `gardiens.py`) et `T`, un dossier de travail.
 
 1. `python jeu_montagne.py <escalier|glacier|orgues> terrain-47.json.gz <images> <os> T` : le modèle et ses pièces à part (gardiens, feux, porte, bêtes de la stèle, nid, œuf, cœur, roches qui flottent), une minute chacune. `terrain-47.json.gz` est le relief d'origine, relevé une fois pour toutes ; il ne se refait pas.
 2. `python jeu_montagne.py plan terrain-47.json.gz T <copie du jeu>/src/world/dragon_layouts.gd`, puis `godot --headless --path . -s tools/blender/graver_sol.gd -- --dossier=T` : le plan commun aux trois et le sol exact de chacune. À refaire dès qu'une montagne change.

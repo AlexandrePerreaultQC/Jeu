@@ -37,6 +37,9 @@ BIT, KNEES, HEAD = 0.25, 0.40, 1.9                       # les boîtes pleines :
 SUNK = 1.4                                              # les colonnes descendent d'autant sous le sentier, qui est en pente
 TALL, LEAST = 2.2, 0.6                                   # plus haut : on ne voit pas par-dessus ; plus petit (m²) : on l'oublie
 SHALLOW, SCRAP, FINE_BIT = 0.3, 0.4, 0.125               # le reste : ce qui dépasse de moins (m), un bout plus petit (m²) : oubliés ; son grain
+BANK, ABRUPT = 1.0, 0.45                                 # une congère : pas plus haute (m), et qui ne monte pas de plus que cela en 50 cm ; on n'y bute pas
+LEVEL, NEAR = 1.0, 1.5                                   # ses boîtes ne couvrent que la roche de ce niveau, à cela près (m), et pas plus loin du plat
+HOP = 0.9                                                # ce que le joueur saute à coup sûr (m) : un creux plus profond, sans issue, est comblé d'autant
 VOID = 4.2                                              # sur la corniche : le côté du vide, passé cet écart
 
 
@@ -132,7 +135,70 @@ def exact_ground(M, still):
     path = way & (np.abs(across) <= WALK)
     out = np.where(path, M.path_y(s) - M.top, np.minimum(out, M.court_y - M.top + WALL * np.maximum(d - COURT - 1.0, 0)))
     court = (d < COURT + 1.0) & ~path
-    return np.where(court, M.court_y - M.top, out)
+    out = np.where(court, M.court_y - M.top, out)
+    return open_up(out, (r < BRINK) | path | court)
+
+
+def open_up(ground, kept):
+    """Ce sol, sans rien où l'on resterait pris : les fentes plus étroites que le corps sont comblées, puis les creux
+    dont on ne ressort pas en sautant de proche en proche. kept : là où l'on marche, qu'on ne touche pas."""
+    ground = np.where(kept, ground, ndimage.grey_closing(ground, footprint=np.ones((3, 3))))
+    for _ in range(4):
+        lost = ~leaves(ground, kept)
+        if not lost.any():
+            break
+        ground = np.where(lost, np.maximum(ground, spill(ground, lost) - HOP), ground)
+        ground = np.where(kept, ground, ndimage.grey_closing(ground, footprint=np.ones((3, 3))))
+    return ground
+
+
+def shifts(reach):
+    """Les cases à moins de tant de pas : (di, dk, celles que l'on survole)."""
+    for di in range(-reach, reach + 1):
+        for dk in range(-reach, reach + 1):
+            far = max(abs(di), abs(dk))
+            if far:
+                yield di, dk, [(round(di * n / far), round(dk * n / far)) for n in range(1, far)]
+
+
+def moved(a, di, dk, empty):
+    """Ce que voit chaque case à (di, dk) d'elle."""
+    out = np.full_like(a, empty)
+    h, w = a.shape
+    out[max(-di, 0):h - max(di, 0), max(-dk, 0):w - max(dk, 0)] = a[max(di, 0):h - max(-di, 0), max(dk, 0):w - max(-dk, 0)]
+    return out
+
+
+def leaves(ground, kept):
+    """D'où gagne-t-on, à pied, en sautant ou en tombant, un endroit où l'on marche ou le bord de la montagne ?"""
+    free = kept | (ground <= NONE + 1.0)
+    free[[0, -1], :] = free[:, [0, -1]] = True
+    steps = []
+    for di, dk, between in shifts(2):
+        top = moved(ground, di, dk, np.inf)
+        for mid in between:
+            top = np.maximum(top, moved(ground, *mid, np.inf))
+        steps.append((di, dk, top <= ground + HOP))
+    while True:
+        more = free.copy()
+        for di, dk, ok in steps:
+            more |= ok & moved(free, di, dk, False)
+        if (more == free).all():
+            return free
+        free = more
+
+
+def spill(ground, lost):
+    """Pour chaque case d'un creux, la hauteur du plus bas passage vers le dehors."""
+    level = np.where(lost, np.inf, ground)
+    while True:
+        low = level
+        for di, dk in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+            low = np.minimum(low, moved(level, di, dk, np.inf))
+        new = np.where(lost, np.maximum(ground, low), level)
+        if (new == level).all():
+            return level
+        level = new
 
 
 def boxes(points, at, yaw, reach, low, most=5):
@@ -240,10 +306,16 @@ def loose(M, still, done):
     points = np.concatenate([p for name, bag in still.items() if name != 'queue' for p in spray(bag, 0.01)])
     points = points[(points[:, 0] > X0) & (points[:, 0] < X0 + (wide - 1) * BIT) & (points[:, 2] > Z0) & (points[:, 2] < Z0 + (deep - 1) * BIT)]
     over = points[:, 1] - under(points[:, 0], points[:, 2])
-    points, over = points[(over > KNEES) & (over < 8.0)], over[(over > KNEES) & (over < 8.0)]
+    points, over = points[(over > 0) & (over < 8.0)], over[(over > 0) & (over < 8.0)]
     i, k = ((points[:, 2] - Z0) / BIT).astype(int), ((points[:, 0] - X0) / BIT).astype(int)
+    high = np.zeros((deep, wide))
+    np.maximum.at(high, (i, k), over)
+    high = ndimage.median_filter(high, 3)
+    bank = (high < BANK) & (ndimage.grey_dilation(high, 3) - ndimage.grey_erosion(high, 3) < ABRUPT)
+    points, i, k, over = points[over > KNEES], i[over > KNEES], k[over > KNEES], over[over > KNEES]
     body = np.zeros((deep, wide), bool)
     body[i[over < HEAD], k[over < HEAD]] = True
+    body &= ~bank                                                       # le dessus plat d'une pierre basse revient : ses bords l'entourent
     body = ndimage.binary_fill_holes(ndimage.binary_closing(body, iterations=2))
     held = np.zeros_like(body)
     for bx, bz, yaw, size, _ in done:
@@ -251,16 +323,25 @@ def loose(M, still, done):
         held |= (np.abs((x - bx) * c - (z - bz) * n) < size[0] / 2) & (np.abs((x - bx) * n + (z - bz) * c) < size[2] / 2)
     heaps, many = ndimage.label(body, np.ones((3, 3)))
     inside = ndimage.distance_transform_edt(body & ~held & flat) * BIT
+    floor = under(x, z)
     out = []
     for heap in range(1, many + 1):
         here = heaps == heap
-        if inside[here].max() <= SHALLOW:
-            continue
-        near = heaps[i, k] == heap
-        low = float(np.median(under(x[here & flat], z[here & flat])))
-        found = [box for box in wrapped(x[here], z[here], held[here], points[near], low) if not in_the_way(M, box)]
-        if found:
-            out.append(found)
+        left = here & flat & (inside > 0)
+        while inside[left].max(initial=0) > SHALLOW:                     # par niveaux : un tas peut longer tout le sentier, ou pendre dans le vide
+            low = floor[left].max() - LEVEL
+            slab = left & (floor >= low - LEVEL)
+            left &= ~slab
+            low = float(np.median(floor[slab]))
+            stands = here & (np.abs(floor - low) <= LEVEL) & (ndimage.distance_transform_edt(~slab) * BIT <= NEAR)
+            lumps, count = ndimage.label(stands, np.ones((3, 3)))
+            for lump in range(1, count + 1):
+                part = lumps == lump
+                if inside[part & slab].max(initial=0) <= SHALLOW:
+                    continue
+                found = [box for box in wrapped(x[part], z[part], held[part], points[part[i, k]], low) if not in_the_way(M, box)]
+                if found:                                               # enfoncées d'un niveau : rien dessous, même en pente
+                    out.append([[*box[:3], [box[3][0], round(box[3][1] + LEVEL, 2), box[3][2]], round(box[4] - LEVEL, 2)] for box in found])
     return out
 
 
