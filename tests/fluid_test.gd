@@ -124,6 +124,12 @@ func _test_sharpness() -> void:
 	_check(Sharpness.next_share(1.0, 0.0) == 1.0, "temps inconnu : on ne touche à rien")
 	_check(Sharpness.next_share(1.0, 5.0) == 1.0, "jamais plus net que le préréglage")
 	_check(Sharpness.next_share(1.0, s.slow_ms + 1.0) < 1.0, "carte à la peine : moins de points")
+	_check(Sharpness.next_share(1.0, 25.0, 30) == 1.0, "25 ms suffisent à qui a choisi 30 images par seconde")
+	_check(Sharpness.next_share(1.0, 32.0, 30) < 1.0, "32 ms ne suffisent plus à 30 images par seconde")
+	_check(Sharpness.next_share(1.0, s.slow_ms + 1.0, 144) < 1.0, "à 144 images par seconde, on vise toujours 60")
+	for profile: String in DisplaySettings.PRESETS:
+		var base: float = DisplaySettings.PRESETS[profile].scale
+		_check(Sharpness.final_scale(base, s.floor) >= minf(base, s.least), "%s : image illisible" % profile)
 	for full_ms: float in [8.0, 16.0, 20.0, 40.0]: # temps à pleine netteté
 		var share := 1.0
 		var seen: Array[float] = []

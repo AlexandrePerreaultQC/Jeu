@@ -86,8 +86,10 @@ const PRESETS := {
 
 ## Suit ALLOW_NO_SHADOWS ; seuls les tests le changent, pour vérifier les deux cas.
 ## Netteté automatique (sharpness.gd). « slow_ms » : au-delà, la carte graphique ne tient plus
-## 60 images par seconde ; « easy_ms » : en deçà, un cran plus net tiendrait encore.
-const SHARPNESS := {"slow_ms": 14.5, "easy_ms": 12.0, "step": 0.1, "floor": 0.6}
+## 60 images par seconde ; « easy_ms » : en deçà, un cran plus net tiendrait encore ;
+## les deux valent pour « pace » images par seconde et s'allongent si le joueur en a choisi moins.
+## « floor » : part du préréglage jamais dépassée vers le bas ; « least » : idem pour l'image finale.
+const SHARPNESS := {"slow_ms": 14.5, "easy_ms": 12.0, "pace": 60, "step": 0.1, "floor": 0.6, "least": 0.5}
 
 static var no_shadows_allowed := ALLOW_NO_SHADOWS
 
