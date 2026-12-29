@@ -24,6 +24,10 @@ func setup(scale: float) -> void:
 
 func _enter_tree() -> void: # à chaque fois : la vue passe parfois du navire à la partie
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	_share = 1.0 # _exit_tree a rendu toute la netteté
+	_wait = EVERY
+	_sum = 0.0
+	_count = 0
 
 
 func _exit_tree() -> void:
