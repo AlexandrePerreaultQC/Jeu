@@ -138,7 +138,7 @@ def rang(x=0.5, haut=5.3, pied=0.2, demi=1.75, gens=GENS):
                    {'scene': 3, 'cap': 40, 'plongee': -6, 'look': [x, haut, 0], 'half': demi, 'lentille': 28, 'large': 1.05}])]
 
 
-VUES = {'jeu': {'decor': 'arbre:palm', 'cap': 28, 'plongee': 6}, 'groupe': [('r0_0', 1.0)], 'rangs': rang()}
+VUES = {'groupe_haut': 660, 'jeu': {'decor': 'arbre:palm', 'cap': 28, 'plongee': 6}, 'groupe': [('r0_0', 1.0)], 'rangs': rang()}
 CHOIX['choix'][2]['vues'] = {'rangs': rang(0.3, 4.75, 0.1)}
 CHOIX['choix'][3]['vues'] = {'rangs': rang(1.55, 5.7, 0.5, 1.85, [['villager', 1.7, 1.5, 0, 3, '']])}
 

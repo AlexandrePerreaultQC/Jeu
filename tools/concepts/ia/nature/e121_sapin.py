@@ -70,7 +70,7 @@ def rang(x=0.0, haut=6.9, pres=0.95):
                    {'scene': 2, 'cap': 60, 'plongee': 1, 'look': [x * pres, haut, 0], 'half': 1.9, 'lentille': 26, 'large': 0.9}])]
 
 
-VUES = {'jeu': {'decor': 'arbre:pine', 'cap': 28, 'plongee': 6}, 'groupe': [('r0_0', 1.0)], 'rangs': rang()}
+VUES = {'groupe_haut': 760, 'jeu': {'decor': 'arbre:pine', 'cap': 28, 'plongee': 6}, 'groupe': [('r0_0', 1.0)], 'rangs': rang()}
 CHOIX['choix'][3]['vues'] = {'rangs': rang(0.9, 6.9)}
 
 if __name__ == '__main__':

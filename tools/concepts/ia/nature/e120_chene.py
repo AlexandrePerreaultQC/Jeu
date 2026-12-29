@@ -78,7 +78,7 @@ def rang(x=0.35, y=3.75, bas=0.2):
                    {'scene': 2, 'cap': 150, 'plongee': 3, 'look': [x, y, 0], 'half': 4.15, 'lentille': 26, 'teintes': {'chenaie': [1.75, 0.80, 0.42], 'feuillu': [1.45, 0.74, 0.42]}, 'large': 0.95}])]
 
 
-VUES = {'jeu': {'decor': 'arbre:oak', 'cap': 28, 'plongee': 6}, 'groupe': [('r0_0', 1.0)], 'rangs': rang()}
+VUES = {'groupe_haut': 640, 'jeu': {'decor': 'arbre:oak', 'cap': 28, 'plongee': 6}, 'groupe': [('r0_0', 1.0)], 'rangs': rang()}
 CHOIX['choix'][3]['vues'] = {'rangs': rang(1.6, 3.6, 0.5)}
 
 if __name__ == '__main__':
