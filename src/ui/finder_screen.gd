@@ -336,9 +336,9 @@ func _build(waiting: bool) -> void:
 		else:
 			_button("Quitter le groupe").pressed.connect(func() -> void: client.leave_group())
 		var bottom := _row() # côte à côte : tout doit tenir à l'écran
-		_button("Personnaliser", bottom, _wide(3)).pressed.connect(wardrobe_requested.emit)
-		_button("Changer de serveur", bottom, _wide(3)).pressed.connect(show_choices)
-		_button("Quitter le serveur", bottom, _wide(3)).pressed.connect(left.emit)
+		_button("Tenue", bottom, _wide(3)).pressed.connect(wardrobe_requested.emit)
+		_button("Serveurs", bottom, _wide(3)).pressed.connect(show_choices)
+		_button("Quitter", bottom, _wide(3)).pressed.connect(left.emit)
 	elif client.state != "starting":
 		if client.leader:
 			_button("Annuler la recherche").pressed.connect(func() -> void: client.cancel())
