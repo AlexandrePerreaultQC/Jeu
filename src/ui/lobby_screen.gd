@@ -30,12 +30,16 @@ const WIDTH := 560.0
 const ROW_HEIGHT := 32.0  ## une ligne de joueur
 const NAME_WIDTH := 385.0 ## fixe : un nom qui change ne déplace rien
 const TYPED_HINT := "Adresse publique (ou Radmin), puis Entrée"
+const LEAST_ROWS := 2     ## sur un écran trop petit
 const SEEN_ROWS := 5      ## lignes visibles ; le reste défile, les boutons restent à l'écran
 ## Dans la salle, tout tient dans un cadre à gauche : le navire et le groupe se voient à côté.
 const MODE_COLUMNS := 3   ## boutons de mode par ligne
 const DOCK_WIDTH := 540.0 ## largeur utile du cadre
 const DOCK_MARGIN := 24.0 ## entre le cadre et le bord de l'écran
 const DOCK_FRAME := 28.0  ## marge intérieure du cadre, de chaque côté
+const GAP := 10           ## entre deux lignes
+const EDGE_GAP := 8.0     ## au moins, au-dessus et au-dessous des écrans
+const CONFIRM_MS := 3000  ## délai pour confirmer la sortie de la salle par un second Échap
 
 var save_prefs := false ## écrire le nom et l'adresse saisis (le jeu, pas un test)
 
@@ -49,7 +53,11 @@ var _back := ColorRect.new()
 var _centre := CenterContainer.new()
 var _frame := PanelContainer.new()
 var _docked := false
-var _box: VBoxContainer
+var _scroll := ScrollContainer.new()
+var _box: VBoxContainer          ## défile si l'écran est trop petit
+var _foot := VBoxContainer.new() ## toujours à l'écran : lancer, sortir
+var _leave: Button               ## dans la salle, le bouton qui en sort
+var _confirm_until := 0
 var _name_field: LineEdit
 var _address_field: LineEdit
 var _code_field: LineEdit
@@ -70,8 +78,19 @@ func _init() -> void:
 	_back.add_child(_centre)
 	_centre.add_child(_frame)
 	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 12)
-	_frame.add_child(_box)
+	_box.add_theme_constant_override("separation", GAP)
+	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_foot.add_theme_constant_override("separation", GAP)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", GAP)
+	_frame.add_child(column)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_scroll)
+	_scroll.add_child(_box)
+	column.add_child(_foot)
+	for part: Control in [_box, _foot]:
+		part.minimum_size_changed.connect(_fit)
+	_back.resized.connect(_fit)
 	_dock(false)
 
 
@@ -93,6 +112,22 @@ func _dock(docked: bool) -> void:
 		_centre.offset_right = DOCK_MARGIN + DOCK_WIDTH + 2.0 * DOCK_FRAME
 
 
+## Tout ce qui tient dans l'écran se voit ; au-delà, le haut défile et le bas reste en place.
+func _fit() -> void:
+	_foot.visible = _foot.get_child_count() > 0
+	var taken := _frame.get_theme_stylebox("panel").get_minimum_size().y + 2.0 * EDGE_GAP
+	if _foot.visible:
+		taken += _foot.get_combined_minimum_size().y + GAP
+	var room := maxf(_back.size.y - taken, 0.0)
+	var needed := _box.get_combined_minimum_size().y
+	if _room.has("seats"): # la place réservée aux joueurs cède d'abord
+		var seats: Control = _room.seats
+		var others := needed - seats.custom_minimum_size.y
+		seats.custom_minimum_size.y = clampf(room - others, LEAST_ROWS * _room.row_height, SEEN_ROWS * _room.row_height)
+		needed = others + seats.custom_minimum_size.y
+	_scroll.custom_minimum_size.y = minf(room, needed)
+
+
 ## Part de la largeur de l'écran que prend le cadre de la salle, 0 sans lui.
 func panel_share() -> float:
 	return _centre.offset_right / maxf(_back.size.x, 1.0) if _docked else 0.0
@@ -100,7 +135,7 @@ func panel_share() -> float:
 
 ## Largeur d'un bouton ou d'un champ, « parts » par ligne.
 func _wide(parts := 1, gap := 10.0) -> float:
-	return ((DOCK_WIDTH if _docked else WIDTH) - gap * (parts - 1)) / parts
+	return floorf(((DOCK_WIDTH if _docked else WIDTH) - gap * (parts - 1)) / parts) # au point près : rien ne déborde
 
 
 ## Adresses de cet ordinateur sur le réseau local, à donner aux autres joueurs.
@@ -177,7 +212,7 @@ func show_form(host: bool, error := "") -> void:
 	for field: LineEdit in [_name_field, _address_field, _code_field]:
 		if field != null:
 			field.text_submitted.connect(func(_text: String) -> void: submit(host))
-	_button("Retour").pressed.connect(left.emit)
+	_button("Retour", _foot).pressed.connect(left.emit)
 	if error != "":
 		_line(error, 22, DANGER)
 
@@ -264,7 +299,9 @@ func _build_room(host: bool) -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	# Place réservée : les arrivées et les départs ne déplacent pas les boutons du bas.
-	scroll.custom_minimum_size.y = SEEN_ROWS * (ROW_HEIGHT + list.get_theme_constant("separation"))
+	_room.row_height = ROW_HEIGHT + list.get_theme_constant("separation")
+	scroll.custom_minimum_size.y = SEEN_ROWS * _room.row_height
+	_room.seats = scroll
 	_box.add_child(scroll)
 	scroll.add_child(list)
 	_room.list = list
@@ -280,19 +317,24 @@ func _build_room(host: bool) -> void:
 			button.toggle_mode = true
 			button.pressed.connect(mode_chosen.emit.bind(key))
 			_room.modes[key] = button
-		_button("Lancer la partie").pressed.connect(start_requested.emit)
+		_button("Lancer la partie", _foot).pressed.connect(start_requested.emit)
 	else:
 		_line("L'hôte lance la partie.", 22, FADED)
 	if host: # côte à côte : tout doit tenir à l'écran
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 10)
-		_box.add_child(row)
+		_foot.add_child(row)
 		_button("Personnaliser", row, _wide(2)).pressed.connect(wardrobe_requested.emit)
 		_button(SettingsPanel.BUTTON_TEXT, row, _wide(2)).pressed.connect(settings_requested.emit)
 	else:
-		_button("Personnaliser").pressed.connect(wardrobe_requested.emit)
-	_button("Fermer la salle" if host else "Quitter la salle").pressed.connect(left.emit)
+		_button("Personnaliser", _foot).pressed.connect(wardrobe_requested.emit)
+	_leave = _button(_leave_text(), _foot)
+	_leave.pressed.connect(left.emit)
+
+
+func _leave_text() -> String:
+	return "Fermer la salle" if _room.host else "Quitter la salle"
 
 
 ## Chez l'hôte : le code à copier, l'état de la box et, au besoin, l'adresse à saisir.
@@ -361,19 +403,35 @@ func _build_row(id: int, can_kick: bool) -> Dictionary:
 	return {"row": row, "colour": colour, "text": text}
 
 
-## Échap (ou B à la manette) : comme « Retour ». Dans la salle, on ne sort que par le bouton.
+## Échap (ou B à la manette) : comme « Retour ». Dans la salle d'un hôte, il en faut deux : en sortir par
+## mégarde la fermerait pour tout le monde.
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and _room.is_empty() and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
+	if not visible or not event.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if _room.is_empty() or Time.get_ticks_msec() < _confirm_until:
 		left.emit()
+		return
+	_confirm_until = Time.get_ticks_msec() + CONFIRM_MS
+	var button := _leave
+	button.text = "Encore une fois : fermer la salle" if _room.host else "Encore une fois : quitter la salle"
+	await get_tree().create_timer(CONFIRM_MS / 1000.0).timeout
+	if is_instance_valid(button) and button == _leave and Time.get_ticks_msec() >= _confirm_until:
+		button.text = _leave_text()
 
 
 func _clear() -> void:
 	_room = {}
+	_leave = null
+	_confirm_until = 0
 	_dock(false)
-	for child in _box.get_children():
-		_box.remove_child(child)
-		child.queue_free()
+	for part: Control in [_box, _foot]:
+		for child in part.get_children():
+			part.remove_child(child)
+			child.queue_free()
+	_scroll.scroll_vertical = 0
+	_fit()
+	_fit.call_deferred() # un écran refait à la même taille ne prévient pas
 
 
 func _line(text: String, font_size: int, color: Color) -> Label:

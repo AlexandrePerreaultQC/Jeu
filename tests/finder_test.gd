@@ -479,6 +479,8 @@ func _check_screen(client: RefCounted) -> void:
 	screen.client = client
 	screen.show_room(client.players, client.me, client.mode, 0)
 	var needed: Vector2 = screen._box.get_combined_minimum_size()
+	var foot: Vector2 = screen._foot.get_combined_minimum_size()
+	needed = Vector2(maxf(needed.x, foot.x), needed.y + foot.y + FinderScreen.GAP)
 	_check(needed.x <= 1280.0 and needed.y <= 720.0, "écran trop grand (%s) : %s" % [client.state, needed])
 	screen.free()
 

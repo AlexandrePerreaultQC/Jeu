@@ -31,6 +31,7 @@ jobs:
             tests: |
               -s tests/rules_test.gd
               -s tests/lobby_test.gd
+              -s tests/lobby_fit_test.gd
               -s tests/voyage_test.gd
               -s tests/online_test.gd
               -s tests/guest_test.gd
