@@ -23,7 +23,10 @@ const Wounds := preload("res://src/game/wounds.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const START := 100.0
-const DODGE_SECONDS := 120.0 ## assez d'attaques pour que la proportion esquivée soit stable
+## L'esquive : trois duels de parties différentes, comptés ensemble. D'une partie à l'autre, la part des coups reçus
+## va du simple au quadruple : un seul duel, même long, ne juge que son tirage.
+const DODGE_DUELS := 3
+const DODGE_SECONDS := 60.0
 const SEEDS := [1, 2, 3, 8, 15, 42]
 
 var _errors := ErrorCounter.new()
@@ -261,12 +264,12 @@ func _test_places() -> void:
 # --- Combats -----------------------------------------------------------------
 
 ## Un boss seul avec ses visiteurs, le reste de l'île vidé.
-func _arena(kind: String, humans := 1) -> Creature:
+func _arena(kind: String, humans := 1, number := 1) -> Creature:
 	for lair in _data.lairs: # cette version-là attend sur l'île
 		if kind in lair.spec.bosses:
 			lair.boss = kind
 	_server = MatchServer.new()
-	_server.start(_data, 1, humans)
+	_server.start(_data, number, humans)
 	var sim := _server.sim
 	var boss: Creature
 	for c in sim.population.list:
@@ -492,7 +495,18 @@ func _test_drop(kind: String) -> void:
 
 ## Un bot en état sous une attaque en sort le plus souvent.
 func _test_bot_dodges(kind: String) -> void:
-	var boss := _arena(kind, 0)
+	var warned := 0
+	var caught := 0
+	for number in range(1, DODGE_DUELS + 1):
+		var duel := _duel(kind, number)
+		warned += duel.x
+		caught += duel.y
+	_check(warned >= 12 * DODGE_DUELS and caught * 2 < warned, "%s : le bot n'esquive pas (%d sur %d)" % [kind, caught, warned])
+
+
+## Un bot face à un boss, tous deux increvables : (attaques annoncées sur lui, coups reçus).
+func _duel(kind: String, number: int) -> Vector2i:
+	var boss := _arena(kind, 0, number)
 	var sim := _server.sim
 	sim.fighters[0].alive = true
 	var f: Fighter = sim.fighters[0]
@@ -521,7 +535,7 @@ func _test_bot_dodges(kind: String) -> void:
 			elif e.t == "hurt" and e.id == f.id and not due.is_empty():
 				caught += 1
 				due.pop_front()
-	_check(warned >= 12 and caught * 2 < warned, "%s : le bot n'esquive pas (%d sur %d)" % [kind, caught, warned])
+	return Vector2i(warned, caught)
 
 
 ## Tireur dehors : ses carreaux portent à peine, il en est averti, et la vie du boss ne
