@@ -30,7 +30,7 @@ IMAGES = os.environ.get('IMAGES', '/tmp/w/images')
 
 # Teintes : elles multiplient des images dont la couleur moyenne n'est pas blanche (chêne : 0.65, 0.52, 0.39) ; sobres et froides.
 FUME, NOIR, MIEL, BLOND, VIEUX = (0.53, 0.56, 0.63), (0.30, 0.33, 0.40), (0.84, 0.82, 0.77), (0.97, 1.0, 1.0), (0.69, 0.73, 0.80)       # chêne
-DERIVE, CLAIR = (0.88, 0.94, 0.98), (1.0, 0.98, 0.94)                                                                                     # bois
+DERIVE, CLAIR = (0.80, 0.84, 0.87), (1.0, 0.98, 0.94)                                                                                     # bois
 FER, FER_CLAIR = (0.45, 0.46, 0.49), (0.74, 0.75, 0.78)                                                                                   # forge
 OR, VIEIL_OR = (0.86, 0.89, 0.95), (0.62, 0.65, 0.76)                                                                                      # laiton
 DORE, ARGENT = (0.88, 0.70, 0.38), (0.80, 0.81, 0.80)                                                                                         # emblèmes peints
@@ -389,7 +389,7 @@ def tonneau(r=0.30, h=0.88, douves=18, mat='chene', tint=FUME, cercles='fer', rn
     dent = np.where((np.arange(len(cols)) == 0) | (np.arange(len(cols)) == len(cols) - 1), -0.0032, 0.0)
     slope = np.gradient(R, ts * h)
     for k in range(douves):
-        c = tints(rng, tint, 0.11, 0.013)
+        c = tints(rng, tint, 0.09, 0.010)
         lean = rng.uniform(-0.0012, 0.0016)
         a = (k + cols) * w
         P = np.stack([np.sin(a)[:, None] * (R + dent[:, None] + lean), np.repeat((ts * h)[None], len(cols), 0), np.cos(a)[:, None] * (R + dent[:, None] + lean)], -1)
@@ -422,6 +422,12 @@ def tonneau(r=0.30, h=0.88, douves=18, mat='chene', tint=FUME, cercles='fer', rn
         elif contenu and top[0]:
             mt, ct, level = contenu
             nappe(b, mt, rr * 1.02 if level < 0.9 else rr - 0.02, level * h, ct, rng, bosse=0.022)
+            ys = np.array((level * h - 0.05, (level * h + h) / 2, h - vide + 0.002))                # la paroi du dedans
+            aa = np.linspace(0, 2 * np.pi, douves + 1)
+            q = galbe(ys / h, r) - 0.023
+            P = np.stack([np.sin(aa)[:, None] * q, np.repeat(ys[None], douves + 1, 0), np.cos(aa)[:, None] * q], -1)
+            N = np.broadcast_to(np.stack([-np.sin(aa), 0 * aa + 0.2, -np.cos(aa)], 1)[:, None], P.shape)
+            grid(b, mat, P, np.stack([np.repeat((ys / TILE[mat][0])[None], douves + 1, 0), np.repeat((aa * r / TILE[mat][1])[:, None], 3, 1)], -1), np.broadcast_to(np.asarray(teinte(tint)) * 0.75, P.shape), unit(N))
     if cercles:
         place = ((0.045, 0.036), (0.165, 0.032), (0.300, 0.030), (0.700, 0.030), (0.835, 0.032), (0.955, 0.036))
         for t, wide in place:
@@ -502,7 +508,7 @@ def nappe(bag, mat, r, y, tint, rng, bosse=0.03, cotes=16, rangs=4, anis=1.0, ha
     n = np.where(n[..., 1:2] < 0, -n, n)
     n[:, -1] = Y
     c = np.broadcast_to(teinte(tint), P.shape) if haut is None else mix(np.broadcast_to(teinte(tint), P.shape), teinte(haut), (1 - q)[None, :, None])
-    return grid(bag, mat, P, uv, c, n, flip=False)
+    return grid(bag, mat, P, uv, c, n, flip=True)
 
 
 # --- Sacs, paniers, caisses -------------------------------------------------------------------------------------------
@@ -518,7 +524,7 @@ def sac(r=0.20, h=0.52, rng=None, mat='toile', tint=ECRU, ouvert=None, lien=0.95
         q = np.array((0.55, 0.80, 0.97, 1.02, 0.97, 0.80, 0.50, 0.22, 0.20, 0.36, 0.50))
         fold = np.array((0, 0.0, 0.01, 0.01, 0.02, 0.07, 0.13, 0.16, 0.16, 0.24, 0.30))
     else:
-        t = np.array((0.0, 0.015, 0.10, 0.28, 0.50, 0.72, 0.88, 0.95, 1.0, 0.985, 0.93, 0.90))
+        t = np.array((0.0, 0.015, 0.10, 0.28, 0.50, 0.72, 0.88, 0.95, 1.0, 0.99, 0.965, 0.945))
         q = np.array((0.55, 0.82, 0.98, 1.04, 1.00, 0.95, 0.93, 1.02, 0.97, 0.88, 0.84, 0.83))
         fold = np.array((0, 0, 0.01, 0.015, 0.02, 0.03, 0.04, 0.05, 0.05, 0.05, 0.04, 0.03))
     p1, p2, p3 = rng.uniform(0, 6.28, 3)
@@ -549,7 +555,7 @@ def sac(r=0.20, h=0.52, rng=None, mat='toile', tint=ECRU, ouvert=None, lien=0.95
     else:
         ct = P[:-1, -1].mean(0)
         g = Bag()
-        nappe(g, ouvert[0], r * 0.84, 0, ouvert[1], rng, 0.05 if len(ouvert) < 3 else ouvert[2], anis=plat)
+        nappe(g, ouvert[0], r * 0.84, 0, ouvert[1], rng, 0.07 if len(ouvert) < 3 else ouvert[2], anis=plat)
         b.merge(g, ct)
     return b
 

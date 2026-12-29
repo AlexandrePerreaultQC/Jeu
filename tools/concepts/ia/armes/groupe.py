@@ -13,12 +13,13 @@ from planche import BAND, INK, PAPER, SOFT, TONE, backdrop, font, fitted, laid  
 
 WIDE, NOW, GAP = 2400, 420, 12
 CELL = (WIDE - NOW - 3 * GAP) // 3
+SEUIL = 12  # l'opacité à partir de laquelle un point compte comme l'objet
 
 
 def trimmed(path, size, margin=1.12):
     """La photo entière, recadrée sur l'objet pour remplir la case ; une photo sans fond détouré remplit toute la case."""
     im = Image.open(path).convert('RGBA')
-    box = im.getchannel('A').point(lambda v: 255 if v > 12 else 0).getbbox()
+    box = im.getchannel('A').point(lambda v: 255 if v > SEUIL else 0).getbbox()
     if not box:
         return backdrop(size)
     if im.getchannel('A').getextrema()[0] > 250:
