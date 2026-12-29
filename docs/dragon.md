@@ -80,7 +80,7 @@ La montagne est un modèle fini, falaises et raccord compris : elle ne se plie p
 Alexandre, le 29 décembre 2026 : « Quand les dragons arrivent dans l'arène ils passent à travers des obstacles. » C'était vrai : la descente en spirale rasait le plateau entre trois et sept mètres de haut, à travers les colonnes et les aiguilles.
 
 - **En vol**, il vient de plus haut que tout et descend au milieu, là où rien ne dépasse. Aux Orgues, l'espace entre les aiguilles n'est assez large que dans un sens (`NARROW`) : il s'y tourne avant de monter ou de plonger.
-- **Au sol**, long de quinze mètres, il toucherait les rochers, qui commencent à treize mètres du milieu. Il reste donc à moins de `arena` mètres du milieu ; `penned` limite aussi ses bonds, et il ne bondit que si ce bond atteint quelqu'un : c'est donc une attaque contre qui est tout près, à moins de neuf mètres du milieu (`near` de `dragon_pounce`). `dragon_quest.hold`, après les déplacements et les attaques, l'y ramène : il ne tombe donc plus sur la corniche, d'où il ne remontait jamais (chasse aux bogues du 26 décembre).
+- **Au sol**, long de quinze mètres, il toucherait les rochers, qui commencent à treize mètres du milieu. Il reste donc à moins de `arena` mètres du milieu ; `penned` limite aussi ses bonds, et il ne bondit que si ce bond atteint quelqu'un : c'est donc une attaque contre qui est tout près, à moins de huit mètres du milieu (`near` de `dragon_pounce`). `dragon_quest.hold`, après les déplacements et les attaques, l'y ramène : il ne tombe donc plus sur la corniche, d'où il ne remontait jamais (chasse aux bogues du 26 décembre).
 - Reste : sur 480 envols tirés au hasard, quatre frôlent un rocher du bout de l'aile, moins d'un vingtième de seconde.
 
 ## Règles ajoutées à la relecture

@@ -1,5 +1,5 @@
 extends SceneTree
-## Les vols du dragon ne traversent rien : son vrai corps (dragon_view.gd), mené comme par le serveur le long du vrai
+## Le dragon ne traverse rien, en vol ni au sol : son vrai corps (dragon_view.gd), mené comme par le serveur le long du vrai
 ## chemin (dragon_flight.gd), est comparé à la vraie forme de chaque montagne.
 ## godot --headless --path . -s tests/flight_test.gd [-- --detail --lieu=orgues]
 
@@ -12,6 +12,7 @@ const DragonView := preload("res://src/view/dragon_view.gd")
 const Footing := preload("res://src/view/footing.gd")
 const Layouts := preload("res://src/world/dragon_layouts.gd")
 const Limbs := preload("res://src/view/dragon_limbs.gd")
+const Moves := preload("res://src/creatures/boss_catalog.gd")
 const Rules := preload("res://src/game/rules.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
 
@@ -26,6 +27,10 @@ const FASTEST := 45.0     ## m/s
 const HARDEST := 60.0     ## m/s² : au-delà, il change d'allure d'un coup
 ## D'où il s'envole : [azimut, part de la distance où il peut s'éloigner du milieu, cap].
 const STARTS := [[0.0, 0.0, 0.0], [0.0, 0.0, 1.6], [0.0, 0.0, 3.1], [0.0, 0.0, 4.7], [0.6, 1.0, 0.8], [1.9, 1.0, 5.5], [3.1, 1.0, 2.4], [4.4, 1.0, 3.9], [5.3, 1.0, 0.1]]
+
+const BLOWS := ["dragon_bite", "dragon_tail", "dragon_slam"] ## au sol, ses gestes les plus amples
+const SIDES := 16         ## places essayées au bord de son repaire
+const LOOKS := 4          ## images d'un contrôle au suivant, au sol
 
 var _checks := 0
 var _fails := 0
@@ -54,6 +59,8 @@ func _run() -> void:
 		for from: Array in STARTS:
 			var spot := Vector2.from_angle(from[0]) * float(from[1]) * float(Creatures.KINDS[Layouts.PEAKS[layout].kind].arena)
 			_crosses(site, "envol de %s, cap %.1f" % [spot.snapped(Vector2.ONE * 0.1), from[2]], DragonFlight.outing(site, spot, from[2]))
+		for key: String in BLOWS:
+			_stands(layout, key)
 		rock.free()
 	print("RÉSUMÉ vols : %d vérification(s), %d échec(s)" % [_checks, _fails])
 	quit(1 if _fails > 0 else 0)
@@ -111,7 +118,6 @@ func _crosses(site: Dictionary, what: String, flight: Dictionary) -> void:
 	root.add_child(view)
 	view.setup({"id": 7, "kind": Layouts.PEAKS[site.layout].kind, "pos": start[0], "heading": start[1], "health": 1.0, "aloft": not flight.has("spot")})
 	view.set_process(false)
-	var space := root.get_world_3d().direct_space_state
 	var hits := {}
 	var spots := {}
 	for frame in roundi((seconds + AFTER) / STEP):
@@ -120,16 +126,51 @@ func _crosses(site: Dictionary, what: String, flight: Dictionary) -> void:
 			var now := DragonFlight.at(site, flight, t)
 			view.apply({"pos": now[0], "heading": now[1], "aloft": t < seconds})
 		view._process(STEP)
-		for bone: Array in bones(view):
-			var ray := PhysicsRayQueryParameters3D.create(bone[1], bone[2])
-			ray.hit_back_faces = true
-			var hit := space.intersect_ray(ray)
-			if not hit.is_empty() and hit.position.y > LOW:
-				hits[bone[0]] = int(hits.get(bone[0], 0)) + 1
-				spots["%.1f s : %s en %s" % [t, bone[0], (hit.position as Vector3).round()]] = true
+		var touching := _touching(view)
+		for part: String in touching:
+			hits[part] = int(hits.get(part, 0)) + 1
+			spots["%.1f s : %s en %s" % [t, part, touching[part]]] = true
 	_check(hits.is_empty(), "%s, %s : il traverse la montagne %s\n   %s" % [site.layout, what, hits, "\n   ".join(spots.keys().slice(0, 12 if not _detail else 60))])
 	_check(view.position.length() < 0.1 and not view._motion.flying, "%s, %s : il ne s'est pas posé (%s)" % [site.layout, what, view.position])
 	view.free()
+
+
+## Il attaque du bord de son repaire, face au milieu : c'est là que sa queue passe au plus près des rochers.
+func _stands(layout: String, key: String) -> void:
+	var kind: String = Layouts.PEAKS[layout].kind
+	var move: Dictionary = Moves.MOVES[key]
+	var hits := {}
+	for k in SIDES:
+		var spot := Vector2.from_angle(k * TAU / SIDES) * float(Creatures.KINDS[kind].arena)
+		var place := {"pos": Vector3(spot.x, 0, spot.y), "heading": atan2(spot.x, spot.y), "aloft": false}
+		var view := DragonView.new()
+		root.add_child(view)
+		view.setup(place.merged({"id": 7, "kind": kind, "health": 0.9}))
+		view.set_process(false)
+		view.play_warn(key, [{"shape": move.shape, "pos": place.pos, "dir": -spot.normalized(), "radius": move.radius, "inner": 0.0,
+				"angle": move.get("angle", 0.0), "length": 0.0, "width": 0.0, "delay": 0.0}], move.windup)
+		for frame in roundi((float(move.windup) + AFTER * 2.0) / STEP):
+			if frame % NEWS == 0:
+				view.apply(place)
+			view._process(STEP)
+			if frame % LOOKS == 0:
+				for part: String in _touching(view):
+					hits["%s, de %s" % [part, spot.snapped(Vector2.ONE * 0.1)]] = true
+		view.free()
+	_check(hits.is_empty(), "%s, %s au sol : il touche la montagne (%s)" % [layout, key, "\n   ".join(hits.keys().slice(0, 12))])
+
+
+## Ses parties qui traversent la montagne en ce moment -> où.
+func _touching(view: DragonView) -> Dictionary:
+	var out := {}
+	var space := root.get_world_3d().direct_space_state
+	for bone: Array in bones(view):
+		var ray := PhysicsRayQueryParameters3D.create(bone[1], bone[2])
+		ray.hit_back_faces = true
+		var hit := space.intersect_ray(ray)
+		if not hit.is_empty() and hit.position.y > LOW:
+			out[bone[0]] = (hit.position as Vector3).round()
+	return out
 
 
 ## Ce qui le dessine à grands traits, dans le monde : [quoi, d'où, où].
