@@ -62,6 +62,7 @@ func _run() -> void:
 	_test_linger_sight()
 	_test_wake()
 	_test_strength()
+	_test_team_raid()
 	_test_outside(40.0)
 	_test_outside(62.0)
 	_test_no_blind_spot()
@@ -234,6 +235,30 @@ func _test_strength() -> void:
 	_check(BossStrength.size(boss) == 4 and BossStrength.toughness(boss) < alone * 0.5
 			and BossStrength.haste(boss) < BossStrength.COOLDOWN and BossStrength.fury(boss) > 1.0,
 			"équipe de quatre : pas plus fort, seul devant lui")
+
+
+## En équipe de quatre, les coéquipiers comptent, et l'on n'attaque pas à moins.
+func _test_team_raid() -> void:
+	var boss := _arena("troll", 4)
+	var sim := _server.sim
+	sim.team_size = 4
+	for k in 4:
+		sim.fighters[k].team = 0
+		_put(sim.fighters[k], boss, 20.0 + k)
+	var leader: Fighter = sim.fighters[0]
+	leader.armor = 2
+	var raid := LairRaid.new()
+	raid.parties = {boss.id: {leader.id: true}}
+	raid._boss = boss
+	raid._since = sim.time
+	boss.unseen = false
+	_check(raid._ready_for(sim, leader) == boss, "équipe complète : n'attaque pas")
+	sim.fighters[3].alive = false
+	_check(raid._ready_for(sim, leader) == null, "à trois sur quatre : attaque")
+	raid._arrived = sim.time - LairRaid.RALLY_SECONDS - 1.0
+	_check(raid._ready_for(sim, leader) == null, "trop peu après l'attente : attaque quand même")
+	raid.update(sim, leader, 0.9, true, 1000.0)
+	_check(raid._boss == null, "trop peu : ne renonce pas")
 
 
 ## Chaque boss a au moins dix attaques qui blessent et qu'il lance de lui-même, et toute
