@@ -37,6 +37,8 @@ const RIM := 3.0             ## ce qu'on regarde autour d'un creux pour le dire 
 const AWAY := 6.0            ## vu d'en haut, on en est sorti à cette distance (m) : un bond sur place ne compte pas
 const TRY := 15              ## tics passés à courir et à sauter vers un côté, avant d'essayer le suivant
 const TRIES := 40            ## côtés essayés, au plus, avant de le dire pris
+const BROW := Vector2(3.0, 9.0) ## sous le sommet de tant à tant de mètres : le rebord où l'on tombe du plateau
+const HOPS := 300            ## tics passés à sauter sur place au pied de sa falaise
 
 var _errors := ErrorCounter.new()
 var _failures := 0
@@ -93,8 +95,13 @@ func _climb(seed_value: int) -> void:
 	await _off_the_edge(sim, data, where)
 	_check(_refused + _barred == 0, "%s : en sautant dans le vide, %d position(s) honnêtes refusées" % [where, _refused + _barred])
 	_refused = 0
-	await _out_of_holes(sim, data, where)
+	var holes := _holes(data)
+	_check(holes.size() >= HOLES, "%s : %d creux seulement" % [where, holes.size()])
+	var brow := holes.filter(func(p: Vector2) -> bool: return _under_brow(data, p))
+	await _out_of_holes(sim, data, where, holes.slice(0, HOLES))
+	await _out_of_holes(sim, data, where + ", sous le bord du sommet", brow)
 	_check(_refused == 0, "%s : dans les creux de la roche, %d position(s) honnêtes refusées" % [where, _refused])
+	await _at_the_cliff(sim, data, where, brow)
 	_refused = 0
 	for other in sim.fighters.slice(1):
 		other.alive = false
@@ -315,39 +322,70 @@ func _off_the_edge(sim: MatchSim, data: IslandData, where: String) -> void:
 	print("%s : %d sauts, %d chutes" % [where, leaps, fell])
 
 
-## Au fond des creux les plus encaissés de la roche : en courant et en sautant de tous côtés, chacun en ressort.
-func _out_of_holes(sim: MatchSim, data: IslandData, where: String) -> void:
-	var holes := _holes(data)
-	_check(holes.size() >= HOLES, "%s : %d creux seulement" % [where, holes.size()])
+## Au fond de ces creux de la roche : en courant et en sautant de tous côtés, chacun en ressort.
+func _out_of_holes(sim: MatchSim, data: IslandData, where: String, holes: Array) -> void:
 	var stuck := 0
-	for turn in HOLES / CREW:
-		var crew: Array[Player] = []
+	for first in range(0, holes.size(), CREW):
+		var crew := await _settled(sim, data, holes.slice(first, first + CREW))
 		var starts: Array[Vector3] = []
 		var out := {} # ceux qui en sont sortis
-		for k in CREW:
-			var at := holes[turn * CREW + k]
-			crew.append(_new_player(sim, data, sim.fighters[k], at, at + Vector2.RIGHT))
-		for i in 60: # posé contre la roche, il s'en écarte d'abord
-			await physics_frame
-		for n in CREW:
-			starts.append(crew[n].global_position)
-			sim.fighters[n].pos = starts[n]
-			sim._footing.erase(sim.fighters[n].id)
+		for player in crew:
+			starts.append(player.global_position)
 		for t in TRY * TRIES:
-			for n in CREW:
+			for n in crew.size():
 				_aim(sim.fighters[n], Vector2.from_angle(TAU * float(((t / TRY) * 7 + n) % 16) / 16.0), not out.has(n))
 				if Vector2(crew[n].global_position.x - starts[n].x, crew[n].global_position.z - starts[n].z).length() > AWAY:
 					out[n] = true
-			if out.size() == CREW:
+			if out.size() == crew.size():
 				break
 			await _move_all(sim, crew, t % TRY == 2 or t % TRY == 9)
-		for n in CREW:
+		for n in crew.size():
 			if not out.has(n):
 				stuck += 1
 				print("%s : pris en %s, à %.0f m du milieu" % [where, starts[n], Vector2(starts[n].x, starts[n].z).distance_to(data.dragon.pos)])
 			crew[n].queue_free()
 		await physics_frame
-	_check(stuck == 0, "%s : on reste pris dans %d creux sur %d" % [where, stuck, HOLES])
+	_check(stuck == 0, "%s : on reste pris dans %d creux sur %d" % [where, stuck, holes.size()])
+
+
+## Des joueurs posés là depuis assez longtemps pour que le serveur ne les dise plus tombés du sommet.
+func _settled(sim: MatchSim, data: IslandData, spots: Array) -> Array[Player]:
+	var crew: Array[Player] = []
+	for at: Vector2 in spots:
+		crew.append(_new_player(sim, data, sim.fighters[crew.size()], at, at + Vector2.RIGHT))
+	for i in 60: # posé contre la roche, il s'en écarte d'abord
+		await physics_frame
+	for n in crew.size():
+		var f := sim.fighters[n]
+		f.pos = crew[n].global_position
+		sim._footing.erase(f.id)
+		sim.dragon._topped.erase(f.id)
+	return crew
+
+
+## Le rebord où finit qui tombe du plateau, hors du sentier.
+func _under_brow(data: IslandData, p: Vector2) -> bool:
+	var site: Dictionary = data.dragon
+	var y := data.surface_at(p.x, p.y)
+	return p.distance_to(site.pos) < DragonCatalog.PLATEAU + DragonPlan.TOP_RIM and y > site.y - BROW.y and y < site.y - BROW.x \
+			and not DragonPlan.beyond_gate(site, Vector3(p.x, y, p.y))
+
+
+## Au pied de la falaise du sommet, on saute sur place : plus haut que le bord, sans jamais être retenu en l'air.
+func _at_the_cliff(sim: MatchSim, data: IslandData, where: String, brow: Array) -> void:
+	# Ailleurs que sur les Orgues, la falaise tombe presque partout tout droit : il n'y a guère de rebord à son pied.
+	_check(brow.size() >= CREW or data.dragon.layout != "orgues", "%s : %d creux seulement sous le bord du sommet" % [where, brow.size()])
+	var crew := await _settled(sim, data, brow.slice(0, CREW))
+	_refused = 0
+	_barred = 0
+	for t in HOPS:
+		for n in crew.size():
+			_aim(sim.fighters[n], Vector2.RIGHT, false)
+		await _move_all(sim, crew, t % 40 == 5)
+	_check(_refused + _barred == 0, "%s : au pied de la falaise du sommet, %d saut(s) sur place refusés" % [where, _refused + _barred])
+	for player in crew:
+		player.queue_free()
+	await physics_frame
 
 
 ## Les fonds de la roche, là où l'on finit en tombant : pas plus hauts que ce qui les entoure. Les plus encaissés d'abord.

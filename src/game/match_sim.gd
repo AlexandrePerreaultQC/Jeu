@@ -1201,7 +1201,10 @@ func _unhang(f: Fighter) -> void:
 	var back: Vector3 = _stood.get(f.id, f.pos)
 	var far := Vector2(back.x - f.pos.x, back.z - f.pos.z).length()
 	if far > CLAIM_HUNG * Rules.RUN_SPEED or back.y > f.pos.y:
-		back = Vector3(f.pos.x, under, f.pos.z)
+		# Sur le relief qu'il touche : celui du serveur, lissé, passe parfois bien dessous, et il serait pris dans la roche.
+		back = Vector3(f.pos.x, maxf(under, minf(data.surface_at(f.pos.x, f.pos.z), f.pos.y)), f.pos.z)
+	if not dragon.claim_ok(self, f, back): # la porte close ne se passe pas ainsi non plus
+		return
 	f.pos = back
 	_stand(f, back)
 

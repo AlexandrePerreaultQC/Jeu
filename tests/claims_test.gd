@@ -14,6 +14,7 @@ const Rules := preload("res://src/game/rules.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const Massif := preload("res://src/world/massif.gd")
 const DragonCatalog := preload("res://src/world/dragon_catalog.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PER_KIND := 6        ## bâtiments essayés de chaque sorte
@@ -126,7 +127,8 @@ func _run() -> void:
 	var mountain := _mountain()
 	var hung := _hung(sim, data, rng)
 	var steep := _steep(sim, data)
-	var ok := mountain and hung and steep and survived and stalls and sent > 2000 and refused == 0 and booted > 0 and fast == booted and _errors.count == 0
+	var gate := _over_the_gate(data)
+	var ok := mountain and hung and steep and gate and survived and stalls and sent > 2000 and refused == 0 and booted > 0 and fast == booted and _errors.count == 0
 	if not ok:
 		print("ÉCHEC : %d positions honnêtes refusées %s" % [refused, places])
 	print("RÉSUMÉ : joueur honnête, île %d, %d positions, %d refusée(s), sortes %s, %d erreur(s) de script" % [
@@ -331,20 +333,32 @@ func _hung(sim: MatchSim, data: IslandData, rng: RandomNumberGenerator) -> bool:
 
 
 ## Sur les pentes raides, le relief qu'on voit passe parfois plus de CLAIM_UNDER sous celui du serveur : qui s'y
-## tient est accepté, un jeu trafiqué qui passe dessous ne l'est pas.
+## tient est accepté, un jeu trafiqué qui passe dessous ne l'est pas. Ou bien au-dessus : figé là en l'air, on
+## est reposé sur le relief, pas dans la roche.
 func _steep(sim: MatchSim, data: IslandData) -> bool:
 	const AROUND := 90
+	const EVERY := 40       # un endroit sur tant, parmi ceux où le relief passe au-dessus
 	var f := sim.fighters[0]
 	var found := 0
 	var frozen := 0
 	var under := 0
+	var above := 0
+	var inside := 0
 	for mountain: Dictionary in data.mountains:
 		for i in range(-AROUND, AROUND):
 			for j in range(-AROUND, AROUND):
 				var p := Vector2(mountain.pos.x + i, mountain.pos.y + j)
 				var seen := data.surface_at(p.x, p.y)
-				if seen < 1.0 or sim.ground.ground_y(p.x, p.y, seen) - seen <= MatchSim.CLAIM_UNDER \
-						or not sim.ground.is_free(p.x, p.y) or Massif.is_wall(data, Vector3(p.x, seen, p.y)):
+				if seen < 1.0 or not sim.ground.is_free(p.x, p.y) or Massif.is_wall(data, Vector3(p.x, seen, p.y)):
+					continue
+				if seen - sim.ground.support_y(p.x, p.y, seen + 1.0) > 1.0:
+					above += 1
+					if above % EVERY == 0:
+						sim._stand(f, Vector3(p.x, seen + 20.0, p.y))
+						f.pos = Vector3(p.x, seen + 1.0, p.y)
+						_insist(sim, f, f.pos + Vector3(500.0, 0.0, 0.0), Vector2.RIGHT)
+						inside += int(f.pos.y < seen - 0.01 or f.pos.y > seen + 0.99)
+				if sim.ground.ground_y(p.x, p.y, seen) - seen <= MatchSim.CLAIM_UNDER:
 					continue
 				found += 1
 				for deep: float in [0.0, MatchSim.CLAIM_UNDER]:
@@ -356,8 +370,32 @@ func _steep(sim: MatchSim, data: IslandData) -> bool:
 					frozen += int(deep == 0.0 and not kept)
 					under += int(deep > 0.0 and kept)
 	sim.refused.clear()
-	print("relief vu bien sous celui du serveur : %d endroits, %d figés, %d entrées sous terre" % [found, frozen, under])
-	return found > 20 and frozen == 0 and under == 0
+	print("relief vu bien sous celui du serveur : %d endroits, %d figés, %d entrées sous terre ; au-dessus : %d endroits, %d mal reposés" % [
+			found, frozen, under, above, inside])
+	return found > 20 and frozen == 0 and under == 0 and above > EVERY * 5 and inside == 0
+
+
+## Porte du dragon close : un jeu trafiqué, resté en l'air au-dessus du sentier, se fait refuser exprès. Il n'est pas
+## reposé derrière la porte.
+func _over_the_gate(data: IslandData) -> bool:
+	var site: Dictionary = data.dragon
+	var sim := MatchSim.new()
+	sim.setup(data, 1, 1)
+	var f := sim.fighters[0]
+	var tried := 0
+	var passed := 0
+	for behind: float in [6.0, 9.0, 12.0, 15.0]:
+		for across: float in [-3.0, 0.0, 3.0]:
+			var s := float(site.foot) - DragonPlan.GATE_BACK - behind
+			var p := DragonPlan.point(site, s, across)
+			f.pos = Vector3(p.x, DragonPlan.ramp_y(site, s) + DragonPlan.ON_PATH + absf(across) + 0.2, p.y)
+			var foot := DragonPlan.point(site, float(site.foot) + 2.0, across)
+			sim._stand(f, Vector3(foot.x, sim.ground.ground_y(foot.x, foot.y), foot.y))
+			tried += int(not DragonPlan.beyond_gate(site, f.pos))
+			_insist(sim, f, f.pos + Vector3(500.0, 0.0, 0.0), Vector2.RIGHT)
+			passed += int(DragonPlan.beyond_gate(site, f.pos))
+	print("par-dessus la porte close : %d essais, %d reposés derrière elle" % [tried, passed])
+	return tried == 12 and passed == 0
 
 
 ## Il annonce cette place impossible, le temps que le serveur se décide.
