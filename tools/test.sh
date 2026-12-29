@@ -153,7 +153,7 @@ elif [ "$MODE" = rapide ]; then
 			src/*.gd|tests/langue_test.gd) sel[langue]=1 ;;
 		esac
 		case $f in
-			src/view/voyage/*|src/view/boat_view.gd|src/ui/lobby_screen.gd|src/ui/finder_screen.gd|src/net/room*.gd|src/main.gd|tests/voyage_test.gd) sel[navire]=1 ;;
+			src/view/voyage/*|src/view/boat_view.gd|src/view/landing_view.gd|src/ui/lobby_screen.gd|src/ui/finder_screen.gd|src/net/room*.gd|src/main.gd|tests/voyage_test.gd) sel[navire]=1 ;;
 		esac
 		case $f in
 			src/view/powers/altar_view.gd|src/view/ground_details.gd|src/world/ground_style.gd) sel[pouvoirs]=1 ;;

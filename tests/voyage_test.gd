@@ -3,9 +3,13 @@ extends SceneTree
 ## salle à la partie et retour.
 ## godot --headless --path . -s tests/voyage_test.gd -- --port=7868
 
+const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Settings := preload("res://src/view/voyage/voyage_settings.gd")
 const Route := preload("res://src/view/voyage/voyage_route.gd")
+const Offing := preload("res://src/view/voyage/offing.gd")
+const BoatView := preload("res://src/view/boat_view.gd")
+const LandingView := preload("res://src/view/landing_view.gd")
 const CrewView := preload("res://src/view/voyage/crew_view.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
@@ -15,6 +19,8 @@ const Invite := preload("res://src/net/invite.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const LIMIT_MS := 120000
+const ROW_STEP := 0.1 ## s, en déroulant le retour de la barque
+const SEEN_WITHIN := 400.0 ## m : au-delà, on ne remarque plus son navire depuis la plage
 const HULL := 3.6 ## demi-largeur du pont où l'on peut se tenir (m)
 
 var _errors := ErrorCounter.new()
@@ -70,6 +76,46 @@ func _test_route(seed_value: int) -> void:
 	_check(shallow <= 0.0, "île %d : le navire touche le fond (%.1f m)" % [seed_value, shallow])
 	_check(outside == 0, "île %d : l'île n'est pas à tribord (%d fois)" % [seed_value, outside])
 	_check(sharp < 0.3, "île %d : virage brusque (%.2f rad en 10 m)" % [seed_value, sharp])
+	_test_offing(data, seed_value)
+
+
+## De chaque départ, notre navire attend au large et la barque y retourne sans repasser à terre.
+func _test_offing(data: IslandData, seed_value: int) -> void:
+	var offing := Offing.new()
+	root.add_child(offing)
+	offing.setup(data)
+	var boat := BoatView.new()
+	root.add_child(boat)
+	var far := 0.0
+	var slow := 0.0
+	var aground := 0
+	for spot in data.spawns:
+		boat.position = LandingView.stranding(data, spot)
+		boat.look_at(boat.position - Vector3(spot.x, 0, spot.z), Vector3.UP)
+		offing.anchor(spot)
+		offing.recall(boat)
+		far = maxf(far, Vector2(offing.ship.position.x - spot.x, offing.ship.position.z - spot.z).length())
+		var seconds := 0.0
+		while offing.rowing():
+			offing.row(ROW_STEP)
+			seconds += ROW_STEP
+			aground += int(data.height_at(boat.position.x, boat.position.z) > 0.0)
+		slow = maxf(slow, seconds)
+	print("île %d : navire au plus à %.0f m, barque rendue en %.0f s au plus, %d pas à terre" % [seed_value, far, slow, aground])
+	_check(data.spawns.size() > 0 and far < SEEN_WITHIN, "île %d : navire trop loin (%.0f m)" % [seed_value, far])
+	_check(slow < Settings.ROW_LIMIT, "île %d : la barque ne rejoint pas le navire" % seed_value)
+	_check(aground == 0, "île %d : la barque passe sur la terre (%d pas)" % [seed_value, aground])
+	var before := offing.ship.position
+	offing.advance(1.0)
+	_check(offing.ship.position == before, "le navire attend avant de repartir")
+	for k in 60:
+		offing.advance(1.0)
+	_check(offing.ship.position.distance_to(before) > 100.0, "le navire repart")
+	for k in int(Settings.AWAY):
+		offing.advance(1.0)
+	_check(offing.ship == null, "le navire a disparu au loin")
+	boat.free()
+	offing.free()
 
 
 func _test_crew() -> void:
