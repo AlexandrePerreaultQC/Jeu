@@ -542,11 +542,11 @@ func _test_loot() -> void:
 			if _data.blocked[cell] == 1 or not ThroneHall.inside(p.x, p.z, 1.0):
 				unreachable += 1
 		elif not sim.ground.homes.at(p.x, p.z).is_empty():
-			# Dans une maison : la porte doit être accessible et l'objet hors des meubles.
+			# Dans une maison : la porte doit être accessible et l'objet hors des meubles, à son étage.
 			var home := sim.ground.homes.at(p.x, p.z)
 			indoors += 1
 			if sim.ground.homes.open_cell(_data, home.outside, reach) < 0 \
-					or not sim.ground.is_free(p.x, p.z):
+					or not sim.ground.is_free(p.x, p.z, p.y):
 				unreachable += 1
 		elif reach[cell] < 0:
 			unreachable += 1
