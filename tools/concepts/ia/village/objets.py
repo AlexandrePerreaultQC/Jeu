@@ -378,18 +378,21 @@ def crabe(b, at, k=0.10, yaw=0.0, tint=(0.66, 0.36, 0.26)):
     return b.merge(o, at, yaw, scale=k)
 
 
-def coquille(b, at, normal=Y, k=0.07, haut=None, tint=(0.92, 0.80, 0.70)):
-    """Coquille en éventail, posée à plat."""
+def coquille(b, at, normal=Y, k=0.07, haut=None, tint=(0.92, 0.80, 0.70), fine=False):
+    """Coquille en éventail, posée à plat (haut : le côté de sa charnière si on la dresse). fine : côtes et bord festonné bien nets, pour une grande."""
     m = face(normal, haut if haut is not None else (Z if abs(unit(normal)[2]) < 0.9 else Y))
-    u, v = np.linspace(-1, 1, 15), np.linspace(0, 1, 5)
+    u, v = np.linspace(-1, 1, 57 if fine else 15), np.linspace(0, 1, 9 if fine else 5)
     U, W = np.meshgrid(u, v, indexing='ij')
     a = U * 1.15
-    r = (0.08 + 0.92 * W) * (1 - 0.10 * U ** 2)
+    r = (0.08 + 0.92 * W) * (1 - 0.10 * U ** 2) + (0.028 * np.cos(U * 7 * np.pi) * W ** 3 if fine else 0)
     P = np.stack([np.sin(a) * r * 0.58, np.cos(a) * r - 0.38, 0.22 * np.sin(np.pi * np.clip(W * 0.85 + 0.12, 0, 1)) * (1 - 0.6 * U ** 2) + 0.022 * np.cos(U * 7 * np.pi) * W + 0.02], -1) * k
     c = mix(np.asarray(tint, float), np.asarray(tint, float) * (0.86, 0.62, 0.55), (0.5 + 0.5 * np.sin(W * 14))[..., None] * 0.7)
     N = unit(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)))
     N = np.where((N[..., 2] < 0)[..., None], -N, N)
-    flip = np.cross(P[8, 2] - P[7, 2], P[7, 3] - P[7, 2])[2] > 0
+    j = len(u) // 2
+    flip = np.cross(P[j + 1, 2] - P[j, 2], P[j, 3] - P[j, 2])[2] > 0
+    if fine:
+        grid(b, 'glacis', P @ m.T + np.asarray(at, float) - m[:, 2] * 0.010 * k, P[..., :2] / 0.5, c * 0.92, -N @ m.T, not flip)
     return grid(b, 'glacis', P @ m.T + np.asarray(at, float), P[..., :2] / 0.5, c, N @ m.T, flip)
 
 

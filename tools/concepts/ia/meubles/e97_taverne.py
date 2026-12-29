@@ -11,7 +11,7 @@ from e104_taverne import luth, os_courbe  # noqa: E402
 LC, HC, PC = 1.70, 1.05, 0.30                                                                                              # comptoir : demi-longueur, hauteur, demi-profondeur
 LE, HE, PE = 1.70, 0.25, 1.40                                                                                              # estrade
 OU_C, OU_E = np.array((-2.85, 0, 1.75)), np.array((2.75, 0, 0.02))
-SALLE = dict(x0=-7.2, x1=7.2, z1=5.6, haut=3.05, poteaux=(-6.2, -4.75, -0.75, 0.72, 4.80, 6.4))
+SALLE = dict(x0=-9.4, x1=7.6, z1=5.6, haut=3.05, poteaux=(-8.9, -6.9, -4.75, -0.75, 0.72, 4.80, 6.4))
 
 
 def monter(e, comptoir, estrade):
@@ -38,9 +38,6 @@ def tonneaux_du_fond(e, tint, cercles, bois, mat, cannelle):
         robinet(s, OU_C + (x, 1.505, -1.75 + 0.76), Z, *cannelle, 1.5)
         for sx in (-1, 1):
             block(s, mat, OU_C + (x + sx * 0.25, 1.435, -1.75 + 0.36), (0.10, 0.09, 0.62), tints(rng, bois, 0.05), turn(0, 0, sx * 22), 0.012)
-    for k in range(9):
-        x = -1.36 + 2.72 * k / 8
-        tube(s, 'forge', [OU_C + (x, 1.30, -1.75 + 0.66), OU_C + (x, 1.255, -1.75 + 0.675), OU_C + (x, 1.250, -1.75 + 0.70)], 0.005, 5, tint=FER)
 
 
 def tabouret(b, at, h, r, bois, rng, mat='chene', pieds=3, dessus=None):
@@ -90,7 +87,7 @@ def clan(e):
     """Le comptoir du clan : madriers, boucliers, têtes de dragon ; l'estrade aux deux proues, sa tenture au corbeau."""
     rng = e.rng
     piece_(e, 1, lampes=(-0.05,), **SALLE)
-    CH, AC = np.asarray(FUME) * 1.10, (0.62, 0.64, 0.70)
+    CH, AC = np.asarray(FUME) * 1.10, (0.90, 0.92, 1.0)
     tonneaux_du_fond(e, FUME, 'fer', np.array((0.44, 0.43, 0.45)), 'chene', ('forge', FER_CLAIR))
 
     def comptoir(b):
@@ -111,7 +108,7 @@ def clan(e):
             av = unit((sx * 0.42, 0.16, 1.0))
             sculpture(b, 'dragon', 'chene', (sx * (LC - 0.07), 0.80, zf + 0.005), av, UP, 0.40, tints(rng, CH * 1.12, 0.03), 3600)
             yeux(b, (sx * (LC - 0.07), 0.80, zf + 0.005), av, UP, 0.40, (0.98, 0.60, 0.22), 'laiton')
-        for x, (a, c), q in ((-1.115, ((0.36, 0.42, 0.52), (0.20, 0.21, 0.24)), 4), (0.0, ((0.46, 0.17, 0.16), (0.20, 0.21, 0.24)), 6), (1.115, ((0.36, 0.42, 0.52), (0.20, 0.21, 0.24)), 4)):
+        for x, (a, c), q in ((-1.115, ((0.56, 0.64, 0.78), (0.34, 0.35, 0.40)), 4), (0.0, ((0.66, 0.24, 0.22), (0.34, 0.35, 0.40)), 6), (1.115, ((0.56, 0.64, 0.78), (0.34, 0.35, 0.40)), 4)):
             bouclier_rond(b, (x, 0.500, zf + 0.030), unit((0, 0.10, 1)), 0.275, rng, a, c, quartiers=q)
         for z, l in ((-0.16, 0.385), (0.24, 0.385)):                                                                       # le plateau : deux madriers ferrés
             planche(b, 'chene', (-LC - 0.09 + rng.uniform(-0.02, 0.02), HC, z), (LC + 0.09 + rng.uniform(-0.02, 0.02), HC, z), l, 0.078, UP, tints(rng, CH * 1.18, 0.05), 0.016, rng)
@@ -120,7 +117,7 @@ def clan(e):
             bande(b, 'forge', [(x, HC - 0.085, 0.443), (x, HC + 0.004, 0.443), (x, HC + 0.004, -0.362), (x, HC - 0.085, -0.362)], [(0, 0, 1), (0, 1, 0.4), (0, 1, -0.4), (0, 0, -1)], 0.055, 0.007, (0.44, 0.44, 0.46), 0.002)
             rivets(b, [(x, HC + 0.008, z) for z in (-0.28, -0.05, 0.10, 0.34)], UP, 0.012)
         buche(b, (-LC + 0.12, 0.165, 0.475), (LC - 0.12, 0.165, 0.475), 0.045, rng, 1, tint=(0.60, 0.57, 0.55), cotes=11)          # la barre où poser le pied
-        for x in (-1.2, 0.0, 1.2):
+        for x in (-1.60, -0.58, 0.58, 1.60):
             bande(b, 'forge', [(x, 0.26, zf + 0.02), (x, 0.235, 0.475), (x, 0.165, 0.526), (x, 0.10, 0.475), (x, 0.09, zf + 0.02)], [(0, 1, 0), (0, 1, 0.5), (0, 0, 1), (0, -1, 0.5), (0, -1, 0)], 0.034, 0.007, FER, 0.002)
         # dessus : un tonnelet sur son berceau, des chopes, le pain et le fromage
         o = tonneau(0.150, 0.40, 14, 'chene', FUME, 'fer', rng, dessus=True)
@@ -170,8 +167,8 @@ def clan(e):
         for k in range(12):
             anneau(b, 'forge', (-1.32 + 2.64 * k / 11, 2.388, 0.150), X, 0.026, 0.005, FER_CLAIR, 12, 5)
         # le tabouret, le luth, le tambour
-        tabouret(b, (-0.62, HE, 0.72), 0.46, 0.185, CH * 1.2, rng, dessus=lambda p: peau(b, [p + (-0.17, 0.012, 0.0), p + (0.0, 0.020, 0.01), p + (0.17, 0.012, 0.0)], [UP] * 3, 0.24, (1.0, 0.99, 0.98), (0.80, 0.78, 0.78), rng, 11, 14, pattes=0.05, tombe=1.6, queue=False))
-        luth(b, (0.02, HE + 0.30, 0.62), unit((0.24, 1, -0.30)), unit((0.05, 0.28, 1)), 0.90, ((0.44, 0.36, 0.32), (0.30, 0.25, 0.23)), (0.86, 0.74, 0.54))
+        tabouret(b, (-0.62, HE, 0.72), 0.46, 0.185, CH * 1.2, rng, dessus=lambda p: peau(b, [p + (-0.19, 0.020, 0.0), p + (0.0, 0.034, 0.0), p + (0.19, 0.020, 0.0)], [UP] * 3, 0.30, (1.0, 0.99, 0.98), (0.80, 0.78, 0.78), rng, 11, 14, pattes=0.05, tombe=1.6, queue=False))
+        luth(b, (-0.22, HE + 0.30, 0.76), unit((-0.27, 1, -0.10)), unit((0.05, 0.10, 1)), 0.90, ((0.44, 0.36, 0.32), (0.30, 0.25, 0.23)), (0.86, 0.74, 0.54))
         o = Bag()
         tournage(o, 'chene', [(0.205, 0.0), (0.215, 0.04), (0.200, 0.16), (0.215, 0.28), (0.205, 0.32)], cotes=20, tint=(0.46, 0.17, 0.16))
         tournage(o, 'basane', [(0.212, 0.318), (0.206, 0.330), (0.0, 0.336)], cotes=20, tint=(0.95, 0.90, 0.80))
@@ -230,15 +227,13 @@ def bourgeois(e):
             robinet(o, (x, 0.245, 0.022), Z, 'dorure', OR, 1.25)
         for sx in (-1, 1):
             boule(o, 'dorure', (sx * 0.25, 0.245, 0), 0.036, OR, 12, 7)
-        signe(o, 2, 'tour', (0, 0.485, 0.0), Z, 0.001, UP, DORE)
         sculpture_pomme(o, (0, 0.395, 0), 0.040, 'dorure', OR)
         b.merge(o, (-0.62, HC, -0.06))
         for k in range(3):
             chope(b, (-0.80 + 0.19 * k, HC, 0.17 + 0.03 * (k % 2)), 0.050, 0.135, 'chene', MIEL, ('laiton', OR), 40 + 90 * k, True, rng)
         for i, (n_, y) in enumerate(((3, 0.0), (2, 0.105), (1, 0.21))):                                                    # les gobelets en pyramide
             for k in range(n_):
-                gobelet(b, (0.10 + (k - (n_ - 1) / 2) * 0.085, HC + y, 0.02), 0.034, 0.103, 'acier', (0.80, 0.81, 0.84), None) if False else \
-                    gobelet(b, (0.10 + (k - (n_ - 1) / 2) * 0.085, HC + y, 0.02), 0.034, 0.103, 'acier', (0.80, 0.81, 0.84), (0.30, 0.30, 0.32))
+                gobelet(b, (0.10 + (k - (n_ - 1) / 2) * 0.085, HC + y, 0.02), 0.034, 0.103, 'acier', (0.80, 0.81, 0.84), (0.30, 0.30, 0.32))
         for k, (x, t, c) in enumerate(((0.52, (0.20, 0.32, 0.24), (0.60, 0.16, 0.14)), (0.64, (0.34, 0.16, 0.18), (0.86, 0.70, 0.36)), (0.76, (0.20, 0.32, 0.24), (0.60, 0.16, 0.14)))):
             bouteille(b, (x, HC, -0.10 + 0.04 * (k % 2)), 0.30, t, 0, c)
         o = Bag()
@@ -256,7 +251,7 @@ def bourgeois(e):
         block(b, 'chene', (0, 0.10, PE / 2 - 0.02), (2 * LE - 0.03, 0.20, PE - 0.06), BO * 0.7, None, 0.004)
         m = Mur((-LE, 0, PE - 0.045), (LE, 0, PE - 0.045), HE)
         for k in range(6):
-            panneau(b, m, 2 * LE * k / 6 + 0.012, 2 * LE * (k + 1) / 6 - 0.012, 0.012, 0.205, 0.0, rng, BO, 0.032, 0.026, champ=R * 0.9, table=0.008)
+            panneau(b, m, 2 * LE * k / 6 + 0.012, 2 * LE * (k + 1) / 6 - 0.012, 0.012, 0.205, 0.0, rng, BO, 0.032, 0.026, champ=R * 1.45, table=0.008)
             signe(b, 2, ('soleil', 'cles')[k % 2], (-LE + 2 * LE * (k + 0.5) / 6, 0.108, PE - 0.0215), Z, 0.135, UP, DORE)
         poutre(b, 'chene', (-LE - 0.02, HE - 0.016, PE - 0.005), (LE + 0.02, HE - 0.016, PE - 0.005), 0.07, 0.044, UP, BO * 1.08, 0.012, rng)
         for sx in (-1, 1):
@@ -264,7 +259,7 @@ def bourgeois(e):
             colonne(b, (sx * 1.56, HE, 0.20), 2.02, 0.070, rng, 'chene', BO * 1.05, 18, 0.0, 'simple', 0.05, None)
             for y in (0.62, 1.75):
                 anneau(b, 'dorure', (sx * 1.56, HE + y, 0.20), UP, 0.074, 0.010, OR, 24, 6)
-            rideau(b, (sx * 1.50, 0, 0.16), (sx * 0.62, 0, 0.16), 2.30, HE + 0.03, Z, 'brocart', R, rng, 7, 0.034, 1.15, 0.36, (0.86, 0.66, 0.30), 16)
+            rideau(b, (sx * 1.50, 0, 0.16), (sx * 0.62, 0, 0.16), 2.30, HE + 0.03, Z, 'brocart', R, rng, 7, 0.034, 1.15, 0.36, (0.86, 0.66, 0.30), vers=0.0)
             tube(b, 'dorure', Ch.spline(np.array([(sx * 1.58, 1.20, 0.10), (sx * 1.42, 1.14, 0.245), (sx * 1.22, 1.15, 0.215), (sx * 1.16, 1.19, 0.10)]), 12), 0.013, 7, tint=OR)
             tournage(b, 'laine', [(0.007, 0.0), (0.020, -0.02), (0.026, -0.13), (0.0, -0.135)][::-1], (sx * 1.34, 1.13, 0.245), UP, 8, (0.86, 0.66, 0.30))
             q = np.array((sx * 1.56, 1.92, 0.275))
@@ -285,20 +280,19 @@ def bourgeois(e):
             q = np.stack([a + (z - a) * np.linspace(0, 1, 9), 2.310 - 0.13 - 0.10 * np.sin(np.pi * np.linspace(0, 1, 9)), 0.287 + 0.022 * np.sin(np.pi * np.linspace(0, 1, 9)) * 1.4], 1)
             tube(b, 'laine', q, 0.012, 6, tint=(0.80, 0.60, 0.28))
         # la toile de fond : la nuit et le soleil d'or
-        tenture(b, -1.44, 1.44, 2.30, HE + 0.02, 0.070, 'laine', (0.26, 0.34, 0.50), rng, (2, 'soleil', 1.16, 1.50, DORE), 3, 0.010)
+        tenture(b, -1.44, 1.44, 2.30, HE + 0.02, 0.070, 'laine', (0.40, 0.52, 0.74), rng, (2, 'soleil', 1.16, 1.50, DORE), 3, 0.010)
         for k in range(26):
             x, y = rng.uniform(-1.05, 1.05), rng.uniform(0.75, 2.12)
             if (x / 0.70) ** 2 + ((y - 1.50) / 0.70) ** 2 > 1:
                 boule(b, 'dorure', (x, y, 0.086), rng.uniform(0.010, 0.019), OR, 7, 4, 0.4, Z)
         for k in range(5):                                                                                                 # la rampe : cinq coquilles, une bougie derrière chacune
             x = -1.28 + 2.56 * k / 4
-            coquille(b, (x, HE + 0.065, PE - 0.055), unit((0, 0.35, 1)), 0.135, UP, (0.96, 0.84, 0.62))
-            bougie(b, (x, HE, PE - 0.135), 0.085, 0.015, ('dorure', OR), pied=False, lumiere=False)
+            coquille(b, (x, HE + 0.075, PE - 0.062), unit((0, 0.10, 1)), 0.165, -UP, (0.93, 0.88, 0.80), True)
+            bougie(b, (x, HE, PE - 0.140), 0.105, 0.015, ('dorure', OR), pied=False, lumiere=False)
         b.lights.append([0.0, HE + 0.30, PE - 0.16, 'ffb060', 3.2, 1.0])
         tabouret(b, (-0.42, HE, 0.70), 0.44, 0.175, BO, rng, dessus=lambda p: coussin(b, p - UP * 0.01, 0.33, 0.33, 0.085, R, 'laine', ('laiton', OR)))
-        luth(b, (0.10, HE + 0.30, 0.62), unit((0.22, 1, -0.28)), unit((0.0, 0.26, 1)), 0.90, ((0.72, 0.48, 0.32), (0.42, 0.27, 0.20)), (0.97, 0.84, 0.60))
+        luth(b, (-0.03, HE + 0.30, 0.74), unit((-0.27, 1, -0.10)), unit((0.05, 0.10, 1)), 0.90, ((0.72, 0.48, 0.32), (0.42, 0.27, 0.20)), (0.97, 0.84, 0.60))
         tournage(b, 'dorure', [(0.0, 0.0), (0.12, 0.0), (0.122, 0.012), (0.03, 0.03), (0.013, 0.05), (0.013, 0.86), (0.0, 0.86)], (-0.98, HE, 0.92), UP, 16, OR)                                       # le pupitre
-        n_ = unit((0.30, 0.55, -1.0))
         n_ = unit((0.42, 0.50, -0.75))
         s_ = unit(np.cross(UP, n_))
         u_ = np.cross(n_, s_)
@@ -341,13 +335,8 @@ def capitaine(e):
         f = np.linspace(0, 1, 12)
         c = S(np.ones(12), f)
         silhouette(o, 'blanc', [(-k[2], k[1]) for k in c] + [(0.0, 0.955)], (float(c[0, 0]) + 0.012, 0, 0), -Z, UP, 1.0, 0.040, SAR * 1.1)
-        M = np.diag((-1.0, 1.0, 1.0))
-        q = Bag()                                                                                                          # la proue du côté gauche : on retourne tout d'un bloc
-        q.merge(o)
         b.merge(o, (0, 0, -0.17), 0)
-        for x in (-1.15, 0.0, 1.15):                                                                                       # derrière : une cloison de planches
-            pass
-        cloison(b, 'bois', (LC - 0.05, 0.02, -0.28), -X, UP, 2 * LC - 0.12, 0.93, 6, 0.035, (0.66, 0.64, 0.60), rng)
+        cloison(b, 'bois', (LC - 0.42, 0.02, -0.28), -X, UP, 2 * LC - 0.49, 0.93, 6, 0.035, (0.66, 0.64, 0.60), rng)
         # le plateau suit la coque : des lames de pont, un tour de cordage
         k = S(np.linspace(0.02, 1.0, 24), np.zeros(24))
         k = np.stack([k[:, 0], k[:, 2] - 0.17 + 0.050], 1)
@@ -357,9 +346,9 @@ def capitaine(e):
             quad(b, 'goudron', (-LC - 0.02, HC + 0.0006, z + 0.004), (LC - 0.28 - 0.25 * max(z, 0), HC + 0.0006, z + 0.004), (LC - 0.28 - 0.25 * max(z, 0), HC + 0.0006, z - 0.004), (-LC - 0.02, HC + 0.0006, z - 0.004), (0.30, 0.30, 0.32))
         bord = np.array([(x, HC - 0.024, -y) for x, y in pts])
         cord(b, bord, 0.019, 7, 0.95)
-        aviron(b, (LC - 0.30, 0.175, 0.545), (-LC + 0.05, 0.175, 0.545), rng, pale=(0.24, 0.36, 0.42))                                                                                   # un aviron pour poser le pied
+        aviron(b, (LC - 0.34, 0.215, 0.420), (-LC + 0.05, 0.215, 0.420), rng, pale=(0.40, 0.56, 0.62))                                                                                   # un aviron pour poser le pied
         for x in (-1.05, 0.0, 0.95):
-            tube(b, 'laiton', Ch.spline(np.array([(x, 0.10, 0.33), (x, 0.09, 0.50), (x, 0.15, 0.565)]), 8), 0.012, 7, tint=BRONZE)
+            tube(b, 'laiton', Ch.spline(np.array([(x, 0.13, 0.19), (x, 0.115, 0.36), (x, 0.150, 0.445), (x, 0.235, 0.462)]), 12), 0.014, 7, tint=BRONZE)
         etoile(b, (0.66, 0.56, 0.452), 0.095, 15, unit((0, -0.28, 1)))
         # la cloche du bord, sur sa potence
         for sx in (-1, 1):
@@ -372,7 +361,7 @@ def capitaine(e):
             chope(b, (x, HC, z), 0.054, 0.14, 'bois', (0.90, 0.90, 0.88), ('laiton', BRONZE), a, True, rng)
         planche(b, 'chene', (-0.34, HC + 0.024, 0.14), (0.16, HC + 0.024, 0.18), 0.26, 0.024, UP, BOIS * 0.80, 0.008, rng)
         for i in range(3):
-            poisson(b, (-0.09 + 0.012 * i, HC + 0.064, 0.090 + 0.072 * i), unit((1.0, 0, 0.10 + 0.05 * i)), unit((0, 0.35, 1)), 0.34 - 0.03 * i, ((0.60, 0.68, 0.72), (0.70, 0.66, 0.60), (0.55, 0.64, 0.70))[i], rng=rng)
+            poisson(b, (-0.09 + 0.012 * i, HC + 0.064, 0.090 + 0.072 * i), unit((1.0, 0, 0.10 + 0.05 * i)), unit((0, 0.10, -1)), 0.34 - 0.03 * i, ((0.92, 1.0, 1.0), (1.0, 0.96, 0.88), (0.86, 0.96, 1.0))[i], rng=rng)
         for i, x in enumerate((0.22, 0.33, 0.44)):
             bouteille(b, (x, HC, -0.17 + 0.03 * (i % 2)), 0.29, ((0.20, 0.36, 0.34), (0.34, 0.24, 0.16), (0.20, 0.36, 0.34))[i], 0, (0.56, 0.16, 0.13))
         coquille(b, (1.02, HC + 0.055, 0.02), unit((-0.1, 0.4, 1)), 0.115, UP, (0.94, 0.80, 0.70))
@@ -402,7 +391,7 @@ def capitaine(e):
             planche(b, 'blanc', (-LE, y, PE - 0.030), (LE, y, PE - 0.030), 0.094, 0.030, Z, tints(rng, t_, 0.04), 0.008, rng)
             for sx in (-1, 1):
                 planche(b, 'blanc', (sx * (LE - 0.004), y, 0.0), (sx * (LE - 0.004), y, PE - 0.04), 0.094, 0.030, X * sx, tints(rng, t_, 0.04), 0.008, rng)
-        frise(b, 3, 'vagues', (-LE + 0.06, 0.145, PE - 0.0285), (LE - 0.06, 0.145, PE - 0.0285), Z, 0.080, (0.26, 0.40, 0.48))
+        frise(b, 3, 'vagues', (-LE + 0.06, 0.145, PE - 0.0285), (LE - 0.06, 0.145, PE - 0.0285), Z, 0.080, (0.86, 0.98, 1.0))
         cord(b, np.array([(-LE - 0.006, HE - 0.018, 0.02), (-LE - 0.006, HE - 0.018, PE - 0.02), (-LE + 0.015, HE - 0.018, PE - 0.010), (LE - 0.015, HE - 0.018, PE - 0.010), (LE + 0.006, HE - 0.018, PE - 0.02), (LE + 0.006, HE - 0.018, 0.02)]), 0.018, 7, 0.95)
         for sx in (-1, 1):                                                                                                 # les bittes, leur cordage
             p = np.array((sx * 1.56, HE, PE - 0.14))
@@ -416,12 +405,12 @@ def capitaine(e):
             os_courbe(b, c, np.interp(np.linspace(0, 1, 34), (0, 0.10, 0.5, 0.85, 1), (0.090, 0.070, 0.060, 0.042, 0.018)), rng, 0.70, 12, 34, tint=tints(rng, OS_, 0.03))
             ligature(b, c[13], c[14] - c[12], 0.064, 0.07, 0.011, (0.80, 0.78, 0.72))
             b.merge(lampe(3, 1.30, rng), c[17] + (0, -0.05, 0.12))
-            tube(b, 'forge', [c[17] + (0, 0.02, 0.03), c[17] + (0, -0.03, 0.12)], 0.008, 6, tint=FER)
+            cord(b, [c[17] + (0, 0.045, 0.02), c[17] + (0, 0.025, 0.085), c[17] + (0, -0.05, 0.12)], 0.008, 6, 0.92)
         ligature(b, (0, 2.775, 0.135), X, 0.050, 0.10, 0.012, (0.80, 0.78, 0.72))
         tube(b, 'bois', [(-1.22, 2.10, 0.160), (0, 2.115, 0.165), (1.22, 2.10, 0.160)], (0.024, 0.034, 0.024), 9, tint=BOIS)                      # la vergue
         for x in (-0.55, 0.55):
             cord(b, [(x, 2.11, 0.165), (x * 0.25, 2.72, 0.15)], 0.009, 6, 0.95)
-        S_ = tenture(b, -1.14, 1.14, 2.075, 0.52, 0.155, 'toile', (0.92, 0.92, 0.88), rng, (3, 'baleine', 0.98, 1.36, (0.22, 0.38, 0.48)), 3, 0.014, None, None, 0.085)
+        S_ = tenture(b, -1.14, 1.14, 2.075, 0.52, 0.155, 'toile', (0.70, 0.72, 0.71), rng, (3, 'baleine', 0.98, 1.36, (0.22, 0.38, 0.48)), 3, 0.014, None, None, 0.085)
         for v0 in (0.045, 0.925):                                                                                          # deux bandes bleues, en haut et en bas
             u_ = np.linspace(0, 1, 41)
             q = np.stack([S_(u_, np.full(41, v0 + k * 0.032)) for k in (0, 1)], 1) + Z * 0.006
@@ -433,7 +422,7 @@ def capitaine(e):
         # le siège, le luth, la glène, une petite ancre
         vertebre_debout(b, (-0.60, HE, 0.70), 0.40, (0.35, 0, -1), tints(rng, (1.0, 0.985, 0.94), 0.02), 3600)
         coussin(b, (-0.60, HE + 0.395, 0.70), 0.36, 0.36, 0.080, (0.36, 0.48, 0.57), 'laine', 'corde')
-        luth(b, (0.02, HE + 0.30, 0.62), unit((0.24, 1, -0.30)), unit((0.0, 0.28, 1)), 0.90, ((0.74, 0.70, 0.62), (0.44, 0.56, 0.60)), (0.95, 0.90, 0.78))
+        luth(b, (-0.10, HE + 0.30, 0.78), unit((-0.26, 1, -0.10)), unit((0.05, 0.10, 1)), 0.90, ((0.74, 0.70, 0.62), (0.44, 0.56, 0.60)), (0.95, 0.90, 0.78))
         for k in range(4):
             a = np.linspace(0, 2 * math.pi, 28)
             cord(b, np.stack([0.98 + np.sin(a) * (0.175 - 0.006 * k), np.full(28, HE + 0.018 + 0.031 * k), 0.82 + np.cos(a) * (0.175 - 0.006 * k)], 1), 0.0165, 7, 0.95)
