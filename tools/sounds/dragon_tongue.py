@@ -12,6 +12,7 @@ RATE = 22050
 N, HOP = 1024, 128  # fenêtre et pas de l'analyse
 TREMBLE = 1.4       # dB : une grosse voix n'est jamais égale
 TIRES = (0.3, -13)  # sur cette part de la fin, un mot perd tant de dB
+JAW = (250.0, 800.0, 0.6) # la première résonance d'une bouche fermée, puis grande ouverte (Hz) ; sous 1, la gueule exagère
 
 # --- Les sons de la langue ------------------------------------------------------------------
 # f : résonances d'une bouche d'homme (Hz) ; dB : force ; nasal : creux du nez (Hz), nose : part qui y passe ; roll : part roulée ;
@@ -63,6 +64,17 @@ def parse(say):
         bits = part.split(":")
         found.append((bits[0], float(bits[1]), float(bits[2]) if len(bits) > 2 else 0.0))
     return found
+
+
+def lips(say):
+    """La gueule au fil du mot : [[seconde, ouverture de 0 à 1]…]. La première résonance d'un son monte quand la mâchoire descend."""
+    shut, wide, more = JAW
+    found, t = [[0.0, 0.0]], 0.0
+    for name, seconds, dB in parse(say):
+        opened = min(max((SOUNDS[name]["f"][0] - shut) / (wide - shut), 0.0), 1.0) ** more * 10 ** (min(dB, 0.0) / 40)
+        found += [[round(t + part * seconds, 2), round(opened, 2)] for part in ((0.5,) if seconds < 0.2 else (0.25, 0.75))]
+        t += seconds
+    return found + [[round(t, 2), 0.0]]
 
 
 # --- Outils ---------------------------------------------------------------------------------

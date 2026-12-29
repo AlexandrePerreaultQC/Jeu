@@ -556,6 +556,15 @@ def bosses(mix):
     dragons(mix)
 
 
+LIPS_FILE = """extends RefCounted
+## La gueule des dragons pendant leurs cris : son -> [seconde, ouverture de 0 à 1]…, du début à la fin.
+## Fabriqué avec leurs voix par tools/sounds/build_sounds.py --only=dragons : ne pas l'écrire à la main.
+
+const LIPS := {
+%s}
+"""
+
+
 def dragons(mix):
     """Les voix des trois dragons : dragon_tongue.py."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dragon_tongue.py")
@@ -565,6 +574,10 @@ def dragons(mix):
     for name, variants in tongue.WORDS.items():
         for k in range(len(variants)):
             mix(name, k, [(0, tongue.cry(load, S, name, k, CATALOG[name]["len"]))])
+    # Leur gueule suit le mot : la même mesure pour toutes les variantes d'un cri.
+    rows = ["\t\"%s\": %s,\n" % (name, json.dumps(tongue.lips(variants[0]["say"]))) for name, variants in tongue.WORDS.items()]
+    with open(os.path.join(ROOT, "src", "audio", "dragon_lips.gd"), "w", encoding="utf-8") as f:
+        f.write(LIPS_FILE % "".join(rows))
 
 
 # Hauteurs des deux métaux de l'autel, et la gamme ouverte où ils sonnent ensemble (Hz).

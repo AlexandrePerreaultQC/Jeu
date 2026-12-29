@@ -46,6 +46,7 @@ const FLIGHT := {"climbs": 2.0, "sinks": -1.5, "nose": 0.6, "nose_most": 0.5, "b
 		"flare": 5.5, "lands": 4.0, "early": 0.8, ## il freine sous « flare » (m) ; s'il tombe plus vite que « lands » (m/s), « early » mètres plus tôt par m/s de trop
 		"dives": -8.0, "soars": 11.0, "clear": 6.0, "quick": 6.5} ## m/s : il plonge, ou monte à la verticale une fois à « clear » mètres ; vivacité pour s'y mettre et en sortir
 const OPEN := [0.15, 0.85]   ## l'aile passe du sol à l'air entre ces parts de « open »
+const SHOUT := {"jaw": 0.95, "head": 0.14, "quick": 16.0} ## il crie : gueule au plus grand (rad), tête rejetée à chaque éclat (rad), vivacité (1/s)
 const HIT := {"neck": 2.6, "side": 1.6, "dip": 0.5} ## coup reçu : élan donné au cou, à la tête, au corps
 ## Mort au sol : dernier sursaut (s), puis il s'affaisse. Tombé du ciel : il s'affaisse aussitôt.
 const DEATH := {"agony": 0.55, "quick": [5.0, 5.2], "flat": -1.0, "still": 5.0} ## flat : hanches si basses, son ventre touche le sol
@@ -61,6 +62,7 @@ var knees: Array[float] = [0.0, 0.0]
 var ankles: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY] ## le pied, vu du jarret
 var neck: Array[Vector3] = []  ## rotation de chaque tronçon, puis de la tête
 var tail: Array[Vector3] = []
+var jaw := 0.0               ## gueule ouverte (rad)
 var swell := 0.0
 var shiver := Vector2.ZERO
 
@@ -76,6 +78,9 @@ var dead := -1.0             ## secondes depuis sa mort, -1 vivant
 var falling := false         ## mort en vol, il n'a pas encore touché le sol
 var landed_hard := false     ## vrai une seule fois : son corps mort vient de toucher le sol
 
+var _lips: Array = []        ## ce qu'il crie : [seconde, ouverture de 0 à 1] (audio/dragon_lips.gd)
+var _said := 0.0             ## secondes depuis le début de ce cri
+var _mouth := 0.0            ## ouverture due au cri, de 0 à 1
 var _rates := {}             ## vitesse de chaque valeur de l'attitude
 var _clock := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -152,6 +157,16 @@ func spitting() -> bool:
 	return gesture != "" and Gestures.spits(gesture, elapsed, windup)
 
 
+## Il crie : sa gueule suit les sons.
+func say(lips: Array) -> void:
+	_lips = lips
+	_said = 0.0
+
+
+func saying() -> bool:
+	return not _lips.is_empty()
+
+
 func flinch() -> void:
 	var side := 1.0 if _rng.randf() < 0.5 else -1.0
 	for k in _neck_up.size():
@@ -163,6 +178,7 @@ func flinch() -> void:
 func die() -> void:
 	dead = 0.0
 	gesture = ""
+	_lips = []
 	falling = flying or hopping
 	flying = false
 	hopping = false
@@ -197,6 +213,7 @@ func advance(delta: float, place: Vector3, heading: float, high: float, climb: f
 			_finish()
 	var stood := float(pose.rise)
 	_change_pose(delta, high, climb)
+	_move_jaw(delta)
 	if dead > float(DEATH.agony) and stood > float(DEATH.flat) and float(pose.rise) <= float(DEATH.flat):
 		landed_hard = true
 	var moved := _move_ground(delta, place)
@@ -269,6 +286,21 @@ func _change_pose(delta: float, high: float, climb: float) -> void:
 		_rates[key] = state.y
 	_face(delta, quick)
 	_look(delta)
+
+
+## La gueule : celle de son attitude, ou plus grande quand un son la demande.
+func _move_jaw(delta: float) -> void:
+	var wide := 0.0
+	if saying():
+		_said += delta
+		var k := 1
+		while k < _lips.size() - 1 and _said > float(_lips[k][0]):
+			k += 1
+		wide = remap(clampf(_said, _lips[k - 1][0], _lips[k][0]), _lips[k - 1][0], _lips[k][0], _lips[k - 1][1], _lips[k][1])
+		if _said >= float(_lips[-1][0]):
+			_lips = []
+	_mouth = lerpf(_mouth, wide, 1.0 - exp(-delta * float(SHOUT.quick)))
+	jaw = maxf(pose.jaw, _mouth * float(SHOUT.jaw))
 
 
 ## Freine-t-il pour se poser ? D'autant plus haut qu'il tombe vite.
@@ -488,7 +520,7 @@ func _carry_neck(delta: float, high: float) -> void:
 	var before := Vector2(pitch, _yaw)
 	var y := (trunk * (Limbs.SHAPE.neck[0] as Vector3)).y + high
 	for k in 4:
-		var up: float = (pose.neck[k] if k < 3 else pose.head)
+		var up: float = (pose.neck[k] if k < 3 else pose.head + _mouth * float(SHOUT.head))
 		up += pitch * float(NECK.follow[k]) + (nod if k < 3 else -nod * 0.5) + pant + _gaze.y * (1.0 - steps.moving) * (1.0 if gesture == "" and dead < 0.0 else 0.0) * 0.5
 		up += 0.012 * sin(_clock * 1.1 + k * 0.9)
 		var side := _yaw + float(pose.look) * float(GAZE.share[k]) + shiver.y * float(k) / 3.0 - shiver.x * 0.8 * float(k) / 3.0

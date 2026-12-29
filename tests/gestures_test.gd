@@ -39,6 +39,8 @@ const DragonLimbs := preload("res://src/view/dragon_limbs.gd")
 const DragonMotion := preload("res://src/view/dragon_motion.gd")
 const Dragon := preload("res://src/world/dragon_catalog.gd")
 const DragonFlight := preload("res://src/world/dragon_flight.gd")
+const DragonLips := preload("res://src/audio/dragon_lips.gd")
+const Sounds := preload("res://src/audio/sound_catalog.gd")
 const Footing := preload("res://src/view/footing.gd")
 const Slumber := preload("res://src/view/slumber.gd")
 const Days := preload("res://src/creatures/routine_catalog.gd")
@@ -1719,6 +1721,7 @@ func _dragons() -> void:
 			_check(low > -0.05, "%s, %s : quelque chose passe à %.2f m sous le sol" % [kind, move, -low])
 			_check(view._gesture == "" and absf(float(view._pose.twist)) < 0.05 and absf(angle_difference(before, view.rotation.y)) < 0.05,
 					"%s, %s : il ne revient pas à son attitude" % [kind, move])
+		_dragon_speaks(view, kind)
 		view.play_death()
 		_check(_dragon_dies(view) > -0.10, "%s mort : quelque chose passe sous le sol" % kind)
 		view.free()
@@ -1779,6 +1782,33 @@ func _dragon_walks(view: DragonView, what: String, speed: float, turn: float) ->
 		last = props
 	_check(worst < 0.012, "%s : %s glisse de %.3f m par image" % [what, ["un poignet", "un poignet", "un pied", "un pied"][which], worst])
 	_check(landed > 6, "%s : il ne fait que %d pas" % [what, landed])
+
+
+## Sa gueule s'ouvre et se referme avec les sons de ce qu'il crie, sans à-coup, et se tait avec lui.
+func _dragon_speaks(view: DragonView, kind: String) -> void:
+	for what: String in Sounds.DRAGON_VOICES[kind]:
+		var sound: String = Sounds.DRAGON_VOICES[kind][what][0]
+		var lips: Array = DragonLips.LIPS[sound]
+		_check(float(lips[-1][0]) <= float(Sounds.SOUNDS[sound].len), "%s : sa gueule bouge encore après « %s »" % [kind, sound])
+		view.say(what)
+		var last: float = view._motion.jaw
+		var widest := 0.0
+		var jump := 0.0
+		var turns := 0
+		var rising := true
+		for frame in ceili(float(Sounds.SOUNDS[sound].len) * 60.0):
+			view._process(1.0 / 60.0)
+			var now: float = view._motion.jaw
+			widest = maxf(widest, now)
+			jump = maxf(jump, absf(now - last))
+			if absf(now - last) > 0.002 and (now > last) != rising:
+				rising = not rising
+				turns += 1
+			last = now
+		_check(widest > 0.4, "%s : il crie « %s » la gueule fermée (%.2f)" % [kind, sound, widest])
+		_check(jump < 0.17, "%s : sa gueule saute de %.2f rad en une image (%s)" % [kind, jump, sound])
+		_check(turns >= (3 if Sounds.DRAGON_VOICES[kind][what][1] != "" else 1), "%s : « %s » n'a pas de syllabes (%d)" % [kind, sound, turns])
+		_check(not view._motion.saying() and last < 0.1, "%s : la gueule reste ouverte après « %s » (%.2f)" % [kind, sound, last])
 
 
 ## Joue sa mort jusqu'au bout ; rend le plus bas où il est passé.

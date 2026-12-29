@@ -57,6 +57,8 @@ page des cris de Skyrim (https://thuum.org/learn/practice/shouts.php, lue le 29 
   vrais cris d'homme ralentis et un chameau donnent la gorge ; le code y redessine, son par
   son, les résonances d'une gueule de géant. Un mot s'écrit comme il se dit (`"v:.14 ô:.55 r:.30…"` :
   son, durée, force). Nouveau mot : une entrée dans `WORDS`, une dans `SOUNDS` et une dans `DRAGON_VOICES`.
+- Leur gueule s'ouvre et se referme avec chaque son : `src/audio/dragon_lips.gd`, fabriqué avec les voix, que
+  suit `SHOUT` (`src/view/dragon_motion.gd`).
 - Pas encore écouté par un humain. Un logiciel de reconnaissance (anglais, donc sans r roulé ni
   « an », « on ») retrouve le bon mot parmi 41 du premier coup dans la voix du Dragon des aurores et
   dans « Ivernor » ; les autres mots des deux voix graves se devinent moins bien.

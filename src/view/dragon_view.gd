@@ -14,6 +14,8 @@ const Footing := preload("res://src/view/footing.gd")
 const Gestures := preload("res://src/view/dragon_gestures.gd")
 const Limbs := preload("res://src/view/dragon_limbs.gd")
 const Motion := preload("res://src/view/dragon_motion.gd")
+const Lips := preload("res://src/audio/dragon_lips.gd")
+const Sounds := preload("res://src/audio/sound_catalog.gd")
 const Spring := preload("res://src/view/spring.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
@@ -116,6 +118,8 @@ func setup(info: Dictionary) -> void:
 	if not _aloft:
 		_stood = position.y
 	_motion.start(float(info.get("id", 0)), _turn, _aloft)
+	if _aloft: # il paraît dans le ciel
+		say("cry")
 	apply(info)
 	_show()
 
@@ -127,6 +131,7 @@ func apply(info: Dictionary) -> void:
 	if aloft and not _aloft:
 		_launch = 0.0
 		_spot = position
+		say("roar")
 	_aloft = aloft
 	_path.step = FLYING_STEP if aloft or _launch < LAUNCH[1] else BossPath.STEP
 	_path.hear(info.get("pos", _path.place()))
@@ -134,6 +139,12 @@ func apply(info: Dictionary) -> void:
 	if info.has("health"):
 		var full := clampi(ceili(float(info.health) * BAR), 0, BAR)
 		_bar.text = "%s\n%s%s" % [Catalog.title(_kind), "■".repeat(full), "□".repeat(BAR - full)]
+
+
+## Sa gueule suit ce qu'il crie (DRAGON_VOICES), aux mêmes moments que game_sounds.gd ; il ne rugit pas par-dessus un mot.
+func say(what: String) -> void:
+	if not dying and not (what == "roar" and _motion.saying()):
+		_motion.say(Lips.LIPS[Sounds.DRAGON_VOICES[_kind][what][0]])
 
 
 func play_attack(_weapon: String) -> void:
@@ -144,6 +155,8 @@ func play_hurt() -> void:
 	_hurt = FLASH_SECONDS
 	Flash.light(_meshes, true)
 	_motion.flinch()
+	if not _motion.saying():
+		_motion.say(Lips.LIPS[Sounds.ANIMAL_SOUNDS[_kind].cry])
 
 
 func play_block(_parry: bool, _broken: bool) -> void:
@@ -154,6 +167,7 @@ func play_death() -> void:
 	dying = true
 	_path.stop()
 	_motion.die()
+	_motion.say(Lips.LIPS[Sounds.ANIMAL_SOUNDS[_kind].death])
 	_bar.visible = false
 	_mist.emitting = false
 	_winded.stop()
@@ -168,6 +182,8 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 	_landed = false
 	_path.expect(data.get("effect", ""), seconds, zones[0].pos if not zones.is_empty() else Vector3.INF)
 	_motion.strike(Gestures.of(move, data.get("gesture", "")), seconds, zones.map(_aim.bind(seconds)))
+	if Sounds.MOVE_SOUNDS.get(move, {}).has("shout"):
+		say(Sounds.MOVE_SOUNDS[move].shout)
 	_marks.show_zones(move, zones, seconds)
 	_winded.stop()
 
@@ -321,7 +337,7 @@ func _show() -> void:
 	_trunk.set_instance_shader_parameter(&"loose", Vector4(_motion.swell, 0, 0, 0))
 	_bend_chain(_neck, _motion.neck, 1.0)
 	_bend_chain(_tail, _motion.tail, 0.0)
-	_jaw.rotation.x = -float(_motion.pose.jaw)
+	_jaw.rotation.x = -_motion.jaw
 	for k in 2:
 		var side := Vector3(1.0 if k == 0 else -1.0, 1, 1)
 		var web := _motion.webs[k]
