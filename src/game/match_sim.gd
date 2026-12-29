@@ -1880,7 +1880,7 @@ func _drop(around: Vector3, kind: String, item: String, amount: int) -> int:
 	return add_loot(kind, item, amount, at)
 
 
-## Ce qui se ramasse en passant, sans touche : les âmes (en équipe) et les soins. Jamais ce
+## Ce qui se ramasse en passant, sans touche : les âmes (en équipe) et, à pied, les soins. Jamais ce
 ## qui est à quelqu'un (ce serait un vol), ni ce qu'on a lâché soi-même, ni pendant un soin.
 func _gather(f: Fighter) -> void:
 	for item: Dictionary in loot_near(f.pos, Rules.PICKUP_RANGE):
@@ -1888,7 +1888,7 @@ func _gather(f: Fighter) -> void:
 			if team_size > 1 and Vector2(item.pos.x - f.pos.x, item.pos.z - f.pos.z).length() <= ReviveRules.SOUL_PULL:
 				take(f, item.id)
 		elif Rules.CONSUMABLES.has(item.kind) and int(item.owner) < 0 and f.heal_left <= 0.0 \
-				and not f.left_behind.has(item.id) and not _left_to_mate(f, item.pos):
+				and f.mount == null and not f.left_behind.has(item.id) and not _left_to_mate(f, item.pos):
 			take(f, item.id)
 
 

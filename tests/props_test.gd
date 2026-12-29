@@ -278,7 +278,7 @@ func _drawn(data: IslandData, b: Dictionary, plan: Dictionary) -> PackedVector3A
 		return out
 	var village: Dictionary = data.villages[b.village]
 	var into := Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse() * CoastPlan.frame(village)
-	for cell: Dictionary in SiteModel.prepare(village.coast).cells:
+	for cell: Dictionary in SiteModel.prepare(village.coast).lots[""]:
 		if (into * (cell.mesh as Mesh).get_aabb()).intersects(AABB(b.size * -0.5, b.size)):
 			var arrays: Array = cell.mesh.surface_get_arrays(0)
 			var at: PackedVector3Array = into * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
