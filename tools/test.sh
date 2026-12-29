@@ -20,12 +20,14 @@ declare -A CMD=(
 	[pad]="-s tests/pad_test.gd"
 	[rules]="-s tests/rules_test.gd"
 	[lobby]="-s tests/lobby_test.gd"
+	[salle]="-s tests/lobby_fit_test.gd"
 	[lobbyfil]="-s tests/lobby_test.gd -- --fil --port=7864"
 	[finder]="-s tests/finder_test.gd"
 	[serveurs]="-s tests/server_list_test.gd"
 	[autoplay]="-s tests/autoplay_test.gd"
 	[invite]="-s tests/invite_test.gd"
 	[navire]="-s tests/voyage_test.gd"
+	[avance]="-s tests/store_test.gd"
 	[internet]="-s tests/internet_test.gd"
 	[online]="-s tests/online_test.gd"
 	[guest]="-s tests/guest_test.gd"
@@ -101,7 +103,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol nature emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire lobby lobbyfil finder serveurs autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets)
+	want=(arrivee fluide chemins sol nature emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire avance lobby salle lobbyfil finder serveurs autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -163,7 +165,13 @@ elif [ "$MODE" = rapide ]; then
 			src/*.gd|tests/langue_test.gd) sel[langue]=1 ;;
 		esac
 		case $f in
+			src/ui/lobby_screen.gd|src/ui/menu_theme.gd|tests/lobby_fit_test.gd) sel[salle]=1 ;;
+		esac
+		case $f in
 			src/view/voyage/*|src/view/boat_view.gd|src/view/landing_view.gd|src/ui/lobby_screen.gd|src/ui/finder_screen.gd|src/net/room*.gd|src/main.gd|tests/voyage_test.gd) sel[navire]=1 ;;
+		esac
+		case $f in
+			src/world/*|src/view/view_maker.gd|src/game/island_store.gd|src/game/next_match.gd|src/intro/opening.gd|src/main.gd|tests/store_test.gd) sel[avance]=1 ;;
 		esac
 		case $f in
 			src/view/powers/altar_view.gd|src/view/ground_details.gd|src/world/ground_style.gd) sel[pouvoirs]=1 ;;
@@ -187,7 +195,7 @@ elif [ "$MODE" = rapide ]; then
 			src/report/*|src/ui/bug_panel.gd|src/main.gd|tests/bug_test.gd) sel[bogue]=1 ;;
 		esac
 		case $f in
-			src/intro/*|src/view/*|src/world/*|src/audio/tunes.gd|src/ui/main_menu.gd|tests/intro_test.gd) sel[intro]=1 ;;
+			src/intro/*|assets/intro/*|src/view/*|src/world/*|src/audio/tunes.gd|src/ui/main_menu.gd|tests/intro_test.gd) sel[intro]=1 ;;
 		esac
 		case $f in
 			src/boot/*|src/update/*|src/ui/update_panel.gd|src/main.gd|tests/update_test.gd|tools/sign_release.gd) sel[maj]=1 ;;

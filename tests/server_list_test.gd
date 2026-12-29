@@ -128,7 +128,7 @@ func _run() -> void:
 		screen.show_room(client.players, client.me, client.mode, 0)
 		var shown := " ".join(_texts(screen))
 		_check(shown.contains("Serveur sur ce PC") and not shown.contains("127.0.0.1")
-				and shown.contains("Changer de serveur"), "accueil : %s" % shown)
+				and shown.contains("Serveurs"), "accueil : %s" % shown)
 		var released := [false]
 		screen.released.connect(func() -> void:
 			released[0] = true

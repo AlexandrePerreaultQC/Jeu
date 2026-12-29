@@ -7,6 +7,7 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Room := preload("res://src/net/room.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
+const Isle := preload("res://src/net/isle.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _errors := ErrorCounter.new()
@@ -75,19 +76,28 @@ func _run() -> void:
 		return
 	_host = RoomClient.new(_room.local_link(), "Alix", "")
 	_host.update()
+	_room.set_isle(Isle.of(1, {})) # annoncée : l'invité la génère en attendant
 	_main = load("res://src/main.tscn").instantiate()
 	_main.ask_mode = true
+	_main.early_island = true
 	root.add_child(_main)
 	await process_frame
 	_main.join_game("Bob", "127.0.0.1", port)
 	if not await _until(func() -> bool: return _room.members.size() == 2, "arrivée"):
 		_finish()
 		return
+	if not await _until(func() -> bool: return not _main._at_hand(_room.isle).is_empty(), "île générée pendant l'attente"):
+		_finish()
+		return
+	var ready: RefCounted = _main._at_hand(_room.isle).data
+	var asked := Time.get_ticks_msec()
 	_launch(islands[0])
 	# L'hôte n'est pas prêt : la partie attend, l'invité a son île.
 	if not await _until(func() -> bool: return _main.player != null, "île de l'invité"):
 		_finish()
 		return
+	print("invité en jeu %.1f s après le lancement" % ((Time.get_ticks_msec() - asked) / 1000.0))
+	_check(_main.data == ready and _main.client.island_matches(), "l'invité reprend l'île déjà prête")
 	for k in 20:
 		await _step()
 	var start: Vector3 = _main.player.global_position
@@ -107,7 +117,7 @@ func _run() -> void:
 			"marche après le départ")
 	# L'invité se fige ; l'hôte finit et relance.
 	_main.process_mode = Node.PROCESS_MODE_DISABLED
-	_room.finish()
+	_room.finish() # annonce une île au hasard, mais la partie sera sur une autre : la bonne l'emporte
 	_host.update()
 	_launch(islands[1])
 	for k in 20:

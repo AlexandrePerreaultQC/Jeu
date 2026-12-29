@@ -7,6 +7,7 @@ extends "res://src/net/enet_host.gd"
 ## « thread.threaded » (le jeu seulement) : les tics se calculent sur un autre cœur ; attendre
 ## alors que busy() soit faux avant le tic suivant.
 
+const Isle := preload("res://src/net/isle.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const Names := preload("res://src/net/names.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
@@ -47,6 +48,7 @@ var mode := Rules.DEFAULT_MODE
 var fighters := Rules.FIGHTERS ## combattants réglés par l'hôte, pour l'affichage de la salle
 ## {id, peer, name, look, fighter, ready, wanted : profil demandé [nom, tenue], changed_at}
 var members: Array[Dictionary] = []
+var isle := {}                      ## l'île de la prochaine partie (isle.gd), annoncée à tous
 var crowned: Array[int] = []        ## pairs de l'équipe gagnante précédente (couronne)
 var secret := ""                    ## secret du code d'invitation ; "" : entrée libre
 var max_waiting := NetRules.MAX_WAITING
@@ -54,6 +56,7 @@ var max_waiting := NetRules.MAX_WAITING
 var thread := ServerThread.new()    ## tout accès à « server » en cours de partie passe par lui
 
 var _local: HostLink
+var _rng := RandomNumberGenerator.new()
 var _waiting := {}   ## pair -> instant de connexion, pas encore présenté
 var _count := 0      ## joueurs annoncés au lancement
 var _begun_at := 0
@@ -70,6 +73,7 @@ var _expelled := {}  ## adresses expulsées, jusqu'à la fermeture de la salle
 func open(port := NetRules.DEFAULT_PORT, invite := {}) -> Error:
 	secret = invite.get("secret", "")
 	_expelled.clear()
+	_rng.randomize()
 	return listen(port, NetRules.MAX_PLAYERS - 1, NetRules.SPARE, invite.get("identity", {}))
 
 
@@ -279,13 +283,20 @@ func _send_lobby() -> void:
 	var looks: Array = members.map(func(m: Dictionary) -> String: return m.look)
 	for k in members.size():
 		_send(members[k].peer, {"k": "lobby", "ids": ids, "names": names, "looks": looks,
-				"you": k, "mode": mode, "fighters": fighters})
+				"you": k, "mode": mode, "fighters": fighters, "isle": isle})
 
 
 ## L'hôte a changé le nombre de joueurs : la salle l'annonce.
 func set_fighters(count: int) -> void:
 	if count != fighters:
 		fighters = count
+		_announce()
+
+
+## L'île de la prochaine partie est choisie : chacun peut la générer pendant l'attente.
+func set_isle(next: Dictionary) -> void:
+	if next != isle:
+		isle = next
 		_announce()
 
 
@@ -397,6 +408,8 @@ func finish() -> void:
 	for m in members:
 		m.fighter = 0
 		m.ready = false
+	if not isle.is_empty(): # une autre île à chaque partie
+		isle = {"seed": _rng.randi_range(1, Isle.LAST_SEED), "size": isle.size}
 	_send_lobby() # tout de suite : l'hôte peut relancer dans la foulée
 
 

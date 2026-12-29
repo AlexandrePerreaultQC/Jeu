@@ -2,6 +2,8 @@ extends RefCounted
 ## Le scénario de la vidéo d'intro, rien d'autre : changer le film = changer ces données.
 ## Le plateau (stage.gd) les joue avec les vrais modèles du jeu.
 ##
+## Le jeu passe un film tourné d'avance (REEL) : après un changement ici, tools/filmer_intro.sh.
+##
 ## Chaque plan : seconds ; place (stage.gd, _place : le repère du plan) ; hour, cloud ; fov ;
 ## camera : suite de [seconde, œil, cible] ; cast : ce qui joue ; caption : phrase à l'écran ;
 ## iris : le plan s'ouvre et se ferme en rond ; title : le titre du jeu, à cette seconde.
@@ -36,6 +38,7 @@ const CAPTION_SECONDS := 0.4 ## fondu des phrases
 ## « A Legend Will Rise » (docs/credits.md), montée pour tomber sur les plans : le premier combat
 ## à 13,33 s, le titre à 43,2 s. Déplacer un de ces plans demande de refaire le montage.
 const MUSIC := "res://assets/music/intro.ogg"
+const REEL := "res://assets/intro/intro.ogv" ## images et bruitages, sans textes ni musique
 
 const SHOTS: Array[Dictionary] = [
 	{"name": "aube", "air": "sea", "seconds": 6.67, "place": "island", "haze": 0.02, "near": 15.0, "hour": 9.4, "cloud": 0.12, "fov": 48.0,
@@ -114,6 +117,15 @@ const SHOTS: Array[Dictionary] = [
 		"camera": [[0.0, Vector3(-60, 260, -420), Vector3(0, 60, 0)], [4.5, Vector3(-4, 358, -616), Vector3(0, 74, 0)]],
 		"mist": [[0.0, 230.0], [3.3, 210.0]], "title": 1.3, "iris": true},
 ]
+
+
+## Le plan à la seconde t du film, et depuis combien de temps il dure : [plan, secondes].
+static func at(t: float) -> Array:
+	for shot in SHOTS:
+		if t < float(shot.seconds):
+			return [shot, t]
+		t -= float(shot.seconds)
+	return [SHOTS[-1], float(SHOTS[-1].seconds)]
 
 
 static func seconds() -> float:

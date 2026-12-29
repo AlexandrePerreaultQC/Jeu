@@ -16,6 +16,8 @@ But : une partie à 50 sans à-coups, même sur un PC modeste.
 ## Le chargement
 
 - **L'île se prépare dès l'écran de départ** (`prepare_ahead` dans `src/main.gd`, `src/game/next_match.gd`), comme pendant l'écran de fin. D'autres réglages, une partie en réseau : elle est abandonnée en route.
+- **Son décor se construit ensuite dans un fil, derrière l'écran de départ** (`src/view/view_maker.gd`, `_work_ahead` dans `src/main.gd`) : au clic, la partie le reprend. Une seule construction à la fois : avant d'en faire une sur place, `ViewMaker.settle()`. Ne jamais attendre ce fil autrement : il a besoin que l'affichage avance.
+- **Une île d'avance reste sur le disque d'un lancement à l'autre** (`src/game/island_store.gd`, `user://ile-prochaine.dat`, environ 2 Mo) : elle ne sert qu'une fois, et part si le numéro de version du jeu a changé. Rien n'est gardé dans l'éditeur, où le générateur change sans que ce numéro bouge.
 - **Le relief, les maisons et les formes allégées se calculent sur plusieurs cœurs** (`_spread`, au plus `lanes` à la fois, dans `island_view.gd`). Ce qui y passe ne fait que lire l'île et ne touche à aucun nœud ; l'ordre des morceaux, donc l'île, reste le même.
 - **La montagne du dragon s'essaie à moindre coût** (`src/world/dragon_plan.gd`) : une marche sur l'île (`walk_field`) est ce qui coûte le plus. Vérifier d'abord ce qui est rapide, donner à `until` les cases voulues pour s'arrêter dès qu'elles sont atteintes, et réutiliser les obstacles déjà calculés.
 

@@ -71,8 +71,9 @@ static func _unfold(name: String, file: Resource, person: bool) -> Texture2D:
 		_unfolded[name] = ImageTexture.create_from_image(_read(file, _people_part if person else 1.0))
 		if person:
 			_people.append(name)
+	var out: Texture2D = _unfolded[name]
 	_lock.unlock()
-	return _unfolded[name]
+	return out
 
 
 static func _read(file: Resource, part: float) -> Image:

@@ -43,6 +43,9 @@ const EYE_CLEAR := 0.6      ## la caméra reste au moins à cette hauteur du sol
 const WILD_TREES := 14      ## un sous-bois : au moins tant d'arbres autour…
 const WILD_RING := Vector2(13.0, 32.0) ## … entre ces distances, et aucun plus près
 const WILD_EMPTY := 60.0    ## mètres sans bâtiment
+const SQUARE := Rect2(-9, -8, 18, 13) ## place dégagée d'un combat au village : droite et avant (m)
+const SQUARE_SHIFT := 12    ## mètres : jusqu'où on s'écarte du milieu du village
+const SQUARE_TURNS := 12
 const CAVE_YARD := 5.0      ## mètres devant la bouche de la caverne
 
 var data: IslandData
@@ -59,7 +62,6 @@ var _frame := Transform3D()      ## repère du plan (colonnes : droite, haut, av
 var _actors: Array[Dictionary] = [] ## {node, role, cue}
 var _places := {}
 var _t := 0.0
-var _dry := false
 var _said := 0                   ## bruits du plan (« noises ») déjà faits
 var _struck := 0                 ## coups déjà partis
 var _landing: Array = []         ## coups en route : [seconde du choc, entrée de « strikes »]
@@ -101,9 +103,7 @@ func setup(island: IslandData, display: Dictionary) -> void:
 	add_child(ink)
 
 
-## dry : pour charger le plan seulement ; ni bruits, ni portes qui s'ouvrent.
-func start(shot: Dictionary, dry := false) -> void:
-	_dry = dry
+func start(shot: Dictionary) -> void:
 	for actor in _actors:
 		actor.node.queue_free()
 	_actors.clear()
@@ -132,7 +132,7 @@ func start(shot: Dictionary, dry := false) -> void:
 func advance(delta: float) -> void:
 	_t += delta
 	var noises: Array = _shot.get("noises", [])
-	while not _dry and _said < noises.size() and _t >= float(noises[_said][0]):
+	while _said < noises.size() and _t >= float(noises[_said][0]):
 		noise.emit(noises[_said][1], _ground(Vector2(noises[_said][2], noises[_said][3])), noises[_said][4])
 		_said += 1
 	_fight()
@@ -149,7 +149,7 @@ func advance(delta: float) -> void:
 		_rituals.sync([{"pos": _ground(Vector2.ZERO), "left": ReviveRules.SECONDS * (1.0 - part)}] \
 				if part >= 0.0 and part < 1.0 else [])
 		_rituals.advance(delta)
-	if not _dry and _shot.has("gates") and _t >= float(_shot.gates):
+	if _shot.has("gates") and _t >= float(_shot.gates):
 		_view.open_gates()
 	var keys: Array = Film.between(_shot.camera, _t)
 	var k := smoothstep(0.0, 1.0, keys[2])
@@ -375,8 +375,9 @@ func _place(key: String) -> Transform3D:
 				at = spawn
 				ahead = -spawn
 			"village":
-				at = data.villages[0].pos
-				ahead = -at
+				var square := _clear_square(data.villages[0].pos)
+				at = square[0]
+				ahead = square[1]
 			"wild":
 				at = _wild()
 				ahead = -at
@@ -417,6 +418,26 @@ func _best_beach() -> Vector2:
 		if rough < least:
 			least = rough
 			best = p
+	return best
+
+
+## La place d'un village, tournée pour que rien ne se dresse devant la caméra : [milieu, avant].
+func _clear_square(middle: Vector2) -> Array:
+	var best := [middle, -middle]
+	var least := INF
+	for x in range(-SQUARE_SHIFT, SQUARE_SHIFT + 1, 4):
+		for z in range(-SQUARE_SHIFT, SQUARE_SHIFT + 1, 4):
+			var at := middle + Vector2(x, z)
+			for turn in SQUARE_TURNS:
+				var ahead := (-middle).normalized().rotated(TAU * turn / SQUARE_TURNS)
+				var hidden := (absf(x) + absf(z)) * 0.01 + absf(wrapf(TAU * turn / SQUARE_TURNS, -PI, PI)) * 0.01
+				for right in range(int(SQUARE.position.x), int(SQUARE.end.x) + 1):
+					for front in range(int(SQUARE.position.y), int(SQUARE.end.y) + 1):
+						var p := at + ahead * front + Vector2(-ahead.y, ahead.x) * right
+						hidden += int(data.blocked[data.index_at(p.x, p.y)] != 0)
+				if hidden < least:
+					least = hidden
+					best = [at, ahead]
 	return best
 
 

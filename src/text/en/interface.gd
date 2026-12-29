@@ -36,6 +36,7 @@ const TEXTS := {
 	"non": "no",
 	"Génération de l'île…": "Generating the island…",
 	"Le navire prend la mer…": "The ship is setting sail…",
+	"Cap sur l'île de la prochaine partie…": "Heading for the next match's island…",
 	"En attente des autres joueurs…": "Waiting for the other players…",
 	# Son, tenue, défis, réglages
 	"Son": "Sound",
@@ -349,7 +350,6 @@ const TEXTS := {
 	"À l'église, un allié peut revenir.": "At the church, an ally can return.",
 	"La brume se referme. Un seul portera la couronne.": "The mist closes in. Only one will wear the crown.",
 	"Échap : passer": "Esc: skip",
-	"La vidéo se prépare…": "Preparing the video…",
 	"Vidéo d'intro au démarrage : ": "Intro video at startup: ",
 	# Manette
 	"Manette détectée : %s": "Gamepad detected: %s",
