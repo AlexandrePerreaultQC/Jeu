@@ -11,7 +11,6 @@ const WOOD := Color(0.47, 0.30, 0.16)
 const LEATHER := Color(0.30, 0.19, 0.11)
 const IRON := Color(0.55, 0.57, 0.62)
 const STEEL := Color(0.84, 0.87, 0.92)
-const GOLD := Color(0.95, 0.74, 0.22)
 const WHITE := Color(0.95, 0.94, 0.88)
 const RED := Color(0.82, 0.14, 0.12)
 
@@ -21,8 +20,8 @@ const TIERS: Array[Color] = [Color(0.85, 0.87, 0.85), Color(0.35, 0.90, 0.35),
 const Body := preload("res://src/view/body_parts.gd")
 const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0.66), Color(0.90, 0.80, 0.45)]
 
-## Arme du jeu -> pièce, de tools/blender/armes.py ou des boss (tools/concepts/ia/).
-const WEAPONS := {"dagger": "dague", "sword": "epee", "lordblade": "epee_seigneur", "troll_club": "massue_troll",
+## Arme du jeu -> pièce, de tools/concepts/ia/armes/integrer.py ou des boss (tools/concepts/ia/).
+const WEAPONS := {"dagger": "dague", "sword": "epee", "lordblade": "epee_seigneur", "troll_club": "massue_mousse",
 		"wreck_club": "massue_epaves", "bell_club": "massue_clochers",
 		"leech_blade": "reliques_sangsue", "frost_blade": "reliques_givre", "lute": "luth", "axe": "hache", "mace": "masse", "spear": "lance",
 		"warhammer": "marteau", "halberd": "hallebarde", "cutlass": "sabre", "spyglass": "longue_vue",
@@ -30,7 +29,15 @@ const WEAPONS := {"dagger": "dague", "sword": "epee", "lordblade": "epee_seigneu
 		# Butin des boss : l'arme qu'ils portaient, ou la leur taillée pour une main d'homme.
 		"menhir_hammer": "butin_marteau", "thorn_sword": "epee_ronces", "ninth_blade": "epee_neuvieme",
 		"obsidian_axe": "butin_hache", "aurora_spear": "butin_lance"}
-## Boucliers par niveau : rond de bois, écu de fer, écu du chevalier maudit, pavois de la colline.
+## Une arme plus petite que sa pièce : la massue du troll, à la taille d'un homme.
+const SIZES := {"troll_club": 0.93}
+## Une arme qui a plusieurs allures : chaque île a la sienne (island), la même du début à la fin de la partie.
+const LOOKS := {"lute": ["luth", "luth_bourgs"]}
+const ARROWS := {"bow": "fleche", "crossbow": "carreau"} ## ce que tire une arme ; pointe vers -Z, milieu à l'origine
+## Petit butin : sa pièce, centrée à l'origine, et sa taille ; « more » : quand il y en a deux ou plus.
+const SMALL := {"bandage": {"piece": "bandage", "size": 1.0}, "food": {"piece": "nourriture", "size": 1.0, "more": 1.2},
+		"potion": {"piece": "potion", "size": 1.0}, "soul": {"piece": "ame", "size": 1.25}}
+## Boucliers par niveau : rond de bois, rond de fer, écu du chevalier maudit, pavois de la colline.
 const SHIELDS: Array[String] = ["bouclier_1", "bouclier_2", "reliques_ecu", "butin_pavois"]
 const SHIELD_RELIEF := -0.06 ## une pièce qui avance au-delà est un ornement (bosse, croix)
 const BOW_TIP := Vector3(0, 0.30, 0.75) ## bout de l'arc, où s'attache la corde
@@ -39,6 +46,7 @@ const BOW_TIP := Vector3(0, 0.30, 0.75) ## bout de l'arc, où s'attache la corde
 const STANDING := {"grip": -0.3, "heel": 0.96, "size": 1.15}
 
 static var _cache := {}
+static var island := 0 ## numéro de l'île où l'on joue (match_view.gd)
 
 var kind := ""
 var item := ""
@@ -91,15 +99,10 @@ func setup(info: Dictionary) -> void:
 					boot.position = Vector3(side * 0.15, 0.28, 0.04)
 					body.add_child(boot)
 			body.scale = Vector3.ONE * 1.6
-		"bandage":
-			body = _instance(_bandage_mesh())
-		"food":
-			body = _instance(_food_mesh())
-			body.scale = Vector3.ONE * (1.0 if amount < 2 else 1.2)
-		"potion":
-			body = _instance(_potion_mesh())
-		"soul":
-			body = _instance(_soul_mesh())
+		"bandage", "food", "potion", "soul":
+			var look: Dictionary = SMALL[kind]
+			body = _instance(painted(look.piece))
+			body.scale = Vector3.ONE * float(look.get("more", look.size) if amount > 1 else look.size)
 		"shield":
 			body = _instance(shield_mesh(amount))
 			body.scale = Vector3.ONE * 1.1
@@ -178,7 +181,7 @@ static func _halo_mesh(value: int) -> ArrayMesh:
 ## bowstring : la couleur de sa corde.
 static func weapon_mesh(weapon: String, pull := 0.0, own := "", bowstring := WHITE) -> ArrayMesh:
 	pull = snappedf(pull, 0.04) if weapon == "bow" else 0.0
-	var name: String = own if own != "" else WEAPONS.get(weapon, "")
+	var name: String = own if own != "" else _piece_of(weapon)
 	var key := "w_%s/%s/%s/%s" % [weapon, name, pull, bowstring.to_html()]
 	if _cache.has(key):
 		return _cache[key]
@@ -193,46 +196,44 @@ static func weapon_mesh(weapon: String, pull := 0.0, own := "", bowstring := WHI
 		"crossbow":
 			for side: float in [-1.0, 1.0] if own == "" else []: # une arbalète à soi a déjà la sienne
 				_bar(strings, Vector3(side * 0.42, -0.42, -0.03), Vector3(0, -0.2, -0.07), 0.006, bowstring)
-	_cache[key] = painted(name, strings)
+	_cache[key] = painted(name, strings, SIZES.get(weapon, 1.0))
 	return _cache[key]
 
 
+static func _piece_of(weapon: String) -> String:
+	var looks: Array = LOOKS.get(weapon, [])
+	return WEAPONS.get(weapon, "") if looks.is_empty() else looks[posmod(island, looks.size())]
+
+
 ## Pièce peinte, avec sa matière : sa surface porte le nom de son image (graver.gd). strings : cordes
-## dessinées par code, qui peuvent bouger ; sans elles, la pièce est partagée.
-static func painted(piece: String, strings: MeshBuilder = null) -> ArrayMesh:
-	var bare := strings == null or strings.is_empty()
+## dessinées par code, qui peuvent bouger ; sans elles, la pièce est partagée. size : voir SIZES.
+static func painted(piece: String, strings: MeshBuilder = null, size := 1.0) -> ArrayMesh:
+	var bare := (strings == null or strings.is_empty()) and size == 1.0
 	if bare and _cache.has(piece):
 		return _cache[piece]
-	var mesh: ArrayMesh = Body.piece(piece).duplicate()
+	var mesh: ArrayMesh = Body.piece(piece, size).duplicate()
 	mesh.surface_set_material(0, Body.own_paint({}, mesh.surface_get_name(0)))
 	if bare:
 		_cache[piece] = mesh
+		return mesh
+	if strings == null or strings.is_empty():
 		return mesh
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, strings.mesh(material()).surface_get_arrays(0))
 	mesh.surface_set_material(1, material())
 	return mesh
 
 
-## Demi-épaisseurs d'une flèche (m) : hampe, carreau, pointe, empennage (et sa tranche).
+## Flèche ou carreau, pointe vers -Z, milieu à l'origine.
+static func arrow_mesh(weapon: String) -> ArrayMesh:
+	return painted(ARROWS.get(weapon, ARROWS.bow))
+
+
+## Demi-épaisseurs d'une flèche du fagot (m) : hampe, pointe, empennage (et sa tranche).
 const ARROW_SHAFT := 0.008
-const BOLT_SHAFT := 0.013
 const ARROW_HEAD := 0.022
 const ARROW_HEAD_LENGTH := 0.085
 const ARROW_FLETCH := 0.038
 const ARROW_FLETCH_EDGE := 0.003
-
-
-## Flèche ou carreau, pointe vers -Z, centre à l'origine.
-static func arrow_mesh(weapon: String) -> ArrayMesh:
-	var bolt := weapon == "crossbow"
-	var key := "bolt" if bolt else "arrow"
-	if _cache.has(key):
-		return _cache[key]
-	var mb := MeshBuilder.new()
-	var half := 0.28 if bolt else 0.45
-	_arrow(mb, Transform3D.IDENTITY, half, BOLT_SHAFT if bolt else ARROW_SHAFT, IRON if bolt else WOOD)
-	_cache[key] = mb.mesh(material())
-	return _cache[key]
 
 
 static func _arrow(mb: MeshBuilder, xf: Transform3D, half: float, thick: float, shaft: Color) -> void:
@@ -292,61 +293,6 @@ static func _without_relief(mesh: ArrayMesh) -> ArrayMesh:
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	out.surface_set_material(0, mesh.surface_get_material(0))
 	return out
-
-
-static func _bandage_mesh() -> ArrayMesh:
-	if _cache.has("bandage"):
-		return _cache["bandage"]
-	var mb := MeshBuilder.new()
-	var id := Transform3D.IDENTITY
-	mb.box(id, Vector3(-0.3, -0.22, -0.17), Vector3(0.3, 0.22, 0.17), WHITE)
-	for z: float in [-0.18, 0.18]:
-		mb.box(id, Vector3(-0.05, -0.15, z - 0.01), Vector3(0.05, 0.15, z + 0.01), RED)
-		mb.box(id, Vector3(-0.15, -0.05, z - 0.012), Vector3(0.15, 0.05, z + 0.012), RED)
-	_cache["bandage"] = mb.mesh(material())
-	return _cache["bandage"]
-
-
-## Un cuissot et son os.
-static func _food_mesh() -> ArrayMesh:
-	if _cache.has("food"):
-		return _cache["food"]
-	var mb := MeshBuilder.new()
-	mb.blob(Vector3(0, 0.08, 0), Vector3(0.19, 0.22, 0.17), Color(0.66, 0.27, 0.18), 0.06, 3)
-	mb.box(Transform3D.IDENTITY, Vector3(-0.03, -0.34, -0.03), Vector3(0.03, -0.08, 0.03), WHITE)
-	for side: float in [-1.0, 1.0]:
-		mb.blob(Vector3(side * 0.04, -0.35, 0), Vector3(0.05, 0.05, 0.05), WHITE)
-	_cache["food"] = mb.mesh(material())
-	return _cache["food"]
-
-
-## Une fiole ronde et son bouchon.
-static func _potion_mesh() -> ArrayMesh:
-	if _cache.has("potion"):
-		return _cache["potion"]
-	var mb := MeshBuilder.new()
-	var id := Transform3D.IDENTITY
-	var liquid := Color(0.85, 0.12, 0.35)
-	mb.box(id, Vector3(-0.2, -0.28, -0.14), Vector3(0.2, 0.06, 0.14), liquid)
-	mb.box(id, Vector3(-0.14, -0.32, -0.1), Vector3(0.14, 0.12, 0.1), liquid)
-	mb.box(id, Vector3(-0.07, 0.12, -0.06), Vector3(0.07, 0.28, 0.06), Color(0.7, 0.85, 0.9))
-	mb.box(id, Vector3(-0.09, 0.28, -0.08), Vector3(0.09, 0.37, 0.08), WOOD)
-	_cache["potion"] = mb.mesh(material())
-	return _cache["potion"]
-
-
-## Une petite flamme d'âme, blanche, qui luit même la nuit.
-static func _soul_mesh() -> ArrayMesh:
-	if _cache.has("soul"):
-		return _cache["soul"]
-	var mb := MeshBuilder.new()
-	mb.blob(Vector3.ZERO, Vector3(0.2, 0.2, 0.2), Color(0.95, 0.98, 1.0))
-	mb.cone(Transform3D.IDENTITY, Vector3(0, 0.12, 0), 0.14, 0.0, 0.34, 6, Color(0.70, 0.88, 1.0))
-	var glow := StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.vertex_color_use_as_albedo = true
-	_cache["soul"] = mb.mesh(glow)
-	return _cache["soul"]
 
 
 static func _arrows_mesh() -> ArrayMesh:

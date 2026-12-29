@@ -15,7 +15,7 @@ const LAYER := 0.004
 ## L'écu sur un bouclier, par niveau : demi-taille et avancée de sa face devant la plaque (m).
 const ON_SHIELD: Array[Dictionary] = [
 	{"half": Vector2(0.165, 0.185), "out": 0.056},
-	{"half": Vector2(0.19, 0.225), "out": 0.066},
+	{"half": Vector2(0.165, 0.185), "out": 0.066},
 	{"half": Vector2(0.20, 0.24), "out": 0.053},
 	{"half": Vector2(0.23, 0.29), "out": 0.066},
 ]

@@ -56,6 +56,8 @@ const STANCES := {
 }
 const IN_BODY := 0.12 ## longueur d'arme permise contre le ventre (m)
 const ONE_EDGED: Array[String] = ["cutlass", "leech_blade"] ## lames à un seul tranchant, vers +x dans leur maille
+const EDGE_AT: Array[float] = [0.5, 0.65, 0.8, 0.9] ## où leur fil est vérifié, de la main (0) à la pointe (1)
+const EDGE_BAND := 0.2 ## largeur du bord mesuré, en part de la lame
 const ELBOW_STEP := 0.26 ## chemin d'un coude en une image d'un coup à deux mains (m)
 const NECK := 0.13 ## au-dessus des épaules, un coude reste au moins à cette distance de l'axe du corps (m)
 const BEHIND := Vector2(0.3, 0.2) ## le haut d'un bras ne pointe pas plus haut (y) et plus en arrière (z) que cela
@@ -484,16 +486,37 @@ func _held() -> void:
 				_check(at.inside < IN_BODY, "%s %s : %.2f m dans le corps" % [weapon, name, at.inside])
 
 
-## Une lame à un seul tranchant se courbe vers lui : sa pointe est du côté +x, qui mène les coups.
+## Une lame à un seul tranchant : son fil, le côté mince, est vers +x, qui mène les coups ; son dos, épais, de
+## l'autre. Vérifié à plusieurs hauteurs, car une pointe peut se rejeter en arrière (sabre).
 func _edges() -> void:
 	for weapon in ONE_EDGED:
 		var mesh := LootView.weapon_mesh(weapon)
+		var faces := mesh.get_faces()
 		var tip := mesh.get_aabb().position.z
-		var side := 0.0
-		for p: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-			if p.z < tip * 0.9:
-				side += p.x
-		_check(side > 0.0, "%s : la lame est montée à l'envers" % weapon)
+		for share: float in EDGE_AT:
+			var cut := _slice(faces, tip * share)
+			var wide: Vector2 = cut.reduce(func(at: Vector2, p: Vector2) -> Vector2:
+					return Vector2(minf(at.x, p.x), maxf(at.y, p.x)), Vector2(INF, -INF))
+			var thick := [0.0, 0.0] # du côté -x, du côté +x : la plus grande épaisseur près du bord
+			for p: Vector2 in cut:
+				for side in 2:
+					if absf(p.x - wide[side]) < (wide.y - wide.x) * EDGE_BAND:
+						thick[side] = maxf(thick[side], absf(p.y))
+			_check(thick[1] < thick[0] * 0.75, "%s, à %.2f de la pointe : fil de %.1f mm, dos de %.1f mm (lame à l'envers ?)" % [
+					weapon, share, thick[1] * 2000.0, thick[0] * 2000.0])
+
+
+## Points (x, y) où un plan z = at coupe une maille.
+func _slice(faces: PackedVector3Array, at: float) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for k in faces.size():
+		var a := faces[k]
+		@warning_ignore("integer_division")
+		var b := faces[k / 3 * 3 + (k + 1) % 3]
+		if (a.z - at) * (b.z - at) < 0.0:
+			var p := a.lerp(b, (at - a.z) / (b.z - a.z))
+			out.append(Vector2(p.x, p.y))
+	return out
 
 
 ## Chaque coup de chaque arme : la main droite suit le geste, la gauche reste sur le manche,

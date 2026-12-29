@@ -13,9 +13,8 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `photos.py` | photos de matières (à lancer après `textures.py`, dont il remplace huit images), puis `graver.gd` | `src/view/decor.gd` |
 | `nature.py`, `textures.py` | arbres, buissons, rochers, images du sol et des murs | `src/view/decor.gd` |
 | `corps.py` | corps en pièces articulées (buste, bassin, bras, avant-bras, cuisse, tibia, pied, poings), vêtements, tête | `src/view/body_parts.gd`, `body_rig.gd` |
-| `equipement.py` | armures, bottes, coiffures, carquois ; les tenues de métier ne sont plus rangées (`DROPPED` dans `graver.gd`) : chaque habitant a son modèle | `body_parts.gd` (`ARMOR`, `BOOTS`), `folk_looks.gd` (`packs`) |
+| `equipement.py` | armures, bottes, coiffures ; les tenues de métier ne sont plus rangées (`DROPPED` dans `graver.gd`) : chaque habitant a son modèle | `body_parts.gd` (`ARMOR`, `BOOTS`), `folk_looks.gd` (`packs`) |
 | `perso.py` | visage féminin, coiffures et barbes de la personnalisation (image `perso`) | `cosmetics.gd`, `body_rig.gd` |
-| `armes.py` | armes et boucliers (la lame-sangsue et l'écu maudit sont refaits avec le butin des boss, plus bas) | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
 | `gobelins.py` | les anciens gobelins, remplacés par les gens (plus bas ; `DROPPED` dans `graver.gd` ne les range plus) | |
 | `autels.py` | les trois autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
@@ -108,10 +107,28 @@ Comparer toujours les deux versions en gros plan (`photos.gd`) : la version du j
 
 Une personne pèse environ 340 Ko à télécharger, image et armes comprises. De près elle compte 20 000 à 40 000 triangles avec ses armes, à 10 m moitié moins, de 20 à 45 m 5 000 à 13 000, plus loin 2 500 à 8 000 ; son image de 768 points prend 3 Mo dans la carte graphique ; les affichages légers la réduisent de moitié (`people_pictures` dans `display_settings.gd`).
 
+## Armes et butin du jeu
+
+Les armes, les boucliers, le carquois, les flèches et le petit butin (bandage, nourriture, potion, jeton d'âme) sont les
+propositions choisies par Alexandre le 29 décembre 2026 (51 à 79, section suivante). Ils partagent une image, `armes`.
+
+1. `python tools/concepts/ia/armes/eNN_nom.py <modèles>/NN <choix>`, ou les `.glb` gardés à côté des planches.
+2. `python tools/concepts/ia/armes/integrer.py <modèles> <sortie>` : réunit les modèles de `CHOSEN` (modèle, sa place dans
+   l'image, le nom de ses pièces dans le jeu).
+3. `godot --headless --path . -s tools/blender/graver.gd -- --depuis=<sortie> --seulement=armes`
+
+Changer une arme : sa ligne dans `CHOSEN`. Dans `loot_view.gd`, `WEAPONS`, `SHIELDS`, `ARROWS` et `SMALL` disent quelle pièce
+montre quoi ; `LOOKS` donne plusieurs allures à une même arme (le luth : une par île) ; `SIZES` en réduit une. L'image, de
+1 536 points, reste compressée dans la carte graphique (S3TC).
+
 ## Armes et objets proposés (51 et suivants)
 
 Le reste de ce que le jeu montre, refait élément par élément, trois choix chacun. Rien n'entre dans le jeu avant
-le choix d'Alexandre. Tout est dans `tools/concepts/ia/armes/` :
+le choix d'Alexandre. Toutes les propositions sont gardées, choisies ou non : `garder.py <modèles> <sortie>` fait d'un
+modèle un `.glb` complet (images dedans, pièces du corps à leur place), rangé à côté de sa planche dans les fichiers du
+projet. Les armes, le joueur et le butin sont dans `tools/concepts/ia/armes/` ; le décor de village (82 à 92) dans
+`village/`, la nature (120 à 128) dans `nature/`, les bâtiments (101 à 110, 141) dans `batiments/`, les meubles (93 à 100)
+dans `meubles/`. Pour `armes/` :
 
 - `forge.py` : l'établi (lames, manches, tôles découpées, ligatures, cordages) et les recettes de matières (acier
   corroyé, laiton, os, vert-de-gris, cuir, bois) ; `dessin.py` : entrelacs, runes et rinceaux tracés à plat.
@@ -228,7 +245,7 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 
 ## Ajouter
 
-- Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z, le fil selon x) et une entrée dans `WEAPONS`. Une lame à un seul tranchant le tourne vers +x (à ajouter à `ONE_EDGED`, `tests/gestures_test.gd`) ; un fer tourné vers -y, comme une hache, se déclare par `edge` dans `CARRY` (`gestures.gd`).
+- Une arme : une ligne dans `CHOSEN` de `tools/concepts/ia/armes/integrer.py` (modèle à la poignée à l'origine, pointe vers -z, le fil selon x) et une entrée dans `WEAPONS`. Une lame à un seul tranchant le tourne vers +x (à ajouter à `ONE_EDGED`, `tests/gestures_test.gd`) ; un fer tourné vers -y, comme une hache, se déclare par `edge` dans `CARRY` (`gestures.gd`).
 - Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Seul le mouton est fait par le jeu (`built`, `sheep_mesh.gd`).
 - Une personne : une ligne dans `LOOKS` de `folk.gd` (`creatures.md`), son numéro dans `CHOSEN` de `gens.py`, sa taille d'image dans `FOLK` de `graver.gd`, et son script dans `tools/concepts/ia/`.
 

@@ -12,40 +12,8 @@ def cerceau(bag, mat, c, axe, r0, r1, demi, up=Y, n=48, biseau=0.006):
     return prof
 
 
-def veilleurs(e):
-    """Deux cercles d'acier noir runé qui se croisent autour de la flamme blanche, sur un pied à trois corbeaux ; deux plumes."""
-    c = np.array([0, 0.035, 0])
-    ax1, ax2 = L.unit(np.array([0.10, 0.0, 1.0])), L.unit(np.array([1.0, 0.0, -0.10]))
-    bag = L.Kitbag()
-    cerceau(bag, 'metal_runes', c, ax1, 0.178, 0.216, 0.0150)
-    e.add('ame', bag, 'grand_cercle', 30)
-    bag = L.Kitbag()
-    cerceau(bag, 'metal_tresse', c, ax2, 0.142, 0.173, 0.0125, n=44, biseau=0.005)
-    e.add('ame', bag, 'petit_cercle', 30)
-    bag = L.Kitbag()
-    for s in (-1, 1):                                                       # les pivots, en haut et en bas
-        for r, l in ((0.0125, 0.052),):
-            O.lathe(bag, 'metal_argent', c + Y * s * 0.170, Y * s, [(0.0004, -0.030), (0.0085, -0.028), (0.0085, 0.0), (0.0135, 0.002), (0.0135, 0.008), (0.0085, 0.010), (0.0085, 0.046), (0.0150, 0.049), (0.0170, 0.058), (0.0110, 0.068), (0.0004, 0.070)], 12)
-    for s in (-1, 1):
-        for d in (ax2 * s,):
-            O.lathe(bag, 'metal_argent', c + d * 0.214, d, [(0.0170, -0.004), (0.0170, 0.001), (0.0120, 0.006), (0.0085, 0.012), (0.0004, 0.014)], 12)
-        rivet(bag, 'metal_argent', c + ax1 * s * 0.171, ax1 * s, 0.0110, 0.7, 10)
-    e.add('ame', bag, 'pivots', 40)
-
-    bag = L.Kitbag()                                                        # la coupelle à griffes où brûle la flamme
-    foot = c - Y * 0.128
-    O.lathe(bag, 'metal_noir', foot, Y, [(0.0004, -0.016), (0.0140, -0.015), (0.0180, -0.006), (0.0420, 0.012), (0.0600, 0.030), (0.0560, 0.034), (0.0380, 0.018), (0.0004, 0.010)], 18)
-    for k in range(6):
-        a = k * math.pi / 3 + 0.26
-        d = np.array([math.sin(a), 0, -math.cos(a)])
-        L.tube(bag, 'metal_noir', [foot + d * 0.048 + Y * 0.020, foot + d * 0.068 + Y * 0.048, foot + d * 0.064 + Y * 0.080, foot + d * 0.046 + Y * 0.104], [0.0085, 0.0074, 0.0052, 0.0006], 6, n=8)
-    e.add('ame', bag, 'coupelle', 45)
-    g = volume((-0.085, foot[1] - 0.01, -0.085), (0.085, c[1] + 0.150, 0.085), 0.0030)
-    base = foot + Y * 0.012
-    flamme(g, base, 0.236, 0.050, 4, 6, 1.1)
-    e.put('ame', g.object('flamme', 'lueur_ame', 1100))
-
-    # le pied : une colonne torse, trois corbeaux aux ailes serrées
+def support(e):
+    """Le pied de la sphère : une colonne torse, trois corbeaux aux ailes serrées."""
     bag = L.Kitbag()
     y0 = -0.315
     O.lathe(bag, 'metal_noir', (0, 0, 0), Y, [(0.0004, y0), (0.0880, y0), (0.0940, y0 + 0.006), (0.0900, y0 + 0.016), (0.0600, y0 + 0.028), (0.0280, y0 + 0.042), (0.0200, y0 + 0.056), (0.0180, y0 + 0.078), (0.0240, y0 + 0.088), (0.0240, y0 + 0.094), (0.0004, y0 + 0.096)], 26)
@@ -68,15 +36,54 @@ def veilleurs(e):
                 g.stroke(g.settle(np.array([p(0.058 - 0.010 * j, q * 0.026, 0.053 - 0.004 * j), p(0.036 - 0.010 * j, q * 0.027, 0.036 - 0.003 * j)])), 0.0022, 0.0014, 0.0, 0.4)
     e.put('ame', g.object('corbeaux', 'metal_corbeau', 1300, keep_largest=False))
 
-    bag = L.Kitbag()                                                        # deux plumes noires, liées à un pivot
-    at = c + ax2 * -0.226
-    for j in range(3):
-        K.closed_tube(bag, 'corde_grise', [at + ax2 * (0.012 + 0.0050 * j) + (Y * math.cos(b) + ax1 * math.sin(b)) * 0.0140 for b in np.linspace(0, math.tau, 12, endpoint=False)], 0.0028, 5, None, ref=K.CORD)
-    for dx, dz, l, w in ((-0.004, -0.006, 0.150, 0.030), (-0.014, 0.010, 0.118, 0.025)):
-        f = at + np.array([dx - 0.004, -0.060, dz])
-        L.tube(bag, 'corde_grise', [at + ax2 * 0.010 - Y * 0.012, (at + f) / 2 + [-0.006, 0, 0], f + Y * 0.004], 0.0024, 5, n=7, ref=K.CORD)
-        plume(bag, 'plume_noire', f, (-0.10 + dx * 2, -1, dz * 3), (0.35, 0.05, -1), l, w, 0.0030, 0.010, 7, 5)
-    e.add('ame', bag, 'plumes', 60)
+
+def veilleurs(e, pied=True):
+    """Deux cercles d'acier noir runé qui se croisent autour de la flamme blanche, sur un pied à trois corbeaux ; deux plumes.
+    pied=False : la sphère seule, sans rien dessous ni rien qui pende."""
+    c = np.array([0, 0.035 if pied else 0.0, 0])
+    ax1, ax2 = L.unit(np.array([0.10, 0.0, 1.0])), L.unit(np.array([1.0, 0.0, -0.10]))
+    bag = L.Kitbag()
+    cerceau(bag, 'metal_runes', c, ax1, 0.178, 0.216, 0.0150)
+    e.add('ame', bag, 'grand_cercle', 30)
+    bag = L.Kitbag()
+    cerceau(bag, 'metal_tresse', c, ax2, 0.142, 0.173, 0.0125, n=44, biseau=0.005)
+    e.add('ame', bag, 'petit_cercle', 30)
+    bag = L.Kitbag()
+    for s in (-1, 1):                                                       # les pivots, en haut et en bas
+        bout = [(0.0150, 0.049), (0.0170, 0.058), (0.0110, 0.068), (0.0004, 0.070)] if pied or s > 0 else [(0.0170, 0.040), (0.0170, 0.045), (0.0120, 0.050), (0.0085, 0.056), (0.0004, 0.058)]      # seul, il finit à ras du cercle, comme ses côtés
+        O.lathe(bag, 'metal_argent', c + Y * s * 0.170, Y * s, [(0.0004, -0.030), (0.0085, -0.028), (0.0085, 0.0), (0.0135, 0.002), (0.0135, 0.008), (0.0085, 0.010), (0.0085, 0.046 if pied or s > 0 else 0.038), *bout], 12)
+    for s in (-1, 1):
+        for d in (ax2 * s,):
+            O.lathe(bag, 'metal_argent', c + d * 0.214, d, [(0.0170, -0.004), (0.0170, 0.001), (0.0120, 0.006), (0.0085, 0.012), (0.0004, 0.014)], 12)
+        rivet(bag, 'metal_argent', c + ax1 * s * 0.171, ax1 * s, 0.0110, 0.7, 10)
+    e.add('ame', bag, 'pivots', 40)
+
+    bag = L.Kitbag()                                                        # la coupelle à griffes où brûle la flamme
+    foot = c - Y * 0.128
+    O.lathe(bag, 'metal_noir', foot, Y, [(0.0004, -0.016), (0.0140, -0.015), (0.0180, -0.006), (0.0420, 0.012), (0.0600, 0.030), (0.0560, 0.034), (0.0380, 0.018), (0.0004, 0.010)], 18)
+    for k in range(6):
+        a = k * math.pi / 3 + 0.26
+        d = np.array([math.sin(a), 0, -math.cos(a)])
+        L.tube(bag, 'metal_noir', [foot + d * 0.048 + Y * 0.020, foot + d * 0.068 + Y * 0.048, foot + d * 0.064 + Y * 0.080, foot + d * 0.046 + Y * 0.104], [0.0085, 0.0074, 0.0052, 0.0006], 6, n=8)
+    e.add('ame', bag, 'coupelle', 45)
+    g = volume((-0.085, foot[1] - 0.01, -0.085), (0.085, c[1] + 0.150, 0.085), 0.0030)
+    base = foot + Y * 0.012
+    flamme(g, base, 0.236, 0.050, 4, 6, 1.1)
+    e.put('ame', g.object('flamme', 'lueur_ame', 1100))
+
+    if pied:
+        support(e)
+
+    if pied:
+        bag = L.Kitbag()                                                    # deux plumes noires, liées à un pivot
+        at = c + ax2 * -0.226
+        for j in range(3):
+            K.closed_tube(bag, 'corde_grise', [at + ax2 * (0.012 + 0.0050 * j) + (Y * math.cos(b) + ax1 * math.sin(b)) * 0.0140 for b in np.linspace(0, math.tau, 12, endpoint=False)], 0.0028, 5, None, ref=K.CORD)
+        for dx, dz, l, w in ((-0.004, -0.006, 0.150, 0.030), (-0.014, 0.010, 0.118, 0.025)):
+            f = at + np.array([dx - 0.004, -0.060, dz])
+            L.tube(bag, 'corde_grise', [at + ax2 * 0.010 - Y * 0.012, (at + f) / 2 + [-0.006, 0, 0], f + Y * 0.004], 0.0024, 5, n=7, ref=K.CORD)
+            plume(bag, 'plume_noire', f, (-0.10 + dx * 2, -1, dz * 3), (0.35, 0.05, -1), l, w, 0.0030, 0.010, 7, 5)
+        e.add('ame', bag, 'plumes', 60)
 
     lg = math.tau * 0.197
     mot = De.Dessin(lg, 0.030, 0.0, -0.015, 0.0004)
@@ -327,7 +334,9 @@ def noyee(e):
 CHOIX = {'numero': 79, 'element': "Le jeton d'âme", 'image': 1024, 'choix': {
     1: {'titre': 'La sphère des veilleurs', 'texte': "deux cercles d'acier noir aux runes d'argent autour d'une flamme blanche, trois corbeaux au pied", 'fait': veilleurs},
     2: {'titre': 'La lanterne du clocher', 'texte': "huit colonnes de laiton, galerie crénelée, flèche de tuiles rouges, ruban blanc", 'fait': lanterne},
-    3: {'titre': 'La perle de la noyée', 'texte': "huître géante doublée de nacre, perle qui luit, flamme blanche, bernacles et varech", 'fait': noyee}}}
+    3: {'titre': 'La perle de la noyée', 'texte': "huître géante doublée de nacre, perle qui luit, flamme blanche, bernacles et varech", 'fait': noyee},
+    # Le choix d'Alexandre (29 déc.) : le premier, sans « la partie sous la sphère ».
+    4: {'titre': 'La sphère des veilleurs, sans support', 'texte': "deux cercles d'acier noir aux runes d'argent autour d'une flamme blanche", 'fait': lambda e: veilleurs(e, False)}}}
 
 VUES = {'jeu': {'sol': 'soul'}, 'groupe': [('r0_0', 0.5), ('r0_2', 0.5)], 'rangs': [
     (560, [{'pose': 'debout', 'turn': [12, -24, 0], 'marge': 1.10}, {'pose': 'debout', 'turn': [12, 160, 0], 'marge': 1.10}, {'sol': True, 'piece': 'ame', 'large': 0.9}])]}

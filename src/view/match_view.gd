@@ -89,6 +89,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	_client = client
 	_player = player
 	_mine = Cosmetics.decode(client.my_look)
+	LootView.island = data.seed_value
 	add_child(rituals)
 	add_child(pings)
 	client.fighter_revived.connect(_on_revived)

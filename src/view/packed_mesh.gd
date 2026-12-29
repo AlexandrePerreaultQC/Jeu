@@ -151,6 +151,18 @@ static func mirrored(parts: Dictionary) -> Dictionary:
 	return {"arrays": arrays, "lods": lods, "name": parts.name}
 
 
+## La même pièce, plus grande ou plus petite. parts : ce que rend spread(), changé sur place.
+static func resized(parts: Dictionary, size: float) -> Dictionary:
+	if size == 1.0:
+		return parts
+	parts.arrays[Mesh.ARRAY_VERTEX] = Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3.ZERO) * (parts.arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+	var lods := {}
+	for detail: float in parts.lods:
+		lods[detail * size] = parts.lods[detail]
+	parts.lods = lods
+	return parts
+
+
 ## Les mêmes triangles, parcourus dans l'autre sens.
 static func _turned(index: PackedInt32Array) -> PackedInt32Array:
 	var out := index.duplicate()

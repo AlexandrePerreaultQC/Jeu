@@ -42,6 +42,13 @@ const VIEWS := {
 		["fighter", 0.5, 0.0, 0.7, {"weapon": "bow", "look": "azur/uni/courte"}],
 		["fighter", 1.3, 0.0, 0.7, {"weapon": "crossbow", "look": "azur/uni/courte"}],
 		["fighter", 2.2, 0.0, 0.7, {"weapon": "spear", "look": "azur/uni/courte"}]]},
+	"longues": {"cam": [Vector3(0, 1.5, -5.6), Vector3(0, 1.0, 0)], "fov": 36.0, "actors": [
+		["fighter", -2.3, 0.0, 0.5, {"weapon": "halberd", "look": "azur/uni/courte"}],
+		["fighter", -1.4, 0.0, 0.5, {"weapon": "warhammer", "look": "azur/uni/courte"}],
+		["fighter", -0.5, 0.0, 0.5, {"weapon": "cutlass", "shield": 1, "look": "azur/tour/courte"}],
+		["fighter", 0.4, 0.0, 0.5, {"weapon": "sword", "shield": 2, "look": "azur/tour/courte"}],
+		["fighter", 1.3, 0.0, 0.7, {"weapon": "spyglass", "look": "azur/uni/courte"}],
+		["fighter", 2.2, 0.0, 0.7, {"weapon": "lute", "look": "azur/uni/courte"}]]},
 	"rares": {"cam": [Vector3(0, 1.5, -5.2), Vector3(0, 1.0, 0)], "fov": 36.0, "actors": [
 		["fighter", -1.8, 0.0, 0.5, {"weapon": "sword", "look": "azur/uni/courte"}],
 		["fighter", -0.6, 0.0, 0.5, {"weapon": "lordblade", "look": "azur/uni/courte"}],

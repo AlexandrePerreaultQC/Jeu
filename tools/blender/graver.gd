@@ -19,7 +19,7 @@ const LARGE := 1024 ## côté à partir duquel une image est compressée (points
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
 ## « betes » n'est qu'une bête à l'essai, le temps d'une photo (tools/concepts/ia/betes/photos.sh).
-const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "sommet", "perso", "barque", "navire", "autels",
+const DRESSED := ["corps", "equipement", "betes", "monstres", "gobelins", "sommet", "perso", "barque", "navire", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers",
 		# Les boss 22 à 25 (tools/concepts/ia/integrer_boss.py) et les épées des trois chevaliers.
@@ -56,6 +56,8 @@ const FOLK := {"pauvre_pecheur": 768, "pauvre_fagots": 768, "pauvre_veteran": 76
 		"chef_ronce": 768, "chef_suaire": 768, "naufrageur_feux": 768, "naufrageur_cloche": 768, "naufrageur_requins": 768,
 		"maitre_baudroie": 768, "maitre_baleinier": 768, "gobelin_houppe": 768, "gobelin_couteaux": 768,
 		"gobelin_champignons": 768, "gobelin_fourchettes": 768, "roi_casserole": 768, "vieille_amanite": 768}
+## Les armes de tous et le butin à ramasser (tools/concepts/ia/armes/integrer.py), sur une seule image : rangés comme les gens.
+const ARMS := {"armes": 1536}
 const HELD_SIDE := 256 ## une arme (« <modèle>_arme ») ou un bouclier (« <modèle>_ecu »)
 const FINE_QUALITY := 0.85 ## du WebP
 ## Les boss 22 à 25, les épées des chevaliers et leur butin : rangés comme les races, mais déjà allégés
@@ -113,20 +115,20 @@ const HEAVY_UV := 1.0 / 2048.0 ## et de ses points dans l'image
 const HEAVY_FACE := AABB(Vector3(-0.25, 1.28, -0.65), Vector3(0.5, 0.47, 0.4)) ## visage des trolls, dans leurs pièces « _corps »
 ## Pièces et images qui ne servent plus, par le début de leur nom : le troll et les monstres des grottes
 ## d'origine, remplacés par les trois trolls et par les races (FINE) ; les gobelins et les tenues que des
-## modèles complets ont remplacés (FOLK) ; le butin de boss refait dans « reliques ».
+## modèles complets ont remplacés (FOLK) ; le butin de boss refait dans « reliques » ; le carquois refait dans « armes ».
 const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "sorcier_corps", "sorcier_bras",
 		"sorcier_jambe", "chevalier_corps", "chevalier_bras", "chevalier_jambe", "chauve_souris_", "araignee_",
 		"gobelin", "tenue_", "heaume", "capuche", "chapeau_paille", "chapeau_plume", "chapel", "coiffe", "bonnet",
-		"beret", "tete_barbe", "lame_sangsue", "lame_givre", "bouclier_3"]
+		"beret", "tete_barbe", "lame_sangsue", "lame_givre", "bouclier_3", "carquois"]
 
 
-var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent
+var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent, ARMS
 var _only: PackedStringArray = [] ## vide : tout
 var _from := FROM ## « --depuis » : lire les sources ailleurs que dans assets/style
 
 
 func _initialize() -> void:
-	_fine = FINE.merged(FOLK)
+	_fine = FINE.merged(FOLK).merged(ARMS)
 	for model: String in FOLK:
 		for held: String in ["_arme", "_ecu"]:
 			_fine[model + held] = HELD_SIDE
@@ -165,6 +167,7 @@ func _texture(name: String) -> void:
 			return sides.get(name, found), 0)
 	if side > 0:
 		image.resize(side, side, Image.INTERPOLATE_LANCZOS)
+	if side > 0 and side < LARGE:
 		var quality := BOSS_QUALITY if BOSSES.has(name) else FINE_QUALITY
 		print(name, " ", image.get_size(), " ", error_string(Decor.pack_picture(image, quality, PICTURES + name + ".res")))
 		return

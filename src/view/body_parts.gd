@@ -43,13 +43,14 @@ const MOTIF_SIZE := 64 ## côté de l'image d'un motif, en points
 static var _cache := {}
 
 
-static func piece(name: String) -> ArrayMesh:
+static func piece(name: String, size := 1.0) -> ArrayMesh:
 	if name == "":
 		return null
-	if not _cache.has(name): # gardée : sinon relue du disque dès que plus personne ne la porte
+	var key := name if size == 1.0 else "%s x%s" % [name, size]
+	if not _cache.has(key): # gardée : sinon relue du disque dès que plus personne ne la porte
 		var file: Resource = load(FOLDER % name)
-		_cache[name] = file if file is ArrayMesh else PackedMesh.unpack(file)
-	return _cache[name]
+		_cache[key] = file if file is ArrayMesh else PackedMesh.build(PackedMesh.resized(PackedMesh.spread(file), size))
+	return _cache[key]
 
 
 ## La pièce d'un membre. owner : début du nom des pièces de son modèle (vide : le voyageur) ; name :
