@@ -64,6 +64,9 @@ static func _flat(p: Vector3) -> Vector2:
 # --- Réflexion ---------------------------------------------------------------
 
 func think(c: Creature) -> void:
+	if c.round.has("raid"): # à l'affût il se tapit ; tout le reste le relève
+		c.cowering = false
+		c.intent.crouch = false
 	_unstick(c)
 	_mend(c)
 	var foe := _keep_foe(c)
@@ -507,22 +510,42 @@ func _stroll(c: Creature) -> void:
 ## la pause ; ensuite l'étape change pour tous. « home » suit : la laisse part de là.
 func _patrol(c: Creature) -> void:
 	var stops: PackedVector2Array = c.round.stops
-	var stop := stops[int(c.round.at) % stops.size()]
+	var at := int(c.round.at) % stops.size()
+	var stop := stops[at]
+	var spot := stop + Vector2.from_angle(c.id * 2.4) * float(Patrol.spread)
+	var rest: Array = Patrol.rest
+	var arrive: float = Patrol.arrive
+	var raid: Dictionary = c.round.get("raid", {}) # sortie d'une bande de camp (camp_raids.gd)
+	if not raid.is_empty():
+		rest = raid.rest if at == 0 else raid.wait
+		if at == 0:
+			spot = c.round.posts[c.id] # chacun reprend sa place au camp
+			stop = spot
+		arrive = Routine.ARRIVE
+		stop = spot
 	c.home = stop
-	if _flat(c.pos).distance_to(stop) <= float(Patrol.arrive):
+	if _flat(c.pos).distance_to(stop) <= arrive:
 		if float(c.round.until) < 0.0:
-			c.round.until = _sim.time + _rng.randf_range(Patrol.rest[0], Patrol.rest[1])
+			var draw: RandomNumberGenerator = c.round.get("rng", _rng)
+			c.round.until = _sim.time + draw.randf_range(rest[0], rest[1])
 		elif _sim.time >= float(c.round.until):
-			c.round.at = (int(c.round.at) + 1) % stops.size()
+			c.round.at = (at + 1) % stops.size()
 			c.round.until = -1.0
 			c.rest_until = 0.0
 			return
+		if not raid.is_empty() and at == 1: # à l'affût, tourné vers le chemin
+			_stop(c)
+			c.cowering = true
+			c.intent.crouch = true
+			var to: Vector2 = c.round.watch - _flat(c.pos)
+			if c.round.watch != Vector2.INF and to.length() > 0.2:
+				c.heading = atan2(-to.x, -to.y)
 		if c.path_at >= c.path.size():
 			return
 	if c.path_at < c.path.size() or _sim.time < c.rest_until:
 		return
 	c.rest_until = _sim.time + 0.5
-	if not _go(c, stop + Vector2.from_angle(c.id * 2.4) * float(Patrol.spread)):
+	if not _go(c, spot):
 		c.rest_until = _sim.time + TRAVEL_RETRY
 
 

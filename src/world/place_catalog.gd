@@ -151,6 +151,13 @@ const PLACES := {
 		"gap": {"village": 55.0, "road": 18.0, "river": 14.0, "spawn": 90.0, "castle": 210.0, "place": 90.0},
 		"height": [2.5, 90.0], "slope": 0.21, "forest": true, "clear": 13.0,
 		# Le chef et deux hommes, parfois un quatrième qui guette devant.
+		# Toujours un tireur parmi les hommes ; la bande, chef excepté, sort tendre une
+		# embuscade près d'un chemin (creatures/camp_raids.gd). rest, wait : secondes au camp
+		# et à l'affût ; reach : chemin le plus loin qu'ils vont guetter ; back : recul du
+		# bord ; roam : sans chemin, distance du poste ; keeps : celui qui reste.
+		"ranged": ["bandit", "bow"],
+		"raid": {"rest": [50.0, 110.0], "wait": [35.0, 70.0], "reach": 70.0, "back": 5.0,
+				"roam": [20.0, 35.0], "keeps": "bandit_chief"},
 		"crew": [["bandit_chief", Vector2(0.0, -1.2), 1.0], ["bandit", Vector2(-1.8, 1.8), 1.0],
 				["bandit", Vector2(3.0, 3.0), 1.0], ["bandit", Vector2(3.5, 8.6), 0.5]],
 		"loot": {"each": [], "random": 0, "items": Rules.BASIC_ITEMS, "yard": [], "chest": [2, 3],

@@ -18,6 +18,7 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Breeds := preload("res://src/creatures/breeds.gd")
 const Folk := preload("res://src/creatures/folk.gd")
 const Archery := preload("res://src/creatures/archery.gd")
+const CampRaids := preload("res://src/creatures/camp_raids.gd")
 const Leash := preload("res://src/creatures/leash.gd")
 const Routine := preload("res://src/creatures/routine.gd")
 const Alarm := preload("res://src/creatures/alarm.gd")
@@ -83,6 +84,8 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	rng.seed = sim.seed_for("habitants")
 	_place_newcomers(sim, reach)
 	_arm_guards()
+	rng.seed = sim.seed_for("bandes")
+	_ready_camps(sim)
 	rng.seed = sim.seed_for("faune ajoutée")
 	_place_wildlife(sim, reach, true)
 	rng.seed = sim.seed_for("grottes")
@@ -251,6 +254,14 @@ func _place_crews(sim: RefCounted) -> void:
 					break
 				p += Vector2.from_angle(rng.randf() * TAU) * 0.5
 			_add(sim, line[0], p, CREW_GROUP + k, -1)
+
+
+## Le tireur et les sorties de chaque bande de camp (camp_raids.gd).
+func _ready_camps(sim: RefCounted) -> void:
+	for k in sim.data.places.size():
+		var band := list.filter(func(c: Creature) -> bool: return c.group == CREW_GROUP + k)
+		if not band.is_empty():
+			CampRaids.setup(sim, sim.data.places[k], band, rng)
 
 
 ## Les chevaux attachés devant les écuries, de la qualité de la zone (stable_catalog.gd),

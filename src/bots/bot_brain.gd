@@ -1765,6 +1765,9 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 	if to.length() > 0.05:
 		dir = to.normalized() * minf(1.0, to.length() / maxf(pace, 0.01))
 	intent.move_dir = Vector3(dir.x, 0, dir.y)
+	var room := raid.spacing(sim, f)
+	if room != Vector3.ZERO:
+		intent.move_dir = (intent.move_dir + room).limit_length()
 	intent.crouch = (mode == Mode.FOLLOW and team.crouches(f)) \
 			or (tactics.low and (mode == Mode.HIDE or mode == Mode.HEAL))
 	intent.run = sprint and not intent.crouch

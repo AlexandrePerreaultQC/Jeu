@@ -33,13 +33,13 @@ const LOW_GUARD := {"r": Vector3(0.18, 0, 0.06), "wrist": -0.62, "elbow_r": 0.55
 const CASTS := {"r": Vector3(0.30, 0, 0.22), "l": Vector3(0.30, 0, -0.22), "elbow_r": 0.85, "elbow_l": 0.85, "lean": -0.06, "head": 0.04} ## les mains ouvertes devant lui
 const SHAPES := {
 	# Les trois trolls : mêmes mesures et mêmes gestes, chacun son allure, sa massue et ses lumières.
-	"troll": {"model": "troll_mousse", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7], "rest": DRAGS,
+	"troll": {"model": "troll_mousse", "size": 2.55, "arm": [0.52, 1.35], "hip": [0.22, 0.7], "rest": DRAGS,
 			"held": "troll_club", "club": "massue_mousse", "lights": [ # la pierre gravée sur son torse
 			{"at": Vector3(-0.07, 1.16, -0.40), "color": Color(0.35, 1.0, 0.9), "energy": 0.8, "range": 2.0}]},
-	"troll_epaves": {"model": "troll_epaves", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7], "rest": DRAGS,
+	"troll_epaves": {"model": "troll_epaves", "size": 2.55, "arm": [0.52, 1.35], "hip": [0.22, 0.7], "rest": DRAGS,
 			"held": "troll_club", "club": "massue_epaves", "lights": [ # sa lanterne
 			{"at": Vector3(-0.12, 1.74, -0.54), "color": Color(1.0, 0.70, 0.38), "energy": 1.8, "range": 3.5, "flicker": true}]},
-	"troll_clochers": {"model": "troll_clochers", "size": 1.9, "arm": [0.52, 1.35], "hip": [0.22, 0.7], "rest": DRAGS,
+	"troll_clochers": {"model": "troll_clochers", "size": 2.55, "arm": [0.52, 1.35], "hip": [0.22, 0.7], "rest": DRAGS,
 			"held": "troll_club", "club": "massue_clochers", "lights": [ # les bougies de son clocher
 			{"at": Vector3(0.0, 2.04, 0.28), "color": Color(1.0, 0.66, 0.34), "energy": 1.7, "range": 3.8, "flicker": true},
 			{"at": Vector3(0.02, 1.94, -0.20), "color": Color(1.0, 0.66, 0.34), "energy": 1.1, "range": 2.8, "on": "head", "flicker": true}]},
