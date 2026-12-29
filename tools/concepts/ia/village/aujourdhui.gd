@@ -6,6 +6,10 @@ const Decor := preload("res://src/view/decor.gd")
 const Countryside := preload("res://src/view/countryside_view.gd")
 const BushShader := preload("res://shaders/bush_leaves.gdshader")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
+const CropMesh := preload("res://src/world/crop_mesh.gd")
+const CropPlan := preload("res://src/world/crop_plan.gd")
+const GroundDetails := preload("res://src/view/ground_details.gd")
+const GroundStyle := preload("res://src/world/ground_style.gd")
 const WOOD := Color(0.42, 0.29, 0.18)
 const TILE := Color(0.55, 0.24, 0.18)
 const STONE := Color(0.55, 0.55, 0.57)
@@ -66,4 +70,42 @@ static func painted(key: String, solid: Material) -> Mesh:
 			core.shader = BushShader
 			Decor.dress(core, Decor.BUSH_CORE)
 			return Decor.model("buisson", {"feuilles": skin, "coeur": core})
+		"cultures": # crop_mesh.gd : blé, seigle, orge, chanvre, une touffe de chaque
+			var all := SurfaceTool.new()
+			var x := -1.5 * CropPlan.GAP
+			for kind: String in CropPlan.CROPS:
+				all.append_from(CropMesh.near(kind, _plants()), 0, Transform3D(Basis.IDENTITY, Vector3(x, 0, 0)))
+				x += CropPlan.GAP
+			var mesh := all.commit()
+			mesh.surface_set_material(0, _plants())
+			return mesh
+		"herbes": # island_view.gd (_grass_mesh), ground_details.gd : une touffe où se cacher, et ce qui traîne au sol
+			return _grass()
 	return null
+
+
+static func _plants() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = BushShader
+	material.set_shader_parameter("keep_normal", true)
+	return material
+
+
+static func _grass() -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	var draw := RandomNumberGenerator.new()
+	draw.seed = 31
+	for k in 220:
+		var at := Vector2.from_angle(k * 2.4) * 2.0 * sqrt((k + 0.5) / 220.0)
+		var base := Vector3(at.x, -0.15, at.y)
+		var side := Vector3(0.05, 0, 0).rotated(Vector3.UP, draw.randf() * TAU)
+		var top := base + Vector3(draw.randf_range(-0.3, 0.3), draw.randf_range(1.0, 1.45), draw.randf_range(-0.3, 0.3))
+		var shade := draw.randf_range(0.85, 1.1)
+		mb.shaded_tri(base - side, base + side, top, Color(0.34, 0.47, 0.17) * shade, Color(0.34, 0.47, 0.17) * shade, Color(0.74, 0.73, 0.34) * shade)
+	for entry: Dictionary in GroundStyle.DETAILS:
+		for k in 7:
+			var size := draw.randf_range(entry.size[0], entry.size[1])
+			GroundDetails._shape(mb, entry.shape, Vector3(draw.randf_range(-2.4, 2.4), 0, draw.randf_range(2.1, 3.4)), size, draw.randf() * TAU, entry.colors[k % entry.colors.size()])
+	for i in mb.normals.size():
+		mb.normals[i] = Vector3.UP
+	return mb.mesh(_plants())

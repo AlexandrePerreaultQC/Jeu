@@ -6,7 +6,7 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ## Plan : {"cour": dossier de cour.py, "images": dossier des matières, "photos": [ {…}, … ]}. Une photo :
 ##   "out", "size": [l, h] ; "nuit": 1 : la nuit, lanternes allumées ;
 ##   "teintes": {matière de feuillage: [r, v, b]} : une autre saison ;
-##   ce qu'on voit : "modele": NN-k.json d'atelier.py (devant vers +z, posé sur y = 0), "sans": [parties à taire], "ouvre": {partie: [x, y, z, tangage, cap, roulis]} ;
+##   ce qu'on voit : "modele": NN-k.json d'atelier.py (devant vers +z, posé sur y = 0), "sans": [parties à taire], "ouvre": {partie: [x, y, z, tangage, cap, roulis]}, "glisse": [x, y, z] : tout le modèle déplacé ;
 ##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ou d'aujourdhui.gd ; "avec": [[clé ou .json, x, y, z, cap], …] : d'autres choses à côté ;
 ##   d'où : "cap" (degrés, 0 : de face, 90 : de son côté droit), "plongee" (degrés vers le bas), "look": [x, y, z], "half" : demi-hauteur de l'image (m) ;
 ##     sans « look », la photo se cadre toute seule sur l'objet, avec "marge" ;
@@ -159,7 +159,8 @@ func _photo(shot: Dictionary) -> void:
 		_field.set_shader_parameter("soil", Vector3(1.30, 1.20, 1.02) if where == 3 else Vector3(0.86, 0.82, 0.77))
 	var shown: Array[MeshInstance3D] = []
 	if shot.has("modele"):
-		shown = _model(shot.modele, Transform3D.IDENTITY, shot.get("sans", []), shot.get("ouvre", {}), not scene and not shot.has("nu") or scene)
+		var slid: Array = shot.get("glisse", [0, 0, 0])
+		shown = _model(shot.modele, Transform3D(Basis.IDENTITY, Vector3(slid[0], slid[1], slid[2])), shot.get("sans", []), shot.get("ouvre", {}), not scene and not shot.has("nu") or scene)
 	elif shot.has("decor"):
 		shown = [_today(shot.decor, Transform3D.IDENTITY, float(shot.get("teinte", 0.3)))]
 	for more: Array in shot.get("avec", []):

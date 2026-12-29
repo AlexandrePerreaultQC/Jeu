@@ -16,10 +16,10 @@ from matieres_village import M  # noqa: E402
 from matieres import N, fbm, lichens, mix, noise, step, times, worley  # noqa: E402
 
 CUT = dict(leaf=(0.18, 0.22, 0.08), cut=0.42)                                                              # leaf : la lumière qui passe au travers
-M.TILE.update(chenaie=(1.0, 1.0), feuillu=(1.0, 1.0), aiguille=(1.0, 1.0), ecorce1=(2.0, 1.0), ecorce2=(1.6, 1.0), ecorce3=(1.6, 0.8), mousse=(0.8, 1.0), lierre=(1.0, 1.0), palmes=(1.0, 1.0), eventail=(1.0, 1.0), stipe=(0.8, 1.0), baies=(1.0, 1.0), broussaille=(1.0, 1.0), tapis=(0.9, 0.9), fleurs=(1.0, 1.0), schiste=(1.5, 1.5), granit=(1.6, 1.6))
+M.TILE.update(chenaie=(1.0, 1.0), feuillu=(1.0, 1.0), aiguille=(1.0, 1.0), ecorce1=(2.0, 1.0), ecorce2=(1.6, 1.0), ecorce3=(1.6, 0.8), mousse=(0.8, 1.0), lierre=(1.0, 1.0), palmes=(1.0, 1.0), eventail=(1.0, 1.0), stipe=(0.8, 1.0), baies=(1.0, 1.0), broussaille=(1.0, 1.0), tapis=(0.9, 0.9), fleurs=(1.0, 1.0), schiste=(1.5, 1.5), granit=(1.6, 1.6), moisson=(1.0, 1.0))
 M.PAINTS.update(chenaie=CUT, feuillu=CUT, aiguille=CUT, lierre=CUT, ecorce1=dict(rough=0.95, spec=0.15, bump=1.2), ecorce2=dict(rough=0.92, spec=0.15, bump=1.1),
                 ecorce3=dict(rough=0.80, spec=0.25, bump=0.8), mousse=dict(rough=1.0, spec=0.05, cut=0.45, bump=1.0), palmes=CUT, eventail=CUT, stipe=dict(rough=0.92, spec=0.15, bump=1.1), baies=CUT, broussaille=CUT, fleurs=CUT, tapis=dict(rough=1.0, spec=0.05, bump=1.0),
-                schiste=dict(rough=0.80, spec=0.30, bump=1.1), granit=dict(rough=0.92, spec=0.20, bump=1.0))
+                schiste=dict(rough=0.80, spec=0.30, bump=1.1), granit=dict(rough=0.92, spec=0.20, bump=1.0), moisson=dict(leaf=(0.10, 0.09, 0.05), cut=0.40))
 
 
 # --- Feuilles ------------------------------------------------------------------------------------------------------------
@@ -182,11 +182,11 @@ def feuillu():
         if q == 0:
             rameau(p, c, 'houx', rng, SAUGES, 40 * sur, 12, 12, 64, devant=34)
         elif q == 1:
-            rameau(p, c, 'bouleau', rng, [(0.50, 0.56, 0.25), (0.58, 0.62, 0.30), (0.44, 0.51, 0.24)], 42 * sur, 11, 11, 60, (0.24, 0.20, 0.18), 26)
+            rameau(p, c, 'bouleau', rng, [(0.74, 0.74, 0.42), (0.82, 0.80, 0.48), (0.66, 0.68, 0.40)], 42 * sur, 11, 11, 60, (0.24, 0.20, 0.18), 26)
         elif q == 2:
             rameau(p, c, 'pomme', rng, VERTS, 52 * sur, 10, 9, 62, devant=20)
         else:
-            rameau(p, c, 'erable', rng, [(0.56, 0.55, 0.30), (0.62, 0.58, 0.32), (0.50, 0.50, 0.28)], 74 * sur, 8, 6, 60, devant=12)
+            rameau(p, c, 'erable', rng, [(0.74, 0.64, 0.42), (0.82, 0.70, 0.46), (0.66, 0.58, 0.38)], 74 * sur, 8, 6, 60, devant=12)
     return _quatre(peindre)
 
 
@@ -546,6 +546,35 @@ def broussaille():
     return _quatre(peindre)
 
 
+def _brin(p, o, a, L, w, ton, plie=0.25):
+    """Une tige ronde qui ploie ; rend ses points et l'angle de son bout."""
+    pts, q, b = [o], np.asarray(o, float), a
+    for k in range(8):
+        b = b + plie * (1 if math.cos(a) > 0 else -1) / 8
+        q = q + np.array((math.cos(b), math.sin(b))) * L / 8
+        pts.append(q)
+    for k in range(8):
+        p.trait(pts[k], pts[k + 1], w * (1.1 - k / 9), np.asarray(ton) * (0.62 + 0.07 * k))
+    return pts, b
+
+
+def _lame(p, o, a, L, w, ton, plie=0.5):
+    """Un brin large, peint d'un contour effilé."""
+    pts, q, b = [np.asarray(o, float)], np.asarray(o, float), a
+    for k in range(9):
+        b = b + plie * (1 if math.cos(a) > 0 else -1) * (k / 9) / 4.5
+        q = q + np.array((math.cos(b), math.sin(b))) * L / 9
+        pts.append(q)
+    pts = np.array(pts)
+    d = np.gradient(pts, axis=0)
+    n = np.stack([-d[:, 1], d[:, 0]], 1)
+    n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
+    ww = w * np.linspace(1, 0.05, 10)[:, None] ** 0.7
+    p.poly(np.vstack([pts - n * ww, pts[::-1]]), np.asarray(ton) * 0.82)
+    p.poly(np.vstack([pts, (pts + n * ww)[::-1]]), np.asarray(ton) * 1.12)
+    return pts
+
+
 def fleurs():
     """Huit plantes des champs, quatre par rang, le pied en bas : fougère, bruyère, digitale, chardon ; marguerites, coquelicots, oyat, armérie.
     Chacune est peinte pour une carte large des trois quarts de sa hauteur, puis serrée dans sa case."""
@@ -553,35 +582,10 @@ def fleurs():
     G, S = 2048, 2
     toutes = np.zeros((1024, 1024, 4))
 
-    def brin(o, a, L, w, ton, plie=0.25):
-        pts, q, b = [o], np.asarray(o, float), a
-        for k in range(8):
-            b = b + plie * (1 if math.cos(a) > 0 else -1) / 8
-            q = q + np.array((math.cos(b), math.sin(b))) * L / 8
-            pts.append(q)
-        for k in range(8):
-            p.trait(pts[k], pts[k + 1], w * (1.1 - k / 9), np.asarray(ton) * (0.62 + 0.07 * k))
-        return pts, b
-
-    def lame(o, a, L, w, ton, plie=0.5):
-        """Un brin large, peint d'un contour effilé."""
-        pts, q, b = [np.asarray(o, float)], np.asarray(o, float), a
-        for k in range(9):
-            b = b + plie * (1 if math.cos(a) > 0 else -1) * (k / 9) / 4.5
-            q = q + np.array((math.cos(b), math.sin(b))) * L / 9
-            pts.append(q)
-        pts = np.array(pts)
-        d = np.gradient(pts, axis=0)
-        n = np.stack([-d[:, 1], d[:, 0]], 1)
-        n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
-        ww = w * np.linspace(1, 0.05, 10)[:, None] ** 0.7
-        p.poly(np.vstack([pts - n * ww, pts[::-1]]), np.asarray(ton) * 0.82)
-        p.poly(np.vstack([pts, (pts + n * ww)[::-1]]), np.asarray(ton) * 1.12)
-        return pts
-
     vert = [(0.38, 0.48, 0.22), (0.45, 0.55, 0.26), (0.32, 0.42, 0.21)]
     for q in range(8):
         p = Peintre(G * 3 // 8, G // 2)
+        brin, lame = (lambda *k, p=p: _brin(p, *k)), (lambda *k, p=p: _lame(p, *k))
         x0, y1, W, H = 8, G / 2 - 4, G * 3 / 8 - 16, G / 2 - 16
         cx = x0 + W / 2
         keep = lambda z: np.array((np.clip(z[0], x0 + 2, x0 + W - 2), np.clip(z[1], y1 - H, y1)))
@@ -785,7 +789,199 @@ def granit():
     return c, h, 0.024
 
 
-NATURE = ('chenaie', 'feuillu', 'aiguille', 'ecorce1', 'ecorce2', 'ecorce3', 'mousse', 'lierre', 'palmes', 'eventail', 'stipe', 'baies', 'broussaille', 'tapis', 'fleurs', 'schiste', 'granit')
+def moisson():
+    """Ce qui pousse haut et cache un homme, quatre par rang, le pied en bas ; une carte est deux fois plus haute que large.
+    Blé, seigle, orge, chanvre ; herbes des prés, molinie aux plumets sombres, fougère aigle, lin et bleuets."""
+    rng = np.random.default_rng(1561)
+    LW, LH = 1024, 2048
+    toutes = np.zeros((2048, 2048, 4))
+    ron = lambda z, r, plat=1.0, m=9, a=0.0: [z + r * np.array((math.cos(x + a), plat * math.sin(x + a))) for x in np.linspace(0, 6.28, m)[:-1]]
+    for q in range(8):
+        p = Peintre(LW, LH)
+        y1, W, H = LH - 6, LW - 24, LH - 40
+        cx = LW / 2
+        keep = lambda z: np.array((np.clip(z[0], 8, LW - 8), np.clip(z[1], 8, y1)))
+        d_ = lambda a: np.array((math.cos(a), math.sin(a)))
+
+        def epi(o, a, long, large, ton, barbe, barbes_ton, plie=0.25, n=11):
+            """Un épi : deux rangs de grains en chevron, leurs barbes ; il se courbe."""
+            pts, b = [np.asarray(o, float)], a
+            for _ in range(n):
+                b += plie / n * (1 if math.cos(a) >= 0 else -1)
+                pts.append(pts[-1] + d_(b) * long / n)
+            pts = np.array(pts)
+            for j in range(n):
+                d = pts[j + 1] - pts[j]
+                c = math.atan2(d[1], d[0])
+                g = math.sin(math.pi * min(0.18 + 0.78 * j / (n - 1), 1)) ** 0.6
+                for side in (-1, 1):
+                    m = c + side * 0.42
+                    z = pts[j] + d_(m + side * 1.0) * large * 0.32 * g
+                    tip = z + d_(m) * large * 1.15 * g
+                    nn = d_(m + math.pi / 2) * large * 0.30 * g
+                    if barbe:
+                        e = c + side * rng.uniform(0.10, 0.30)
+                        p.trait(tip, keep(tip + d_(e) * barbe * rng.uniform(0.75, 1.05)), 2.6, np.asarray(barbes_ton) * rng.uniform(0.85, 1.1))
+                    t = np.asarray(ton) * rng.uniform(0.88, 1.10)
+                    p.poly([keep(x) for x in (z, (z + tip) / 2 + nn, tip, (z + tip) / 2)], t * (1.12 if side * math.cos(c) < 0 or side < 0 else 0.96))
+                    p.poly([keep(x) for x in (z, (z + tip) / 2, tip, (z + tip) / 2 - nn)], t * (0.86 if side > 0 else 0.98))
+
+        if q in (0, 1, 2):
+            tige_, feuille_, grain, barbe_ = (((0.72, 0.59, 0.30), (0.66, 0.60, 0.31), (0.88, 0.69, 0.35), (0.90, 0.76, 0.46)), ((0.60, 0.59, 0.39), (0.55, 0.58, 0.38), (0.76, 0.69, 0.47), (0.82, 0.77, 0.58)),
+                                              ((0.67, 0.64, 0.35), (0.56, 0.61, 0.33), (0.80, 0.72, 0.40), (0.89, 0.81, 0.53)))[q]
+            for k in range(30):                                                                              # le fond : des tiges sans épi, à l'ombre
+                x = cx + rng.uniform(-0.40, 0.40) * W
+                _brin(p, (x, y1), math.radians(-90 + rng.uniform(-4, 4)), H * rng.uniform(0.45, 0.78), 9, np.asarray(tige_) * 0.66, 0.05)
+            n = 15
+            for k in rng.permutation(n):
+                f = (k + 0.5) / n * 2 - 1
+                x = cx + f * W * 0.36 + rng.normal(0, 12)
+                a = math.radians(-90 + rng.uniform(-4.5, 4.5) * (1 - 0.6 * abs(f)) - 2.5 * f)                       # près des bords, elles penchent vers le dedans
+                L = H * rng.uniform(0.70, 0.84)
+                for j in range(3):
+                    u = rng.uniform(0.18, 0.80)
+                    side = rng.choice((-1, 1))
+                    _lame(p, (x + math.cos(a) * L * u, y1 + math.sin(a) * L * u), math.radians(-90 + side * rng.uniform(16, 40)), H * rng.uniform(0.12, 0.22), 9, np.asarray(feuille_) * rng.uniform(0.75, 1.08), rng.uniform(1.2, 3.4))
+                pts, b = _brin(p, (x, y1), a, L, 11, np.asarray(tige_) * rng.uniform(0.90, 1.08) * 1.25, (0.06, 0.12, 0.10)[q])
+                long, large, barbe, plie = ((H * 0.105, 34, 26, 0.35), (H * 0.125, 27, 62, 0.75), (H * 0.085, 31, 150, 1.0))[q]
+                epi(pts[-1], b, long * rng.uniform(0.88, 1.1), large, grain, barbe, barbe_, plie * rng.uniform(0.5, 1.3), (11, 14, 10)[q])
+        elif q == 3:                                                                                    # chanvre : des mains de sept doigts, étagées
+            vert = [(0.30, 0.42, 0.20), (0.36, 0.49, 0.23), (0.26, 0.37, 0.19), (0.42, 0.53, 0.26)]
+
+            def main(o, a, r, ton):
+                for j in (-3, 3, -2, 2, -1, 1, 0):
+                    b = a + j * 0.36
+                    L = r * (1.0, 0.92, 0.72, 0.44)[abs(j)]
+                    nn = d_(b + math.pi / 2) * L * 0.085
+                    tip = o + d_(b) * L
+                    mid = o + d_(b) * L * 0.48
+                    p.poly([keep(x) for x in (o, mid - nn, tip, mid)], ton * 0.84)
+                    p.poly([keep(x) for x in (o, mid, tip, mid + nn)], ton * 1.14)
+
+            for k in rng.permutation(9):
+                f = (k + 0.5) / 9 * 2 - 1
+                x = cx + f * W * 0.36
+                top = H * rng.uniform(0.86, 0.98) * (1 - 0.10 * abs(f))
+                a = math.radians(-90 + 4 * f)
+                t = 0.62 + 0.45 * rng.random()
+                pts, _ = _brin(p, (x, y1), a, top * 0.96, 17, (0.50, 0.53, 0.33), 0.03)
+                pts = np.array(pts)
+                for j in range(26):
+                    u = 0.10 + 0.86 * j / 25
+                    i = min(int(u * 8), 7)
+                    o = pts[i] + (pts[i + 1] - pts[i]) * (u * 8 - i)
+                    side = -1 if j % 2 else 1
+                    c = math.radians(-90 + side * rng.uniform(38, 74))
+                    e = keep(o + d_(c) * W * 0.055 * (1.2 - u * 0.6))
+                    p.trait(o, e, 5, (0.44, 0.50, 0.28))
+                    main(e, c + side * rng.uniform(-0.1, 0.5), W * (0.150 - 0.055 * u) * rng.uniform(0.85, 1.15), np.asarray(vert[rng.integers(4)]) * t * rng.uniform(0.9, 1.15))
+                for j in range(20):                                                                          # la tête, serrée
+                    o = pts[-1] + rng.normal(0, 1, 2) * (W * 0.018, H * 0.018)
+                    main(keep(o), math.radians(-90 + rng.uniform(-60, 60)), W * 0.050 * rng.uniform(0.7, 1.2), np.asarray((0.50, 0.58, 0.30)) * rng.uniform(0.85, 1.15))
+        elif q == 4:                                                                                    # herbes des prés
+            vert = [(0.40, 0.49, 0.23), (0.48, 0.55, 0.27), (0.34, 0.43, 0.21), (0.56, 0.58, 0.32)]
+            for k in range(120):
+                t = k / 119
+                f = rng.uniform(-1, 1)
+                _lame(p, (cx + f * W * 0.25, y1), math.radians(-90 + 7 * f + rng.uniform(-6, 6)), H * rng.uniform(0.38, 0.80) * (1 - 0.18 * abs(f)), 9.5, np.asarray(vert[rng.integers(4)]) * (0.52 + 0.55 * t), rng.uniform(0.2, 1.5))
+            for k in range(17):
+                f = (k * 0.618 % 1) * 2 - 1
+                L = H * rng.uniform(0.74, 0.97) * (1 - 0.10 * abs(f))
+                sorte = k % 4
+                pts, b = _brin(p, (cx + f * W * 0.22, y1), math.radians(-90 + 5.5 * f), L, 6.5, (0.66, 0.62, 0.38), 0.10)
+                pts = np.array(pts)
+                at = lambda u: pts[min(int(u * 8), 7)] + (pts[min(int(u * 8), 7) + 1] - pts[min(int(u * 8), 7)]) * (u * 8 - min(int(u * 8), 7))
+                if sorte == 0:                                                                               # fléole : un cylindre serré
+                    for j in range(120):
+                        u = 0.86 + 0.14 * rng.random()
+                        p.poly(ron(keep(at(u) + rng.normal(0, 5.5, 2)), 4.2), np.asarray((0.70, 0.66, 0.44)) * rng.uniform(0.80, 1.12))
+                elif sorte == 1:                                                                             # dactyle : des paquets écartés
+                    for u, w in ((0.80, 40), (0.86, 30), (0.91, 24), (0.96, 18), (1.0, 14)):
+                        o = at(min(u, 0.999)) + d_(b + rng.choice((-1, 1)) * 1.0) * w * 0.9
+                        p.trait(at(min(u, 0.999)), o, 4, (0.62, 0.58, 0.36))
+                        for j in range(26):
+                            p.poly(ron(keep(o + rng.normal(0, w * 0.30, 2)), 5.0, 1.5), np.asarray((0.66, 0.60, 0.42)) * rng.uniform(0.80, 1.14))
+                elif sorte == 2:                                                                             # brome : des épillets qui pendent
+                    for j in range(16):
+                        u = 0.76 + 0.24 * j / 15
+                        o = at(min(u, 0.999))
+                        e = o + np.array((rng.choice((-1, 1)) * rng.uniform(18, 58), rng.uniform(6, 40)))
+                        p.trait(o, keep(e), 3, (0.64, 0.60, 0.38))
+                        p.poly([keep(x) for x in (e, e + (8, 16), e + (0, 46), e + (-8, 16))], np.asarray((0.76, 0.68, 0.44)) * rng.uniform(0.85, 1.12))
+                else:                                                                                        # oseille : un épi roux
+                    for j in range(120):
+                        u = 0.70 + 0.30 * rng.random() ** 0.8
+                        p.poly(ron(keep(at(min(u, 0.999)) + rng.normal(0, 13 * (1.25 - u), 2) * (2.4, 1)), 5.0), np.asarray((0.60, 0.33, 0.24)) * rng.uniform(0.80, 1.15))
+        elif q == 5:                                                                                    # molinie : une gerbe fine, des plumets sombres
+            for k in range(170):
+                t, f = k / 169, rng.uniform(-1, 1)
+                ton = np.asarray([(0.52, 0.54, 0.31), (0.60, 0.57, 0.35), (0.44, 0.49, 0.29), (0.68, 0.60, 0.38)][rng.integers(4)]) * (0.55 + 0.50 * t)
+                _lame(p, (cx + f * W * 0.13, y1), math.radians(-90 + 11 * f), H * rng.uniform(0.46, 0.80) * (1 - 0.26 * abs(f)), 6.5, ton, 1.0)
+            for k in range(22):
+                f = (k * 0.618 % 1) * 2 - 1
+                pts, b = _brin(p, (cx + f * W * 0.10, y1), math.radians(-90 + 8.5 * f), H * rng.uniform(0.72, 0.96) * (1 - 0.10 * abs(f)), 5.5, (0.72, 0.64, 0.42), 0.12)
+                pts = np.array(pts)
+                for j in range(100):
+                    u = 0.76 + 0.24 * rng.random()
+                    i = min(int(u * 8), 7)
+                    o = pts[i] + (pts[i + 1] - pts[i]) * (u * 8 - i)
+                    c = b + rng.normal(0, 0.55)
+                    g = 30 * (1.05 - abs(u - 0.86) * 4.5)
+                    p.trait(keep(o), keep(o + d_(c) * max(g, 6) * rng.uniform(0.5, 1.0)), 4.0, np.asarray([(0.42, 0.28, 0.34), (0.52, 0.38, 0.36), (0.34, 0.23, 0.30)][rng.integers(3)]) * rng.uniform(0.85, 1.15))
+        elif q == 6:                                                                                    # fougère aigle : des crosses, des ailes étagées
+            for k, (f, h) in enumerate(((-0.85, 0.62), (0.80, 0.70), (-0.40, 0.80), (0.45, 0.88), (0.0, 0.97))):
+                t = 0.60 + 0.11 * k
+                pts, b = _brin(p, (cx + f * W * 0.10, y1), math.radians(-90 + 9 * f), H * h, 15, (0.52, 0.45, 0.26), 0.10)
+                pts = np.array(pts)
+                for j in range(15):
+                    u = 0.30 + 0.69 * j / 14
+                    i = min(int(u * 8), 7)
+                    o = pts[i] + (pts[i + 1] - pts[i]) * (u * 8 - i)
+                    L = W * (0.36 - 0.10 * abs(f)) * math.sin(math.pi * min(0.30 + 0.66 * (1 - (u - 0.30) / 0.69), 1)) ** 0.9 * (1.05 - 0.72 * (u - 0.30) / 0.69)
+                    for side in (-1, 1):
+                        c = math.radians(-90 + side * (72 - 22 * (u - 0.3)))
+                        base = mix(np.array((0.36, 0.46, 0.21)), np.array((0.62, 0.47, 0.24)), np.float64(np.clip(rng.normal(0.18, 0.22), 0, 0.9))) * t * rng.uniform(0.88, 1.12)
+                        m = 17
+                        for g in range(m):
+                            v = (g + 1) / m
+                            o2 = o + d_(c + side * 0.20 * v) * L * v + np.array((0, 26 * v * v))
+                            l = L * 0.24 * min(1.0, 1.25 * (1.04 - v)) * min(1.0, 0.5 + v * 3)
+                            for s2 in (-1, 1):
+                                e = c + side * 0.2 * v + s2 * 1.12
+                                tip = o2 + d_(e) * l
+                                nn = d_(e + math.pi / 2) * L * 0.021
+                                p.poly([keep(x) for x in (o2 - nn, (o2 + tip) / 2 - nn, tip, (o2 + tip) / 2 + nn, o2 + nn)], base * (1.12 if s2 * side < 0 else 0.88))
+                            if g:
+                                p.trait(keep(prev), keep(o2), 5, base * 0.7)
+                            prev = o2
+        else:                                                                                           # lin et bleuets
+            vert = [(0.46, 0.53, 0.33), (0.40, 0.48, 0.30), (0.52, 0.57, 0.37)]
+            for k in range(70):
+                f = rng.uniform(-1, 1)
+                _lame(p, (cx + f * W * 0.26, y1), math.radians(-90 + 7 * f + rng.uniform(-6, 6)), H * rng.uniform(0.25, 0.62), 6.5, np.asarray(vert[rng.integers(3)]) * rng.uniform(0.55, 1.0), 0.5)
+            for k in range(30):
+                f = (k * 0.618 % 1) * 2 - 1
+                pts, b = _brin(p, (cx + f * W * 0.24, y1), math.radians(-90 + 5.5 * f), H * rng.uniform(0.56, 0.90) * (1 - 0.10 * abs(f)), 6, (0.50, 0.55, 0.34), 0.10)
+                z = keep(np.array(pts[-1]))
+                if k % 3:                                                                                    # lin : cinq pétales pâles
+                    r = 30 * rng.uniform(0.85, 1.1)
+                    pl = rng.uniform(0.5, 0.95)
+                    for j in range(5):
+                        c = j * 1.2566 + 0.3
+                        p.poly([keep(z + r * np.array((math.cos(c + e) * g, pl * math.sin(c + e) * g))) for e, g in ((0, 0.1), (-0.5, 0.75), (-0.28, 1.0), (0.28, 1.0), (0.5, 0.75))], np.asarray((0.50, 0.62, 0.86)) * rng.uniform(0.88, 1.10))
+                    p.poly(ron(z, 6), (0.92, 0.90, 0.70))
+                else:                                                                                        # bleuet : une couronne effrangée
+                    for j in range(22):
+                        c = j * 0.2856 + rng.normal(0, 0.08)
+                        e = z + 36 * np.array((math.cos(c), 0.72 * math.sin(c))) * rng.uniform(0.75, 1.0)
+                        p.trait(z, keep(e), 5.5, np.asarray((0.24, 0.33, 0.76)) * rng.uniform(0.85, 1.2))
+                    p.poly(ron(z, 11), (0.42, 0.26, 0.56))
+                    p.poly([keep(x) for x in (z + (-9, 6), z + (9, 6), z + (7, 34), z + (-7, 34))], (0.42, 0.47, 0.32))
+        toutes[(q // 4) * 1024:(q // 4 + 1) * 1024, (q % 4) * 512:(q % 4 + 1) * 512] = p.image((512, 1024))
+    return toutes, None, 0
+
+
+NATURE = ('chenaie', 'feuillu', 'aiguille', 'ecorce1', 'ecorce2', 'ecorce3', 'mousse', 'lierre', 'palmes', 'eventail', 'stipe', 'baies', 'broussaille', 'tapis', 'fleurs', 'schiste', 'granit', 'moisson')
 M.MAKERS.update({k: globals()[k] for k in NATURE})
 
 

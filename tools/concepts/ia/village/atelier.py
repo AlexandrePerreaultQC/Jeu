@@ -1068,6 +1068,7 @@ class Objet(Studio):
         super().__init__(nom)
         self.rng = np.random.default_rng(graine)
         self.arret = {}                                                                         # ce qu'un script veut dire à photo.gd
+        self.separees = False                                                                   # des parties posées loin l'une de l'autre : chacune son ombrage, à sa taille
 
     def partie(self, nom='corps'):
         return self.objects.setdefault(nom, Bag())
@@ -1102,6 +1103,8 @@ class Objet(Studio):
                 if mat in Ch.AIRY:
                     continue
                 for v, f, *_ in parts:
+                    if v[:, 1].max() < 0.03:                                                        # une feuille à plat sur le sol n'y fait pas d'ombre
+                        continue
                     a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
                     k = np.clip(np.ceil(np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2 / (0.35 * pas * pas)), 1, 6000).astype(int)
                     who = np.repeat(np.arange(len(f)), k)
@@ -1121,8 +1124,13 @@ class Objet(Studio):
 
     def finir(self, dossier, brouillon=False, cube=0.045, force=0.80, au_moins=0.22):
         lo, hi = self.boite()
-        cube = max(cube, float((hi - lo).max()) / 130) * (1.8 if brouillon else 1.0)
-        self.shade(cell=cube, strength=force, least=au_moins)
+        gros = lambda size: max(cube, float(size.max()) / 130) * (1.8 if brouillon else 1.0)
+        if self.separees:
+            for nom, bag in self.objects.items():
+                v = np.concatenate([q[0] for parts in bag.mats.values() for q in parts])
+                self.shade(cell=gros(np.ptp(v, axis=0)), strength=force, least=au_moins, only=[nom])
+        else:
+            self.shade(cell=gros(hi - lo), strength=force, least=au_moins)
         os.makedirs(dossier, exist_ok=True)
         plus = dict(boite=[[round(float(x), 3) for x in lo], [round(float(x), 3) for x in hi]], triangles=sum(b.triangles() for b in self.objects.values()),
                     ombre=self.ombre(os.path.join(dossier, self.name + '_ombre.png')))

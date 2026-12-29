@@ -284,14 +284,14 @@ def rameaux(bag, mat, pieds, sens, regard, tailles, cases, teintes, lumiere=None
 
 
 def feuiller(bag, mat, noeuds, parents, r, bulles, rng, teintes, cases=(0, 1, 2, 3), taille=(0.95, 1.30), par=2, mince=0.024, ciel=0.35, dehors=0.75, ouvert=0.55, spread=0.09, hue=0.03, courbe=0.0, garde=1.0,
-             moelle=0.7, large=1.0, grille=2, bas=-9.0, sortent=0.30):
+             moelle=0.7, large=1.0, grille=2, bas=-9.0, sortent=0.30, pose=(0.25, 0.60)):
     """Des rameaux au bout des branches minces. bulles : les touffes de la couronne (chaque carte s'éclaire du centre de la sienne)."""
     fin = np.ones(len(parents), bool)
     fin[parents[parents >= 0]] = False
     who = np.flatnonzero(((r < mince) | fin) & (noeuds[:, 1] > bas) & (rng.random(len(r)) < np.where(fin, 1.0, garde)) & (parents >= 0))
     who = np.repeat(who, par)
     base = noeuds[who]
-    return habiller(bag, mat, base, unit(base - noeuds[parents[who]]), bulles, rng, teintes, cases, taille, ciel, dehors, ouvert, spread, hue, courbe, moelle, large, grille, sortent)
+    return habiller(bag, mat, base, unit(base - noeuds[parents[who]]), bulles, rng, teintes, cases, taille, ciel, dehors, ouvert, spread, hue, courbe, moelle, large, grille, sortent, pose)
 
 
 def habiller(bag, mat, base, d, bulles, rng, teintes, cases=(0, 1, 2, 3), taille=(0.95, 1.30), ciel=0.35, dehors=0.75, ouvert=0.55, spread=0.09, hue=0.03, courbe=0.0, moelle=0.7, large=1.0, grille=2, sortent=0.30, pose=(0.25, 0.60)):
@@ -704,7 +704,7 @@ def plantes(bag, rng, points, case, haut, tint=(1, 1, 1), cartes_=2, large=0.75,
     for q in points:
         h = rng.uniform(*haut)
         a = rng.uniform(0, np.pi)
-        t = unit(UP + rng.normal(0, penche, 3) + (0 if vers_ is None else np.asarray(vers_, float)))
+        t = unit(UP + np.clip(rng.normal(0, penche, 3), -1.5 * penche, 1.5 * penche) + (0 if vers_ is None else np.asarray(vers_, float)))
         c = tints(rng, tint, spread, 0.02)
         k = int(cases[rng.integers(len(cases))])
         for j in range(cartes_):
@@ -771,3 +771,167 @@ def prism(bag, a, b, r, rng, tint=(0.62, 0.64, 0.68), mat='basalte', cap='roc', 
         g = g if np.cross(R[0][g[0, 1]] - R[0][g[0, 0]], R[0][g[0, 2]] - R[0][g[0, 0]]) @ m[:, 1] < 0 else g[:, ::-1]
         bag.boxed(cap, R[0], g, c * 0.85, 0.0, rng)
     return bag
+
+
+# --- Un arbre entier d'un seul coup --------------------------------------------------------------------------------------------------
+
+def arbre(b, rng, tronc, bulles, r0, ecorce, teinte_, feuille, vers_=(), n=420, pas=0.22, portee=1.2, tue=0.46, creux=0.35, bruit=0.30, inertie=0.5, biais=(0, 0.10, 0), fourche=0.45, mini=0.020,
+          fut=None, bosses=0.06, touffes=None, large_=1.0, **k):
+    """La charpente, l'écorce et les feuilles d'un arbre au pied (0, 0, 0). tronc : points ; bulles : ses touffes ; vers_ : (rang du point de départ sur le tronc, touffe, flèche)
+    pour les grosses branches, que la croissance prolonge ; feuille : (image, cases, teintes, tailles) ou rien ; fut : réglages du tronc. Rend les tiges posées et les nœuds."""
+    tronc = np.asarray(tronc, float)
+    tiges = [tronc]
+    for i, j, u in vers_:
+        o, c, a = tronc[i], np.asarray(bulles[j][0], float), np.asarray(bulles[j][1], float)
+        q = np.array([o, o + (c - o) * 0.40 + UP * u, o + (c - o) * 0.76 + UP * u * 0.4, c - UP * a[1] * 0.65])
+        tiges.append(spline(q + rng.normal(0, 0.06 * np.linalg.norm(c - o) ** 0.5, q.shape) * ((0,), (1,), (1,), (0.3,)), 14))
+    N_, P_ = pousser(rng, couronne(rng, bulles, n, creux), tiges, pas, portee, tue, biais, inertie, bruit)
+    r, _ = epaisseurs(P_, r0, fourche)
+    pose = bois(b, ecorce, N_, P_, r, rng, teinte_, mini, tronc={**dict(cotes=16, cannelures=((3, 0.08, 0.03), (6, 0.05, 0.02)), tour=0.6, bosses=0.04, evase=(0.45, 0.9)), **(fut or {})}, bosses=bosses)
+    if feuille:
+        mat, cases, teintes, tailles = feuille
+        feuiller(b, mat, N_, P_, r, touffes or bulles, rng, teintes, cases, tailles, large=large_, **k)
+    return pose, (N_, P_, r)
+
+
+def squelette(bag, mat, rng, ligne, rayons, tint, branches, fut=None, bosses=0.10, tordu=0.35, tombe=0.0, enfants=(5, 4, 3), etages=3, cotes=(15, 9, 7, 5, 4), bout=(0.16, 0.10), pas=9, vers_=(0, 0, 0)):
+    """Un arbre mort, sans une feuille : le tronc (ligne, rayons), puis chaque branche (rang sur le tronc, sens, longueur, rayon) et ses filles, en griffes qui s'affinent jusqu'à rien.
+    tordu : combien elles zigzaguent ; tombe : elles retombent ; vers_ : le vent qui les couche ; bout : part du rayon qui reste à leur pointe. Rend les tiges, comme bois."""
+    ligne, rayons = np.asarray(ligne, float), np.asarray(rayons, float)
+    pose = [(ligne, rayons, *tige(bag, mat, ligne, rayons, cotes[0], tint, rng, **{**dict(cannelures=((3, 0.10, 0.05), (6, 0.06, 0.03)), tour=1.0, bosses=0.05, evase=(0.5, 0.8)), **(fut or {})}))]
+
+    def pousse(o, fil, d, L, r, etage, R):
+        d, q = unit(np.asarray(d, float)), np.asarray(o, float)
+        cote = unit(d - fil * (d @ fil) + 1e-6)
+        p = [q - fil * r * 1.2 + cote * R * 0.25, q + cote * R * 0.62, q + cote * R * 1.05 + d * r * 0.5]                          # elle sort peu à peu du bois qui la porte
+        q = p[-1]
+        k = max(4, pas - 2 * etage)
+        e = unit(rng.normal(size=3))
+        for i in range(k):
+            e = unit(e * 0.35 + rng.normal(size=3))                                                    # un coude, puis un autre
+            d = unit(d + e * tordu * rng.uniform(0.5, 1.2) + UP * (0.10 - tombe) * (1 + 0.6 * i / k) + np.asarray(vers_, float))
+            q = q + d * L / k
+            p.append(q)
+        p = np.array(p)
+        t = np.linspace(0, 1, len(p) - 1)
+        rr = r * (1 - t * (1 - bout[min(etage, 1)])) ** 0.85
+        rr = np.concatenate([[r * 0.80], rr])
+        rr[1] *= 1.22
+        rr[2] *= 1.10
+        big = r
+        n = cotes[int(np.searchsorted((-0.14, -0.06, -0.030, -0.014), -big)) if big < 0.14 else 1]
+        pose.append((p, rr, *tige(bag, mat, p, rr, n, tints(rng, tint, 0.03, 0.008), rng, bosses=bosses if r > 0.03 else 0.0, bout=False)))
+        if etage < etages:
+            m, side = enfants[min(etage - 1, len(enfants) - 1)], rng.uniform(0, 6.28)
+            for i, u in enumerate(np.linspace(0.30, 0.93, m)):
+                x = 2 + u * (len(p) - 3)
+                j = int(x)
+                a = p[j] + (p[min(j + 1, len(p) - 1)] - p[j]) * (x - j)
+                f = unit(p[min(j + 1, len(p) - 1)] - p[max(j - 1, 0)])
+                w = unit(np.cross(f, (0.31, 0.2, 0.93)))
+                ang = side + i * 2.4 + rng.normal(0, 0.3)
+                out = w * math.cos(ang) + np.cross(f, w) * math.sin(ang)
+                g = rng.uniform(0.65, 1.0)
+                pousse(a, f, f * (1 - 0.35 * g) + out * g + UP * 0.12, L * rng.uniform(0.36, 0.60) * (1.15 - 0.45 * u), float(np.interp(x, np.arange(len(p)), rr)) * rng.uniform(0.55, 0.75), etage + 1, float(np.interp(x, np.arange(len(p)), rr)))
+
+    for i, d, L, r in branches:
+        fil = unit(ligne[min(i + 1, len(ligne) - 1)] - ligne[max(i - 1, 0)])
+        pousse(ligne[i], fil, d, L, r, 1, float(rayons[i]) if i < len(ligne) - 1 else float(rayons[i]) * 0.5)
+    return pose
+
+
+def nid(bag, rng, at, r=0.62, haut=0.34, n=120):
+    """Un grand nid de branches (balbuzard) : des bâtons en couronne, une litière d'herbes, deux œufs."""
+    at = np.asarray(at, float)
+    for k in range(n):
+        a, u = rng.uniform(0, 6.28), rng.random()
+        rr = r * (0.62 + 0.42 * u + rng.normal(0, 0.05))
+        c = at + np.array((math.cos(a) * rr, haut * (0.05 + u * 0.95) * rng.uniform(0.75, 1.1), math.sin(a) * rr))
+        d = unit(np.array((-math.sin(a), rng.normal(0, 0.20), math.cos(a))) + 0.35 * rng.normal(size=3) * (1, 0.35, 1))
+        L = rng.uniform(0.22, 0.46) * r / 0.62
+        ww = rng.uniform(0.007, 0.016)
+        tige(bag, 'bois' if rng.random() < 0.55 else 'ecorce1', [c - d * L, c + rng.normal(0, 0.02, 3), c + d * L], (ww * 0.8, ww, ww * 0.4), 4, tints(rng, (0.86, 0.80, 0.72), 0.16), rng, bout=False)
+    boule(bag, 'paille', at + UP * haut * 0.40, r * 0.80, (0.80, 0.76, 0.62), 14, 6, 0.30)
+    for s in (-1, 1):
+        boule(bag, 'lisse', at + (s * 0.07, haut * 0.40 + r * 0.24, 0.03 * s), 0.055, (0.92, 0.88, 0.78), 9, 6, 1.25)
+    return bag
+
+
+def cavite(bag, ligne, rng, t, vers_, haut, large, mat='ecorce1', tint=(0.7, 0.7, 0.72), noir=(0.05, 0.045, 0.045)):
+    """Un trou dans un tronc (ligne : ce que rend bois) : un bourrelet d'écorce autour, le noir dedans, plaqué sur la peau. t : où, en part de la longueur ; haut, large : m."""
+    P, N = ligne[2], ligne[3]
+    m, k = P.shape[0], P.shape[1] - 1
+    s = lengths(ligne[0])
+    row = lambda y: np.interp(np.clip(y, 0, s[-1]), s, np.arange(m))
+    y0 = t * s[-1]
+    mid = int((N[int(row(y0)), :k] @ unit(np.asarray(vers_, float))).argmax())
+    tour = np.linalg.norm(np.diff(P[int(round(float(row(y0))))], axis=0), axis=1).sum()
+    a = np.linspace(0, 2 * np.pi, 23)
+    jeu = 1 + 0.10 * np.sin(a * 2 + rng.uniform(0, 6)) + 0.06 * np.sin(a * 3 + rng.uniform(0, 6))
+    get = lambda G, i, j: np.stack([ndimage.map_coordinates(np.concatenate([G[:, :k]] * 3, 1)[..., q], (np.clip(i, 0, m - 1), j + k), order=1) for q in range(3)], -1)
+
+    def anneau_(f):
+        i = row(y0 + np.sin(a) * jeu * haut / 2 * f)
+        j = mid + np.cos(a) * jeu * (0.78 + 0.22 * np.cos(a + 1.57)) * large / 2 * f / tour * k                  # plus étroit en haut
+        return get(P, i, j), unit(get(N, i, j))
+
+    w = min(haut, large) * 0.17
+    lisse_ = lambda q: q                                                                                            # la peau du tronc, telle quelle
+    ring, nn = anneau_(1.0)
+    tige(bag, mat, ring + nn * w * 0.20, w * (1 + 0.25 * np.sin(a * 3 + 1)), 8, tint, rng, bout=False)
+    V, NN, C, F = [], [], [], []
+    for q, (f, c) in enumerate(((1.0, np.asarray(tint) * 0.40), (0.80, np.asarray(tint) * 0.14), (0.45, np.asarray(noir)), (0.0, np.asarray(noir)))):
+        p, n_ = anneau_(f)
+        V.append(lisse_(p) + n_ * (0.010 + 0.012 * (1 - f) + w * 0.10))
+        NN.append(n_)
+        C.append(np.broadcast_to(np.clip(c, 0, 1), p.shape))
+        if q:
+            o = (q - 1) * len(a)
+            F += [(o + i, o + i + 1, o + len(a) + i + 1) for i in range(len(a) - 1)] + [(o + i, o + len(a) + i + 1, o + len(a) + i) for i in range(len(a) - 1)]
+    V, NN, C, F = np.vstack(V), np.vstack(NN), np.vstack(C), np.array(F)
+    if np.cross(V[F[0, 1]] - V[F[0, 0]], V[F[0, 2]] - V[F[0, 0]]) @ NN[0] < 0:
+        F = F[:, ::-1]
+    return bag.add(mat, V, F, V[:, :2], C, NN)
+
+
+def polypores(bag, ligne, rng, n, t0, t1, vers_, r=(0.06, 0.14), tint=(0.62, 0.44, 0.28)):
+    """Des champignons en console, étagés sur un tronc."""
+    P, N = ligne[2], ligne[3]
+    m, k = P.shape[0], P.shape[1] - 1
+    for t in np.sort(rng.uniform(t0, t1, n)):
+        i = int(t * (m - 1))
+        j = int((N[i, :k] @ unit(np.asarray(vers_, float) + rng.normal(0, 0.35, 3))).argmax())
+        o, d = P[i, j], unit(N[i, j] * (1, 0, 1))
+        q = rng.uniform(*r)
+        c = tints(rng, tint, 0.10)
+        boule(bag, 'lisse', o + d * q * 0.35, q, mix(c, (0.90, 0.84, 0.72), 0.35), 13, 6, 0.32, unit(UP + d * 0.10), c * 0.86)
+        boule(bag, 'lisse', o + d * q * 0.38 - UP * q * 0.10, q * 1.02, (0.93, 0.88, 0.78), 11, 4, 0.18, unit(UP + d * 0.10))
+
+
+def gui(bag, rng, at, r=0.32, tint=(0.96, 1.0, 0.62)):
+    """Une boule de gui."""
+    bulles = [(np.asarray(at, float), (r, r * 0.92, r))]
+    return buissonner(bag, 'feuillu', rng, bulles, 26, (tint,), (0,), (r * 0.95, r * 1.35), 0.55, sol=0.0, ouvert=0.9, sortent=0.6)
+
+
+def fruits(bag, rng, noeuds, bulles, n, r=0.055, teintes=((0.78, 0.16, 0.12), (0.86, 0.36, 0.16)), bas=1.4, sors=(0.14, 0.26), queue=0.05, dessous=(0.80, 0.62, 0.26), ecart=0.20):
+    """Des pommes, pendues aux brindilles du bord des touffes (noeuds : ce que rend arbre) ; dessous : la teinte de leur ventre."""
+    N_, _, rr = noeuds
+    C, A = np.array([b[0] for b in bulles], float), np.array([b[1] for b in bulles], float)
+    rel = (N_[:, None] - C[None]) / A[None]
+    near = np.linalg.norm(rel, axis=2).argmin(1)
+    out = (N_ - C[near]) / A[near]
+    ok = np.flatnonzero((rr < 0.05) & (N_[:, 1] > bas) & (np.linalg.norm(out, axis=1) > 0.55) & (out[:, 1] < 0.60))
+    pris = []
+    for i in rng.permutation(ok):
+        q = N_[i] + unit(out[i] * (1, 0.6, 1)) * rng.uniform(*sors) - UP * (queue + r)
+        if len(pris) >= n:
+            break
+        if any(np.linalg.norm(q - x) < ecart * rng.uniform(0.4, 1.0) for x in pris):
+            continue
+        pris.append(q)
+        c = tints(rng, teintes[rng.integers(len(teintes))], 0.12, 0.03)
+        k = r * rng.uniform(0.85, 1.12)
+        boule(bag, 'glacis', q, k, mix(np.asarray(dessous, float), c, rng.uniform(0.35, 0.9)), 9, 6, 0.92, UP, c)
+        tube(bag, 'bois', np.array((q + UP * k * 0.8, q + UP * (k * 0.8 + queue))), 0.005, 4, tint=(0.6, 0.5, 0.4))
+    return pris
