@@ -1,0 +1,249 @@
+extends SceneTree
+## Photos d'objets proposés (armes, boucliers, butin), avec le nuanceur et la lumière du jeu : lit les .glb et leurs
+## images sans rien importer ni changer dans le jeu. Une seule partie de Godot fait toutes les photos d'un plan.
+##   xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path <jeu> \
+##     -s tools/concepts/ia/armes/photo.gd -- plan.json
+## Plan : {"photos": [ {…}, … ]}. Une photo d'objet sur fond transparent :
+##   {"out", "glb", "png", "piece", "size": [l, h], "pose": "plat|profil|debout", "turn": [tangage, lacet, roulis],
+##    "look": [x, y, z] (point regardé, repère de l'objet), "half": demi-hauteur de l'image (m), "nuit": 0|1}
+## Dans la main d'un joueur du jeu, avec ses gestes à lui :
+##   {"out", "glb", "png", "piece", "main": "dagger" (clé de rules.gd) ou "bouclier": 1..3, "armure": 0..3, "qui": numéro du joueur (sa tenue),
+##    "cap": degrés, "geste": "repos|marche|coup|bande", "instant": images après le coup, "look": [x, y, z], "half"}
+## Sans "glb" : l'objet tel qu'il est dans le jeu ("jeu": clé de rules.gd, ou "decor": pièce, "image": sa peinture).
+
+const Body := preload("res://src/view/body_parts.gd")
+const LootView := preload("res://src/view/loot_view.gd")
+const BodyShader := preload("res://shaders/body.gdshader")
+const Glow := preload("res://src/view/breed_looks.gd")
+const Fighter := preload("res://src/view/fighter_view.gd")
+const FOV := 18.0
+const ZONES := {"metal": 7.0, "lueur": 8.0} ## comme graver.gd : par le début du nom de la matière
+## Le soleil et l'ombre des portraits du jeu ; la caméra regarde ici vers -z.
+const DAY := {"ambient": 0.62, "tint": Color(0.68, 0.74, 0.86), "sun": 0.9, "color": Color.WHITE}
+const NIGHT := {"ambient": 0.17, "tint": Color(0.50, 0.62, 0.88), "sun": 0.12, "color": Color(0.62, 0.74, 1.0)}
+const SCENE := {"day": Color(0.56, 0.68, 0.76), "night": Color(0.045, 0.06, 0.085), "grass": Color(0.45, 0.55, 0.33), "dark": Color(0.30, 0.31, 0.33)}
+## Objet couché pointe vers -z : vu à plat (son dos +y vers nous) ou de profil (son côté +x vers nous), pointe à droite.
+const POSES := {"plat": [Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)], "profil": [Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)],
+		"debout": [Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)], "dos": [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)]}
+
+var _vp := SubViewport.new()
+var _env := Environment.new()
+var _sun := DirectionalLight3D.new()
+var _cam := Camera3D.new()
+var _ground := MeshInstance3D.new()
+var _grass := StandardMaterial3D.new()
+var _known := {}          ## « glb » -> {pièce: maille}
+var _actors := {}         ## « qui:armure:arme:bouclier » -> [acteur, fiche]
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _run() -> void:
+	Glow.dark = 0.0
+	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
+	_vp.own_world_3d = true
+	_vp.msaa_3d = Viewport.MSAA_4X
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(_vp)
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_max_distance = 12.0
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_vp.add_child(_sun)
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	var world := WorldEnvironment.new()
+	world.environment = _env
+	_vp.add_child(world)
+	_cam.fov = FOV
+	_vp.add_child(_cam)
+	_cam.current = true
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(80, 80)
+	plane.material = _grass
+	_ground.mesh = plane
+	_vp.add_child(_ground)
+	for shot: Dictionary in plan.photos:
+		_vp.size = Vector2i(int(shot.size[0]), int(shot.size[1]))
+		var night: bool = shot.get("nuit", 0) > 0
+		var mood := NIGHT if night else DAY
+		_env.ambient_light_color = mood.tint
+		_env.ambient_light_energy = mood.ambient
+		_sun.light_energy = mood.sun
+		_sun.light_color = mood.color
+		if shot.has("main") or shot.has("bouclier"):
+			await _in_hand(shot, night)
+		else:
+			await _alone(shot)
+	quit()
+
+
+func _alone(shot: Dictionary) -> void:
+	_vp.transparent_bg = true
+	_env.background_mode = Environment.BG_CLEAR_COLOR
+	_ground.visible = false
+	for other: String in _actors:
+		_actors[other][0].visible = false
+	_sun.rotation_degrees = Vector3(-42, -35, 0)
+	var node := MeshInstance3D.new()
+	node.mesh = _mesh(shot)
+	if shot.has("jeu"):
+		node.material_override = null
+	var pose: Array = POSES[shot.get("pose", "plat")]
+	var turn: Array = shot.get("turn", [0, 0, 0])
+	var stand := Basis(pose[0], pose[1], pose[2])
+	var spin := Basis.from_euler(Vector3(deg_to_rad(turn[0]), deg_to_rad(turn[1]), deg_to_rad(turn[2])))
+	node.basis = spin * stand
+	_vp.add_child(node)
+	var look: Array = shot.get("look", [])
+	var half: float = shot.get("half", 0.0)
+	var target := Vector3.ZERO
+	if look.is_empty():
+		var box := Transform3D(node.basis) * node.mesh.get_aabb()
+		target = box.get_center()
+		half = maxf(box.size.y, box.size.x * shot.size[1] / shot.size[0]) * 0.5 * float(shot.get("marge", 1.06))
+	else:
+		target = node.basis * Vector3(look[0], look[1], look[2])
+	_cam.far = 200.0
+	_cam.look_at_from_position(target + Vector3(0, 0, half / tan(deg_to_rad(FOV) / 2.0)), target)
+	await _snap(shot.out)
+	node.queue_free()
+
+
+func _in_hand(shot: Dictionary, night: bool) -> void:
+	_vp.transparent_bg = false
+	_env.background_mode = Environment.BG_COLOR
+	_env.background_color = SCENE.night if night else SCENE.day
+	_grass.albedo_color = SCENE.dark if night else SCENE.grass
+	_ground.visible = true
+	_sun.rotation_degrees = Vector3(-42, 215, 0)
+	var weapon: String = shot.get("main", "sword")
+	var shield := int(shot.get("bouclier", 0))
+	var who := int(shot.get("qui", 3))
+	var key := "%d:%d:%s:%d" % [who, int(shot.get("armure", 1)), weapon, shield]
+	for other: String in _actors:
+		_actors[other][0].visible = other == key
+	if not _actors.has(key):
+		var made: Node3D = Fighter.new()
+		_vp.add_child(made)
+		var card := {"id": who, "kind": "", "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0, "health": 1.0,
+				"armor": int(shot.get("armure", 1)), "shield": shield, "weapon": weapon}
+		made.setup(card)
+		_actors[key] = [made, card]
+	var actor: Node3D = _actors[key][0]
+	var info: Dictionary = _actors[key][1]
+	var mesh := _mesh(shot) if shot.has("glb") else null
+	info.heading = deg_to_rad(float(shot.get("cap", -40)))
+	info.speed = 0.0
+	info.erase("draw")
+	actor.rotation.y = info.heading
+	RenderingServer.render_loop_enabled = false
+	await _settle(actor, info, mesh, shot, 45)
+	match String(shot.get("geste", "repos")):
+		"marche":
+			info.speed = 3.4
+			await _settle(actor, info, mesh, shot, int(shot.get("instant", 26)))
+		"coup":
+			actor.play_attack(info.weapon)
+			await _settle(actor, info, mesh, shot, int(shot.get("instant", 11)))
+		"bande":
+			info.draw = 5.0
+			await _settle(actor, info, mesh, shot, 40)
+	var look: Array = shot.get("look", [0, 0.95, 0])
+	var target := Basis(Vector3.UP, info.heading) * Vector3(look[0], look[1], look[2]) if shot.get("suit", 1) > 0 else Vector3(look[0], look[1], look[2])
+	var dist := float(shot.get("half", 1.0)) / tan(deg_to_rad(FOV) / 2.0)
+	_cam.look_at_from_position(target + Vector3(0, dist * float(shot.get("plongee", 0.10)), -dist), target)
+	RenderingServer.render_loop_enabled = true
+	await _settle(actor, info, mesh, shot, 2)
+	await _snap(shot.out)
+
+
+## Le jeu remet sa propre arme à chaque image : on repose la nôtre par-dessus.
+func _settle(actor: Node3D, info: Dictionary, mesh: Mesh, shot: Dictionary, frames: int) -> void:
+	for k in frames:
+		actor.apply(info)
+		for label: Label3D in actor.find_children("*", "Label3D", true, false):
+			label.visible = false
+		if mesh != null and shot.has("main") and not shot.has("portebouclier"):
+			if shot.main == "bow":
+				_bow(actor, mesh)
+			else:
+				actor._weapon_node.mesh = mesh
+				actor._weapon_node.material_override = null
+		elif mesh != null:
+			actor._shield.mesh = mesh
+			actor._shield.material_override = null
+		await process_frame
+
+
+## L'arc du jeu refait sa corde à chaque image : on cache le sien, on garde sa corde.
+func _bow(actor: Node3D, mesh: Mesh) -> void:
+	var hand: MeshInstance3D = actor._weapon_node
+	hand.layers = 0
+	hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var drawn: Mesh = LootView.weapon_mesh("bow", actor.anim.string_pull())
+	var string := ArrayMesh.new()
+	string.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, drawn.surface_get_arrays(1))
+	var thread := StandardMaterial3D.new()
+	thread.albedo_color = Color(0.40, 0.35, 0.27)
+	string.surface_set_material(0, thread)
+	_child(hand, "Arc").mesh = mesh
+	_child(hand, "Corde").mesh = string
+
+
+func _child(parent: Node3D, name: String) -> MeshInstance3D:
+	var node: MeshInstance3D = parent.get_node_or_null(name)
+	if node == null:
+		node = MeshInstance3D.new()
+		node.name = name
+		parent.add_child(node)
+	return node
+
+
+func _snap(path: String) -> void:
+	for k in 2:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	_vp.get_texture().get_image().save_png(path)
+
+
+## La maille demandée : une proposition (glb et png), ou ce que le jeu montre aujourd'hui.
+func _mesh(shot: Dictionary) -> Mesh:
+	if shot.has("jeu"):
+		return LootView.weapon_mesh(shot.jeu)
+	if not _known.has(shot.glb):
+		_known[shot.glb] = _load(shot.glb, shot.png)
+	var pieces: Dictionary = _known[shot.glb]
+	return pieces[shot.piece] if shot.has("piece") else pieces.values()[0]
+
+
+## Les pièces du .glb, chaque sommet marqué de la zone de sa matière comme dans le jeu.
+func _load(path: String, picture: String) -> Dictionary:
+	var image := Image.load_from_file(picture)
+	image.generate_mipmaps()
+	var paint := ShaderMaterial.new()
+	paint.shader = BodyShader
+	paint.set_shader_parameter("skin", ImageTexture.create_from_image(image))
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	doc.append_from_file(path, state)
+	var scene := doc.generate_scene(state)
+	var out := {}
+	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		var mesh := ArrayMesh.new()
+		for s in node.mesh.get_surface_count():
+			var arrays: Array = node.mesh.surface_get_arrays(s)
+			var zone := 0.0
+			for start: String in ZONES:
+				if node.mesh.surface_get_material(s).resource_name.begins_with(start):
+					zone = ZONES[start] / 8.0
+			var colors := PackedColorArray()
+			colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
+			colors.fill(Color(zone, 0, 0))
+			arrays[Mesh.ARRAY_COLOR] = colors
+			arrays[Mesh.ARRAY_TANGENT] = null
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.surface_set_material(s, paint)
+		out[String(node.name)] = mesh
+	scene.free()
+	return out

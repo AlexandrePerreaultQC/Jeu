@@ -108,6 +108,23 @@ Comparer toujours les deux versions en gros plan (`photos.gd`) : la version du j
 
 Une personne pèse environ 340 Ko à télécharger, image et armes comprises. De près elle compte 20 000 à 40 000 triangles avec ses armes, à 10 m moitié moins, de 20 à 45 m 5 000 à 13 000, plus loin 2 500 à 8 000 ; son image de 768 points prend 3 Mo dans la carte graphique ; les affichages légers la réduisent de moitié (`people_pictures` dans `display_settings.gd`).
 
+## Armes et objets proposés (51 et suivants)
+
+Le reste de ce que le jeu montre, refait élément par élément, trois choix chacun. Rien n'entre dans le jeu avant
+le choix d'Alexandre. Tout est dans `tools/concepts/ia/armes/` :
+
+- `forge.py` : l'établi (lames, manches, tôles découpées, ligatures, cordages) et les recettes de matières (acier
+  corroyé, laiton, os, vert-de-gris, cuir, bois) ; `dessin.py` : entrelacs, runes et rinceaux tracés à plat.
+- `eNN_nom.py <dossier> [choix] [brouillon]` : un script par élément. Il écrit `NN-k.glb` et `NN-k.png` (environ
+  35 s par choix ; `brouillon` : 6 s, image de 1024). Il faut un Python avec `bpy numpy scipy pillow numba`.
+- `planche.py <eNN_nom> <modèles> <planches>` : photographie les choix avec le moteur du jeu (`photo.gd`), seuls puis
+  dans la main d'un joueur, et monte la planche ; `groupe.py` : une vue d'ensemble de plusieurs éléments.
+- Trois familles, pour pouvoir prendre un ensemble complet ou mélanger : `.1` « Fer des brumes », `.2` « Guilde des
+  hauts bourgs », `.3` « Os, corne et mer ».
+- Mêmes repères et mêmes tailles que les pièces de `assets/` : poignée à l'origine, pointe vers `-z`, mains aux mêmes
+  places. Un modèle choisi remplace donc sa pièce sans toucher aux gestes. Tout est dans le maillage et l'image,
+  rien dans un nuanceur : il sert aussi dans Unreal.
+
 ## Le poids des pièces
 
 Le zip Mac approche la limite de GitHub (104,8 Mo). `graver.gd` range donc chaque pièce tassée (`src/view/packed_mesh.gd`) : deux fois moins lourde que la ressource ordinaire, à moins d'un millimètre près. Le jeu les déplie toutes derrière l'écran de chargement, sur tous les cœurs (`Body.prepare()`). Les images des races, des trolls et des boss sont en WebP (`Decor.pack_picture`).
