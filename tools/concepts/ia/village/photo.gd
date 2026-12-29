@@ -1,0 +1,360 @@
+extends "res://tools/concepts/ia/lieux/lieux.gd"
+## Photos du décor de village proposé, avec les matières et les lumières du jeu ; rien n'est importé ni changé dans le jeu.
+## Une seule partie de Godot fait toutes les photos d'un plan :
+##   xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path <jeu> \
+##     -s tools/concepts/ia/village/photo.gd -- plan.json
+## Plan : {"cour": dossier de cour.py, "images": dossier des matières, "photos": [ {…}, … ]}. Une photo :
+##   "out", "size": [l, h] ; "nuit": 1 : la nuit, lanternes allumées ;
+##   ce qu'on voit : "modele": NN-k.json d'atelier.py (devant vers +z, posé sur y = 0), "sans": [parties à taire], "ouvre": {partie: [x, y, z, tangage, cap, roulis]} ;
+##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ; "avec": [[clé ou .json, x, y, z, cap], …] : d'autres choses à côté ;
+##   d'où : "cap" (degrés, 0 : de face, 90 : de son côté droit), "plongee" (degrés vers le bas), "look": [x, y, z], "half" : demi-hauteur de l'image (m) ;
+##     sans « look », la photo se cadre toute seule sur l'objet, avec "marge" ;
+##   "scene": 1 : dans un coin de cour, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
+
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const HomeMesh := preload("res://src/world/home_mesh.gd")
+const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const BuiltShader := preload("res://shaders/built.gdshader")
+const Decor := preload("res://src/view/decor.gd")
+const Surface := preload("res://src/view/surface_settings.gd")
+## La lumière du jeu en plein jour et la nuit (sky_3d : MOMENTS).
+const DAY := {"ambient": Color(0.600, 0.700, 0.755), "energy": 0.62, "sun": Color(0.970, 0.918, 0.810), "force": 1.02, "rim": 0.26}
+const NIGHT := {"ambient": Color(0.322, 0.408, 0.620), "energy": 0.34, "sun": Color(0.651, 0.769, 0.933), "force": 0.22, "rim": 0.10}
+const GROUND := """
+shader_type spatial;
+uniform sampler2D dirt : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D dirt_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 haze : source_color;
+varying vec2 p;
+void vertex() {
+	p = VERTEX.xz;
+}
+void fragment() {
+	float a = atan(p.y, p.x);
+	float r = length(vec2(p.x * 0.80, p.y)) + 0.30 * sin(a * 3.0 + 1.3) + 0.16 * sin(a * 7.0 + 0.4) + 0.08 * sin(p.x * 5.1 + p.y * 3.3);
+	float k = clamp((r - 1.9) / 0.75, 0.0, 1.0);
+	vec3 d = texture(dirt, p / 1.7).rgb;
+	vec3 g = texture(grass, p / 1.5).rgb;
+	float bite = smoothstep(0.15, 0.85, k + (dot(g, vec3(0.33)) - dot(d, vec3(0.33))) * 0.9);
+	float patches = 0.88 + 0.12 * sin(p.x * 1.3 + 0.7) * sin(p.y * 1.7 + 2.0);
+	ALBEDO = mix(d * vec3(0.86, 0.82, 0.77), g * vec3(0.62, 0.70, 0.58), bite) * patches;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.1;
+	NORMAL_MAP = mix(texture(dirt_n, p / 1.7).xyz, texture(grass_n, p / 1.5).xyz, bite);
+	float far = smoothstep(4.0, 17.0, length(p));
+	ALBEDO *= 1.0 - far;
+	EMISSION = haze * far;
+}
+"""
+const LENS := 18.0
+
+var _shared := {}      ## images, matières et mailles déjà lues
+var _stay: Array = []  ## ce qui reste d'une photo à l'autre
+var _env := Environment.new()
+var _sun := DirectionalLight3D.new()
+var _rim := DirectionalLight3D.new()
+var _yard: Array[Node3D] = []
+var _haze: ShaderMaterial
+var _back: StandardMaterial3D
+var _plan_of := {}     ## tout le plan
+var _view: Dictionary
+
+
+func _run() -> void:
+	await process_frame
+	_plan_of = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
+	RenderingServer.render_loop_enabled = false
+	_vp = SubViewport.new()
+	_vp.own_world_3d = true
+	_vp.msaa_3d = Viewport.MSAA_4X
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(_vp)
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var world := WorldEnvironment.new()
+	world.environment = _env
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun.directional_shadow_max_distance = 40.0
+	_sun.shadow_blur = 1.4
+	_rim.light_color = Color(0.72, 0.84, 1.0)
+	_cam = Camera3D.new()
+	_cam.near = 0.2
+	_cam.far = 400.0
+	for node: Node in [world, _sun, _rim, _cam]:
+		_vp.add_child(node)
+	_cam.make_current()
+	_set_yard()
+	_stay = _vp.get_children()
+	for shot: Dictionary in _plan_of.photos:
+		await _photo(shot)
+	quit()
+
+
+func _photo(shot: Dictionary) -> void:
+	for node in _vp.get_children():
+		if not node in _stay:
+			node.free()
+	_night.clear()
+	_lamps.clear()
+	_smokes.clear()
+	_glows.clear()
+	_view = shot
+	var scene: bool = shot.get("scene", 0) > 0
+	var night: float = shot.get("nuit", 0)
+	_vp.size = Vector2i(int(shot.size[0]), int(shot.size[1]))
+	_vp.transparent_bg = not scene
+	_env.background_mode = Environment.BG_COLOR if scene else Environment.BG_CLEAR_COLOR
+	for node in _yard:
+		node.visible = scene
+	var shown: Array[MeshInstance3D] = []
+	if shot.has("modele"):
+		shown = _model(shot.modele, Transform3D.IDENTITY, shot.get("sans", []), shot.get("ouvre", {}), not scene and not shot.has("nu") or scene)
+	elif shot.has("decor"):
+		shown = [_today(shot.decor, Transform3D.IDENTITY, float(shot.get("teinte", 0.3)))]
+	for more: Array in shot.get("avec", []):
+		var place := Transform3D(Basis(Vector3.UP, deg_to_rad(more[4])), Vector3(more[1], more[2], more[3]))
+		if String(more[0]).ends_with(".json"):
+			shown.append_array(_model(more[0], place, [], {}, true))
+		else:
+			shown.append(_today(more[0], place, 0.3))
+	var turned := Basis(Vector3.UP, deg_to_rad(float(shot.get("cap", 25)))) * Basis(Vector3.RIGHT, -deg_to_rad(float(shot.get("plongee", 12))))
+	_light(turned, night, scene)
+	for p: Array in shot.get("gens", []):
+		_someone(p)
+	await _aim(shot, shown, turned)
+
+
+## Le soleil se place selon la caméra pour éclairer les deux faces qu'elle voit (« soleil » : son écart à la caméra, en degrés).
+func _light(turned: Basis, night: float, scene: bool) -> void:
+	var mood := {}
+	for key: String in DAY:
+		mood[key] = lerp(DAY[key], NIGHT[key], night)
+	_env.ambient_light_color = mood.ambient
+	_env.ambient_light_energy = mood.energy * (1.0 if scene else 1.18)
+	_sun.light_color = mood.sun
+	_sun.light_energy = mood.force
+	_rim.light_energy = mood.rim
+	var heading := turned.get_euler().y
+	var side := (floorf(heading / (PI / 2.0)) + 0.5) * PI / 2.0      # entre les deux faces que l'on voit : les deux sont éclairées
+	var from: float = heading + deg_to_rad(_view.soleil) if _view.has("soleil") else lerp_angle(heading, side + 0.20 * signf(heading - side), 0.85)
+	_sun.basis = Basis(Vector3.UP, from) * Basis(Vector3.RIGHT, deg_to_rad(-42))
+	_rim.basis = Basis(Vector3.UP, heading + deg_to_rad(152)) * Basis(Vector3.RIGHT, deg_to_rad(-24))
+	_back.albedo_texture = _picture("nuit" if night > 0.5 else "horizon")
+	_haze.set_shader_parameter("haze", _shared["brume:" + ("nuit" if night > 0.5 else "horizon")])
+	_env.background_color = Color(0.62, 0.71, 0.76).lerp(Color(0.045, 0.065, 0.10), night)
+	for lamp in _lamps:
+		lamp.light_energy = lerpf(lamp.get_meta("day"), lamp.get_meta("force"), night)
+		lamp.visible = lamp.light_energy > 0.0
+	for node in _night:
+		node.visible = night > 0.3 and scene
+	for m in _smokes:
+		m.set_shader_parameter("night", night)
+	for m: ShaderMaterial in _shared.values().filter(func(x: Variant) -> bool: return x is ShaderMaterial and x.has_meta("glow")):
+		var g: Array = m.get_meta("glow")
+		m.set_shader_parameter("glow", lerpf(float(g[0]), float(g[1]), night))
+		m.set_shader_parameter("cold", float(m.get_meta("cold")) * (1.0 - night))
+
+
+func _aim(shot: Dictionary, shown: Array[MeshInstance3D], turned: Basis) -> void:
+	var half := float(shot.get("half", 1.0))
+	var lens := float(shot.get("lentille", LENS))
+	var ratio := float(shot.size[1]) / float(shot.size[0])
+	var target := Vector3.ZERO
+	var away := 1.0
+	if shot.has("look"):
+		target = Vector3(shot.look[0], shot.look[1], shot.look[2])
+		away = half / tan(deg_to_rad(lens) / 2.0)
+	else:                                                          # cadrer sur ce que la caméra voit : trois passes suffisent
+		var spots := PackedVector3Array()
+		for node in shown:
+			for s in node.mesh.get_surface_count():
+				var all: PackedVector3Array = node.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+				for i in range(0, all.size(), maxi(1, all.size() / 4000)):
+					spots.append(node.transform * all[i])
+		var low := Vector3.INF
+		var high := -Vector3.INF
+		for v in spots:
+			low = low.min(turned.inverse() * v)
+			high = high.max(turned.inverse() * v)
+		target = turned * ((low + high) * 0.5)
+		away = maxf(high.y - low.y, (high.x - low.x) * ratio) * 0.5 / tan(deg_to_rad(lens) / 2.0) + (high.z - low.z) * 0.5
+		for k in 4:
+			var a := Vector2.INF
+			var b := -Vector2.INF
+			for v in spots:
+				var q := turned.inverse() * (v - target)
+				a = a.min(Vector2(q.x, q.y) / (away - q.z))
+				b = b.max(Vector2(q.x, q.y) / (away - q.z))
+			target += turned * Vector3((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, 0) * away
+			away *= maxf(b.y - a.y, (b.x - a.x) * ratio) * 0.5 * float(shot.get("marge", 1.08)) / tan(deg_to_rad(lens) / 2.0)
+		if shot.has("decale"):                                     # glisser l'image, en parts de sa demi-hauteur
+			target += turned * Vector3(shot.decale[0], shot.decale[1], 0) * away * tan(deg_to_rad(lens) / 2.0)
+	_cam.fov = lens
+	_cam.near = clampf(away * 0.05, 0.02, 0.5)
+	_cam.transform = Transform3D(turned, target + turned.z * away)
+	_sun.directional_shadow_max_distance = away + 9.0
+	for k in 3:
+		await process_frame
+	RenderingServer.render_loop_enabled = true
+	for k in 2:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	_vp.get_texture().get_image().save_png(shot.out)
+	RenderingServer.render_loop_enabled = false
+
+
+# --- Ce qu'on photographie -----------------------------------------------------------------------------------
+
+func _model(path: String, place: Transform3D, without: Array, opened: Dictionary, shadow: bool) -> Array[MeshInstance3D]:
+	if not _shared.has(path):
+		var card: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+		_plan = card
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		doc.append_from_file(card.glb, state)
+		var read := doc.generate_scene(state)
+		var parts := {}
+		for node: MeshInstance3D in read.find_children("*", "MeshInstance3D", true, false):
+			for s in node.mesh.get_surface_count():
+				node.mesh.surface_set_material(s, _matter(node.mesh.surface_get_material(s).resource_name))
+			parts[String(node.name)] = node.mesh
+		read.free()
+		_shared[path] = {"card": card, "parts": parts}
+	var card: Dictionary = _shared[path].card
+	var out: Array[MeshInstance3D] = []
+	for part: String in _shared[path].parts:
+		if part in without:
+			continue
+		var node := MeshInstance3D.new()
+		node.mesh = _shared[path].parts[part]
+		node.transform = place
+		if opened.has(part):
+			var o: Array = opened[part]
+			node.transform = place * Transform3D(Basis.from_euler(Vector3(deg_to_rad(o[3]), deg_to_rad(o[4]), deg_to_rad(o[5]))), Vector3(o[0], o[1], o[2]))
+		_vp.add_child(node)
+		out.append(node)
+	if shadow and card.has("ombre"):
+		_ground_shadow(card.ombre, place)
+	_plan = card
+	_frame = place
+	_lights()
+	_frame = Transform3D.IDENTITY
+	return out
+
+
+## L'ombre douce de l'objet contre le sol (atelier.py la calcule : « ombre » : [image, x0, x1, z0, z1]).
+func _ground_shadow(shade: Array, place: Transform3D) -> void:
+	var node := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(shade[2] - shade[1], shade[4] - shade[3])
+	node.mesh = plane
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.02, 0.022, 0.03, 0.92)
+	m.albedo_texture = ImageTexture.create_from_image(Image.load_from_file(shade[0]))
+	node.material_override = m
+	node.transform = place * Transform3D(Basis.IDENTITY, Vector3((shade[1] + shade[2]) * 0.5, 0.004, (shade[3] + shade[4]) * 0.5))
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vp.add_child(node)
+
+
+## Ce que le jeu montre aujourd'hui à cette place.
+func _today(key: String, place: Transform3D, tint: float) -> MeshInstance3D:
+	if not _shared.has("bati"):
+		var walls := ShaderMaterial.new()
+		walls.shader = BuiltShader
+		Decor.dress(walls, Surface.BUILT)
+		Decor.dress(walls, Decor.WALLS)
+		_shared["bati"] = walls
+	var mb := MeshBuilder.new()
+	var entry: Dictionary = PlaceCatalog.PROPS[key]
+	HomeMesh.build_prop(mb, Transform3D.IDENTITY, entry.shape, entry.size, tint)
+	var node := MeshInstance3D.new()
+	node.mesh = mb.mesh(_shared["bati"])
+	node.transform = place
+	_vp.add_child(node)
+	return node
+
+
+func _someone(p: Array) -> void:
+	var who := ResidentView.new()
+	_vp.add_child(who)
+	var info := {"id": int(p[4]), "kind": p[0], "pos": Vector3(p[1], p[6] if p.size() > 6 else 0.0, p[2]), "heading": deg_to_rad(p[3]) + PI, "health": 1.0}
+	who.setup(info)
+	who.apply(info)
+	if p.size() > 5 and p[5] != "":
+		who.work(p[5], info.heading, 0.35 * int(p[4]), info.pos + Basis(Vector3.UP, info.heading) * Vector3(0, 0.0, -0.75))
+	for label: Node in who.find_children("*", "Label3D", true, false):
+		label.visible = false
+
+
+# --- Matières et coin de cour --------------------------------------------------------------------------------------
+
+func _matter(name: String) -> Material:
+	if not _shared.has("m:" + name):
+		_shared["m:" + name] = _paint(name)
+	return _shared["m:" + name]
+
+
+func _image(name: String, suffix: String, bumps := false) -> Texture2D:
+	var key := "%s_%s" % [name, suffix]
+	if not _shared.has(key):
+		_shared[key] = super._image(name, suffix, bumps)
+	return _shared[key]
+
+
+func _picture(name: String) -> Texture2D:
+	if not _shared.has(name):
+		var picture := Image.load_from_file("%s/%s.png" % [_plan_of.cour, name])
+		_shared[name] = ImageTexture.create_from_image(picture)
+		var tone := Color.BLACK                                    # le sol se perd dans la couleur du bas de l'image
+		for k in 64:
+			tone += picture.get_pixel(k * picture.get_width() / 64, int(picture.get_height() * 0.815)) / 64.0
+		_shared["brume:" + name] = tone
+	return _shared[name]
+
+
+func _set_yard() -> void:
+	_plan = {"images": _plan_of.images, "paints": {}}
+	_haze = ShaderMaterial.new()
+	_haze.shader = Shader.new()
+	_haze.shader.code = GROUND
+	for pair: Array in [["dirt", "terre", "a"], ["grass", "gazon", "a"], ["dirt_n", "terre", "n"], ["grass_n", "gazon", "n"]]:
+		_haze.set_shader_parameter(pair[0], _image(pair[1], pair[2], pair[2] == "n"))
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(60, 60)
+	plane.material = _haze
+	ground.mesh = plane
+	_vp.add_child(ground)
+	_yard.append(ground)
+	_back = StandardMaterial3D.new()                              # le lointain : un rouleau peint, derrière tout
+	_back.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_back.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_back.disable_fog = true
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SIDES := 48
+	for k in SIDES + 1:
+		for y in 2:
+			var a := TAU * k / SIDES
+			st.set_uv(Vector2(3.0 * k / SIDES, 1.0 - y))
+			st.add_vertex(Vector3(sin(a) * 28.0, -1.95 + y * 10.4, cos(a) * 28.0))
+	for k in SIDES:
+		for i: int in [0, 1, 2, 1, 3, 2]:
+			st.add_index(k * 2 + i)
+	var far := MeshInstance3D.new()
+	far.mesh = st.commit()
+	far.material_override = _back
+	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vp.add_child(far)
+	_yard.append(far)
+	for node in _model(_plan_of.cour + "/cour.json", Transform3D.IDENTITY, [], {}, false):
+		if String(node.name).begins_with("herbes") or node.mesh.surface_get_material(0).resource_name == "herbe":
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_yard.append(node)
