@@ -272,10 +272,9 @@ POMMELE = dict(base=(88, 89, 93), top=(78, 79, 84), under=(112, 111, 109), leg=(
                blanc=(126, 122, 114), pommes=1.0, pomme=(128, 126, 122), maille=(52, 53, 59), sheen=.20, tips=.10)
 CENDRES = At.Palette.of((40, 38, 41), (66, 63, 66), (98, 95, 93), (124, 120, 114), root=.6)
 GUEDE = np.array((38, 62, 92), F)                                                                # le bleu de la guède
-TRAITS = {  # runes : le cheval, le voyage, la victoire, la joie, la grêle (segments dans un carré de 1)
+TRAITS = {  # runes : le cheval, le voyage, la joie (segments dans un carré de 1) ; celle de la victoire est à éviter (parures.py)
     'ehwaz': [(.12, 0, .12, 1), (.88, 0, .88, 1), (.12, 1, .5, .62), (.88, 1, .5, .62)],
     'raido': [(.2, 0, .2, 1), (.2, 1, .75, .76), (.75, .76, .2, .50), (.2, .50, .85, 0)],
-    'tiwaz': [(.5, 0, .5, 1), (.5, 1, .08, .66), (.5, 1, .92, .66)],
     'wunjo': [(.25, 0, .25, 1), (.25, 1, .80, .75), (.80, .75, .25, .46)],
 }
 
@@ -301,7 +300,7 @@ def guerre(b, q, eye):
     """Peinture de guerre à la guède : une main sur l'épaule et sur la croupe, des runes le long du
     cou, un cercle autour de l'œil."""
     o, out, rise = b.neck, b.s['neck'][0], b.s['neck'][1]
-    runes = [(TRAITS[n], o + np.array([0, u * rise - .055, -u * out - .040])) for n, u in (('tiwaz', .24), ('ehwaz', .50), ('raido', .76))]
+    runes = [(TRAITS[n], o + np.array([0, u * rise - .055, -u * out - .040])) for n, u in (('wunjo', .24), ('ehwaz', .50), ('raido', .76))]
 
     def marks(t, c, H_, x, y, z):
         P = wander(t.P, 40, .0025, 9)

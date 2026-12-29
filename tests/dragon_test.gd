@@ -173,10 +173,22 @@ func _test_data() -> void:
 	_check("dragon_cry" in MatchServer.PUBLIC_EVENTS, "le cri du dragon n'est pas pour toute l'île")
 	for what: String in Sounds.DRAGON_SOUNDS:
 		_check(Sounds.SOUNDS.has(Sounds.DRAGON_SOUNDS[what]), "son inconnu : %s" % what)
-	_check(float(Sounds.SOUNDS[Sounds.DRAGON_SOUNDS.dragon_cry].range) <= 0.0, "le cri d'arrivée a une portée")
-	_check(float(Sounds.SOUNDS[Sounds.DRAGON_SOUNDS.dragon_roar].range) >= DragonCatalog.ROAR_HEAR, "le rugissement porte moins loin que sa nouvelle")
+	for kind: String in DragonCatalog.KINDS:
+		var voice: Dictionary = Sounds.DRAGON_VOICES[kind]
+		for what: String in voice:
+			_check(Sounds.SOUNDS.has(voice[what][0]), "%s : voix inconnue (%s)" % [kind, what])
+			_check((voice[what][1] == "") == (what == "roar"), "%s : mot absent (%s)" % [kind, what])
+		_check(float(Sounds.SOUNDS[voice.cry[0]].range) <= 0.0, "%s : son cri d'arrivée a une portée" % kind)
+		_check(float(Sounds.SOUNDS[voice.roar[0]].range) >= DragonCatalog.ROAR_HEAR, "%s : son rugissement porte moins loin que sa nouvelle" % kind)
+		# Un mot annonce ses attaques les plus lentes, et il a le temps de le dire ; chacun a le sien pour la plus grande.
+		var shouted: Array = Catalog.moves_of(Catalog.KINDS[kind]).filter(func(key: String) -> bool: return Sounds.MOVE_SOUNDS.get(key, {}).has("shout"))
+		_check(shouted.size() >= 5 and shouted.any(func(key: String) -> bool: return Sounds.MOVE_SOUNDS[key].shout == "might"), "%s se tait en attaquant" % kind)
+		for key: String in shouted:
+			var sound: Dictionary = Sounds.SOUNDS[voice[Sounds.MOVE_SOUNDS[key].shout][0]]
+			_check(float(sound.len) <= float(Moves.MOVES[key].windup) + 0.6, "%s : %s finit trop tard" % [kind, key])
+			_check(float(sound.range) >= float(Moves.MOVES[key].far), "%s : %s ne prévient pas ceux qu'elle vise" % [kind, key])
 	for what: String in Hud.DRAGON_NEWS:
-		_check(Sounds.DRAGON_SOUNDS.has(what), "annonce sans son : %s" % what)
+		_check(Sounds.DRAGON_SOUNDS.has(what) or Sounds.VOICE_NEWS.has(what), "annonce sans son : %s" % what)
 	_check(LootView.weapon_mesh("frost_blade") != null, "la lame de givre n'a pas de forme")
 
 
@@ -255,7 +267,7 @@ func _test_egg_and_arrival() -> void:
 	_check(_events("egg").size() == DragonCatalog.EGG_HITS and _events("dragon_cry").size() == 1, "l'œuf ou le cri ne s'annoncent pas")
 	var cry: Dictionary = _events("dragon_cry")[0]
 	var top := Vector3(site.pos.x, site.y, site.pos.y)
-	_check(cry.pos.y - top.y > DragonCatalog.ARRIVE_HEIGHT * 0.5 and Vector2(cry.pos.x - top.x, cry.pos.z - top.z).length() > DragonCatalog.ARRIVE_FAR * 0.5,
+	_check(cry.pos.y - top.y > 40.0 and Vector2(cry.pos.x - top.x, cry.pos.z - top.z).length() > 70.0,
 			"il ne paraît pas loin dans le ciel")
 	var beast: RefCounted = quest.beast
 	_heard.clear()
@@ -287,16 +299,18 @@ func _test_flights() -> void:
 		f.pos = top + Vector3(9, 0, 0)
 	_ticks(DragonCatalog.ARRIVE_SECONDS + 5.0, safe)
 	_check(not beast.boss.get("aloft", false), "il ne s'est pas posé")
+	var plan: Dictionary = DragonCatalog.FLIGHTS[site.layout]
+	var highest: float = plan.keys.map(func(key: Array) -> float: return key[2]).max()
 	for share: float in DragonCatalog.TAKEOFF_AT:
 		beast.hp = float(beast.stats.hp) * share - 1.0
 		_heard.clear()
 		var seen := {"flew": false, "high": 0.0}
-		_ticks(DragonCatalog.FLIGHT_SECONDS + 9.0, func(k: int) -> void:
+		_ticks(float(plan.seconds) + 9.0, func(k: int) -> void:
 			safe.call(k)
 			beast.hp = float(beast.stats.hp) * share - 1.0
 			seen.flew = seen.flew or beast.boss.get("aloft", false)
 			seen.high = maxf(seen.high, beast.pos.y - top.y))
-		_check(seen.flew and seen.high > DragonCatalog.FLIGHT_HEIGHT * 0.8, "à %d %% de sa vie, il ne s'envole pas" % roundi(share * 100.0))
+		_check(seen.flew and highest > 11.0 and seen.high > highest * 0.8, "à %d %% de sa vie, il ne s'envole pas" % roundi(share * 100.0))
 		_check(not beast.boss.get("aloft", false), "il ne revient pas de son envol")
 		_check(_events("warn").any(func(e: Dictionary) -> bool: return e.move == DragonCatalog.RAIN), "pas de pluie de givre pendant l'envol")
 		_check(_events("warn").any(func(e: Dictionary) -> bool: return e.move == DragonCatalog.LANDING), "il se repose sans prévenir")
@@ -311,7 +325,7 @@ func _test_flights() -> void:
 			"tombé sur la corniche, il y reste")
 	# En vol, hors d'atteinte des lames.
 	beast.boss.aloft = true
-	beast.pos = top + Vector3(0, DragonCatalog.FLIGHT_HEIGHT, 0)
+	beast.pos = top + Vector3(0, highest, 0)
 	_check(absf(beast.pos.y - f.pos.y) >= Rules.MELEE_HEIGHT, "en vol, une épée l'atteint")
 	beast.boss.erase("aloft")
 

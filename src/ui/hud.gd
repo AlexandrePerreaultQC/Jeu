@@ -44,12 +44,16 @@ const DRAGON_NEWS := {"echo_wake": ["L'écho se brise : quelque chose s'éveille
 		"egg": ["La coquille se fissure…", false],
 		"dragon_cry": ["Un cri déchire le ciel : un dragon s'est éveillé sur la montagne !", true]}
 const ECHO_NEWS := "Un écho répond : %d sur %d"
+const SAID := "« %s ! »"   ## ce que crie un dragon (DRAGON_VOICES), écrit en bas de l'écran
+const SAID_SECONDS := 1.8
+const SAID_NEAR := 70.0    ## m : de plus loin, ses mots de combat ne s'écrivent pas
 const GUST_HINT := "Rafale : abritez-vous derrière une colonne"
 const GUST_HINT_EVERY := 14.0 ## s
 const Controls := preload("res://src/player/controls.gd")
 const Interaction := preload("res://src/player/interaction.gd")
 const Language := preload("res://src/text/language.gd")
 const DragonCatalog := preload("res://src/world/dragon_catalog.gd")
+const Sounds := preload("res://src/audio/sound_catalog.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
 const DROP_MARKS := {30: 7.0, 50: 5.0}
@@ -199,6 +203,8 @@ var _trade_title: Label
 var _trade_lines: Array[Label] = []
 var _call_label: Label
 var _call_time := 0.0
+var _said_label: Label
+var _said_time := 0.0
 var _compass: Compass
 var _banner: Label         ## grandes annonces : ouverture du château
 var _banner_time := 0.0
@@ -278,6 +284,7 @@ func setup(data: IslandData, player: Node3D, map: Image, client: MatchClient = n
 		client.creature_slain.connect(_on_creature_slain)
 		client.dragon_news.connect(_on_dragon_news)
 		client.boss_din.connect(_on_din)
+		client.boss_warned.connect(_on_boss_warned)
 		client.forgiven.connect(func() -> void: _announce("Les gardes vous ont oublié", GOLD))
 		client.headshot.connect(_on_headshot)
 		client.technique.connect(_on_technique)
@@ -409,6 +416,7 @@ func _build_game() -> void:
 	_anchor(_banner, Vector2(0.5, 0), Vector2(0, BANNER_TOP))
 	_pickup_label = _announcement(22, Vector2(0, 92))
 	_mount_label = _announcement(22, Vector2(0, 144))
+	_said_label = _announcement(24, Vector2(0, 258)) # sous le panneau de soin
 
 	_trade_panel = _floating(Vector2(0, 205))
 	_trade_panel.add_theme_stylebox_override("panel",
@@ -901,6 +909,23 @@ func _on_dragon_news(what: String, info: Dictionary) -> void:
 		_announce(DRAGON_NEWS[what][0], GOLD)
 		if DRAGON_NEWS[what][1]:
 			_show_banner(DRAGON_NEWS[what][0])
+	if Sounds.VOICE_NEWS.has(what):
+		_say(_client.data.dragon.get("kind", ""), Sounds.VOICE_NEWS[what])
+
+
+## Le mot qu'un dragon crie en préparant son attaque.
+func _on_boss_warned(id: int, move: String, _zones: Array, _seconds: float) -> void:
+	var info: Dictionary = _client.creatures.get(id, {})
+	var what: String = Sounds.MOVE_SOUNDS.get(move, {}).get("shout", "")
+	if what != "" and not info.is_empty() and _player.global_position.distance_to(info.pos) <= SAID_NEAR:
+		_say(info.kind, what)
+
+
+func _say(kind: String, what: String) -> void:
+	var word: String = Sounds.DRAGON_VOICES.get(kind, {}).get(what, ["", ""])[1]
+	if word != "":
+		_said_label.text = Language.t(SAID) % word
+		_said_time = SAID_SECONDS
 
 
 ## Une rafale de la montagne arrive sur le joueur (main.gd le dit) : un conseil, de temps en temps.
@@ -1254,10 +1279,11 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_ritual.visible = not spectating
 	_ritual.show_state(me, _client.rituals, p, Rules.MODES[_client.mode].team_size > 1,
 			_client.allies.values().any(func(a: Dictionary) -> bool: return not a.alive))
+	_said_time = maxf(_said_time - delta, 0.0)
 	if spectating: # plus rien à moi à afficher
 		_wanted_label.visible = false
 		_spectate.show_watch(_client.watch, _who(_client.watch.id), can_choose)
-		for node: Control in [_heal_box, _call_label, _banner, _pickup_label, _mount_label, _trade_panel]:
+		for node: Control in [_heal_box, _call_label, _said_label, _banner, _pickup_label, _mount_label, _trade_panel]:
 			node.visible = false
 		return
 	_update_gear(me)
@@ -1268,6 +1294,8 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_call_time = maxf(_call_time - delta, 0.0)
 	_call_label.visible = _call_time > 0.0
 	_call_label.modulate.a = clampf(_call_time * 3.0, 0.0, 1.0)
+	_said_label.visible = _said_time > 0.0
+	_said_label.modulate.a = clampf(_said_time * 3.0, 0.0, 1.0)
 	_update_mount(me, p, delta)
 	_update_trade(me)
 	_update_pickup(me, p)

@@ -200,6 +200,7 @@ const TEXTS := {
 	"L'écho se brise : quelque chose s'éveille sous la pierre": "The echo shatters: something stirs beneath the stone",
 	"La glace se fend : le sentier de la montagne est ouvert": "The ice splits: the mountain path is open",
 	"La coquille se fissure…": "The shell is cracking…",
+	"« %s ! »": "“%s!”",
 	"Un cri déchire le ciel : un dragon s'est éveillé sur la montagne !": "A scream tears the sky: a dragon has awoken on the mountain!",
 	"Un écho répond : %d sur %d": "An echo answers: %d of %d",
 	"Rafale : abritez-vous derrière une colonne": "Gust: take cover behind a column",

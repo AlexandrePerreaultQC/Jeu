@@ -74,7 +74,7 @@ def smax(a, b, k):
     return np.maximum(a, b) + h * h * k * 0.25
 
 
-def cut_stone(f, centre, axes, half, seed, chips=5, taper=0.12, k=0.010, crown=()):
+def cut_stone(f, centre, axes, half, seed, chips=5, taper=0.12, k=0.010, crown=(), room=0.01):
     """Pierre taillée à grands coups : une boîte dont chaque face penche un peu, et des éclats dans
     les arêtes. axes : trois vecteurs ; half : demi-mesures selon eux ; crown : pans de plus, chacun
     (direction, distance au centre)."""
@@ -99,7 +99,7 @@ def cut_stone(f, centre, axes, half, seed, chips=5, taper=0.12, k=0.010, crown=(
             e = q[0] * F(n[0]) + q[1] * F(n[1]) + q[2] * F(n[2]) - F(d)
             best = e if best is None else smax(best, e, F(k))
         return best
-    far = np.abs(A_).T @ half * 1.15 + 0.01
+    far = np.abs(A_).T @ half * 1.15 + room
     f.shape(fn, c - far, c + far, 0.002)
 
 
@@ -360,9 +360,9 @@ def pavise():
     s2 = 0.0042 * STEP
     stone = L.Field(L.ticks(-0.15, 0.15, s2), L.ticks(-0.32, 0.33, s2), L.ticks(-0.13, -0.01, s2))
     cut_stone(stone, (0.0, -0.005, -0.066), ((1, 0, 0), (0.04, 0.999, 0), (0, 0, 1)), (0.108, 0.290, 0.036), 12, 9, 0.10, 0.012,
-              crown=((-0.62, 0.78, -0.05, 0.226), (0.40, 0.90, -0.10, 0.262), (0.05, 0.75, -0.66, 0.226)))
+              crown=((-0.62, 0.78, -0.05, 0.226), (0.40, 0.90, -0.10, 0.262), (0.05, 0.75, -0.66, 0.226)), room=0.02) # de la marge devant : le dernier signe touche le bas de la pierre
     lines = [np.array([stone.cast((x, y, -0.3), (0, 0, 1), 0.4) if stone.cast((x, y, -0.3), (0, 0, 1), 0.4) is not None else (x, y, -0.10) for x, y in stroke], float)
-             for stroke in _runes(('h', 'o', 'z'), 0.138, (0.0, 0.022))]
+             for stroke in _runes(('h', 'o', 'l'), 0.138, (0.0, 0.022))] # « hól », la colline, dans la langue des anciens Nordiques
     for line in lines:
         stone.stroke(stone.settle(line, 0.0), 0.0080, 0.0050, 0.0012)
     stone.push(lambda p, n: 0.0018 * L.fbm(p, 26, 4, 3) + 0.0008 * L.fbm(p, 95, 2, 4))
@@ -391,8 +391,7 @@ def pavise():
         for x in (-0.300, -0.182, 0.182, 0.300):
             K.dome(iron, 'metal_ferrure', (x, y, -0.053 + 0.012 * (x / 0.36) ** 2), (0, 0, -1.0), 0.0098, 0.6, 6, 1)
     for line in lines:
-        q = stone.settle(line, 0.0030)
-        q = K.resample(q, max(int(L.arc_length(q)[-1] / 0.05), 2))
+        q = stone.settle(line, 0.0034)[[i for i in range(len(line)) if i % 5 in (0, 2, 3)]]          # _runes met cinq points par trait droit : les coins restent, le trait suit la pierre
         L.tube(glow, 'lueur_rune_ambre', q, 0.0046, 3, up=stone.normal(q, 0.02).astype(float), flat=0.9)
     spots = [(-0.15, 0.49), (-0.02, 0.545), (0.12, 0.55), (0.29, 0.43), (-0.31, 0.39), (-0.10, -0.24), (0.09, -0.26), (0.02, 0.262), (-0.06, 0.255), (0.10, -0.245), (-0.29, -0.44), (0.21, -0.51)]
     for x, y in spots: # touffes de mousse et d'herbe

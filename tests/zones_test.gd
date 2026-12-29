@@ -14,6 +14,7 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const SLACK := 0.12  ## les cercles sont dessinés en 32 côtés
 const STEP := 0.7    ## pas des points essayés (m)
+const PERCH := 4.5   ## m : sur un toit
 
 var _errors := ErrorCounter.new()
 var _failures := 0
@@ -25,6 +26,7 @@ func _initialize() -> void:
 	var server := MatchServer.new()
 	server.start(IslandGenerator.generate(1), 1, 2)
 	_all(server)
+	_leaps(server.sim)
 	_check(_errors.count == 0, "%d erreur(s) de script ou du moteur" % _errors.count)
 	print("RÉSUMÉ zones_test : %d vérifications, %d échec(s)" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -58,6 +60,28 @@ func _all(server: MatchServer) -> void:
 			var boss: RefCounted = sim.population.add(sim, "troll", _slope(sim), 999000, -1)
 			_one(sim, boss, victim, key)
 			boss.alive = false
+
+
+## Un bond vise sa cible jusque sur un toit. Celui d'un boss tenu dans son repaire part d'assez près pour servir encore.
+func _leaps(sim: RefCounted) -> void:
+	var victim: RefCounted = sim.fighters[0]
+	var seen := 0
+	for kind: String in Catalog.KINDS:
+		var stats: Dictionary = Catalog.KINDS[kind]
+		for key: String in Catalog.moves_of(stats):
+			var move: Dictionary = Moves.MOVES[key]
+			if move.get("effect", "") != "leap":
+				continue
+			seen += 1
+			if stats.get("penned", false):
+				_check(float(move.near) <= float(stats.arena) + float(move.radius) - 2.0, "%s : %s ne trouve jamais personne à portée" % [kind, key])
+				continue
+			var boss: RefCounted = sim.population.add(sim, kind, _slope(sim), 998000, -1)
+			_put(sim, victim, Vector2(boss.pos.x + 8.0, boss.pos.z))
+			victim.pos.y += PERCH
+			_check(Cast.inside(Cast.zones_for(sim, boss, move, victim, Vector2.RIGHT)[0], victim.pos), "%s : %s n'atteint pas qui est perché" % [kind, key])
+			boss.alive = false
+	_check(seen > 5, "presque aucun bond essayé (%d)" % seen)
 
 
 func _slope(sim: RefCounted) -> Vector2:

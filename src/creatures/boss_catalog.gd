@@ -106,7 +106,7 @@ const MOVES := {
 	"dragon_tail": {"gesture": "tail", "shape": "circle", "at": "self", "radius": 6.2, "windup": 1.2, "recover": 1.8,
 			"cooldown": 7.5, "near": 0.0, "far": 5.5, "cling": 2.5, "cause": "dragon_tail", "sight": true},
 	"dragon_pounce": {"gesture": "rear", "shape": "circle", "at": "target", "radius": 5.0, "count": 1, "windup": 1.1,
-			"recover": 1.6, "cooldown": 8.0, "near": 10.0, "far": 40.0, "effect": "leap", "cause": "dragon_pounce"},
+			"recover": 1.6, "cooldown": 8.0, "near": 4.5, "far": 40.0, "effect": "leap", "cause": "dragon_pounce"},
 	"dragon_rain": {"gesture": "", "shape": "circle", "at": "target", "radius": 3.4, "count": 3, "windup": 1.4,
 			"recover": 0.2, "cooldown": 0.0, "near": 0.0, "far": 80.0, "cause": "frost_shard", "falls": "frost",
 			"chain": true},
