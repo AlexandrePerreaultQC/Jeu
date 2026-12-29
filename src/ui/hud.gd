@@ -883,6 +883,12 @@ func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
 		_show_banner(text)
 
 
+## Succès acquis en pleine partie (les autres sont annoncés à l'écran de fin).
+func announce_challenges(done: Array) -> void:
+	if not done.is_empty():
+		_announce(EndStats.challenge_line(done), GOLD)
+
+
 ## L'île générée ici n'est pas celle de l'hôte (MatchClient.island_matches).
 func warn_island() -> void:
 	_announce(Language.t("Votre île diffère de celle de l'hôte : mettez le jeu à jour"), DANGER)
