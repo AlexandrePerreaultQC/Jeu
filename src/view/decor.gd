@@ -3,9 +3,12 @@ extends RefCounted
 ## assets/decor par tools/blender/graver.gd. Une matière ou un modèle = une entrée ci-dessous.
 
 const LeafShader := preload("res://shaders/leaves.gdshader")
+const Weave := preload("res://src/view/weave.gd")
 const MODELS := "res://assets/decor/%s.res"
 const PICTURES := "res://assets/decor/images/%s.res"
 const WEBP := "webp" ## donnée d'une image rangée par pack_picture()
+const BLOCKS := "blocs" ## d'une grande image rangée par pack_blocks()
+const EXACT := 1.0 ## qualité d'une image rangée sans perte
 
 ## Matières des arbres et des rochers (leaves.gdshader) : « skin » est l'image, le reste les
 ## réglages du shader (voir leaf_card.gdshaderinc). « puff » à 0 : surface pleine.
@@ -67,10 +70,24 @@ static func size_people(part: float) -> void:
 	_lock.unlock()
 
 
-## Range une image en WebP, sans ses versions réduites : _unfold les refait. Pour graver.gd.
+## Range une image en WebP, sans ses versions réduites : _unfold les refait. quality : de 0 à 1 ; EXACT garde chaque
+## point. Pour graver.gd.
 static func pack_picture(image: Image, quality: float, path: String) -> Error:
 	var file := Resource.new()
-	file.set_meta(WEBP, image.save_webp_to_buffer(true, quality))
+	file.set_meta(WEBP, image.save_webp_to_buffer(quality != EXACT, quality))
+	return ResourceSaver.save(file, path)
+
+
+## Range une grande image que la carte graphique garde compressée (S3TC, avec ses versions réduites) : la même au
+## point près, un quart plus légère que dans une ressource ordinaire.
+static func pack_blocks(image: Image, path: String) -> Error:
+	var bytes := image.get_data()
+	var block := 8 if image.get_format() == Image.FORMAT_DXT1 else 16 # octets d'un bloc de quatre points sur quatre
+	var whole := bytes.compress(FileAccess.COMPRESSION_ZSTD)
+	var ranked := Weave.apart(bytes, block).compress(FileAccess.COMPRESSION_ZSTD)
+	var file := Resource.new()
+	file.set_meta(BLOCKS, {"wide": image.get_width(), "high": image.get_height(), "format": image.get_format(), "size": bytes.size(),
+			"ranks": block if ranked.size() < whole.size() else 0, "bytes": ranked if ranked.size() < whole.size() else whole})
 	return ResourceSaver.save(file, path)
 
 
@@ -85,12 +102,21 @@ static func _unfold(name: String, file: Resource, person: bool) -> Texture2D:
 
 
 static func _read(file: Resource, part: float) -> Image:
+	if file.has_meta(BLOCKS):
+		return _read_blocks(file.get_meta(BLOCKS))
 	var image := Image.new()
 	image.load_webp_from_buffer(file.get_meta(WEBP))
 	if part < 1.0:
 		image.resize(int(image.get_width() * part), int(image.get_height() * part), Image.INTERPOLATE_BILINEAR)
 	image.generate_mipmaps()
 	return image
+
+
+static func _read_blocks(data: Dictionary) -> Image:
+	var bytes: PackedByteArray = data.bytes.decompress(data.size, FileAccess.COMPRESSION_ZSTD)
+	if data.ranks > 0:
+		bytes = Weave.together(bytes, data.size / data.ranks, data.ranks)
+	return Image.create_from_data(data.wide, data.high, true, data.format, bytes)
 
 
 ## Donne à une matière les images et réglages d'une table ci-dessus.

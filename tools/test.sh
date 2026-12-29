@@ -135,6 +135,9 @@ elif [ "$MODE" = rapide ]; then
 			src/creatures/folk.gd|src/creatures/population.gd|src/creatures/creature_catalog.gd|src/view/folk_looks.gd|src/view/breed_looks.gd|src/view/packed_mesh.gd|src/view/fighter_view.gd|src/view/resident_view.gd|src/view/body_rig.gd|src/view/body_parts.gd|src/view/soft_joints.gd|src/view/loot_view.gd|src/view/decor.gd|src/view/display_settings.gd|src/view/warmup.gd|shaders/body*|assets/decor/corps/*|tests/folk_test.gd) sel[gens]=1 ;;
 		esac
 		case $f in
+			src/view/weave.gd|src/view/packed_mesh.gd|src/view/decor.gd|assets/decor/images/*|assets/decor/lieux/*) sel[races]=1; sel[places]=1; sel[fluide]=1 ;;
+		esac
+		case $f in
 			src/view/soft_joints.gd|src/view/body_parts.gd|tests/joints_test.gd) sel[plis]=1 ;;
 		esac
 		case $f in

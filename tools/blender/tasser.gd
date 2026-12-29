@@ -1,31 +1,111 @@
 extends SceneTree
-## Tasse les mailles encore rangées à l'ancienne dans assets/decor/corps (src/view/packed_mesh.gd) :
-## deux fois moins lourdes à télécharger. Celles qui le sont déjà ne sont pas touchées. À relancer après
-## avoir réuni le travail d'un fil dont graver.gd ne les tasse pas.
+## Range au mieux les mailles des corps et des lieux (src/view/packed_mesh.gd) et les images du décor (decor.gd) :
+## au format d'aujourd'hui, et comprimées au plus fort. Les mêmes nombres dans moins de place : rien ne change à
+## l'écran. À lancer après avoir gravé des modèles, ou réuni une branche qui en a gravé ; ce qui n'y gagne rien
+## n'est pas touché.
 ## godot --headless --path . -s tools/blender/tasser.gd
 
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
-const FOLDER := "res://assets/decor/corps/"
+const Decor := preload("res://src/view/decor.gd")
+const FOLDERS: Array[String] = ["res://assets/decor/corps/", "res://assets/decor/lieux/", "res://assets/decor/images/"]
+## Au plus fort. Le moteur ne lit ces réglages qu'à son démarrage ; le jeu garde les siens, rapides (src/net/wire.gd).
+const STRONGEST := {"compression/formats/zstd/compression_level": 22,
+		"rendering/textures/webp_compression/compression_method": 6,
+		"rendering/textures/webp_compression/lossless_compression_factor": 100.0}
+const OVERRIDE := "res://override.cfg"
+
+var _pictures := {} ## chemin -> image, prise avant de partager le travail : une texture ne se lit que d'ici
 
 
 func _initialize() -> void:
+	if STRONGEST.keys().any(func(key: String) -> bool: return ProjectSettings.get_setting(key) != STRONGEST[key]):
+		quit(_again())
+		return
 	var before := 0
 	var after := 0
-	for file in DirAccess.get_files_at(FOLDER):
-		var mesh := load(FOLDER + file) as ArrayMesh if file.ends_with(".res") else null
-		if mesh == null:
-			continue
-		if mesh.get_surface_count() != 1:
-			push_error("%s : %d surfaces, une seule attendue" % [file, mesh.get_surface_count()])
-			continue
-		before += _weight(file)
-		var error := ResourceSaver.save(PackedMesh.pack(mesh), FOLDER + file)
-		if error != OK:
-			push_error("%s : %s" % [file, error_string(error)])
-		after += _weight(file)
-	print("mailles tassées : %d Ko, %d avant" % [after / 1024.0, before / 1024.0])
+	var paths: Array[String] = []
+	for folder in FOLDERS:
+		for file in DirAccess.get_files_at(folder):
+			if not file.ends_with(".res"):
+				continue
+			paths.append(folder + file)
+			var picture: Resource = load(folder + file)
+			if picture is PortableCompressedTexture2D:
+				_pictures[folder + file] = picture.get_image()
+			elif picture.has_meta(Decor.BLOCKS):
+				_pictures[folder + file] = Decor._read(picture, 1.0)
+	var weights := paths.map(_weight)
+	var task := WorkerThreadPool.add_group_task(func(k: int) -> void: _tighten(paths[k]), paths.size(), -1, true)
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	for k in paths.size():
+		before += weights[k]
+		after += _weight(paths[k])
+	print("modèles et images : %d Ko, %d avant" % [after / 1024.0, before / 1024.0])
 	quit()
 
 
-func _weight(file: String) -> int:
-	return FileAccess.get_file_as_bytes(FOLDER + file).size()
+## Le même travail, dans un moteur lancé avec ces réglages-là.
+func _again() -> int:
+	if FileAccess.file_exists(OVERRIDE):
+		push_error("%s existe déjà : à ranger ailleurs le temps du travail" % OVERRIDE)
+		return 1
+	var settings := ConfigFile.new()
+	for key: String in STRONGEST:
+		settings.set_value(key.get_slice("/", 0), key.substr(key.find("/") + 1), STRONGEST[key])
+	settings.save(OVERRIDE)
+	var said := []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
+			"-s", (get_script() as Script).resource_path], said, true)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(OVERRIDE))
+	print("\n".join(said))
+	return code
+
+
+func _tighten(path: String) -> void:
+	if _pictures.has(path):
+		_tighten_picture(_pictures[path], path)
+		return
+	var file: Resource = load(path)
+	var better := false
+	var kept := file
+	if file is ArrayMesh:
+		if file.get_surface_count() != 1:
+			push_error("%s : %d surfaces, une seule attendue" % [path, file.get_surface_count()])
+			return
+		kept = PackedMesh.pack(file)
+		better = true
+	for maille: Resource in _packed(kept):
+		better = PackedMesh.repack(maille) or better
+	if not better:
+		return
+	var error := ResourceSaver.save(kept, path, 0 if kept.has_meta(PackedMesh.DATA) else ResourceSaver.FLAG_COMPRESS)
+	if error != OK:
+		push_error("%s : %s" % [path, error_string(error)])
+
+
+## Une image du décor, au point près et avec les mêmes versions réduites ; sinon, ou si elle n'y gagne rien, elle
+## reste comme elle était.
+func _tighten_picture(image: Image, path: String) -> void:
+	var before := FileAccess.get_file_as_bytes(path)
+	var bare: Image = image.duplicate()
+	if not image.is_compressed():
+		bare.clear_mipmaps()
+	var error := Decor.pack_blocks(image, path) if image.is_compressed() else Decor.pack_picture(bare, Decor.EXACT, path)
+	var again := Decor._read(ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE), 1.0)
+	if error != OK or again.get_format() != image.get_format() or again.get_data() != image.get_data() or _weight(path) >= before.size():
+		FileAccess.open(path, FileAccess.WRITE).store_buffer(before)
+
+
+## Les mailles tassées d'un fichier : lui-même, ou les cases d'un lieu et de ses pièces à part (graver_lieu.gd).
+func _packed(file: Resource) -> Array[Resource]:
+	var out: Array[Resource] = []
+	if file.has_meta(PackedMesh.DATA):
+		out.append(file)
+	out.append_array(file.get_meta("cases", [] as Array[Resource]))
+	for part: Dictionary in file.get_meta("pieces", {}).values():
+		out.append_array(part.cases)
+	return out
+
+
+func _weight(path: String) -> int:
+	return FileAccess.get_file_as_bytes(path).size()

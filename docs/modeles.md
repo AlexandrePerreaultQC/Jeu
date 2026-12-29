@@ -141,9 +141,15 @@ Une pièce à part passe par les mêmes étapes, seule et dans son propre repèr
 
 ## Le poids des pièces
 
-Le zip Mac approche la limite de GitHub (104,8 Mo). `graver.gd` range donc chaque pièce tassée (`src/view/packed_mesh.gd`) : deux fois moins lourde que la ressource ordinaire, à moins d'un millimètre près. Le jeu les déplie toutes derrière l'écran de chargement, sur tous les cœurs (`Body.prepare()`). Les images des races, des trolls et des boss sont en WebP (`Decor.pack_picture`).
+Le zip Mac approche la limite de GitHub (104,8 Mo). Les outils qui gravent rangent donc chaque pièce, et chaque case d'un lieu, tassée (`src/view/packed_mesh.gd`) : trois à quatre fois moins lourde que la ressource ordinaire, à moins d'un millimètre près. Le jeu les déplie toutes derrière l'écran de chargement, sur tous les cœurs (`Body.prepare()`, `SiteModel.prepare()`). Les images des races, des gens, des trolls et des boss sont en WebP (`Decor.pack_picture`) ; les grandes images du décor gardent leurs blocs S3TC (`Decor.pack_blocks`).
 
-Après avoir réuni une branche dont `graver.gd` range encore à l'ancienne : `godot --headless --path . -s tools/blender/tasser.gd`. Il ne touche pas aux pièces déjà tassées. Si git signale un conflit sur une pièce de `assets/decor/corps`, garder celle de la branche qui l'a refaite, puis lancer `tasser.gd`.
+**Après avoir gravé quoi que ce soit, ou réuni une branche qui l'a fait** : `godot --headless --path . -s tools/blender/tasser.gd` (moins de 30 s). Il range tout au format d'aujourd'hui, sans rien changer à l'image, et comprime au plus fort, ce que les outils qui gravent ne font pas : le moteur ne lit ce réglage qu'à son démarrage. Ce qui n'y gagne rien n'est pas touché ; le relancer ne coûte rien. Le format d'avant le 29 décembre 2026 se lit encore. Si git signale un conflit sur une pièce de `assets/decor/corps`, garder celle de la branche qui l'a refaite, puis lancer `tasser.gd`.
+
+| Le 29 décembre 2026 | Avant | Après |
+| --- | --- | --- |
+| Corps, tenues, armes, bêtes (844 pièces) | 19,9 Mo | 14,9 Mo |
+| Villages côtiers et montagnes du dragon | 24,6 Mo | 17,9 Mo |
+| Images du décor | 21,1 Mo | 17,7 Mo |
 
 ## Godot et Unreal
 

@@ -1,15 +1,27 @@
 extends RefCounted
-## Une maille tassée pour peser peu dans le téléchargement : deux à trois fois moins qu'une ressource
-## ordinaire. Chaque mesure est rangée à part (toutes les hauteurs, puis toutes les largeurs…), en
-## écarts avec le sommet d'avant : de petits nombres, que la compression réduit bien mieux. Écrite par
-## tools/blender/graver.gd, dépliée une fois par body_parts.gd : environ 1 ms pour mille sommets.
+## Une maille tassée pour peser peu dans le téléchargement : trois à quatre fois moins qu'une ressource
+## ordinaire. Chaque mesure est rangée à part (toutes les hauteurs, puis toutes les largeurs…), en écarts :
+## de petits nombres, que la compression réduit bien mieux.
+## - Une place n'est écrite qu'une fois : les sommets qui la partagent (coutures, arêtes vives) y renvoient.
+## - Les autres mesures : écart avec le sommet d'avant, ou avec le dernier sommet de la même place, au plus court.
+## - Les triangles : en éventails autour de leur plus grand sommet, chacun commençant où finit le précédent.
+##
+## Interface : pack(mesh) range, spread(file) déplie sans rien demander à l'affichage, build(parts) en fait une
+## maille ; unpack(file) fait les deux. repack(file) range mieux une maille déjà tassée (tools/blender/tasser.gd),
+## aussi à l'ancienne : ce format-là se lit encore. Écrite par tools/blender/graver.gd et graver_lieu.gd, dépliée
+## une fois par body_parts.gd et site_model.gd : environ 1 ms pour mille sommets.
+
+const Weave := preload("res://src/view/weave.gd")
 
 const DATA := "maille"          ## nom de la donnée dans la ressource
 const PLACE := 4095             ## crans d'une position sur chaque côté de la boîte de la pièce, au moins
 const TURN := 127               ## crans d'une normale (deux mesures, Vector3.octahedron_encode)
 const SPOT := 4095              ## crans d'un point de l'image
-const KEYS := ["x", "y", "z", "normal_u", "normal_v", "u", "v", "r", "g", "b", "a"]
+const WHERE := ["x", "y", "z"]  ## mesures d'une place ; les autres, d'un sommet
+const KEYS := ["normal_u", "normal_v", "u", "v", "r", "g", "b", "a"]
 const AWAY := "away"            ## mesure de plus, facultative : UV2.x de 0 à 1, en 255 crans (site_model.gd)
+## Une suite de nombres : tels quels, en écarts avec celui d'avant ou avec celui de la même place, tous pareils.
+enum {PLAIN, STEP, TWIN, SAME}
 
 
 ## mesh : une seule surface. Les sommets doivent déjà suivre l'ordre des triangles (maille_fine.gd).
@@ -28,7 +40,7 @@ static func pack(mesh: ArrayMesh, finest := INF) -> Resource:
 	var step := (box.size / PLACE).clampf(0.0000001, finest)
 	var grain := (frame.size / SPOT).maxf(0.0000001)
 	var columns := {}
-	for key: String in KEYS:
+	for key: String in WHERE + KEYS:
 		var values := PackedInt32Array()
 		values.resize(at.size())
 		columns[key] = values
@@ -38,37 +50,46 @@ static func pack(mesh: ArrayMesh, finest := INF) -> Resource:
 		var q := ((uvs[i] - frame.position) / grain).round()
 		var c := colors[i]
 		var line := [p.x, p.y, p.z, n.x, n.y, q.x, q.y, c.r8, c.g8, c.b8, c.a8]
-		for k in KEYS.size():
-			columns[KEYS[k]][i] = int(line[k])
-	var out := {"count": at.size(), "box": AABB(box.position, step), "frame": Rect2(frame.position, grain),
-			"name": mesh.surface_get_name(0), "index": _squeeze(arrays[Mesh.ARRAY_INDEX])}
-	for key: String in KEYS:
-		out[key] = _squeeze(columns[key])
+		for k in line.size():
+			columns[(WHERE + KEYS)[k]][i] = int(line[k])
 	if arrays[Mesh.ARRAY_TEX_UV2] != null:
 		var away := PackedInt32Array()
 		for second: Vector2 in arrays[Mesh.ARRAY_TEX_UV2]:
 			away.append(roundi(second.x * 255.0))
-		out[AWAY] = _squeeze(away)
+		columns[AWAY] = away
 	var far := {}
 	for lod: Array in _lods(mesh):
-		far[lod[0]] = _squeeze(lod[1])
-	out["far"] = far
+		far[lod[0]] = lod[1]
 	var file := Resource.new()
-	file.set_meta(DATA, out)
+	file.set_meta(DATA, _close({"columns": columns, "place": PackedInt32Array(), "index": arrays[Mesh.ARRAY_INDEX], "far": far,
+			"box": AABB(box.position, step), "frame": Rect2(frame.position, grain), "name": mesh.surface_get_name(0)}))
 	return file
+
+
+## Range les mêmes nombres au format et au degré de compression du moment. Rend faux, sans toucher à la maille, si
+## elle n'y gagne rien.
+static func repack(file: Resource) -> bool:
+	var data: Dictionary = file.get_meta(DATA)
+	var fresh := data.duplicate()
+	if data.has("index"):
+		fresh = _close(_open(data))
+	else:
+		fresh.bytes = _raw(data).compress(FileAccess.COMPRESSION_ZSTD)
+	if var_to_bytes(fresh).size() >= var_to_bytes(data).size():
+		return false
+	file.set_meta(DATA, fresh)
+	return true
 
 
 ## Change la couleur des sommets d'une maille déjà tassée, sans toucher au reste.
 static func recolor(file: Resource, colors: PackedColorArray) -> void:
-	var data: Dictionary = file.get_meta(DATA)
-	var columns: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
-	for color in colors:
-		columns[0].append(color.r8)
-		columns[1].append(color.g8)
-		columns[2].append(color.b8)
-		columns[3].append(color.a8)
-	for k in 4:
-		data[["r", "g", "b", "a"][k]] = _squeeze(columns[k])
+	var numbers := _open(file.get_meta(DATA))
+	for key: String in ["r", "g", "b", "a"]:
+		var values := PackedInt32Array()
+		for color in colors:
+			values.append(roundi(color[key] * 255.0))
+		numbers.columns[key] = values
+	file.set_meta(DATA, _close(numbers))
 
 
 static func unpack(file: Resource) -> ArrayMesh:
@@ -77,44 +98,49 @@ static func unpack(file: Resource) -> ArrayMesh:
 
 ## La longue moitié de unpack(), sans rien demander à l'affichage : elle peut se faire sur un autre cœur.
 static func spread(file: Resource) -> Dictionary:
-	var data: Dictionary = file.get_meta(DATA)
-	var count: int = data.count
-	var c: Array[PackedInt32Array] = []
-	for key: String in KEYS:
-		c.append(_spread(data[key], count))
-	var at := PackedVector3Array()
+	var numbers := _open(file.get_meta(DATA))
+	var c: Dictionary = numbers.columns
+	var x: PackedInt32Array = c.x
+	var y: PackedInt32Array = c.y
+	var z: PackedInt32Array = c.z
+	var from: Vector3 = numbers.box.position
+	var step: Vector3 = numbers.box.size
+	var spots := PackedVector3Array()
+	spots.resize(x.size())
+	for i in x.size():
+		spots[i] = from + Vector3(x[i], y[i], z[i]) * step
+	var at := spots
+	var place: PackedInt32Array = numbers.place
+	if not place.is_empty():
+		at = PackedVector3Array()
+		at.resize(place.size())
+		for i in place.size():
+			at[i] = spots[place[i]]
+	x = c.normal_u
+	y = c.normal_v
+	var count := x.size()
 	var normals := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var colors := PackedColorArray()
-	at.resize(count)
 	normals.resize(count)
-	uvs.resize(count)
-	colors.resize(count)
-	var x := c[0]
-	var y := c[1]
-	var z := c[2]
-	var from: Vector3 = data.box.position
-	var step: Vector3 = data.box.size
-	for i in count:
-		at[i] = from + Vector3(x[i], y[i], z[i]) * step
-	x = c[3]
-	y = c[4]
 	var turn := 1.0 / TURN
 	for i in count:
 		normals[i] = Vector3.octahedron_decode(Vector2(x[i], y[i]) * turn)
-	x = c[5]
-	y = c[6]
-	var corner: Vector2 = data.frame.position
-	var grain: Vector2 = data.frame.size
+	x = c.u
+	y = c.v
+	var uvs := PackedVector2Array()
+	uvs.resize(count)
+	var corner: Vector2 = numbers.frame.position
+	var grain: Vector2 = numbers.frame.size
 	for i in count:
 		uvs[i] = corner + Vector2(x[i], y[i]) * grain
-	if [7, 8, 9, 10].all(func(k: int) -> bool: return data[KEYS[k]] is int):
-		colors.fill(Color8(data.r, data.g, data.b, data.a))
+	var colors := PackedColorArray()
+	colors.resize(count)
+	if [c.r, c.g, c.b, c.a].all(func(values: PackedInt32Array) -> bool: return values.count(values[0]) == count):
+		colors.fill(Color8(c.r[0], c.g[0], c.b[0], c.a[0]))
 	else:
-		x = c[7]
-		y = c[8]
-		z = c[9]
-		var w := c[10]
+		x = c.r
+		y = c.g
+		z = c.b
+		var w: PackedInt32Array = c.a
 		for i in count:
 			colors[i] = Color8(x[i], y[i], z[i], w[i])
 	var arrays := []
@@ -123,18 +149,15 @@ static func spread(file: Resource) -> Dictionary:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_COLOR] = colors
-	if data.has(AWAY):
-		x = _spread(data[AWAY], count)
+	if c.has(AWAY):
+		x = c[AWAY]
 		var seconds := PackedVector2Array()
 		seconds.resize(count)
 		for i in count:
 			seconds[i] = Vector2(x[i] / 255.0, 0.0)
 		arrays[Mesh.ARRAY_TEX_UV2] = seconds
-	arrays[Mesh.ARRAY_INDEX] = _spread(data.index)
-	var lods := {}
-	for size: float in data.far:
-		lods[size] = _spread(data.far[size])
-	return {"arrays": arrays, "lods": lods, "name": data.name}
+	arrays[Mesh.ARRAY_INDEX] = numbers.index
+	return {"arrays": arrays, "lods": numbers.far, "name": numbers.name}
 
 
 ## La même pièce vue dans un miroir : un membre gauche tiré du droit. parts : ce que rend spread().
@@ -169,63 +192,254 @@ static func build(parts: Dictionary) -> ArrayMesh:
 	return mesh
 
 
-## Des entiers -> leurs écarts, signe replié sur le dernier bit (0, -1, 1, -2… deviennent 0, 1, 2, 3…),
-## octets faibles puis octets forts (jusqu'à trois par écart), comprimés. Tous pareils : juste ce nombre.
-static func _squeeze(values: PackedInt32Array) -> Variant:
-	var count := values.size()
-	if count > 0 and values.count(values[0]) == count:
-		return values[0] if count > 3 else _bytes(values)
-	return _bytes(values)
-
-
-static func _bytes(values: PackedInt32Array) -> PackedByteArray:
-	var count := values.size()
-	var gaps := PackedInt32Array()
-	gaps.resize(count)
-	var last := 0
-	var largest := 0
+## Des nombres à ce qu'on enregistre. numbers : {columns: mesure -> ses nombres, place: sommet -> sa place (vide :
+## chacun la sienne), index, far: taille d'un détail (m) -> triangles, box et frame : coin et cran, name}.
+static func _close(numbers: Dictionary) -> Dictionary:
+	var columns: Dictionary = numbers.columns
+	var count: int = columns.normal_u.size()
+	var place: PackedInt32Array = numbers.place
+	var known := {}                    # place -> son rang, dans l'ordre où elles viennent
+	var back := PackedInt32Array()     # pour chaque sommet, 0 : une nouvelle place ; sinon, de combien reculer
+	var twin := PackedInt32Array()     # et le dernier sommet de la même place (-1 : aucun)
+	var latest := PackedInt32Array()   # place -> son dernier sommet
+	var spots := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
 	for i in count:
+		var k := i if place.is_empty() else place[i]
+		var p := Vector3i(columns.x[k], columns.y[k], columns.z[k])
+		if known.has(p):
+			back.append(known.size() - known[p])
+			twin.append(latest[known[p]])
+			latest[known[p]] = i
+		else:
+			known[p] = known.size()
+			back.append(0)
+			twin.append(-1)
+			latest.append(i)
+			for axis in 3:
+				spots[axis].append(p[axis])
+	var rows: Array[Array] = [[PLAIN, back]]
+	for axis in 3:
+		rows.append(_shorter(spots[axis], PackedInt32Array()))
+	for key: String in KEYS + ([AWAY] if columns.has(AWAY) else []):
+		rows.append(_shorter(columns[key], twin))
+	for index: PackedInt32Array in [numbers.index] + numbers.far.values():
+		for part in _fans(index):
+			rows.append([PLAIN, part])
+	var head := PackedInt32Array([rows.size()])
+	var body := PackedByteArray()
+	for row in rows:
+		var values: PackedInt32Array = row[1]
+		if row[0] == SAME:
+			head.append_array([values.size(), values[0], SAME])
+			continue
+		var planes := _planes(values)
+		head.append_array([values.size(), planes, row[0]])
+		body.append_array(_unwoven(values, planes))
+	var bytes := head.to_byte_array() + body
+	return {"size": bytes.size(), "bytes": bytes.compress(FileAccess.COMPRESSION_ZSTD),
+			"far": numbers.far.keys(), "box": numbers.box, "frame": numbers.frame, "name": numbers.name}
+
+
+## Le rangement le plus court de cette mesure : [SAME, STEP ou TWIN, ses nombres].
+static func _shorter(values: PackedInt32Array, twin: PackedInt32Array) -> Array:
+	if values.count(values[0]) == values.size():
+		return [SAME, values]
+	var steps := _steps(values)
+	var shared := _steps(values, twin)
+	return [TWIN, shared] if _weight(shared) < _weight(steps) else [STEP, steps]
+
+
+static func _weight(values: PackedInt32Array) -> int:
+	return _unwoven(values, _planes(values)).compress(FileAccess.COMPRESSION_ZSTD).size()
+
+
+## Octets qu'il faut au plus grand de ces nombres.
+static func _planes(values: PackedInt32Array) -> int:
+	var most := 0
+	for value in values:
+		most = maxi(most, value)
+	return 1 if most < 0x100 else 2 if most < 0x10000 else 3
+
+
+## L'inverse de _close, dans les mêmes termes.
+static func _open(data: Dictionary) -> Dictionary:
+	if data.has("index"):
+		return _open_old(data)
+	var bytes := _raw(data)
+	var head := bytes.slice(4, 4 + bytes.decode_u32(0) * 12).to_int32_array()
+	var from := 4 + head.size() * 4
+	var rows: Array[PackedInt32Array] = []
+	var ways: Array[int] = []
+	for r in range(0, head.size(), 3):
+		if head[r + 2] == SAME:
+			var same := PackedInt32Array()
+			same.resize(head[r])
+			same.fill(head[r + 1])
+			rows.append(same)
+		else:
+			rows.append(_woven(bytes, from, head[r], head[r + 1]))
+			from += head[r] * head[r + 1]
+		ways.append(head[r + 2])
+	# Où est chaque sommet, et le dernier avant lui à la même place.
+	var back := rows[0]
+	var place := PackedInt32Array()
+	var twin := PackedInt32Array()
+	var latest := PackedInt32Array()
+	place.resize(back.size())
+	twin.resize(back.size())
+	latest.resize(rows[1].size())
+	var known := 0
+	for i in back.size():
+		var gap := back[i]
+		if gap == 0:
+			place[i] = known
+			twin[i] = -1
+			latest[known] = i
+			known += 1
+		else:
+			var spot := known - gap
+			place[i] = spot
+			twin[i] = latest[spot]
+			latest[spot] = i
+	var columns := {}
+	var keys: Array = WHERE + KEYS
+	var lists := 1 + (data.far as Array).size()
+	if rows.size() > 1 + keys.size() + 3 * lists:
+		keys = keys + [AWAY]
+	for k in keys.size():
+		var values := rows[1 + k]
+		var last := 0
+		match ways[1 + k]:
+			STEP:
+				for i in values.size():
+					var gap := values[i]
+					last += (gap >> 1) ^ -(gap & 1)
+					values[i] = last
+			TWIN:
+				for i in values.size():
+					var gap := values[i]
+					if twin[i] >= 0:
+						last = values[twin[i]]
+					last += (gap >> 1) ^ -(gap & 1)
+					values[i] = last
+		columns[keys[k]] = values
+	var shapes: Array[PackedInt32Array] = []
+	for r in range(1 + keys.size(), rows.size(), 3):
+		shapes.append(_triangles(rows[r], rows[r + 1], rows[r + 2]))
+	var far := {}
+	for k in range(1, lists):
+		far[data.far[k - 1]] = shapes[k]
+	return {"columns": columns, "place": place, "index": shapes[0], "far": far, "box": data.box, "frame": data.frame, "name": data.name}
+
+
+static func _raw(data: Dictionary) -> PackedByteArray:
+	return (data.bytes as PackedByteArray).decompress(data.size, FileAccess.COMPRESSION_ZSTD)
+
+
+## Des nombres rangés octet par octet redeviennent des entiers. planes : octets gardés de chacun.
+static func _woven(bytes: PackedByteArray, from: int, count: int, planes: int) -> PackedInt32Array:
+	return Weave.together(bytes.slice(from, from + count * planes), count, 4).to_int32_array()
+
+
+static func _unwoven(values: PackedInt32Array, planes: int) -> PackedByteArray:
+	return Weave.apart(values.to_byte_array(), 4).slice(0, values.size() * planes)
+
+
+## Les écarts entre des nombres, signe replié sur le dernier bit : 0, -1, 1, -2… deviennent 0, 1, 2, 3… Avec celui
+## d'avant, ou avec celui de rang twin[i] s'il y en a un.
+static func _steps(values: PackedInt32Array, twin := PackedInt32Array()) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var last := 0
+	for i in values.size():
+		if not twin.is_empty() and twin[i] >= 0:
+			last = values[twin[i]]
 		var gap := values[i] - last
+		out.append(gap * 2 if gap >= 0 else -gap * 2 - 1)
 		last = values[i]
-		gaps[i] = gap * 2 if gap >= 0 else -gap * 2 - 1
-		largest = maxi(largest, gaps[i])
-	var planes := 1 if largest < 0x100 else 2 if largest < 0x10000 else 3
-	var bytes := PackedByteArray()
-	bytes.resize(count * planes)
-	for plane in planes:
-		for i in count:
-			bytes[count * plane + i] = (gaps[i] >> (8 * plane)) & 0xff
-	var out := PackedByteArray()
-	out.resize(8)
-	out.encode_u32(0, count)
-	out.encode_u32(4, planes)
-	return out + bytes.compress(FileAccess.COMPRESSION_ZSTD)
+	return out
 
 
-## L'inverse de _squeeze. count : nombre d'entiers, quand ils peuvent être tous pareils.
-static func _spread(small: Variant, count := 0) -> PackedInt32Array:
+## Des triangles -> trois suites de petits nombres : ce qu'il faut ajouter au plus grand sommet du triangle d'avant ;
+## son premier sommet et le suivant, comptés depuis lui (ou, dans le même éventail, le premier depuis la fin d'avant).
+static func _fans(index: PackedInt32Array) -> Array[PackedInt32Array]:
+	var fans := {} # plus grand sommet -> les deux autres de chacun de ses triangles
+	for t in range(0, index.size(), 3):
+		var c := [index[t], index[t + 1], index[t + 2]]
+		if c[0] == c[1] or c[1] == c[2] or c[2] == c[0]:
+			continue # sans surface
+		var top := c.find(c.max())
+		fans.get_or_add(c[top], []).append(Vector2i(c[(top + 1) % 3], c[(top + 2) % 3]))
+	var tops := fans.keys()
+	tops.sort()
+	var out: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+	var before := -1
+	for top: int in tops:
+		var rest: Array = fans[top]
+		var end := -1
+		while not rest.is_empty():
+			var next := -1
+			for k in rest.size(): # celui qui commence où finit le précédent, sinon un début que nul ne précède
+				if rest[k].x == end:
+					next = k
+					break
+				if not rest.any(func(other: Vector2i) -> bool: return other.y == rest[k].x) and (next < 0 or rest[k].x > rest[next].x):
+					next = k
+			var side: Vector2i = rest.pop_at(maxi(next, 0))
+			var gap := end - side.x
+			out[0].append(top - before)
+			out[1].append(top - 1 - side.x if top != before else gap * 2 if gap >= 0 else -gap * 2 - 1)
+			out[2].append(top - 1 - side.y)
+			end = side.y
+			before = top
+	return out
+
+
+## L'inverse de _fans.
+static func _triangles(gaps: PackedInt32Array, firsts: PackedInt32Array, seconds: PackedInt32Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(gaps.size() * 3)
+	var top := -1
+	var end := 0
+	var k := 0
+	for t in gaps.size():
+		var gap := gaps[t]
+		var first := firsts[t]
+		if gap == 0:
+			out[k] = end - ((first >> 1) ^ -(first & 1))
+		else:
+			top += gap
+			out[k] = top - 1 - first
+		end = top - 1 - seconds[t]
+		out[k + 1] = end
+		out[k + 2] = top
+		k += 3
+	return out
+
+
+## Le format d'avant le 29 décembre 2026 : une compression par mesure, tous les écarts avec le sommet d'avant.
+static func _open_old(data: Dictionary) -> Dictionary:
+	var columns := {}
+	for key: String in WHERE + KEYS + ([AWAY] if data.has(AWAY) else []):
+		columns[key] = _spread_old(data[key], data.count)
+	var far := {}
+	for size: float in data.far:
+		far[size] = _spread_old(data.far[size], 0)
+	return {"columns": columns, "place": PackedInt32Array(), "index": _spread_old(data.index, 0), "far": far,
+			"box": data.box, "frame": data.frame, "name": data.name}
+
+
+static func _spread_old(small: Variant, count: int) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	if small is int:
 		out.resize(count)
 		out.fill(small)
 		return out
-	count = (small as PackedByteArray).decode_u32(0)
+	count = small.decode_u32(0)
 	var planes: int = small.decode_u32(4)
-	var bytes: PackedByteArray = small.slice(8).decompress(count * planes, FileAccess.COMPRESSION_ZSTD)
-	out.resize(count)
+	out = _woven(small.slice(8).decompress(count * planes, FileAccess.COMPRESSION_ZSTD), 0, count, planes)
 	var last := 0
-	if planes == 1:
-		for i in count:
-			var gap := bytes[i]
-			last += (gap >> 1) ^ -(gap & 1)
-			out[i] = last
-		return out
-	var high := bytes.slice(count, count * 2)
 	for i in count:
-		var gap := bytes[i] | high[i] << 8
-		if planes == 3:
-			gap |= bytes[count * 2 + i] << 16
-		last += (gap >> 1) ^ -(gap & 1)
+		last += (out[i] >> 1) ^ -(out[i] & 1)
 		out[i] = last
 	return out
 

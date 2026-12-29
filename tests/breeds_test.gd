@@ -444,7 +444,8 @@ func _test_lights() -> void:
 	Looks.dark = before
 
 
-## Une maille tassée puis dépliée : mêmes triangles, à moins d'un demi-millimètre.
+## Une maille tassée puis dépliée : mêmes triangles, à moins d'un demi-millimètre. L'ordre des triangles peut
+## changer, et le sommet par lequel chacun commence ; jamais le côté qu'il montre.
 func _test_packing() -> void:
 	var ball := SphereMesh.new()
 	ball.radial_segments = 24
@@ -459,9 +460,10 @@ func _test_packing() -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {0.25: index.slice(0, 90)}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	mesh.surface_set_name(0, "essai")
-	var again := PackedMesh.unpack(PackedMesh.pack(mesh))
+	var file := PackedMesh.pack(mesh)
+	var again := PackedMesh.unpack(file)
 	var out := again.surface_get_arrays(0)
-	_check(again.surface_get_name(0) == "essai" and out[Mesh.ARRAY_INDEX] == index, "maille tassée : triangles et nom")
+	_check(again.surface_get_name(0) == "essai" and _faces(out[Mesh.ARRAY_INDEX]) == _faces(index), "maille tassée : triangles et nom")
 	var worst := [0.0, 0.0, 0.0]
 	for i in colors.size():
 		worst[0] = maxf(worst[0], out[Mesh.ARRAY_VERTEX][i].distance_to(arrays[Mesh.ARRAY_VERTEX][i]))
@@ -471,6 +473,70 @@ func _test_packing() -> void:
 	_check(out[Mesh.ARRAY_COLOR] == mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR], "maille tassée : couleurs")
 	var far: Array = (again.get("_surfaces") as Array)[0].get("lods", [])
 	_check(far.size() == 2 and is_equal_approx(far[0], 0.25), "maille tassée : formes lointaines")
+	var parts := PackedMesh.spread(file)
+	_check(_faces(parts.lods[0.25]) == _faces(index.slice(0, 90)), "maille tassée : triangles de la forme lointaine")
+	# Une seule couleur change : le reste, au point près, est le même.
+	colors.fill(Color8(1, 2, 3, 4))
+	PackedMesh.recolor(file, colors)
+	var painted := PackedMesh.spread(file)
+	_check(painted.arrays[Mesh.ARRAY_COLOR] == colors, "maille tassée : couleurs changées")
+	for kind: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV]:
+		_check(painted.arrays[kind] == parts.arrays[kind], "maille tassée : la mesure %d change avec la couleur" % kind)
+	_test_old_packing(parts)
+
+
+## Une maille rangée comme avant le 29 décembre 2026 se lit encore, et se range au nouveau format sans que rien ne change.
+func _test_old_packing(parts: Dictionary) -> void:
+	var count: int = parts.arrays[Mesh.ARRAY_VERTEX].size()
+	var old := {"count": count, "box": AABB(Vector3(1, 2, 3), Vector3(0.5, 0.25, 0.125)), "frame": Rect2(0, 0, 0.001, 0.001),
+			"name": "essai", "index": _old_bytes(parts.arrays[Mesh.ARRAY_INDEX]), "far": {0.25: _old_bytes(parts.lods[0.25])}}
+	for k in PackedMesh.WHERE.size() + PackedMesh.KEYS.size():
+		var values := PackedInt32Array()
+		for i in count:
+			values.append((i * (k + 3)) % 97 + (300 if i % 5 == 0 and k < 7 else 0))
+		old[(PackedMesh.WHERE + PackedMesh.KEYS)[k]] = _old_bytes(values) if k < 9 else 60 + k
+	var file := Resource.new()
+	file.set_meta(PackedMesh.DATA, old)
+	var before := PackedMesh.spread(file)
+	var worst := 0.0
+	for i in count:
+		var at := Vector3((i * 3) % 97, (i * 4) % 97, (i * 5) % 97) + Vector3.ONE * (300.0 if i % 5 == 0 else 0.0)
+		worst = maxf(worst, before.arrays[Mesh.ARRAY_VERTEX][i].distance_to(Vector3(1, 2, 3) + at * Vector3(0.5, 0.25, 0.125)))
+	_check(worst < 0.001 and before.arrays[Mesh.ARRAY_INDEX] == parts.arrays[Mesh.ARRAY_INDEX], "à l'ancienne : positions et triangles")
+	_check(before.arrays[Mesh.ARRAY_COLOR][3].a8 == 70, "à l'ancienne : une mesure toujours pareille")
+	_check(PackedMesh.repack(file) and not file.get_meta(PackedMesh.DATA).has("index"), "à l'ancienne : rangée au nouveau format")
+	var after := PackedMesh.spread(file)
+	for kind: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR]:
+		_check(after.arrays[kind] == before.arrays[kind], "à l'ancienne : la mesure %d change en la rangeant" % kind)
+	_check(_faces(after.arrays[Mesh.ARRAY_INDEX]) == _faces(before.arrays[Mesh.ARRAY_INDEX])
+			and _faces(after.lods[0.25]) == _faces(before.lods[0.25]), "à l'ancienne : mêmes triangles")
+	_check(not PackedMesh.repack(file), "déjà rangée : pas touchée")
+
+
+## Les écarts avec le nombre d'avant, signe replié, octets faibles puis octets forts, comprimés d'un coup.
+func _old_bytes(values: PackedInt32Array) -> PackedByteArray:
+	var planes: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray()]
+	var last := 0
+	for value in values:
+		var gap := value - last
+		gap = gap * 2 if gap >= 0 else -gap * 2 - 1
+		planes[0].append(gap & 0xff)
+		planes[1].append(gap >> 8)
+		last = value
+	var out := PackedInt32Array([values.size(), 2]).to_byte_array()
+	return out + (planes[0] + planes[1]).compress(FileAccess.COMPRESSION_ZSTD)
+
+
+## Les triangles, dans un ordre à eux et chacun à partir de son plus petit sommet, sans le retourner.
+func _faces(index: PackedInt32Array) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	for t in range(0, index.size(), 3):
+		var face := Vector3i(index[t], index[t + 1], index[t + 2])
+		while face.x > mini(face.y, face.z):
+			face = Vector3i(face.y, face.z, face.x)
+		out.append(face)
+	out.sort()
+	return out
 
 
 # --- Où vit chaque race ------------------------------------------------------
