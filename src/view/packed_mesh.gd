@@ -9,6 +9,7 @@ const PLACE := 4095             ## crans d'une position sur chaque côté de la 
 const TURN := 127               ## crans d'une normale (deux mesures, Vector3.octahedron_encode)
 const SPOT := 4095              ## crans d'un point de l'image
 const KEYS := ["x", "y", "z", "normal_u", "normal_v", "u", "v", "r", "g", "b", "a"]
+const AWAY := "away"            ## mesure de plus, facultative : UV2.x de 0 à 1, en 255 crans (site_model.gd)
 
 
 ## mesh : une seule surface. Les sommets doivent déjà suivre l'ordre des triangles (maille_fine.gd).
@@ -42,6 +43,11 @@ static func pack(mesh: ArrayMesh) -> Resource:
 			"name": mesh.surface_get_name(0), "index": _squeeze(arrays[Mesh.ARRAY_INDEX])}
 	for key: String in KEYS:
 		out[key] = _squeeze(columns[key])
+	if arrays[Mesh.ARRAY_TEX_UV2] != null:
+		var away := PackedInt32Array()
+		for second: Vector2 in arrays[Mesh.ARRAY_TEX_UV2]:
+			away.append(roundi(second.x * 255.0))
+		out[AWAY] = _squeeze(away)
 	var far := {}
 	for lod: Array in _lods(mesh):
 		far[lod[0]] = _squeeze(lod[1])
@@ -116,6 +122,13 @@ static func spread(file: Resource) -> Dictionary:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_COLOR] = colors
+	if data.has(AWAY):
+		x = _spread(data[AWAY], count)
+		var seconds := PackedVector2Array()
+		seconds.resize(count)
+		for i in count:
+			seconds[i] = Vector2(x[i] / 255.0, 0.0)
+		arrays[Mesh.ARRAY_TEX_UV2] = seconds
 	arrays[Mesh.ARRAY_INDEX] = _spread(data.index)
 	var lods := {}
 	for size: float in data.far:

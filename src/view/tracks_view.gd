@@ -17,11 +17,38 @@ const LOOKS := {
 	"hoof": {"color": Color(0.13, 0.08, 0.04, 0.9), "shapes": [
 			[-0.27, -0.6, 0.19, 0.085, "u"], [0.27, -0.15, 0.19, 0.085, "u"],
 			[-0.27, 0.35, 0.19, 0.085, "u"], [0.27, 0.8, 0.19, 0.085, "u"]]},
-	"blood": {"color": Color(0.55, 0.0, 0.01, 0.95), "shapes": [
-			# Les éclaboussures partent vers l'avant : elles disent le sens.
-			[0.0, 0.12, 0.19, 0.17], [0.03, -0.2, 0.09, 0.11], [-0.02, -0.42, 0.06, 0.08],
-			[0.01, -0.6, 0.035, 0.05], [0.24, 0.06, 0.045, 0.05]]},
+	# Le sang : plusieurs taches par sorte (« variants »), tirées selon l'endroit. Les
+	# éclaboussures partent vers l'avant : elles disent le sens.
+	"blood": {"color": Color(0.55, 0.0, 0.01, 0.95), "variants": [
+			[[0.0, 0.12, 0.19, 0.17], [0.03, -0.2, 0.09, 0.11], [-0.02, -0.42, 0.06, 0.08],
+				[0.01, -0.6, 0.035, 0.05], [0.24, 0.06, 0.045, 0.05]],
+			[[-0.05, 0.05, 0.12, 0.2], [0.14, -0.06, 0.1, 0.09], [0.08, -0.34, 0.05, 0.09],
+				[-0.2, -0.12, 0.04, 0.04], [0.1, -0.55, 0.03, 0.06], [-0.14, 0.34, 0.035, 0.03]],
+			[[-0.14, 0.2, 0.1, 0.09], [0.1, -0.02, 0.13, 0.12], [0.2, -0.3, 0.055, 0.07],
+				[-0.06, -0.4, 0.04, 0.04], [0.27, -0.5, 0.025, 0.04]],
+			[[0.0, 0.0, 0.15, 0.13], [0.13, 0.11, 0.08, 0.07], [-0.12, 0.09, 0.07, 0.09],
+				[-0.03, -0.27, 0.04, 0.12], [-0.05, -0.52, 0.025, 0.055], [0.3, -0.16, 0.03, 0.03],
+				[-0.28, -0.22, 0.025, 0.025]]]},
+	"blood_light": {"color": Color(0.58, 0.02, 0.02, 0.9), "variants": [
+			[[0.0, 0.0, 0.104, 0.096], [0.08, -0.288, 0.04, 0.056]],
+			[[-0.128, 0.16, 0.064, 0.072], [0.112, -0.096, 0.08, 0.08], [0.032, -0.416, 0.032, 0.04]],
+			[[0.032, 0.0, 0.072, 0.136], [0.192, 0.224, 0.035, 0.035], [-0.16, -0.192, 0.029, 0.029]]]},
+	"blood_heavy": {"color": Color(0.40, 0.0, 0.01, 0.95), "variants": [
+			[[0.0, 0.0, 0.34, 0.3], [0.22, -0.18, 0.18, 0.15], [-0.2, 0.2, 0.16, 0.19],
+				[0.06, -0.5, 0.08, 0.13], [-0.34, -0.2, 0.055, 0.055], [0.4, 0.22, 0.045, 0.045],
+				[0.02, -0.76, 0.045, 0.07]],
+			[[-0.08, 0.06, 0.28, 0.36], [0.18, 0.02, 0.22, 0.18], [0.3, -0.36, 0.1, 0.12],
+				[-0.14, -0.44, 0.075, 0.1], [-0.42, 0.1, 0.05, 0.07], [0.12, 0.5, 0.06, 0.05],
+				[0.38, -0.62, 0.03, 0.05]],
+			[[0.05, 0.1, 0.3, 0.24], [-0.16, -0.1, 0.22, 0.2], [0.06, -0.3, 0.13, 0.2],
+				[0.36, 0.0, 0.08, 0.06], [-0.02, -0.64, 0.05, 0.09], [-0.38, 0.26, 0.04, 0.04],
+				[0.24, 0.4, 0.035, 0.035]]]},
 }
+## Les taches de sang ne sont jamais deux fois pareilles : taille (au moins, au plus), angle
+## autour du sens de marche (rad) et part d'assombrissement, tirés selon l'endroit.
+const BLOOD_SIZE := [0.75, 1.25]
+const BLOOD_TURN := 0.6
+const BLOOD_SHADE := 0.3
 ## Herbe couchée par les pas, dans les hautes herbes : quelques brins pâles à plat.
 const CRUSHED := {"kinds": ["foot", "hoof"], "color": Color(0.66, 0.70, 0.30, 0.9), "blades": 9,
 		"length": 0.5, "width": 0.07, "lift": 0.06}
@@ -32,10 +59,12 @@ const LIMIT := 400           ## marques affichées par sorte, au plus
 const OLD_ALPHA := 0.35      ## opacité d'une trace près de disparaître
 const FADE_END := 0.1        ## dernière part de vie : elle s'efface tout à fait
 const SEGMENTS := 10
+const RAGGED_SEGMENTS := 20  ## taches de sang : bord plus fin, et dentelé
+const RAGGED := 0.16         ## part du rayon dont le bord d'une tache s'écarte
 
 var _data: IslandData
 var _client: MatchClient
-var _layers := {}            ## sorte -> MultiMesh
+var _layers := {}            ## sorte -> Array de MultiMesh, une par tache
 var _grass := {}             ## case -> Array des touffes (x, z, rayon)
 var _crushed: MultiMesh
 var _wait := 0.0
@@ -56,23 +85,31 @@ func setup(data: IslandData, client: MatchClient) -> void:
 		var p: Vector3 = tuft.pos
 		_grass.get_or_add(_cell(p.x, p.z), []).append(Vector3(p.x, p.z, IslandData.GRASS_RADIUS * float(tuft.scale)))
 	for kind: String in LOOKS.keys() + ["grass"]:
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.use_colors = true
-		multi.mesh = crushed_mesh(material) if kind == "grass" else mark_mesh(LOOKS[kind], material)
-		multi.instance_count = LIMIT
-		multi.visible_instance_count = 0
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = multi
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# Les instances sont partout sur l'île : la boîte ne doit pas les écarter.
-		node.custom_aabb = AABB(Vector3(-IslandData.HALF, -20, -IslandData.HALF),
-				Vector3(IslandData.HALF * 2.0, 250, IslandData.HALF * 2.0))
-		add_child(node)
 		if kind == "grass":
-			_crushed = multi
-		else:
-			_layers[kind] = multi
+			_crushed = _layer(crushed_mesh(material))
+			continue
+		var look: Dictionary = LOOKS[kind]
+		var meshes: Array = []
+		for shapes: Array in look.get("variants", [look.get("shapes")]):
+			meshes.append(_layer(mark_mesh(look.color, shapes, material, look.has("variants"))))
+		_layers[kind] = meshes
+
+
+func _layer(mesh: Mesh) -> MultiMesh:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	multi.mesh = mesh
+	multi.instance_count = LIMIT
+	multi.visible_instance_count = 0
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = multi
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Les instances sont partout sur l'île : la boîte ne doit pas les écarter.
+	node.custom_aabb = AABB(Vector3(-IslandData.HALF, -20, -IslandData.HALF),
+			Vector3(IslandData.HALF * 2.0, 250, IslandData.HALF * 2.0))
+	add_child(node)
+	return multi
 
 
 static func _cell(x: float, z: float) -> Vector2i:
@@ -102,10 +139,9 @@ static func crushed_mesh(material: Material) -> ArrayMesh:
 	return mb.mesh(material)
 
 
-static func mark_mesh(look: Dictionary, material: Material) -> ArrayMesh:
+static func mark_mesh(color: Color, shapes: Array, material: Material, ragged := false) -> ArrayMesh:
 	var mb := MeshBuilder.new()
-	var color: Color = look.color
-	for shape: Array in look.shapes:
+	for shape: Array in shapes:
 		var centre := Vector3(shape[0], 0, shape[1])
 		if shape.size() > 4: # fer à cheval, ouvert vers l'arrière
 			var r: float = shape[2]
@@ -117,11 +153,14 @@ static func mark_mesh(look: Dictionary, material: Material) -> ArrayMesh:
 				mb.quad(centre + u * (r - float(shape[3])), centre + v * (r - float(shape[3])),
 						centre + v * r, centre + u * r, color)
 		else:
-			for k in SEGMENTS:
-				var a := k * TAU / SEGMENTS
-				var b := (k + 1) * TAU / SEGMENTS
-				mb.tri(centre, centre + Vector3(cos(b) * shape[2], 0, sin(b) * shape[3]),
-						centre + Vector3(cos(a) * shape[2], 0, sin(a) * shape[3]), color)
+			var sides := RAGGED_SEGMENTS if ragged else SEGMENTS
+			var turn := centre.x * 17.0 + centre.z * 31.0
+			var edge := func(k: int) -> Vector3:
+				var a := k % sides * TAU / sides
+				var wave := 1.0 + (RAGGED * (0.6 * sin(3.0 * a + turn) + 0.4 * sin(7.0 * a - turn)) if ragged else 0.0)
+				return centre + Vector3(cos(a) * shape[2], 0, sin(a) * shape[3]) * wave
+			for k in sides:
+				mb.tri(centre, edge.call(k + 1), edge.call(k), color)
 	return mb.mesh(material)
 
 
@@ -172,6 +211,9 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	var used := {}
 	var flattened := 0
+	for kind: String in _layers:
+		for multi: MultiMesh in _layers[kind]:
+			multi.visible_instance_count = 0
 	# Les plus récentes d'abord : ce sont elles qu'on garde quand il y en a trop.
 	for k in range(_client.tracks.size() - 1, -1, -1):
 		var t: Dictionary = _client.tracks[k]
@@ -181,19 +223,38 @@ func refresh() -> void:
 		if n >= LIMIT or not _layers.has(t.kind) \
 				or Vector2(pos.x - _viewer.x, pos.z - _viewer.z).length() > float(spec.see):
 			continue
-		var multi: MultiMesh = _layers[t.kind]
-		multi.set_instance_transform(n, ground_transform(_data, pos, t.way))
-		multi.set_instance_color(n, Color(1, 1, 1, alpha(_client.wear - t.born, spec.life)))
+		var variants: Array = _layers[t.kind]
+		var xf := ground_transform(_data, pos, t.way)
+		var shade := Color(1, 1, 1)
+		var pick := 0
+		if LOOKS[t.kind].has("variants"):
+			var seed_here := hash(Vector2(pos.x, pos.z))
+			pick = seed_here % variants.size()
+			var size := lerpf(BLOOD_SIZE[0], BLOOD_SIZE[1], _share(seed_here, 8))
+			xf.basis = xf.basis * Basis(Vector3.UP, (_share(seed_here, 16) - 0.5) * 2.0 * BLOOD_TURN) \
+					* Basis.from_scale(Vector3(size, 1.0, size))
+			var dark := 1.0 - BLOOD_SHADE * _share(seed_here, 24)
+			shade = Color(dark, dark, dark)
+		var multi: MultiMesh = variants[pick]
+		var slot := multi.visible_instance_count
+		multi.set_instance_transform(slot, xf)
+		shade.a = alpha(_client.wear - t.born, spec.life)
+		multi.set_instance_color(slot, shade)
+		multi.visible_instance_count = slot + 1
 		used[t.kind] = n + 1
 		if t.kind in CRUSHED.kinds and flattened < LIMIT and in_grass(pos):
 			_crushed.set_instance_transform(flattened, ground_transform(_data, pos, t.way))
 			_crushed.set_instance_color(flattened, Color(1, 1, 1, alpha(_client.wear - t.born, spec.life)))
 			flattened += 1
 	_crushed.visible_instance_count = flattened
-	for kind: String in _layers:
-		_layers[kind].visible_instance_count = used.get(kind, 0)
+
+
+## Un nombre de 0 à 1 tiré des bits d'un hachage.
+static func _share(value: int, shift: int) -> float:
+	return float((value >> shift) & 255) / 255.0
 
 
 ## Nombre de marques affichées de cette sorte.
 func shown(kind: String) -> int:
-	return _layers[kind].visible_instance_count
+	return _layers[kind].reduce(func(total: int, multi: MultiMesh) -> int:
+		return total + multi.visible_instance_count, 0)

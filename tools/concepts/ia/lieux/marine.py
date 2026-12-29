@@ -137,8 +137,9 @@ def furled(bag, a, b, r=0.20, tint=(0.88, 0.84, 0.75), rng=None, ties=5, sag=0.1
     return bag
 
 
-def longship(rng, L=17.0, half=1.85, deep=1.35, stripe=(0.62, 0.22, 0.18), shields=((0.62, 0.20, 0.15), (0.88, 0.84, 0.74)), sail_up=True, mast=8.6, tint=(0.64, 0.50, 0.37)):
-    """Navire long à flot (y = 0 : la ligne d'eau) : proue sculptée, boucliers, mât, voile et gréement."""
+def longship(rng, L=17.0, half=1.85, deep=1.35, stripe=(0.62, 0.22, 0.18), shields=((0.62, 0.20, 0.15), (0.88, 0.84, 0.74)), sail_up=True, mast=8.6, tint=(0.64, 0.50, 0.37), deck=None):
+    """Navire long à flot (y = 0 : la ligne d'eau) : proue sculptée, boucliers, mât, voile et gréement.
+    deck : hauteur d'un pont de planches où l'on marche (version de jeu), à la place du fond et des bancs."""
     b = Bag()
     S = hull_shape(L, half, deep, (0.25, 1.05), 0.30, 2.6)
     strakes(b, 'bois', S, 9, 0.040, 27, tint, rng, 0.07, 3.4, L, down=False, inside=('bois', (0.50, 0.44, 0.37)), rivets=0.0)
@@ -154,7 +155,14 @@ def longship(rng, L=17.0, half=1.85, deep=1.35, stripe=(0.62, 0.22, 0.18), shiel
     stern = curl((top - 0.55, -L / 2 + 0.30), 0.95, 2.0, 1.25, 0.46, back=True)
     k = np.linspace(1, 0.28, len(stern))
     sweep(b, 'bois', stern, np.array([(-0.5, -0.4), (-0.5, 0.4), (-0.3, 0.5), (0.3, 0.5), (0.5, 0.4), (0.5, -0.4), (0.3, -0.5), (-0.3, -0.5)]) * (0.16, 0.26), np.array((0.0, 0, -1)), (0.62, 0.50, 0.38), rng, flat=True, scale=np.stack([k, k], 1))
-    for q in np.linspace(0.14, 0.86, 9):                                          # plancher et bancs
+    if deck is not None:
+        f = np.linspace(0, 0.8, 41)
+        for q in np.arange(0.10, 0.901, 0.30 / L):
+            e = S(np.full(41, q), f)
+            w = float(np.interp(-deck - 0.42 * deep, -e[:, 1], e[:, 0])) - 0.05
+            y = deck + 0.42 * deep + rng.uniform(-0.008, 0.008)
+            plank(b, 'bois', (-w, y, e[0, 2]), (w, y, e[0, 2]), 0.285, 0.05, UP, tints(rng, (0.76, 0.64, 0.50), 0.08), 0.012, rng)
+    for q in np.linspace(0.14, 0.86, 9) if deck is None else ():                  # plancher et bancs
         w = S(np.array(q), np.array(0.62))
         z0 = w[2]
         plank(b, 'bois', (0, w[1], z0 + L * 0.044), (0, w[1], z0 - L * 0.044), 1.85 * w[0], 0.05, UP, tints(rng, (0.70, 0.60, 0.48), 0.06), 0.01, rng, caps=False)
@@ -192,7 +200,7 @@ def longship(rng, L=17.0, half=1.85, deep=1.35, stripe=(0.62, 0.22, 0.18), shiel
     lantern(b, stern[18] + (0, 0.02, 0.10), 1.3, light=False, pool=0)
     for q, x in ((0.30, 0.5), (0.68, -0.55), (0.72, 0.35)):
         w = S(np.array(q), np.array(0.62))
-        (barrel if x > 0 else crate)(b, (x, w[1] + 0.02, w[2]), rng=rng)
+        (barrel if x > 0 else crate)(b, (x, w[1] + 0.02 if deck is None else deck + 0.42 * deep + 0.03, w[2]), rng=rng)
     out = Bag()
     return out.merge(b, (0, -0.42 * deep, 0))
 

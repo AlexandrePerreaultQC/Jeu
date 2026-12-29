@@ -31,7 +31,7 @@ func setup(data: IslandData, material: Material, reach: float) -> void:
 	_chunks.clear()
 	_rng.seed = hash([data.seed_value, "dressing"])
 	for b in data.buildings:
-		if b.has("village") and BuildingPlan.enterable(b.kind):
+		if b.has("village") and BuildingPlan.enterable(b.kind) and not data.villages[b.village].has("coast"):
 			_doorstep(b, data.villages[b.village].tier)
 		elif b.kind == "hay":
 			_straw(Vector2(b.pos.x, b.pos.z))

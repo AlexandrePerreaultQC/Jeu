@@ -45,7 +45,7 @@ func setup(sim: RefCounted, _match_seed: int, creatures: Array, reach: PackedInt
 ## préférence côté place.
 static func bell_spot(data: IslandData, village: int) -> Vector2:
 	var centre: Vector2 = data.villages[village].pos
-	var well: Vector2 = centre + IslandData.WELL_OFFSET
+	var well := IslandData.well_of(data.villages[village])
 	var best := well + well.direction_to(centre) * float(Catalog.BELL.stand)
 	var best_gap := INF
 	for dz in range(-1, 3):
@@ -60,7 +60,7 @@ static func bell_spot(data: IslandData, village: int) -> Vector2:
 
 
 static func bell_pos(data: IslandData, village: int) -> Vector3:
-	var well: Vector2 = data.villages[village].pos + IslandData.WELL_OFFSET
+	var well := IslandData.well_of(data.villages[village])
 	return Vector3(well.x, data.height_at(well.x, well.y) + float(Catalog.BELL.height), well.y)
 
 

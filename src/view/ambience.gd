@@ -128,6 +128,7 @@ func update(time: float, delta: float, viewer: Vector3, eye: Vector3) -> void:
 	if _hall != null:
 		_hall.light_energy = lerpf(0.45, 1.6, night)
 	_view.set_viewer(viewer)
+	_view.light_sites(night, eye, delta)
 
 
 func _apply(state: Dictionary, time: float) -> void:

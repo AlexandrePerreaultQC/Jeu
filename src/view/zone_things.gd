@@ -11,6 +11,7 @@ extends Node3D
 const Body := preload("res://src/view/body_parts.gd")
 const Decor := preload("res://src/view/decor.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const FlameCard := preload("res://src/view/flame_card.gd")
 const LightWall := preload("res://shaders/light_wall.gdshader")
 
 const WAYS: Array[String] = ["falls", "rises", "shoots", "rolls", "topples"]
@@ -37,7 +38,7 @@ const THINGS := {
 	# --- À tous ---
 	"rock": {"piece": "rocher_lance", "paint": "monstres", "share": 0.85, "tumble": 5.0, "sunk": 0.15, "dust": 1.6},
 	"fire": {"flames": [Color(1.0, 0.86, 0.34), Color(1.0, 0.30, 0.04)], "tall": [1.7, 2.3], "flicker": true, "grow": true,
-			"spread": [[1, 0.0], [2, 0.45]], "stay": 0.7},
+			"spread": [[1, 0.0], [5, 0.62]], "stay": 0.7},
 	"frost": {"piece": "dragon_roi_glace", "share": 0.75, "flip": true, "sunk": 0.25, "lean": 10.0, "dust": 0.8, "stay": 0.6},
 	"jet": {"flames": [Color(1.0, 0.90, 0.46), Color(1.0, 0.26, 0.03)], "tall": [2.2, 3.0], "pack": 16, "lift": 1.1,
 			"seconds": 0.6, "stream": 0.55, "swell": true, "spin": 3.0},
@@ -400,24 +401,9 @@ func _build_many() -> void:
 	add_child(_many)
 
 
-## Trois langues de feu, du pied clair à la pointe.
+## Une flamme, du pied clair à la pointe (flame_card.gd).
 static func _flames(colors: Array) -> Mesh:
-	var mb := MeshBuilder.new()
-	for tongue: Array in [[Vector3.ZERO, 0.17, 1.0, 0.0], [Vector3(0.12, 0, 0.05), 0.10, 0.66, 0.9], [Vector3(-0.09, 0, -0.09), 0.11, 0.55, 2.2]]:
-		var line: Array[Vector3] = []
-		var wide: Array[float] = [0.55, 1.0, 0.72, 0.36, 0.0]
-		for k in 5:
-			var h := k / 4.0
-			line.append(tongue[0] + Vector3(sin(h * 3.4 + tongue[3]) * 0.07 * h, h * tongue[2], cos(h * 2.7 + tongue[3]) * 0.06 * h))
-		for k in 4:
-			var a: Color = (colors[0] as Color).lerp(colors[1], k / 4.0)
-			var b: Color = (colors[0] as Color).lerp(colors[1], (k + 1) / 4.0)
-			for i in 6:
-				var u := Vector3(cos(TAU * i / 6.0), 0, -sin(TAU * i / 6.0)) * float(tongue[1])
-				var v := Vector3(cos(TAU * (i + 1) / 6.0), 0, -sin(TAU * (i + 1) / 6.0)) * float(tongue[1])
-				mb.shaded_tri(line[k] + u * wide[k], line[k] + v * wide[k], line[k + 1] + v * wide[k + 1], a, a, b)
-				mb.shaded_tri(line[k] + u * wide[k], line[k + 1] + v * wide[k + 1], line[k + 1] + u * wide[k + 1], a, b, b)
-	return mb.mesh(_glow())
+	return FlameCard.mesh(FlameCard.paint(colors[0], colors[1]))
 
 
 ## Une étoile : six longues pointes et huit courtes, claires au cœur.

@@ -6,6 +6,7 @@ const GroundStyle := preload("res://src/world/ground_style.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
 const TownPlan := preload("res://src/world/town_plan.gd")
+const CoastPlan := preload("res://src/world/coast_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -119,6 +120,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	if not stop.is_empty():
 		return null
 	TownPlan.shape(self)
+	CoastPlan.shape(self)
 	_place_castle()
 	_place_houses()
 	_place_gates()
@@ -568,6 +570,8 @@ func _place_villages() -> void:
 			_flatten(site, t.radius, tier)
 			d.villages.append({"pos": site, "y": d.height_at(site.x, site.y),
 					"tier": tier, "radius": t.radius})
+		if tier == 1:
+			CoastPlan.place(d) # à la place de deux hameaux : leur tirage reste le même
 		TownPlan.settle(self, tier)
 
 
@@ -644,6 +648,11 @@ func _road_tree() -> PackedInt32Array:
 	var buckets: Array[Array] = []
 	for i in 4000:
 		buckets.append([])
+	var shut := {} # on ne traverse pas un village côtier : la route s'arrête à son entrée
+	for v in d.villages:
+		if v.has("coast"):
+			for i in CoastPlan.core_cells(v):
+				shut[i] = true
 	for g in d.gate_fronts():
 		var c := roundi((g.y + HALF) / 16.0) * CN + roundi((g.x + HALF) / 16.0)
 		cost[c] = 0.0
@@ -664,7 +673,8 @@ func _road_tree() -> PackedInt32Array:
 				var pn := d.cell_pos(fn)
 				if d.heights[fn] < 1.0 and d.river_dist[fn] > 0.0:
 					continue
-				if maxf(absf(pn.x), absf(pn.y)) < IslandData.CASTLE_HALF + 6.0 or TownPlan.off_bridge(pn):
+				if maxf(absf(pn.x), absf(pn.y)) < IslandData.CASTLE_HALF + 6.0 or TownPlan.off_bridge(pn) \
+						or shut.has(fn):
 					continue
 				var run := pc.distance_to(pn)
 				var slope := absf(d.heights[fn] - d.heights[fc]) / run
@@ -685,10 +695,11 @@ func _build_roads() -> void:
 	var road_y := PackedFloat32Array()
 	road_y.resize(N * N)
 	for v in d.villages:
-		var c := roundi((v.pos.y + HALF) / 16.0) * CN + roundi((v.pos.x + HALF) / 16.0)
+		var gate: Vector2 = v.get("gate", v.pos)
+		var c := roundi((gate.y + HALF) / 16.0) * CN + roundi((gate.x + HALF) / 16.0)
 		if prev[c] == -1:
 			continue
-		var pts := PackedVector3Array([Vector3(v.pos.x, v.y, v.pos.y)])
+		var pts := PackedVector3Array([Vector3(gate.x, v.y, gate.y)])
 		while true:
 			var p := _coarse_pos(c)
 			pts.append(Vector3(p.x, d.height_at(p.x, p.y), p.y))
@@ -814,6 +825,9 @@ func _place_castle() -> void:
 func _place_houses() -> void:
 	for index in d.villages.size():
 		var v := d.villages[index]
+		if v.has("coast"):
+			CoastPlan.build(self, index)
+			continue
 		var tier: int = v.tier
 		var centre: Vector2 = v.pos
 		var radius: float = v.radius
@@ -1660,7 +1674,8 @@ func _mark_hall() -> void:
 ## devient la maison simple dont elle est tirée (« base »), plus petite, au même endroit.
 func _fix_shut_courtyards() -> void:
 	var winged := d.buildings.filter(func(b: Dictionary) -> bool:
-			return BuildingPlan.enterable(b.kind) and HomeCatalog.HOMES[b.kind].has("wings"))
+			return BuildingPlan.enterable(b.kind) and HomeCatalog.HOMES[b.kind].has("wings") \
+					and not HomeCatalog.HOMES[b.kind].get("made", false))
 	if winged.is_empty():
 		return
 	var field := d.walk_field()
@@ -1689,7 +1704,8 @@ func _drop_shut_homes() -> void:
 	homes.setup(d)
 	var shut: Array[int] = []
 	for home in homes.list:
-		if home.village >= 0 and (homes.open_cell(d, home.outside, field) < 0
+		if home.village >= 0 and not HomeCatalog.HOMES[d.buildings[home.index].kind].get("made", false) \
+				and (homes.open_cell(d, home.outside, field) < 0
 				or not homes.walk_clear(home.outside, home.inside)):
 			shut.append(home.index)
 	if shut.is_empty():
@@ -1723,7 +1739,7 @@ func _place_spawns() -> void:
 			var p := dir * r
 			var i := d.index_at(p.x, p.y)
 			if attempt < 39 and (d.river_dist[i] < 8.0 or d.blocked[i] != 0
-					or d.slope_at(p.x, p.y) > 0.5):
+					or d.slope_at(p.x, p.y) > 0.5 or CoastPlan.covers(d, p, CoastPlan.Catalog.BEACH_CLEAR)):
 				continue
 			d.spawns.append(Vector3(p.x, d.height_at(p.x, p.y), p.y))
 			break

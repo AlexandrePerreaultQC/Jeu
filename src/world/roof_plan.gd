@@ -101,6 +101,14 @@ static func chimney(plan: Dictionary, wall_height: float) -> Array[AABB]:
 	return out
 
 
+## Le haut d'un pignon à cette distance de son milieu (m, dans le repère de la maison) : il suit le toit, même bombé.
+static func gable_top(gable: Dictionary, off: float) -> float:
+	for strip: Dictionary in gable.strips:
+		if off <= strip.far:
+			return strip.ridge - strip.pitch * off
+	return gable.base
+
+
 static func _area_of(poly: PackedVector2Array) -> Rect2:
 	var out := Rect2(poly[0], Vector2.ZERO)
 	for p in poly:
@@ -108,9 +116,22 @@ static func _area_of(poly: PackedVector2Array) -> Rect2:
 	return out.grow(EDGE)
 
 
+## Les pans d'un versant, du faîte au débord : {near, far (m depuis le faîte), ridge, pitch}. Un seul, sauf si
+## « knee » bombe le toit comme une coque retournée : (place de la cassure, ce qu'elle dépasse la pente droite), en
+## parts de la demi-largeur.
+static func _strips(half: float, reach: float, eave: float, top: float, pitch: float, knee: Vector2) -> Array[Dictionary]:
+	if knee.x <= 0.0:
+		return [{"near": 0.0, "far": reach, "ridge": top, "pitch": pitch}]
+	var at := half * knee.x
+	var high := top - pitch * at + half * knee.y
+	var steep := (high - eave) / (half - at)
+	return [{"near": 0.0, "far": at, "ridge": top, "pitch": (top - high) / at},
+			{"near": at, "far": reach, "ridge": eave + steep * half, "pitch": steep}]
+
+
 ## Toits : un à deux pans par aile. Aux raccords, seul reste ce qui dépasse des autres
 ## toits (les noues d'un toit en L). plan.gables : les pignons {side, at: Vector2 (milieu, sur
-## la face du mur), half, base, rise}.
+## la face du mur), half, base, rise, strips (_strips)}.
 static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 	var wings: Array[Dictionary] = out.wings
 	var pitch: float = style.roof
@@ -129,6 +150,9 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 		var ends := [r.position[axis], r.end[axis]] # bords des pans
 		var ridge := ends.duplicate()              # bouts du faîte
 		var open := [false, false]                 # pignon visible à ce bout
+		var top := eave + half * pitch
+		var reach := half + over
+		var strips := _strips(half, reach, eave, top, pitch, style.get("knee", Vector2.ZERO))
 		for k in 2:
 			var sign_k := 1.0 if k == 1 else -1.0
 			var beyond := Vector2.ZERO
@@ -154,21 +178,20 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 				at[across] = mid
 				var side := (2 if k == 1 else 3) if axis == 0 else (0 if k == 1 else 1)
 				gables.append({"wing": w, "side": side, "at": at, "half": half, "base": eave,
-						"rise": half * pitch})
-		var top := eave + half * pitch
-		var reach := half + over
+						"rise": half * pitch, "strips": strips})
 		var from := minf(ends[0], ends[1])
 		var to := maxf(ends[0], ends[1])
 		for side: float in [1.0, -1.0]:
-			var lo := Vector2.ZERO
-			var hi := Vector2.ZERO
-			lo[axis] = from
-			hi[axis] = to
-			lo[across] = mid if side > 0.0 else mid - reach
-			hi[across] = mid + reach if side > 0.0 else mid
-			pans.append({"wing": w, "side": side, "axis": axis, "mid": mid, "reach": reach,
-					"eave": eave, "ridge": top, "pitch": pitch, "from": from, "to": to,
-					"poly": PackedVector2Array([lo, Vector2(hi.x, lo.y), hi, Vector2(lo.x, hi.y)])})
+			for strip: Dictionary in strips:
+				var lo := Vector2.ZERO
+				var hi := Vector2.ZERO
+				lo[axis] = from
+				hi[axis] = to
+				lo[across] = mid + (strip.near if side > 0.0 else -strip.far)
+				hi[across] = mid + (strip.far if side > 0.0 else -strip.near)
+				pans.append({"wing": w, "side": side, "axis": axis, "mid": mid, "reach": reach,
+						"eave": eave, "ridge": strip.ridge, "pitch": strip.pitch, "from": from, "to": to,
+						"poly": PackedVector2Array([lo, Vector2(hi.x, lo.y), hi, Vector2(lo.x, hi.y)])})
 		ridges.append({"wing": w, "axis": axis, "mid": mid, "from": ridge[0], "to": ridge[1],
 				"eave": eave, "ridge": top, "pitch": pitch, "reach": reach, "open": open})
 	var roof: Array[Dictionary] = []

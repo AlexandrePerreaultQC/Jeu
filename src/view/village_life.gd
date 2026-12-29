@@ -68,7 +68,7 @@ func setup(data: IslandData, client: RefCounted, player: Node3D, display: Dictio
 			var p := _beside(houses, 1.0)
 			if p != Vector2.INF:
 				_add_animal(p, "dog", _rng.randi(), display.yard_animals)
-		for k in int(Data.LINES[tier]):
+		for k in 0 if data.villages[index].has("coast") else int(Data.LINES[tier]): # sur la côte, filets et poissons sèchent déjà
 			# D'abord une par basse-cour, juste à côté ; les autres près d'une maison.
 			var p := _near(yards[first + k]) if first + k < yards.size() else Vector2.INF
 			if p == Vector2.INF:

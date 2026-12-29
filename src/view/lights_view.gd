@@ -63,16 +63,16 @@ func setup(data: IslandData, display: Dictionary) -> void:
 	var halos := []
 	for h: Dictionary in plan.halos:
 		var set_up: Dictionary = Settings.HALOS[h.kind]
-		halos.append([Transform3D(Basis.from_scale(Vector3.ONE * set_up.radius), h.pos),
-				set_up.color, h.at, h.phase, set_up.flicker])
+		halos.append([Transform3D(Basis.from_scale(Vector3.ONE * h.get("radius", set_up.radius)), h.pos),
+				h.get("color", set_up.color), h.at, h.phase, set_up.flicker])
 	_scatter("Halos", halos, _quad(2.0), halo, reach, true)
 
 	var pools := []
 	var flat := Basis(Vector3.RIGHT, -PI * 0.5)
 	for p: Dictionary in plan.pools:
 		var set_up: Dictionary = Settings.POOLS[p.kind]
-		pools.append([Transform3D(flat.scaled(Vector3.ONE * set_up.radius), p.pos),
-				set_up.color, p.at, p.phase, set_up.flicker])
+		pools.append([Transform3D(flat.scaled(Vector3.ONE * p.get("radius", set_up.radius)), p.pos),
+				p.get("color", set_up.color), p.at, p.phase, set_up.flicker])
 	_scatter("Taches", pools, _quad(2.0), pool, reach, true)
 
 	var torches := []

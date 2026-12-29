@@ -32,6 +32,8 @@ const HALOS := {
 	"torch": {"radius": 1.5, "color": Color(1.0, 0.54, 0.18, 0.60), "flicker": 0.16},
 	"hearth": {"radius": 0.9, "color": Color(1.0, 0.50, 0.16, 0.35), "flicker": 0.14},
 	"camp": {"radius": 2.4, "color": Color(1.0, 0.48, 0.14, 0.50), "flicker": 0.18},
+	# Lieux au modèle d'un seul tenant (site_model.gd) : chaque lanterne a sa taille et sa couleur.
+	"site": {"radius": 1.0, "color": Color(1.0, 0.63, 0.29, 0.62), "flicker": 0.06},
 }
 
 ## Lueur posée au sol (ou au plancher) sous un feu.
@@ -39,6 +41,7 @@ const POOLS := {
 	"torch": {"radius": 2.6, "color": Color(1.0, 0.52, 0.18, 0.22), "flicker": 0.12},
 	"hearth": {"radius": 2.0, "color": Color(1.0, 0.50, 0.16, 0.20), "flicker": 0.12},
 	"camp": {"radius": 5.0, "color": Color(1.0, 0.48, 0.14, 0.30), "flicker": 0.15},
+	"site": {"radius": 3.0, "color": Color(1.0, 0.63, 0.29, 0.30), "flicker": 0.06},
 }
 
 ## Vraies lumières dehors (torches et braseros) : couleur, portée (m), force.

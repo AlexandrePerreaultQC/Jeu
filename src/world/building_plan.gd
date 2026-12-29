@@ -295,6 +295,8 @@ static func _places(out: Dictionary, t: float) -> void:
 	var lz := maxf(main.size.y * 0.5 - ITEM_GAP, 0.3)
 	var spots := PackedVector2Array([c + Vector2(-lx, 0), c + Vector2(lx, 0), c + Vector2(0, -lz),
 			c + Vector2(lx * 0.5, lz)])
+	if main.size.x * 0.5 < ITEM_GAP: # étroite et profonde : en file, au milieu
+		spots = PackedVector2Array([c + Vector2(0, -lz), c + Vector2(0, -lz / 3.0), c + Vector2(0, lz / 3.0), c + Vector2(0, lz)])
 	var middle := c
 	if wings[0].floors >= 2: # l'escalier longe le fond
 		middle.y = maxf(c.y, main.position.y + t + 2.1)
@@ -304,7 +306,8 @@ static func _places(out: Dictionary, t: float) -> void:
 		var at := r.get_center()
 		nodes.append(Vector2(at.x, middle.y))
 		nodes.append(at)
-		spots.append(Vector2(at.x, minf(at.y, r.end.y - ITEM_GAP)))
+		var behind := r.end.y <= main.position.y + 0.01 # derrière le corps principal : rien à craindre de la façade
+		spots.append(at if behind else Vector2(at.x, minf(at.y, r.end.y - ITEM_GAP)))
 	# Une maison plus étroite que sa sorte (la taverne d'un manoir) : le butin recule des meubles.
 	for k in spots.size():
 		var from := spots[k]
