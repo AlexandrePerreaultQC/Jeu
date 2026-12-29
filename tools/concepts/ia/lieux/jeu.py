@@ -26,6 +26,19 @@ def shore(x, z):
     return np.interp(s, (34, 44, 52, 60, 68, 75, 82, 90, 100, 116), (FLAT, 3.35, 2.75, 1.85, 0.85, 0.0, -0.9, -1.9, -3.2, -5.0))
 
 
+def sprinkled(bag, area=0.01):
+    """Des points semés sur toutes les faces d'un objet, environ deux par « area » (m²)."""
+    rng, spots = np.random.default_rng(1), []
+    for parts in bag.mats.values():
+        for v, f, *_ in parts:
+            a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+            many = np.clip(np.ceil(np.linalg.norm(np.cross(b - a, c - a), axis=1) / area), 1, 400).astype(int)
+            who = np.repeat(np.arange(len(f)), many)
+            r, t = np.sqrt(rng.random(len(who))), rng.random(len(who))
+            spots.append(a[who] * (1 - r)[:, None] + b[who] * (r * (1 - t))[:, None] + c[who] * (r * t)[:, None])
+    return np.concatenate(spots)
+
+
 class Patch(Place):
     """Un morceau de grève idéal, dont les points sont ceux de la grille du jeu."""
 
@@ -83,26 +96,37 @@ class Patch(Place):
             u, w = (x0 + x1) / 2, (z0 + z1) / 2
             self.solid(x + u * np.cos(a) + w * np.sin(a), z - u * np.sin(a) + w * np.cos(a), (abs(x1 - x0), high, abs(z1 - z0)), yaw)
 
+    def stern_steps(self, bag, x, z, yaw, back, levels, slices=3):
+        """Une coque fermée au-delà de ses pièces arrête aussi les flèches en hauteur : par tranche, sa largeur à chaque
+        niveau (m). bag : la coque dans son repère, avant put() ; back : où finissent les pièces."""
+        p = sprinkled(bag)
+        p = p[p[:, 2] < -back]
+        cut, boxes = np.linspace(-back, p[:, 2].min(), slices + 1), []
+        for z0, z1 in zip(cut[:-1], cut[1:]):
+            for high in levels:
+                wide = []
+                for near, far in zip(np.linspace(z0, z1, 4)[:-1], np.linspace(z0, z1, 4)[1:]):
+                    row = p[(np.abs(p[:, 1] - high) < 0.15) & (p[:, 2] <= near) & (p[:, 2] >= far), 0]
+                    wide.append(min(row.max(), -row.min()) if len(row) else 0.0)
+                if min(wide) > 0.3:
+                    boxes.append((-min(wide), z1, min(wide), z0 - 0.02, high))
+        self.banks(x, z, yaw, boxes)
+
     def solid_from(self, name, low=0.35, high=1.8, step=1.3, gap=0.6, least=0.45):
-        """Les boîtes d'un objet courbe (côtes, mâchoires) : sa part à hauteur d'homme, tranche par tranche."""
-        rng, spots = np.random.default_rng(1), []
-        for parts in self.objects[name].mats.values():
-            for v, f, *_ in parts:
-                a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
-                many = np.clip(np.ceil(np.linalg.norm(np.cross(b - a, c - a), axis=1) / 0.01), 1, 400).astype(int)
-                who = np.repeat(np.arange(len(f)), many)
-                r, t = np.sqrt(rng.random(len(who))), rng.random(len(who))
-                spots.append(a[who] * (1 - r)[:, None] + b[who] * (r * (1 - t))[:, None] + c[who] * (r * t)[:, None])
-        p = np.concatenate(spots)
-        over = p[:, 1] - self.ground(p[:, 0], p[:, 2])
-        p = p[(over > low) & (over < high)]
+        """Les boîtes d'un objet courbe (côtes, mâchoires) : sa part à hauteur d'homme, tranche par tranche. Une pièce plus
+        basse n'arrête rien au-dessus d'elle."""
+        every = sprinkled(self.objects[name])
+        over = every[:, 1] - self.ground(every[:, 0], every[:, 2])
+        p = every[(over > low) & (over < high)]
         for k in np.unique(np.floor(p[:, 2] / step)):
             q = p[np.floor(p[:, 2] / step) == k]
             q = q[np.argsort(q[:, 0])]
             for run in np.split(q, np.nonzero(np.diff(q[:, 0]) > gap)[0] + 1):
                 lo, hi = run.min(0), run.max(0)
                 if hi[0] - lo[0] > least / 2 and len(run) > 12:
-                    self.solid((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2, (max(hi[0] - lo[0], least), 2.6, max(hi[2] - lo[2], least)))
+                    here = np.all((every[:, (0, 2)] >= lo[[0, 2]]) & (every[:, (0, 2)] <= hi[[0, 2]]), axis=1)
+                    tall = over[here].max()
+                    self.solid((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2, (max(hi[0] - lo[0], least), 2.6 if tall > high - 0.05 else tall, max(hi[2] - lo[2], least)))
 
     def lane(self, points, half=1.6, n=40):
         super().lane(points, half, n)

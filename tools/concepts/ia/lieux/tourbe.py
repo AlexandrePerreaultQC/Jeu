@@ -137,11 +137,12 @@ def turf(bag, rng, half, W, D, wall, rise, over=0.36, back=1.9, tint=TURF, ridge
         quad(bag, 'terre', *(under if s < 0 else under[::-1]), tint=(0.50, 0.45, 0.37))                    # et le dessous de la rive, au-dessus des pierres
         side = 0 if s < 0 else 1
         x = s * (W / 2 + 0.03)
-        zz = np.linspace(front, -D, 13)
+        zz = np.r_[front, zs[zs < front - 0.05]]                                                           # les rangs du toit : le flanc suit son bord, sans jour
         flank = ((0, wall - 0.12), (0.10, wall * 0.62), (0.24, 0.55), (0.30, -0.3)) if ends[side] else ((0, wall - 0.12), (0, 0.55), (0, -0.3))
-        f = np.stack([np.stack([np.full(13, x + s * dx), np.full(13, y), zz], 1) for dx, y in flank], 1)
+        f = np.stack([np.stack([np.full(len(zz), x + s * dx), np.full(len(zz), y), zz], 1) for dx, y in flank], 1)
+        f[:, 0, 1] = np.interp(zz, zs[::-1], q[::-1, -1, 1])
         if ends[side]:
-            f[..., 0] += s * (0.09 * np.sin(f[..., 2] * 2.1 + f[..., 1] * 3 + seed) + 0.10 * np.sin(np.pi * np.clip(f[..., 1] / wall, 0, 1)))
+            f[:, 1:, 0] += s * (0.09 * np.sin(f[:, 1:, 2] * 2.1 + f[:, 1:, 1] * 3 + seed) + 0.10 * np.sin(np.pi * np.clip(f[:, 1:, 1] / wall, 0, 1)))
         skin(bag, 'gazon', f, np.asarray(tint) * (0.86 + 0.10 * np.sin(f[..., 2] * 1.9 + f[..., 1] * 2.4 + seed))[..., None], inside)
         edge = f[0] - (s * 0.002, 0, 0)                                                                    # sans toucher le flanc : une forme lointaine réunirait terre et gazon
         cap = np.stack([edge, np.stack([np.full(len(flank), s * (W / 2 - 0.08)), f[0, :, 1], f[0, :, 2]], 1)], 1)          # de la façade au flanc
@@ -269,8 +270,11 @@ def workshop(rng, kind='os', W=4.8, D=6.5, half=1.85, wall=1.95, rise=1.25, trim
     deep = 3.0
     turf(b, rng, half, W, D, wall, rise, ends=ends, seed=float(rng.uniform(0, 9)), deep=deep + 0.1, dark=0.85)
     at = flat_at((-half, 0, -deep), (0, 0, 1))
-    boarding(b, at, (0, 0, 1), lambda s: wall + 0.05 + (half - abs(s - half)) * rise, 2 * half, [], 'bois', (0.92, 0.78, 0.62), 0.22, gap=0.0, rng=rng, spread=0.10)
+    top = under_roof(half, wall, R)
+    boarding(b, at, (0, 0, 1), top, 2 * half, [], 'bois', (0.92, 0.78, 0.62), 0.22, gap=0.0, rng=rng, spread=0.10)
     for s in (-1, 1):
+        q = [(0, 0, -deep - 0.04), (s * half, 0, -deep - 0.04), (s * half, float(top(0)), -deep - 0.04), (0, float(top(half)), -deep - 0.04)]
+        quad(b, 'bois', *(q if s > 0 else [q[1], q[0], q[3], q[2]]), tint=(0.46, 0.39, 0.31))               # derrière les planches : pas de jour entre elles
         q = [(s * half, 0, 0), (s * half, 0, -deep), (s * half, wall, -deep), (s * half, wall, 0)]
         quad(b, 'bois', *(q if s < 0 else q[::-1]), tint=(0.90, 0.76, 0.60))
         longbone(b, (s * (half - 0.05), -0.1, 0.12), (s * (half - 0.12), wall + 0.12, 0.12), 0.125, rng, 8, 1.35)

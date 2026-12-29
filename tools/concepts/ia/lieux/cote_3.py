@@ -527,7 +527,7 @@ def greens(P, rng, g, marks):
 
 def solids(P):
     """Ce qui arrête les gens et les flèches, en boîtes : les os debout sont découpés d'après leur forme."""
-    for name in ('cotes_est', 'cotes_ouest', 'machoire', 'nageoire', 'cairns', 'echine', 'arche'):        # l'échine : le bout de la queue, près du sol
+    for name in ('cotes_est', 'cotes_ouest', 'machoire', 'nageoire', 'cairns', 'echine'):                 # l'échine : le bout de la queue, près du sol
         P.solid_from(name)
     for s in (-1, 1):
         P.solid(s * 3.7, 44.9, (1.6, 3.0, 1.6))

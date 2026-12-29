@@ -556,6 +556,7 @@ def village(survey, P=None):
     if P.game:
         P.home('hull_hall', HALL[0], HALL[1] - 9.9, 0, (11.0, 3.4, 19.8))
         stern(P, HALL[0], HALL[1], 0, 5.5, 9.9, ((0.83, 0.95, 1.16, 1.59), (0.56, 0.78, 1.59, 1.84)), 1.84)
+        P.stern_steps(hall, *HALL, 0, 19.8, (3.4, 4.4, 5.4))
         P.put(forecourt(P, HALL, rng, g), 0, 0, y=0, name='terrasse')
     else:
         court = Bag()

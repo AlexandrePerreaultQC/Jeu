@@ -15,6 +15,7 @@ const CropPlan := preload("res://src/world/crop_plan.gd")
 const CropMesh := preload("res://src/world/crop_mesh.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
 const DeckMesh := preload("res://src/world/deck_mesh.gd")
 const CoastPlan := preload("res://src/world/coast_plan.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
@@ -929,11 +930,11 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, draw
 		var shape := ConvexPolygonShape3D.new()
 		var points := PackedVector3Array()
 		var f := FacadeMesh.gable_frame(Transform3D.IDENTITY, gable)
-		var half: float = gable.half
 		for z: float in [0.0, -T]:
-			points.append(f * Vector3(-half, gable.base, z))
-			points.append(f * Vector3(half, gable.base, z))
-			points.append(f * Vector3(0, gable.base + gable.rise - T, z))
+			for side: float in [-1.0, 1.0]:
+				points.append(f * Vector3(side * float(gable.half), gable.base, z))
+				for strip: Dictionary in gable.strips: # le haut suit le toit, même bombé
+					points.append(f * Vector3(side * float(strip.near), RoofPlan.gable_top(gable, strip.near) - T, z))
 		shape.points = points
 		_collide(body, shape, xf)
 	lit.append(plan.has("hearth"))
