@@ -58,7 +58,7 @@ func set_open(open: bool) -> void:
 
 
 func _build(number: int, size: Vector3, reach: float) -> void:
-	name = "Coffre"
+	name = "chest"
 	look = number
 	_reach = reach
 	var fit := size / SIZE

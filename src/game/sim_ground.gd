@@ -39,7 +39,7 @@ var obstacles := Obstacles.new() ## troncs, rochers et décor que bots et bêtes
 
 var _data: IslandData
 var _hall_y := NAN            ## sol de la salle du trône (throne_hall.gd), NAN sans donjon
-var _hall_walls := ThroneHall.solids()
+var _hall_walls := ThroneHall.walls()
 var _hall_claims := ThroneHall.shrunk_walls(CLAIM_SKIN)
 var _bridges: Array[Dictionary] = []
 var _boxes := {}             ## Vector2i -> Array des bâtiments proches

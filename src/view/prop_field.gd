@@ -19,7 +19,7 @@ func add(model: String, at: Transform3D) -> void:
 
 ## Pose tout. Un objet reste dessiné à part jusqu'à ce que la maille de son carré ait pris sa place, où qu'il y soit.
 func finish() -> void:
-	name = "Objets"
+	name = "props"
 	var names: Array[String] = []
 	for prop in _props:
 		names.append(prop.model)

@@ -153,10 +153,12 @@ func _box_of(chest: Node3D) -> AABB:
 
 ## Les râteliers de la salle du trône : adossés aux murs, dans la salle, hors du butin et du trône.
 func _racks() -> void:
-	var deep: float = PlaceCatalog.PROPS[ThroneHall.RACK].size.z
+	var size: Vector3 = PlaceCatalog.PROPS[ThroneHall.RACK].size
+	var deep := size.z
 	var walls := ThroneHall.walls()
-	_check(ThroneHall.solids().size() == walls.size() + ThroneHall.racks().size(), "un râtelier n'arrête pas les tirs")
-	for box: AABB in ThroneHall.solids().slice(walls.size()):
+	_check(ThroneHall.racks().size() == ThroneHall.BANNERS.size() * 3, "il manque un râtelier sous une bannière")
+	for at: Transform3D in ThroneHall.racks():
+		var box := at * AABB(Vector3(-size.x * 0.5, 0.0, -size.z * 0.5), size)
 		for corner in 4:
 			var p := Vector3(box.position.x if corner % 2 == 0 else box.end.x, 0, box.position.z if corner < 2 else box.end.z)
 			_check(ThroneHall.inside(p.x, p.z), "un râtelier sort de la salle : %s" % p)

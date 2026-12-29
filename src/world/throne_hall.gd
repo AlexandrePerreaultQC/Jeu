@@ -39,7 +39,8 @@ static func walls() -> Array[AABB]:
 	return boxes
 
 
-## Les râteliers : dos au mur, le devant (z) vers le milieu de la salle.
+## Les râteliers : dos au mur, le devant (z) vers le milieu de la salle. Du décor : l'affichage arrête le joueur devant, mais la
+## simulation, où bots et boss passent au travers, n'y arrête ni un coup ni un tir.
 static func racks() -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	var deep: float = PlaceCatalog.PROPS[RACK].size.z
@@ -48,15 +49,6 @@ static func racks() -> Array[Transform3D]:
 		for along in BANNERS:
 			out.append(Transform3D(turn, turn * Vector3(along, 0.0, -HALF + RACK_GAP + deep * 0.5)))
 	return out
-
-
-## Tout ce qui arrête un tir : les murs, le trône et les râteliers.
-static func solids() -> Array[AABB]:
-	var boxes := walls()
-	var size: Vector3 = PlaceCatalog.PROPS[RACK].size
-	for at in racks():
-		boxes.append(at * AABB(Vector3(-size.x * 0.5, 0.0, -size.z * 0.5), size))
-	return boxes
 
 
 ## Les murs et le trône rentrés de « skin » de chaque côté, pour juger les contacts (sim_ground.gd).
