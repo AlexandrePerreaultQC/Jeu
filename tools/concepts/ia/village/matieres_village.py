@@ -20,7 +20,7 @@ from scipy import ndimage  # noqa: E402
 
 import dessin as De  # noqa: E402
 import matieres as M  # noqa: E402
-from matieres import N, fbm, grain, mix, noise, splits, step, times, worley  # noqa: E402
+from matieres import N, fbm, grain, lichens, mix, noise, splits, step, times, worley  # noqa: E402
 
 HAUT_FRISE = 0.12
 FRISES = {1: ('tresse', 'runes', 'anneaux', 'spirales', 'torsade', 'entailles', 'corbeaux', 'cable'),
@@ -30,12 +30,14 @@ SIGNES = {1: ('corbeau', 'betes', 'triquetra', 'serpent'), 2: ('tour', 'cles', '
 
 M.TILE.update(chene=(2.4, 0.6), bout=(1.0, 1.0), paille=(1.0, 1.0), chaume=(1.2, 1.2), fetus=(1.0, 0.5), fourrure=(0.5, 0.5), poils=(1.0, 0.5),
               osier=(0.32, 0.32), laine=(0.5, 0.5), brocart=(0.6, 0.6), lisse=(0.5, 0.5), glacis=(0.5, 0.5), croute=(0.4, 0.4), laiton=(0.5, 0.5),
-              grains=(0.16, 0.16), forge=(0.5, 0.5), basane=(0.4, 0.4), **{'frise%d' % k: (0.96, 0.96) for k in (1, 2, 3)}, **{'signe%d' % k: (1.0, 1.0) for k in (1, 2, 3)})
+              grains=(0.16, 0.16), tuile=(0.8, 0.8), taille=(0.9, 0.9), crepi=(1.6, 1.6), moellon=(1.6, 1.6), appareil=(2.0, 2.0), forge=(0.5, 0.5), basane=(0.4, 0.4), **{'frise%d' % k: (0.96, 0.96) for k in (1, 2, 3)}, **{'signe%d' % k: (1.0, 1.0) for k in (1, 2, 3)})
 M.PAINTS.update(chene=dict(rough=0.72, spec=0.35, bump=0.9), bout=dict(rough=0.86, spec=0.2, bump=0.8), paille=dict(rough=0.92, spec=0.2, bump=1.0),
                 chaume=dict(rough=0.92, spec=0.2, bump=1.0), fetus=dict(rough=0.95, spec=0.15, cut=0.40), fourrure=dict(rough=0.95, spec=0.2, bump=0.9),
                 poils=dict(rough=0.95, spec=0.2, cut=0.36), osier=dict(rough=0.80, spec=0.3, bump=1.0), laine=dict(rough=1.0, spec=0.08, bump=0.8, two=True),
                 brocart=dict(rough=0.70, spec=0.35, bump=0.6, two=True), lisse=dict(rough=0.55, spec=0.35, bump=0.5), glacis=dict(rough=0.16, spec=0.6, bump=0.4),
                 croute=dict(rough=0.85, spec=0.2, bump=1.0), laiton=dict(rough=0.36, metal=0.45, spec=0.6, bump=0.7), grains=dict(rough=0.75, spec=0.3, bump=1.0),
+                tuile=dict(rough=0.82, spec=0.25, bump=0.9), taille=dict(rough=0.86, spec=0.2, bump=0.8), crepi=dict(rough=0.95, spec=0.1, bump=0.9),
+                moellon=dict(rough=0.90, spec=0.2, bump=1.2), appareil=dict(rough=0.88, spec=0.2, bump=1.1),
                 forge=dict(rough=0.46, metal=0.40, spec=0.6, bump=0.9), basane=dict(rough=0.62, spec=0.4, bump=0.8, two=True),
                 **{'frise%d' % k: dict(rough=0.74, spec=0.35, bump=1.0) for k in (1, 2, 3)}, **{'signe%d' % k: dict(rough=0.80, spec=0.2, blend=True) for k in (1, 2, 3)})
 
@@ -833,7 +835,92 @@ def signe3():
     return _signe((whale, anchor, rose, three), 561)
 
 
-NOUVELLES = ('chene', 'bout', 'paille', 'chaume', 'fetus', 'fourrure', 'poils', 'osier', 'laine', 'brocart', 'lisse', 'glacis', 'croute', 'laiton', 'grains', 'forge', 'basane',
+# --- Terre cuite, pierre et enduit ---------------------------------------------------------------------
+
+def tuile():
+    """Terre cuite, presque sans couleur (la teinte vient des sommets) : stries du moule, trous, suie, lichens."""
+    big, fine = fbm(4, 5, 901, 5, 0.55), noise(170, 170, 903)
+    pits = step(0.30, 0.62, fbm(44, 44, 905, 2))
+    h = 0.5 + 0.40 * big + 0.12 * noise(70, 7, 907) + 0.08 * fine - 0.30 * pits
+    c = mix((0.68, 0.66, 0.64), (1.0, 0.97, 0.93), step(0.1, 0.9, h))
+    c = mix(c, (0.40, 0.38, 0.38), 0.55 * step(0.06, 0.50, fbm(3, 3, 909, 4)))
+    return lichens(times(c, 1 + 0.11 * fine - 0.25 * pits), 911, 0.6), h, 0.006
+
+
+def taille():
+    """Pierre de taille : coups de ciseau courts, grain fin, quelques trous, coulures pâles. Presque blanche."""
+    big, fine = fbm(3, 3, 921, 4, 0.5), noise(200, 200, 923)
+    marks = noise(20, 120, 925) * 0.6 + noise(34, 150, 927) * 0.4
+    pits = step(0.42, 0.75, fbm(30, 30, 929, 3))
+    h = 0.5 + 0.28 * big + 0.22 * marks + 0.07 * fine - 0.35 * pits
+    c = mix((0.74, 0.73, 0.71), (1.0, 0.985, 0.95), step(0.1, 0.9, h))
+    c = mix(c, (0.66, 0.62, 0.56), 0.42 * step(0.05, 0.55, fbm(3, 5, 931, 4)))
+    return times(c, 1 + 0.08 * fine - 0.22 * pits), h, 0.006
+
+
+def crepi():
+    """Torchis à la chaux : coups de truelle, brins de paille, fines fentes, taches d'humidité. Presque blanc."""
+    warp = (0.05 * fbm(5, 5, 941, 3), 0.05 * fbm(5, 5, 943, 3))
+    big, fine = fbm(4, 4, 945, 5, 0.52), noise(190, 190, 947)
+    _, d, who, (ox, oy) = worley(8, 8, 949, warp=warp)
+    trowel = ndimage.gaussian_filter(ox * np.cos(who * 6.3) + oy * np.sin(who * 6.3), 9, mode='wrap')
+    edge, _, _, _ = worley(4, 4, 951, warp=(0.06 * fbm(8, 8, 953, 3), 0.06 * fbm(8, 8, 955, 3)))
+    crack = (1 - step(0.0, 0.014, edge)) * step(0.02, 0.30, noise(3, 3, 957))
+    h = 0.5 + 0.30 * big + 0.30 * trowel + 0.05 * fine - 0.5 * crack
+    c = mix((0.80, 0.785, 0.75), (1.0, 0.99, 0.965), step(0.15, 0.85, h))
+    c = mix(c, (0.70, 0.64, 0.55), 0.45 * step(0.08, 0.55, fbm(3, 3, 959, 5)))
+    brin = step(0.52, 0.62, noise(26, 120, 961)) * step(0.1, 0.4, noise(7, 7, 963))
+    c = mix(c, (0.84, 0.74, 0.50), 0.55 * brin)
+    return times(c, 1 + 0.05 * fine - 0.45 * crack), h + 0.12 * brin, 0.012
+
+
+def moellon():
+    """Mur de moellons : pierres brutes de toutes tailles, mortier de sable en retrait."""
+    warp = (0.045 * fbm(7, 7, 971, 3), 0.045 * fbm(7, 7, 973, 3))
+    edge, d, who, (ox, oy) = worley(8, 11, 975, 0.80, warp=warp)
+    big, fine = fbm(12, 12, 977, 4, 0.55), noise(180, 180, 979)
+    stone = step(0.030, 0.095, edge)
+    dome = np.clip(edge / 0.42, 0, 1) ** 0.5
+    tilt = ox * np.cos(who * 25) + oy * np.sin(who * 25)
+    h = stone * (0.45 + 0.35 * dome + 0.18 * big + 0.22 * tilt + 0.12 * (who - 0.5)) + 0.04 * fine
+    tone = mix((0.56, 0.575, 0.60), (0.92, 0.90, 0.86), np.clip(0.15 + 0.7 * who + 0.30 * big, 0, 1))
+    tone = mix(tone, (0.76, 0.68, 0.58), 0.45 * step(0.80, 0.86, (who * 7.3) % 1.0))
+    c = mix(mix((0.62, 0.58, 0.51), (0.78, 0.74, 0.66), step(-0.4, 0.4, big)), tone, stone)
+    ring = np.clip(1 - np.abs(edge - 0.045) / 0.045, 0, 1)
+    return lichens(times(c, 1 + 0.10 * fine - 0.42 * ring), 981, 0.5), h, 0.030
+
+
+def appareil():
+    """Mur de pierres taillées en assises : dix rangs de 20 cm, joints croisés, une pierre plus claire ici et là."""
+    rows = 10
+    y, x = np.mgrid[0:N, 0:N] / N
+    x = x + 0.0025 * fbm(9, 9, 991, 3)
+    y = y + 0.0025 * fbm(9, 9, 993, 3)
+    r = np.floor(y * rows).astype(int) % rows
+    rng = np.random.default_rng(995)
+    near, who = np.zeros((N, N)), np.zeros((N, N))
+    for k in range(rows):
+        n = 5 if k % 2 else 4
+        cut = np.sort((np.arange(n) + rng.uniform(-0.17, 0.17, n) + 0.5 * (k % 2)) / n % 1.0)
+        here = r == k
+        q = x[here] % 1.0
+        i = np.searchsorted(cut, q) % n
+        a, b = cut[i - 1], cut[i]
+        near[here] = np.minimum((q - a) % 1.0, (b - q) % 1.0) * 2.0
+        who[here] = rng.random(n)[i]
+    fy = y * rows - np.floor(y * rows)
+    edge = np.minimum(near, np.minimum(fy, 1 - fy) / rows * 2.0)                                       # en mètres
+    big, fine = fbm(10, 10, 997, 4, 0.55), noise(190, 190, 999)
+    marks = noise(40, 220, 1001)
+    stone = step(0.004, 0.016, edge)
+    h = stone * (0.62 + 0.14 * big + 0.10 * marks + 0.16 * (who - 0.5) + 0.14 * step(0.0, 0.05, edge)) + 0.03 * fine
+    c = mix((0.72, 0.72, 0.72), (1.0, 0.985, 0.95), np.clip(0.10 + 0.75 * who + 0.30 * big, 0, 1))
+    c = mix(c, (0.70, 0.63, 0.55), 0.35 * step(0.05, 0.55, fbm(4, 3, 1003, 4)))
+    c = mix((0.56, 0.53, 0.48), c, stone)
+    return lichens(times(c, 1 + 0.08 * fine + 0.05 * marks - 0.30 * np.clip(1 - np.abs(edge - 0.012) / 0.012, 0, 1)), 1005, 0.35), h, 0.022
+
+
+NOUVELLES = ('tuile', 'taille', 'crepi', 'moellon', 'appareil', 'chene', 'bout', 'paille', 'chaume', 'fetus', 'fourrure', 'poils', 'osier', 'laine', 'brocart', 'lisse', 'glacis', 'croute', 'laiton', 'grains', 'forge', 'basane',
              'frise1', 'frise2', 'frise3', 'signe1', 'signe2', 'signe3')
 M.MAKERS.update({k: globals()[k] for k in NOUVELLES})
 

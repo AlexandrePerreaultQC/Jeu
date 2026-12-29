@@ -6,11 +6,12 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ## Plan : {"cour": dossier de cour.py, "images": dossier des matières, "photos": [ {…}, … ]}. Une photo :
 ##   "out", "size": [l, h] ; "nuit": 1 : la nuit, lanternes allumées ;
 ##   ce qu'on voit : "modele": NN-k.json d'atelier.py (devant vers +z, posé sur y = 0), "sans": [parties à taire], "ouvre": {partie: [x, y, z, tangage, cap, roulis]} ;
-##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ; "avec": [[clé ou .json, x, y, z, cap], …] : d'autres choses à côté ;
+##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ou d'aujourdhui.gd ; "avec": [[clé ou .json, x, y, z, cap], …] : d'autres choses à côté ;
 ##   d'où : "cap" (degrés, 0 : de face, 90 : de son côté droit), "plongee" (degrés vers le bas), "look": [x, y, z], "half" : demi-hauteur de l'image (m) ;
 ##     sans « look », la photo se cadre toute seule sur l'objet, avec "marge" ;
 ##   "scene": 1 : dans un coin de cour, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
 
+const Aujourdhui := preload("res://tools/concepts/ia/village/aujourdhui.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
@@ -272,10 +273,21 @@ func _today(key: String, place: Transform3D, tint: float) -> MeshInstance3D:
 		Decor.dress(walls, Decor.WALLS)
 		_shared["bati"] = walls
 	var mb := MeshBuilder.new()
-	var entry: Dictionary = PlaceCatalog.PROPS[key]
-	HomeMesh.build_prop(mb, Transform3D.IDENTITY, entry.shape, entry.size, tint)
+	var glow := MeshBuilder.new()
+	if PlaceCatalog.PROPS.has(key):
+		var entry: Dictionary = PlaceCatalog.PROPS[key]
+		HomeMesh.build_prop(mb, Transform3D.IDENTITY, entry.shape, entry.size, tint)
+	else:
+		Aujourdhui.build(key, mb, glow)
 	var node := MeshInstance3D.new()
 	node.mesh = mb.mesh(_shared["bati"])
+	if not glow.is_empty():
+		var lit := StandardMaterial3D.new()
+		lit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lit.vertex_color_use_as_albedo = true
+		var lamp := MeshInstance3D.new()
+		lamp.mesh = glow.mesh(lit)
+		node.add_child(lamp)
 	node.transform = place
 	_vp.add_child(node)
 	return node

@@ -1054,3 +1054,63 @@ def sciure(b, at, r, h, rng, tint=(1.0, 0.90, 0.72), mat='terre'):
     o = Bag()
     nappe(o, mat, r, 0.0, tint, rng, h, 14, 4)
     return b.merge(o, at)
+
+
+# --- Pierre et eau -------------------------------------------------------------------------------------------------------
+
+def assises_rondes(b, r0, r1, y0, y1, rangs, n, rng, mat='roc', tint=(0.62, 0.64, 0.68), bevel=0.024, spread=0.13, hue=0.012, jeu=0.006, tilt=0.010, fruit=0.0, flou=0.006, centre=(0, 0)):
+    """Un anneau de pierres taillées, assise par assise, joints croisés ; fruit : ce que chaque assise du dessous dépasse."""
+    from pierres import slabs, wedges
+    h = (y1 - y0) / rangs
+    for k in range(rangs):
+        dehors = r1 + fruit * (rangs - 1 - k)
+        P, _ = wedges((r0, dehors), (n,), rng, centre, np.pi / n * (k % 2) + rng.uniform(-0.05, 0.05))
+        m = len(P)
+        slabs(b, P, y0 + (k + 1) * h + rng.uniform(-flou, flou, m), h + 0.004, np.array([tints(rng, tint, spread, hue) for _ in range(m)]), rng, mat, bevel, jeu, tilt)
+    return b
+
+
+def eau_du_puits(b, r, y, haut, mat='roc', tint=(0.34, 0.36, 0.40), eau=(0.36, 0.52, 0.56)):
+    """Le dedans d'un puits : la paroi sombre et l'eau, au fond."""
+    a = np.linspace(0, 2 * np.pi, 25)
+    ys = np.linspace(haut, y, 4)
+    P = np.stack([np.stack([np.sin(a) * r, np.full(25, q), np.cos(a) * r], 1) for q in ys], 1)
+    N = -P * (1, 0, 1) / r
+    c = teinte(tint)[None, None] * np.interp(ys, (y, haut), (0.30, 1.0))[None, :, None] * np.ones(P.shape)
+    uv = np.stack([np.repeat((a * r / TILE[mat][0])[:, None], 4, 1), np.repeat((ys / TILE[mat][1])[None], 25, 0)], -1)
+    grid(b, mat, P, uv, c, N, np.dot(np.cross(P[1, 0] - P[0, 0], P[0, 1] - P[0, 0]), N[0, 0]) > 0)
+    return nappe(b, 'verre', r, y, eau, np.random.default_rng(3), 0.004, 20, 4)
+
+
+def cloche(b, axe_y, h=0.50, r=0.34, mat='laiton', tint=OR, frise_=None, mouton=('chene', FUME, 0.56), battant=('forge', FER), cotes=24, dedans=0.45, pivot=0.10):
+    """Cloche pendue sous son axe (le long de x, à la hauteur axe_y) : le vase, le mouton de bois qui la porte, ses brides, son battant."""
+    o = Bag()
+    prof = np.array([(0.0, 0.0), (0.24, 0.0), (0.46, -0.05), (0.52, -0.12), (0.53, -0.22), (0.55, -0.42), (0.61, -0.62), (0.73, -0.80), (0.92, -0.93), (1.0, -0.985), (0.99, -1.0), (0.93, -1.0), (0.70, -0.80), (0.56, -0.60), (0.50, -0.20), (0.0, -0.10)]) * (r, h)
+    k = np.array([1.0] * 10 + [0.95] + [dedans] * 5)[:, None]
+    y0 = axe_y - pivot
+    tournage(o, mat, prof[::-1] + (0, y0), cotes=cotes, tint=(teinte(tint) * k)[::-1])
+    for q, w in ((0.52, -0.155), (0.545, -0.40), (0.80, -0.845)):                                       # filets tournés
+        tournage(o, mat, [(q * r, y0 + (w - 0.018) * h), (q * r + 0.010, y0 + (w - 0.008) * h), (q * r + 0.010, y0 + (w + 0.008) * h), (q * r, y0 + (w + 0.018) * h)], cotes=cotes, tint=np.clip(teinte(tint) * 1.12, 0, 1))
+    if frise_:
+        fam, nom, t = frise_
+        frise_ronde(o, fam, nom, lambda y: np.interp((y - y0) / h, (-0.62, -0.42, -0.22), (0.61, 0.55, 0.53)) * r, y0 - 0.60 * h, y0 - 0.44 * h, t, cotes + 6, 0.003)
+    m, t, long = mouton
+    poutre(o, m, (-long / 2, axe_y + 0.02, 0), (long / 2, axe_y + 0.02, 0), 0.115, 0.150, Y, t, 0.018, np.random.default_rng(2), bouts=1)
+    for s in (-1, 1):
+        x = s * r * 0.30
+        bande(o, battant[0], [(x, y0 - 0.02, 0.064), (x, axe_y + 0.10, 0.064), (x, axe_y + 0.105, -0.064), (x, y0 - 0.02, -0.064)], [Z, Z + Y, -Z + Y, -Z], 0.026, 0.006, battant[1])
+        tournage(o, battant[0], [(0.018, 0), (0.018, 0.14)], (s * long / 2, axe_y, 0), (s, 0, 0), 9, battant[1])
+    tube(o, battant[0], [(0, y0 - 0.10 * h, 0), (0, y0 - 0.95 * h, 0)], (0.010, 0.012), 7, tint=battant[1])
+    boule(o, battant[0], (0, y0 - 1.04 * h, 0), 0.042, battant[1], 10, 6, 1.15)
+    return b.merge(o)
+
+
+def treuil(b, y, x, rng, r=0.075, mat='chene', tint=FUME, corde=0.9, jusque=1.25, tours=11, part=(-0.30, 0.22), au=0.10, corde_mat='corde'):
+    """Le tambour d'un puits, sa corde enroulée et le bout qui descend jusqu'au seau. Rend le bas de la corde."""
+    tournage(b, mat, [(0.036, -x), (0.036, -x * 0.88), (r, -x * 0.86), (r, x * 0.86), (0.036, x * 0.88), (0.036, x)], (0, y, 0), X, 14, tint, rng)
+    a = np.linspace(0, 2 * np.pi * tours, tours * 10 + 1)
+    p = np.stack([np.interp(a, (0, a[-1]), part), y + np.cos(a) * (r + 0.012), np.sin(a) * (r + 0.012)], 1)
+    cord(b, p, 0.0125, 5, corde)
+    bas = np.array((au, jusque, r + 0.012))
+    cord(b, [(au, y, r + 0.013), (au, (y + jusque) / 2, r + 0.012), bas], 0.0125, 6, corde)
+    return bas
