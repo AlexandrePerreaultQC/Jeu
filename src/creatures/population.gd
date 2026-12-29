@@ -373,6 +373,16 @@ func outlaws_near(p: Vector2, radius: float) -> bool:
 	return false
 
 
+## Le hors-la-loi vivant qui loge le plus près de ce point, à moins de radius ; null sinon.
+func outlaw_by(p: Vector2, radius: float) -> Creature:
+	var found: Creature = null
+	for c in near(Vector3(p.x, 0.0, p.y), radius):
+		if c.stats.get("outlaw", false) and (found == null
+				or p.distance_squared_to(c.home) < p.distance_squared_to(found.home)):
+			found = c
+	return found
+
+
 ## Un point libre et accessible à pied autour de centre.
 func _near(sim: RefCounted, reach: PackedInt32Array, centre: Vector2, radius: float) -> Vector2:
 	for attempt in 60:

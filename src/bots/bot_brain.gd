@@ -38,6 +38,9 @@ const EARLY_FLEE := 30.0      ## rupture du combat en début de partie, même sa
 const CAMP_HP := 80.0        ## vie qu'il faut pour se risquer près de bandits
 const CAMP_GEAR := 3         ## et niveaux d'armure et de bouclier réunis
 const CAMP_DANGER := 26.0    ## rayon autour d'un bandit où un bot faible ne va rien chercher
+const CAMP_BERTH := 20.0     ## en route, il passe au moins à cette distance de chez un bandit
+const SKIRT_STEP := 5.0      ## pas de côté autour du camp
+const SKIRT_SECONDS := 20.0  ## au-delà, le tour ne mène nulle part : il reprend son chemin
 const BOSS_HP := 70.0        ## vie et armure qu'il faut pour affronter la garnison du château
 const BOSS_ARMOR := 2
 const BOSS_SKILL := 0.5      ## niveau d'où l'on entre de soi-même dans la salle du trône
@@ -188,6 +191,8 @@ var _chase_since := 0.0
 var _chase_seen := -1000.0
 var _way := Vector2.INF     ## prochain point du champ, gardé jusqu'à l'atteindre
 var _way_goal := Vector2.INF
+var _skirt_side := 0.0       ## de quel côté il contourne un camp, 0 quand il n'y en a pas
+var _skirt_until := 0.0
 
 var _chest := -1             ## coffre visé
 var _chest_since := 0.0
@@ -1736,7 +1741,7 @@ func steer(sim: MatchSim, nav: NavGrid, dt: float) -> void:
 			# Champ pas encore prêt : vers le centre en attendant.
 			if field.is_empty():
 				field = nav.gate_field()
-			var next := _field_step(nav, field, pos)
+			var next := _field_step(nav, field, pos, sim)
 			if next != Vector2.INF:
 				target = next
 	# Escaliers et remparts : les points de passage priment sur la grille.
@@ -1806,8 +1811,9 @@ func _sprints() -> bool:
 
 
 ## Prochain point du champ. Il est gardé jusqu'à ce qu'on l'atteigne : recalculé à
-## chaque pas, deux cases voisines pouvaient se renvoyer le bot sans fin.
-func _field_step(nav: NavGrid, field: PackedInt32Array, pos: Vector2) -> Vector2:
+## chaque pas, deux cases voisines pouvaient se renvoyer le bot sans fin. « sim » : la partie, pour
+## contourner les camps ; sans elle, le chemin nu.
+func _field_step(nav: NavGrid, field: PackedInt32Array, pos: Vector2, sim: MatchSim = null) -> Vector2:
 	var goal := Vector2.ZERO if _to_gates else _goal
 	if _way != Vector2.INF and goal == _way_goal:
 		var gap := pos.distance_to(_way)
@@ -1816,8 +1822,34 @@ func _field_step(nav: NavGrid, field: PackedInt32Array, pos: Vector2) -> Vector2
 	var next := nav.follow(field, pos)
 	# Dans et contre une maison, les points sont serrés : on suit pas à pas.
 	var tight := next == Vector2.INF or nav.homes.touch[nav.data.index_at(pos.x, pos.y)] == 1
+	if sim != null and not tight and mode != Mode.MIST: # la brume tue plus sûrement que des bandits
+		next = _skirt(sim, nav, pos, next)
 	_way = Vector2.INF if tight else next
 	_way_goal = goal
+	return next
+
+
+## Trop faible pour des bandits, il ne coupe pas devant chez eux : le prochain point de son
+## chemin, ou un pas de côté tant que ce chemin s'approche trop.
+func _skirt(sim: MatchSim, nav: NavGrid, pos: Vector2, next: Vector2) -> Vector2:
+	var outlaw := sim.population.outlaw_by(pos, CAMP_DANGER) if _frail() else null
+	if outlaw == null:
+		_skirt_side = 0.0
+		return next
+	var away := pos - outlaw.home
+	if next.distance_to(outlaw.home) >= minf(away.length(), CAMP_BERTH):
+		return next
+	if _skirt_side == 0.0:
+		_skirt_side = 1.0 if away.cross(next - pos) >= 0.0 else -1.0
+		_skirt_until = sim.time + SKIRT_SECONDS
+	if sim.time > _skirt_until:
+		return next
+	var reach := maxf(away.length(), CAMP_BERTH)
+	for side: float in [_skirt_side, -_skirt_side]:
+		var aside := outlaw.home + away.normalized().rotated(side * SKIRT_STEP / reach) * reach
+		if nav.straight_clear(pos, aside):
+			_skirt_side = side
+			return aside
 	return next
 
 
