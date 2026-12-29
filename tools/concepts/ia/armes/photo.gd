@@ -105,7 +105,10 @@ func _alone(shot: Dictionary) -> void:
 	else:
 		target = node.basis * Vector3(look[0], look[1], look[2])
 	_cam.far = 200.0
-	_cam.look_at_from_position(target + Vector3(0, 0, half / tan(deg_to_rad(FOV) / 2.0)), target)
+	# un objet long vu de biais : reculer et zoomer, sinon le bout proche sort de l'image
+	var away := maxf(half / tan(deg_to_rad(FOV) / 2.0), (Transform3D(node.basis) * node.mesh.get_aabb()).size.x * 2.4 if look.is_empty() else 0.0)
+	_cam.fov = rad_to_deg(2.0 * atan(half / away))
+	_cam.look_at_from_position(target + Vector3(0, 0, away), target)
 	await _snap(shot.out)
 	node.queue_free()
 
@@ -152,6 +155,7 @@ func _in_hand(shot: Dictionary, night: bool) -> void:
 	var look: Array = shot.get("look", [0, 0.95, 0])
 	var target := Basis(Vector3.UP, info.heading) * Vector3(look[0], look[1], look[2]) if shot.get("suit", 1) > 0 else Vector3(look[0], look[1], look[2])
 	var dist := float(shot.get("half", 1.0)) / tan(deg_to_rad(FOV) / 2.0)
+	_cam.fov = FOV
 	_cam.look_at_from_position(target + Vector3(0, dist * float(shot.get("plongee", 0.10)), -dist), target)
 	RenderingServer.render_loop_enabled = true
 	await _settle(actor, info, mesh, shot, 2)

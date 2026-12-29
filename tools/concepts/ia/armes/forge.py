@@ -414,6 +414,73 @@ def _corners(P, step):
     return out[gap > step * 0.12]
 
 
+def garnitures(e, piece, spans, mat, cord, r, sides=14, wide=0.0320, tie=0.020, low=0.0025):
+    """Les gaines de cuir où se posent les mains, leurs ligatures aux deux bouts. spans : [(début, fin)…] le long de z."""
+    bag = L.Kitbag()
+    for a, b in spans:
+        ruban(bag, mat, a + tie * 0.8, b - tie * 0.8, wide, 0.0032, lambda q: r + 0 * q, sides, 1.0)
+        for z0 in (a, b - tie):
+            fil(bag, cord, z0, z0 + tie, low, lambda q: r + 0.0006 + 0 * q, sides)
+    e.add(piece, bag, 'prises', 42)
+
+
+def balanes(e, piece, spots, seed=4):
+    """Balanes (petits cônes creux) : spots = [(point, normale, taille)…]."""
+    bag = L.Kitbag()
+    rnd = np.random.default_rng(seed)
+    for at, n, size in spots:
+        w = np.asarray(n, float) + rnd.normal(0, 0.10, 3)
+        side = X if abs(L.unit(w)[0]) < 0.8 else Y
+        O.lathe(bag, 'balane', at, w, [(size, -0.2 * size), (size * 0.86, size * 0.40), (size * 0.62, size * 0.80), (size * 0.50, size * 0.84), (size * 0.34, size * 0.45)], 7, side, wobble=lambda t, j: 1 + 0.10 * np.cos(t * 4 + 1))
+    e.add(piece, bag, 'balanes', 40)
+    e.swatches['balane'] = T.Swatch(M.barnacle_tile((214, 206, 188), (128, 118, 104), (34, 30, 30), 2), 1.0, 1.0, 0.6, unit=True, lie='across')
+
+
+def flotteur(bag, c, r, axis=Z, ribs=6, cord=0.0023, sides=5):
+    """Boule de verre des pêcheurs dans son filet (recette verre_marin)."""
+    c = np.asarray(c, float)
+    a, u, w = O.basis(axis)
+    K.ball(bag, 'verre_flotteur', c, r * 0.955, axis, 8, 16)      # à peindre avec VERRE_MARIN
+    for k in range(ribs):
+        t = math.tau * k / ribs
+        out = math.cos(t) * u + math.sin(t) * w
+        q = np.linspace(0.30, math.pi - 0.12, 10)
+        L.tube(bag, 'corde', c + r * (np.sin(q)[:, None] * out - np.cos(q)[:, None] * a), cord, sides, ref=K.CORD)
+    for q in (0.95, 1.62, 2.25):
+        anneau(bag, 'corde', c - a * r * math.cos(q), a, r * math.sin(q), cord, 14, sides)
+
+
+def verre_marin(u, v):
+    """Verre soufflé vert de mer : fond sombre, bulles, reflet du ciel (un échantillon, une boule)."""
+    P_ = np.stack([np.cos(u * math.tau) * np.sin(v * math.pi), np.sin(u * math.tau) * np.sin(v * math.pi), np.cos(v * math.pi)], 1).astype(F)
+    n = L.fbm(P_, 2.2, 3, 5)
+    c = L.mix((16, 62, 58), (66, 150, 128), np.clip(0.42 + 0.55 * n, 0, 1))
+    d1, _, k = L.cells(P_, 6.0, 9)
+    c = L.mix(c, (168, 222, 200), L.step(0.10, 0.05, d1) * 0.6)
+    ciel = np.exp(-(((P_[:, 1] - 0.80) / 0.20) ** 2)) * np.exp(-(((P_[:, 0] + 0.25) / 0.30) ** 2))
+    return L.mix(c, (236, 250, 244), ciel * 0.85)
+
+
+VERRE_MARIN = lambda: T.Swatch(verre_marin, 1.0, 1.0, 2.0, unit=True, lie='across')
+
+
+def chaine(bag, mat, points, long, wire, sides=5, n=10):
+    """Maillons d'une chaîne le long d'une ligne ; long : longueur d'un maillon."""
+    P_ = np.asarray(points, float)
+    s = L.arc_length(P_)
+    k = max(int(s[-1] / (long * 0.72)), 1)
+    for i in range(k):
+        at = (i + 0.5) / k * s[-1]
+        c = np.array([np.interp(at, s, P_[:, j]) for j in range(3)])
+        d = np.array([np.interp(min(at + 0.01, s[-1]), s, P_[:, j]) for j in range(3)]) - np.array([np.interp(max(at - 0.01, 0), s, P_[:, j]) for j in range(3)])
+        d = L.unit(d)
+        side = L.unit(np.cross(d, (0.3, 1.0, 0.2)))
+        side = side if i % 2 else np.cross(d, side)
+        q = np.arange(n) / n * math.tau
+        pw = lambda v: np.sign(v) * np.abs(v) ** 0.8
+        K.closed_tube(bag, mat, c + d * (pw(np.cos(q)) * long / 2)[:, None] + side * (pw(np.sin(q)) * long * 0.30)[:, None], wire, sides, np.cross(d, side))
+
+
 def houppe(bag, mat, z0, long, r0, r1, n=22, flat=1.0, seed=3):
     """Frange de laine ou de crin sous un fer : elle retombe vers +z, un peu évasée, mèches inégales."""
     rnd = np.random.default_rng(seed)
@@ -442,6 +509,7 @@ OR = ((158, 112, 44), (244, 204, 118))
 LAITON = ((112, 78, 34), (226, 182, 98))
 CUIVRE = ((104, 58, 38), (206, 132, 88))
 BRONZE = ((92, 64, 36), (190, 146, 84))
+BLEUI = ((23, 32, 58), (60, 79, 120))
 OS = ((150, 128, 94), (224, 212, 184))
 
 
@@ -646,6 +714,25 @@ def tresse_ronde(t, r, wide, m=3, half=0.0042):
         tone = np.where(win, 1 - (d / half) ** 2, tone)
         best = np.where(win, up, best)
     return (best > -5).astype(F), tone
+
+
+def bleui(t, seed=0):
+    """Acier bleui au feu."""
+    return L.mix(L.mix(BLEUI[0], BLEUI[1], np.clip(0.5 + 0.45 * bruit(t, 20, 3, seed + 6) + 0.12 * bruit(t, 70, 2, seed + 7), 0, 1)), (186, 194, 208), np.clip(t.E * 0.75, 0, 1))
+
+
+def rouille(t, low=(44, 42, 44), high=(104, 100, 100), seed=0, amount=0.45, stain=((52, 34, 28), (124, 80, 56)), salt=0.22):
+    """Fer resté dans la mer : croûtes, coulures brunes, sel au creux, métal nu sur les arêtes."""
+    a, b, g = bruit(t, 11, 4, seed + 1), bruit(t, 46, 3, seed + 2), bruit(t, 190, 2, seed + 4)
+    d, d2, k = L.pmap(lambda p: L.cells(p, 95, seed + 3), t.P + 0.004 * np.stack([b, a, g], 1))
+    ecaille = L.step(0.0, 0.16, d2 - d) * (0.6 + 0.4 * (k > 0.35))
+    c = L.mix(low, high, np.clip(0.42 + 0.38 * a + 0.25 * b + 0.12 * g, 0, 1))
+    r = np.clip(L.step(0.72 - amount * 0.6, 0.98 - amount * 0.5, 0.5 + 0.55 * a + 0.35 * b + 0.35 * t.D), 0, 1)
+    c = L.mix(c, L.mix(stain[0], stain[1], np.clip(0.42 + 0.55 * b + 0.45 * g, 0, 1)), r * 0.82)
+    c = c * (0.86 + 0.14 * ecaille)[:, None]
+    c = L.mix(c, (168, 166, 156), np.clip((1 - t.O) * 1.1 + t.D * 0.4, 0, 1) * salt * (0.6 + 0.5 * g))
+    c = L.mix(c, (156, 152, 152), np.clip(t.E * 0.5 + L.step(80, 420, t.C1) * 0.35, 0, 0.8) * (1 - 0.6 * r))
+    return c, 0.0005 * ecaille + 0.0007 * b + 0.0003 * g
 
 
 def verre(t, at, way, r, deep=(58, 6, 16), light=(168, 22, 34), seed=0, shine=(255, 224, 214)):

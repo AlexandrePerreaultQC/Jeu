@@ -58,7 +58,7 @@ def ailee(e):
 
     def lame_(t):
         q = z0 - t.P[:, 2]
-        c, h = corroye(t, t.P[:, 0], q, demi(q), 0.60, 2, 0.034, seed=1, run=5.0)
+        c, h = corroye(t, t.P[:, 0], q, demi(q), 0.60, 2, 0.030, (80, 86, 96), (170, 177, 188), seed=1, run=5.0)
         arete = L.step(0.10, 0.02, np.abs(t.P[:, 0]) / np.maximum(demi(q), 1e-4)) * L.step(0.0, 0.02, q)
         return L.mix(c, (206, 212, 222), arete * 0.55), h
 
@@ -182,22 +182,22 @@ def pertuisane(e):
         return L.mix(c, (206, 160, 82), L.step(0.0022, 0.0012, np.abs(s - 0.054)) * 0.85), h
 
     e.recipes = {'metal_lame': lame_, 'metal_oreille': oreille_, 'metal_laiton': lambda t: poli(t, *LAITON, 27, amount=0.32), 'bois_laque': laque, 'cuir_poignee': lambda t: cuir(t, (54, 14, 18), (112, 34, 34), 28),
-                 'laine_frange': lambda t: frange(t, (92, 16, 22), (184, 46, 44), 29, (-1.235, -1.205, (222, 178, 92))), 'metal_filet': lambda t: poli(t, *OR, 30, (66, 42, 22), 0.40)}
+                 'laine_frange': lambda t: frange(t, (62, 12, 18), (134, 32, 34), 29, (-1.235, -1.205, (196, 154, 84))), 'metal_filet': lambda t: poli(t, *OR, 30, (66, 42, 22), 0.40)}
     e.fine = {'metal_lame': 1.7, 'metal_oreille': 1.5, 'metal_laiton': 0.9, 'bois_laque': 0.60, 'cuir_poignee': 0.75}
 
 
 def licorne(e):
     """Une défense de licorne de mer, une pointe de bronze à barbes, une ligne lovée le long d'un bois de dérive."""
     bag = L.Kitbag()
-    turns, n = 7.0, 46
+    turns, sides = 5.0, 10
+    n = int(turns * sides) + 1
     z = np.linspace(-1.170, -1.905, n)
     u = np.linspace(0, 1, n)
     R = np.interp(u, [0, 0.06, 0.5, 1.0], [0.0285, 0.0290, 0.0225, 0.0110])
-    sides = 10
     a = np.arange(sides) / sides * math.tau
-    tw = u * turns * math.tau
-    prof = 1 + 0.075 * np.cos(2 * a)[None] + 0.030 * np.cos(4 * a)[None]
-    G = np.stack([R[:, None] * prof * np.cos(a[None] + tw[:, None]), R[:, None] * prof * np.sin(a[None] + tw[:, None]), np.broadcast_to(z[:, None], (n, sides))], 2)
+    tw = u * turns * math.tau                                                        # d'un rang à l'autre, la torsade avance d'un sommet
+    prof = 1 + 0.105 * np.cos(2 * (a[None] - tw[:, None]))
+    G = np.stack([R[:, None] * prof * np.cos(a)[None], R[:, None] * prof * np.sin(a)[None], np.broadcast_to(z[:, None], (n, sides))], 2)
     bag.grid('os_defense', G[:, ::-1], -z, np.linspace(0, 1, sides + 1) * math.tau * 0.022, closed=True, caps=True)
     e.add('lance', bag, 'defense', 70)
     bag = L.Kitbag()
@@ -227,18 +227,18 @@ def licorne(e):
     t_ = np.linspace(0, 1, 34)
     aa = math.radians(70) + t_ * math.tau * 2.6
     ligne = np.vstack([L.spline(ligne, 6)[:-1], np.stack([np.cos(aa) * 0.0268, np.sin(aa) * 0.0268, -1.010 + t_ * 0.440], 1)])
-    L.tube(bag, 'corde', ligne, 0.0046, 5, ref=K.CORD)
+    L.tube(bag, 'corde', ligne, 0.0046, 4, ref=K.CORD)
     for z0, k in ((-0.990, 3), (-0.575, 4), (0.180, 4), (0.690, 3)):
         for q in range(k):
-            b = np.arange(14) / 14 * math.tau
-            K.closed_tube(bag, 'corde', np.stack([np.cos(b) * 0.0250, np.sin(b) * 0.0250, z0 + q * 0.0090 + 0.0016 * np.sin(b + q)], 1), 0.0050, 5, Z, ref=K.CORD)
+            b = np.arange(12) / 12 * math.tau
+            K.closed_tube(bag, 'corde', np.stack([np.cos(b) * 0.0250, np.sin(b) * 0.0250, z0 + q * 0.0090 + 0.0016 * np.sin(b + q)], 1), 0.0050, 4, Z, ref=K.CORD)
     for k in range(3):                                                              # trois boucles pendent, comme une ligne lovée
         a0 = -math.pi / 2 + 0.25 * (k - 1)
         w = np.array([math.cos(a0), math.sin(a0), 0])
         big = 0.115 + 0.018 * k
         b = np.linspace(0, 1, 13)
         boucle = w * (0.022 + 0.040 * np.sin(b * math.pi))[:, None] + Z * (0.215 + big * (1 - np.cos(b * math.tau)) / 2 * 1.25)[:, None] + np.cross(Z, w) * (0.022 * np.sin(b * math.tau))[:, None]
-        L.tube(bag, 'corde', boucle, 0.0046, 5, ref=K.CORD)
+        L.tube(bag, 'corde', boucle, 0.0046, 4, ref=K.CORD)
     e.add('lance', bag, 'ligne', 70)
     bag = L.Kitbag()
     for a_, b_ in ((-0.500, -0.235), (-0.115, 0.125)):
@@ -249,10 +249,11 @@ def licorne(e):
 
     def defense(t):
         c, h = os_(t, (150, 126, 92), (232, 220, 190), 41, pores=0.5)
-        s = np.sin(math.tau * (np.arctan2(t.P[:, 1], t.P[:, 0]) / math.tau * 2 + (t.P[:, 2] + 1.170) / 0.735 * turns * 2) + math.pi * 0.5)
+        a = np.arctan2(t.P[:, 1], t.P[:, 0])
+        s = np.cos(2 * (a + (t.P[:, 2] + 1.170) / 0.735 * turns * math.tau))
         creux = L.step(-0.45, -0.95, s)
         c = L.mix(c, (96, 72, 48), creux * 0.70)
-        fil_ = np.sin(math.tau * (np.arctan2(t.P[:, 1], t.P[:, 0]) / math.tau * 12 + (t.P[:, 2] + 1.170) / 0.735 * turns * 12))
+        fil_ = np.sin(12 * (a + (t.P[:, 2] + 1.170) / 0.735 * turns * math.tau))
         return c * (1 + 0.05 * fil_)[:, None], h - 0.0009 * creux + 0.0001 * fil_
 
     e.recipes = {'os_defense': defense, 'metal_bronze': lambda t: vert(t, seed=42, amount=0.42), 'bois_derive': lambda t: frene(t, (88, 80, 70), (168, 158, 140), 43, rings=74, crack=0.9), 'os_talon': lambda t: os_(t, seed=44),
@@ -268,7 +269,7 @@ CHOIX = {'numero': 56, 'element': 'La lance', 'choix': {
 
 VUES = {'pose': 'plat', 'jeu': 'spear', 'haut': 250, 'tour': [18, 0, 0], 'marge': 1.03,
         'pres': [((0, 0, -1.750), 0.290, [20, -24, 40]), ((0, 0, -1.400), 0.210, [30, 18, 40]), ((0, 0, -0.200), 0.350, [20, -10, 40])],
-        'main': {'main': 'spear', 'armure': 1, 'qui': 1, 'cap': -42, 'look': [0.10, 1.12, -0.55], 'half': 1.12}}
+        'main': {'main': 'spear', 'armure': 1, 'qui': 1, 'cap': -42, 'look': [0.06, 1.60, -0.35], 'half': 1.66}}
 
 if __name__ == '__main__':
     sortir(CHOIX, sys.argv)
