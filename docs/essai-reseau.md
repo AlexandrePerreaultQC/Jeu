@@ -8,8 +8,8 @@ recherche de partie), se déplace, ramasse, attaque, rentre hors de la brume, et
 
 Copier `tools/Jouer-bots.bat` (Windows) ou `tools/Jouer-bots.sh` (Linux) à côté de
 `BattleRoyale.exe` / `BattleRoyale.x86_64`, puis double-cliquer. Il demande le nombre de
-joueurs (Entrée : 8) et l'adresse (Entrée : celle déjà utilisée par le jeu sur ce PC, ou
-`adresse_serveur.txt`). En argument : `Jouer-bots.bat 50 hôte:7777 "--parties=2"` (guillemets
+joueurs (Entrée : 8) et l'adresse (Entrée : le même choix automatique que le jeu,
+[serveur.md](serveur.md)). En argument : `Jouer-bots.bat 50 hôte:7777 "--parties=2"` (guillemets
 sous Windows) ou `./Jouer-bots.sh 50 hôte:7777 --parties=2`.
 
 Arrêt : touche A (Windows) ou Ctrl+C (Linux). Fermer la fenêtre Windows arrête aussi, en moins

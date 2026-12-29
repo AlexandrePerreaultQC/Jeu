@@ -247,7 +247,7 @@ func _menus() -> void:
 		room.show_room(players, 0, "duo", 7777)
 		room.show_invite("ABCDE-FGHJK-LMNPQ-RSTUV", "Port ouvert sur la box", false))
 	var finder: CanvasLayer = load("res://src/ui/finder_screen.gd").new()
-	await _screen("trouver", finder, func() -> void: finder.show_form(false))
+	await _screen("trouver", finder, func() -> void: finder.show_custom())
 	for code: String in ["", "ABC234"]: # accueil de recherche, seul puis en groupe
 		var home: CanvasLayer = load("res://src/ui/finder_screen.gd").new()
 		await _screen("modes" if code == "" else "modes_groupe", home, func() -> void:

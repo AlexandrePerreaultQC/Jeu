@@ -577,6 +577,12 @@ func find_game() -> void:
 		_reuse_prepared()
 		session = client_link
 		session.lobby_changed.connect(_on_lobby_changed, CONNECT_DEFERRED))
+	screen.released.connect(func() -> void: # « Changer de serveur »
+		if session != null:
+			session.close()
+			session = null
+		_leave_voyage()
+		mode = Mode.OFFLINE)
 	lobby = screen
 	add_child(screen)
 	screen.show_form(false)
@@ -1102,8 +1108,7 @@ func _resume(state: Dictionary) -> void:
 		var server_key: Variant = state.get("server")
 		if typeof(server_key) != TYPE_STRING or server_key == "":
 			return
-		lobby._server_field.text = server_key
-		lobby.connect_to_server()
+		lobby.connect_to(server_key)
 		var group: Variant = state.get("group")
 		if session != null and typeof(group) == TYPE_STRING:
 			session.rejoin = group
