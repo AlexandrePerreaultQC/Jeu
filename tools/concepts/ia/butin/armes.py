@@ -391,8 +391,7 @@ def pavise():
         for x in (-0.300, -0.182, 0.182, 0.300):
             K.dome(iron, 'metal_ferrure', (x, y, -0.053 + 0.012 * (x / 0.36) ** 2), (0, 0, -1.0), 0.0098, 0.6, 6, 1)
     for line in lines:
-        q = stone.settle(line, 0.0030)
-        q = K.resample(q, max(int(L.arc_length(q)[-1] / 0.05), 2))
+        q = stone.settle(line, 0.0034)[[i for i in range(len(line)) if i % 5 in (0, 2, 3)]]          # _runes met cinq points par trait droit : les coins restent, le trait suit la pierre
         L.tube(glow, 'lueur_rune_ambre', q, 0.0046, 3, up=stone.normal(q, 0.02).astype(float), flat=0.9)
     spots = [(-0.15, 0.49), (-0.02, 0.545), (0.12, 0.55), (0.29, 0.43), (-0.31, 0.39), (-0.10, -0.24), (0.09, -0.26), (0.02, 0.262), (-0.06, 0.255), (0.10, -0.245), (-0.29, -0.44), (0.21, -0.51)]
     for x, y in spots: # touffes de mousse et d'herbe
