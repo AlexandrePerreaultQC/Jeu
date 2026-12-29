@@ -110,6 +110,7 @@ var records := {}         ## records personnels (records.gd)
 var _recorded := false    ## la partie en cours y est déjà comptée
 var challenges := Challenges.empty() ## avancement des défis (challenges.gd)
 var _challenge_panel: ChallengePanel
+var _boss_news: Array[String] = [] ## succès de boss accomplis pendant cette partie
 var look := Cosmetics.default_look() ## ma tenue, mon blason, mon cheval
 var _wardrobe: Wardrobe
 var quality := DisplaySettings.DEFAULT ## clé de DisplaySettings.PRESETS
@@ -1414,6 +1415,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 		player.action_requested.connect(client.send_action)
 		player.ping_requested.connect(client.send_ping)
 		client.position_fixed.connect(_on_position_fixed)
+		_boss_news.clear()
+		if not training:
+			client.boss_beaten.connect(_on_boss_beaten)
 		client.gates_opened.connect(_on_gates_opened)
 		if client.gates_open:
 			_on_gates_opened()
@@ -1538,7 +1542,19 @@ func _record_challenges(rank: int) -> void:
 	challenges = update.state
 	if _keep_saves:
 		Challenges.save_state(challenges)
-	_hud.new_challenges = update.done
+	_hud.new_challenges = _boss_news + update.done
+
+
+## Un succès de boss est acquis sur-le-champ, en ligne aussi, même si la partie est
+## abandonnée ensuite.
+func _on_boss_beaten(kind: String) -> void:
+	var update := Challenges.beat_boss(challenges, kind)
+	challenges = update.state
+	if _keep_saves:
+		Challenges.save_state(challenges)
+	_boss_news.append_array(update.done)
+	_hud.new_challenges = _boss_news.duplicate()
+	_hud.announce_challenges(update.done)
 
 
 func _remember_winner(memory: String) -> void:

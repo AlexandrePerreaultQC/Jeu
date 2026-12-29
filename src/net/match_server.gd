@@ -27,7 +27,7 @@ const TRACK_TICKS := 5 ## tics entre deux envois des nouvelles traces proches
 
 const ACTIONS := ["pickup", "slot", "heal", "roll", "swap", "drop", "mount", "trade", "power"]
 const PUBLIC_EVENTS := ["died", "gates", "over", "crown", "yield", "convoy", "revived", "dragon_cry", "meteor", "meteor_impact"]
-const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused", "warded", "convoy_crime", "ritual_begin", "ritual_broken"]
+const PRIVATE_EVENTS := ["tired", "interrupted", "crime", "forgiven", "traded", "heal_refused", "warded", "convoy_crime", "ritual_begin", "ritual_broken", "boss_beaten"]
 
 var sim: MatchSim
 var bots: BotDirector

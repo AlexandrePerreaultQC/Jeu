@@ -536,6 +536,10 @@ func _act(f: Fighter, dt: float) -> void:
 	if i.pickup >= 0:
 		take(f, i.pickup)
 		i.pickup = -1
+	if team_size > 1: # les âmes se ramassent en passant, sans touche
+		for item: Dictionary in loot_near(f.pos, ReviveRules.SOUL_PULL):
+			if item.kind == "soul":
+				take(f, item.id)
 	if i.heal:
 		var kind := i.heal_item if i.heal_item != "" \
 				else Rules.best_supply(f.supplies, Rules.MAX_HP - f.hp)

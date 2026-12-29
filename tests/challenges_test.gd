@@ -32,9 +32,11 @@ func _run() -> void:
 	_data = IslandGenerator.generate(_seed)
 	_test_data()
 	_test_rules()
+	_test_bosses()
 	_test_file()
 	_test_counters()
 	_test_message()
+	_test_boss_event()
 	var errors := _errors.count
 	await _test_scene()
 	_check(_errors.count == errors, "erreur de script dans la scène")
@@ -49,6 +51,9 @@ func _test_data() -> void:
 	for key: String in Challenges.LIST:
 		var c: Dictionary = Challenges.LIST[key]
 		_check(c.has("title") and c.has("text") and c.goal > 0, "%s : incomplet" % key)
+		if c.has("boss") or c.has("all_bosses"):
+			_check(not Challenges.description(key).contains("{"), "%s : texte non rempli" % key)
+			continue
 		var of: String = c.of
 		# Ce que le joueur reçoit : l'issue, une statistique affichée ou un compteur envoyé.
 		_check(of in RESULT_KEYS or (Stats.STATS.has(of)
@@ -103,6 +108,53 @@ func _test_rules() -> void:
 	_check(EndStats.challenge_line([]) == "" and EndStats.challenge_line(["wall"])
 			== "Défi accompli : Rien ne passe" and EndStats.challenge_line(["wall", "victory",
 			"reign"]).ends_with("et 1 autre"), "annonce")
+
+
+## Chaque boss a son succès, et celui qui les réunit les compte tous.
+func _test_bosses() -> void:
+	var listed: Array = []
+	var all := 0
+	for c: Dictionary in Challenges.LIST.values():
+		if c.has("boss"):
+			listed.append(c.boss)
+		if c.has("all_bosses"):
+			all = c.goal
+	var kinds: Array = Catalog.KINDS.keys().filter(
+			func(k: String) -> bool: return Catalog.KINDS[k].get("boss", false))
+	listed.sort()
+	kinds.sort()
+	_check(listed == kinds, "boss sans succès, ou l'inverse : %s / %s" % [listed, kinds])
+	_check(all == kinds.size(), "tous les boss : but %d pour %d boss" % [all, kinds.size()])
+	var state := Challenges.empty()
+	var first := Challenges.beat_boss(state, "troll")
+	_check(first.done == ["boss_troll"] and state == Challenges.empty(), "troll : %s" % [first.done])
+	_check(Challenges.beat_boss(first.state, "troll").done.is_empty(), "annoncé deux fois")
+	_check(Challenges.progress_text(first.state, "all_bosses") == "1 / %d" % all, "avancement")
+	state = first.state
+	var news: Array = []
+	for kind: String in kinds:
+		var up := Challenges.beat_boss(state, kind)
+		state = up.state
+		news.append_array(up.done)
+	_check(news.count("all_bosses") == 1 and Challenges.is_done(state, "all_bosses"), "tous les boss")
+	Challenges.save_state(state, TEST_PATH)
+	_check(Challenges.load_state(TEST_PATH) == state, "relu avec les boss")
+	DirAccess.remove_absolute(TEST_PATH)
+
+
+## Le dernier coup sur un boss vaut pour toute l'équipe, et rien pour un animal.
+func _test_boss_event() -> void:
+	var f := _arena()
+	var sim := _server.sim
+	sim.events.clear()
+	sim.population.kill(_spawn("fox", Vector2(0, -3)), f.id)
+	sim.population.kill(_spawn("troll", Vector2(0, -6)), f.id)
+	var got := sim.events.filter(func(e: Dictionary) -> bool: return e.t == "boss_beaten")
+	_check(got.map(func(e: Dictionary) -> int: return e.id) == sim.team_ids(f)
+			and got.all(func(e: Dictionary) -> bool: return e.kind == "troll"), "boss abattu : %s" % [got])
+	sim.events.clear()
+	sim.population.kill(_spawn("lord", Vector2(0, -9)), 0)
+	_check(not sim.events.any(func(e: Dictionary) -> bool: return e.t == "boss_beaten"), "boss tombé seul")
 
 
 func _write(text: String) -> void:

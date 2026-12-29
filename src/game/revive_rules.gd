@@ -12,3 +12,4 @@ const BOT_REACH := 250.0  ## un bot va à une église aussi proche, au plus
 const BOT_HUNT := 70.0    ## un bot va troubler un rituel adverse aussi proche
 const BOT_GUARD := 9.0    ## ennemi aussi près : le bot laisse le rituel et se bat
 const SOUL_WORTH := 4.0   ## intérêt d'un jeton pour un bot qui fouille
+const SOUL_PULL := 2.5    ## un jeton aussi proche se ramasse tout seul (au plus Rules.PICKUP_RANGE)
