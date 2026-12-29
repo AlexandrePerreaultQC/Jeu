@@ -536,10 +536,7 @@ func _act(f: Fighter, dt: float) -> void:
 	if i.pickup >= 0:
 		take(f, i.pickup)
 		i.pickup = -1
-	if team_size > 1: # les âmes se ramassent en passant, sans touche
-		for item: Dictionary in loot_near(f.pos, ReviveRules.SOUL_PULL):
-			if item.kind == "soul":
-				take(f, item.id)
+	_gather(f)
 	if i.heal:
 		var kind := i.heal_item if i.heal_item != "" \
 				else Rules.best_supply(f.supplies, Rules.MAX_HP - f.hp)
@@ -1655,7 +1652,7 @@ func _discard(f: Fighter, slot: int) -> void:
 	f.supplies[kind] -= 1
 	if f.supplies[kind] <= 0 and f.heal_item == kind:
 		f.heal_left = 0.0
-	_drop(f.pos, kind, "", 1)
+	f.left_behind[_drop(f.pos, kind, "", 1)] = true
 
 
 ## Vacillement : le coup lancé, la garde et le soin sont perdus.
@@ -1866,7 +1863,7 @@ func remove_loot(id: int) -> void:
 
 
 ## Pose un objet à côté d'un point, sur une case libre.
-func _drop(around: Vector3, kind: String, item: String, amount: int) -> void:
+func _drop(around: Vector3, kind: String, item: String, amount: int) -> int:
 	var at := around
 	for attempt in 6:
 		var offset := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.5, 1.2)
@@ -1877,7 +1874,26 @@ func _drop(around: Vector3, kind: String, item: String, amount: int) -> void:
 			at = around + Vector3(offset.x, 0.0, offset.y)
 			break
 	at.y = ground.ground_y(at.x, at.z, around.y)
-	add_loot(kind, item, amount, at)
+	return add_loot(kind, item, amount, at)
+
+
+## Ce qui se ramasse en passant, sans touche : les âmes (en équipe) et les soins. Jamais ce
+## qui est à quelqu'un (ce serait un vol), ni ce qu'on a lâché soi-même, ni pendant un soin.
+func _gather(f: Fighter) -> void:
+	for item: Dictionary in loot_near(f.pos, Rules.PICKUP_RANGE):
+		if item.kind == "soul":
+			if team_size > 1 and Vector2(item.pos.x - f.pos.x, item.pos.z - f.pos.z).length() <= ReviveRules.SOUL_PULL:
+				take(f, item.id)
+		elif Rules.CONSUMABLES.has(item.kind) and int(item.owner) < 0 and f.heal_left <= 0.0 \
+				and not f.left_behind.has(item.id) and not _left_to_mate(f, item.pos):
+			take(f, item.id)
+
+
+## Un bot laisse à son coéquipier humain les soins posés près de lui.
+func _left_to_mate(f: Fighter, at: Vector3) -> bool:
+	return team_size > 1 and not f.human and fighters.any(func(m: Fighter) -> bool:
+		return m != f and m.human and m.alive and Fighter.allied(f, m) \
+				and Vector2(at.x - m.pos.x, at.z - m.pos.z).length() < Rules.GATHER_LEAVE)
 
 
 func take(f: Fighter, id: int) -> void:
@@ -1926,9 +1942,25 @@ func take(f: Fighter, id: int) -> void:
 			f.arrows += taken
 			_take(item, taken)
 		_: # objet du sac
-			var taken := mini(item.amount, Rules.bag_room(f.supplies, item.kind))
-			f.supplies[item.kind] = int(f.supplies.get(item.kind, 0)) + taken
+			# Sac plein : un soin moins bon est lâché pour chaque meilleur pris.
+			var taken := 0
+			var swapped := {}
+			while taken < int(item.amount):
+				var more := mini(int(item.amount) - taken, Rules.bag_room(f.supplies, item.kind))
+				if more > 0:
+					f.supplies[item.kind] = int(f.supplies.get(item.kind, 0)) + more
+					taken += more
+					continue
+				var out := Rules.swap_out(f.supplies, item.kind)
+				if out == "":
+					break
+				f.supplies[out] -= 1
+				swapped[out] = int(swapped.get(out, 0)) + 1
+				if f.supplies[out] <= 0 and f.heal_item == out:
+					f.heal_left = 0.0
 			_take(item, taken)
+			for kind: String in swapped:
+				f.left_behind[_drop(f.pos, kind, "", swapped[kind])] = true
 
 
 ## Retire d'un tas ce qui a été pris.

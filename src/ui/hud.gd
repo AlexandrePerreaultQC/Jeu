@@ -1437,7 +1437,10 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 		var item: Dictionary = Rules.CONSUMABLES[best.kind]
 		name_text = Language.t(item.name) if int(best.amount) <= 1 \
 				else "%s (%d)" % [Language.t(item.name), best.amount]
-		if Rules.bag_room(supplies, best.kind) <= 0:
+		var out := Rules.swap_out(supplies, best.kind)
+		if out != "":
+			note = Language.t(" — remplace %s") % Language.t(Rules.CONSUMABLES[out].name)
+		elif Rules.bag_room(supplies, best.kind) <= 0:
 			note = Arms.full_bag_note() \
 					if Rules.bag_count(supplies) >= Rules.BAG_SIZE else Language.t(" — vous en avez assez")
 	else:

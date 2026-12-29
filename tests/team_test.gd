@@ -464,12 +464,22 @@ func _test_gift() -> void:
 	all[1].supplies = {"bandage": 2, "food": 1}
 	_put(all[1], Vector2(8.0, 0))
 	_run_for(5.0)
-	var gifts := sim.loot.values().filter(func(i: Dictionary) -> bool: return i.kind == "bandage")
-	_check(gifts.size() == 1 and all[1].supplies.bandage == 1, "%d bandage(s) donné(s)" % gifts.size())
-	if gifts.size() == 1:
-		_check(Rules.in_reach(all[0].pos, gifts[0].pos), "bandage hors de portée du meneur")
+	# Le meneur, à portée, le ramasse en passant.
+	_check(all[0].supplies.get("bandage", 0) == 1 and all[1].supplies.bandage == 1,
+			"bandage pas donné : meneur %s, allié %s" % [all[0].supplies, all[1].supplies])
 	_run_for(8.0)
 	_check(all[1].supplies.bandage == 1 and all[1].supplies.food == 1, "dons trop rapprochés : %s" % all[1].supplies)
+	# Un soin posé près du meneur humain n'est pas pris en passant par son allié bot.
+	var near := sim.add_loot("food", "", 1, all[1].pos + Vector3(0.5, 0, 0))
+	all[0].human = true
+	var back := all[0].pos
+	all[0].pos = all[1].pos + Vector3(4.0, 0, 0)
+	sim.step()
+	_check(sim.loot.has(near), "l'allié prend le soin posé près du meneur")
+	sim.remove_loot(near)
+	all[0].pos = back
+	all[0].supplies = {} # son bandage servi, il peut en recevoir un autre
+	all[0].hp = 30.0
 	_run_for(Teamwork.GIFT_PAUSE)
 	_check(all[1].supplies.food + all[1].supplies.bandage == 1, "pas de second don : %s" % all[1].supplies)
 
