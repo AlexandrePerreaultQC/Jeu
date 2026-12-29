@@ -5,18 +5,19 @@ extends RefCounted
 var _thread: Thread
 var _stop := []             ## rempli dès que le fil n'est plus attendu
 var _leaving: Array[Thread] = [] ## abandonnés, encore en train de finir
+var _done := {}             ## le résultat, une fois regardé par peek()
 var _key := [] ## ce dont la partie préparée dépend (mode, couronne)
 
 
 func pending() -> bool:
-	return _thread != null
+	return _thread != null or not _done.is_empty()
 
 
 ## build : rend {data, map, server}. Sans effet si une partie est déjà en préparation.
 ## stop : liste que « build » consulte ; dès qu'elle n'est plus vide, il s'arrête.
 func prepare(key: Array, build: Callable, stop := []) -> void:
 	_reap()
-	if _thread == null:
+	if not pending():
 		_key = key
 		_stop = stop
 		_thread = Thread.new()
@@ -32,7 +33,12 @@ func take_then(finish: Callable) -> Thread:
 ## rehost(résultat préparé) refait la partie sur la même île, sans bloquer l'image.
 func take(key: Array, rehost: Callable) -> Thread:
 	var out := _thread
+	if out == null and not _done.is_empty():
+		var made := _done
+		out = Thread.new()
+		out.start(func() -> Dictionary: return made)
 	_thread = null
+	_done = {}
 	if out == null or key == _key:
 		return out
 	var again := Thread.new()
@@ -42,15 +48,22 @@ func take(key: Array, rehost: Callable) -> Thread:
 
 ## Le résultat s'il est prêt (il n'est rendu qu'une fois), sinon {} sans attendre.
 func collect() -> Dictionary:
-	if _thread == null or _thread.is_alive():
-		return {}
-	var out: Dictionary = _thread.wait_to_finish()
-	_thread = null
+	var out := peek()
+	_done = {}
 	return out
+
+
+## Le même résultat, sans le prendre : il reste à venir chercher.
+func peek() -> Dictionary:
+	if _thread != null and not _thread.is_alive():
+		_done = _thread.wait_to_finish()
+		_thread = null
+	return _done
 
 
 ## Abandonne la préparation, sans attendre.
 func discard() -> void:
+	_done = {}
 	if _thread != null:
 		_stop.append(true)
 		_leaving.append(_thread)

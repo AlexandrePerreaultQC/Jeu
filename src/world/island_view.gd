@@ -157,7 +157,8 @@ var _gates_open := false
 static var lanes := 6
 
 
-func build(island) -> void:
+## stop : y mettre quelque chose, d'un autre fil, abandonne le décor en route (view_maker.gd).
+func build(island, stop := []) -> void:
 	data = island
 	for child in get_children():
 		remove_child(child)
@@ -200,25 +201,36 @@ func build(island) -> void:
 			_leaves[name].set_shader_parameter("near_left", Surface.CAMERA_CLEAR.left)
 	glow_material = _material()
 	glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_build_sky()
-	_build_terrain()
-	_build_water()
-	_build_buildings()
-	_build_lair_roofs()
-	_build_bridges()
-	_build_vegetation()
-	_build_bushes()
-	_build_grass()
-	_build_crops()
+	for step: Callable in [_build_sky, _build_terrain, _build_water, _build_buildings, _build_lair_roofs,
+			_build_bridges, _build_vegetation, _build_bushes, _build_grass, _build_crops, _finish_chunks,
+			_build_dressing, _build_sites, _build_details]:
+		if not stop.is_empty():
+			break
+		step.call()
+	if stop.is_empty():
+		set_wind(Surface.wind_strength({}))
+	# Les corps entrent dans la scène une fois remplis : ajouter les formes une à une
+	# à un corps déjà en place refait sa collision à chaque fois (plus d'une seconde).
+	for pair in _bodies:
+		pair[0].add_child(pair[1])
+	_bodies.clear()
+
+
+func _finish_chunks() -> void:
 	CountrysideView.build(self, data, _solid)
 	_flush_chunks()
 	_flush_fine(_fine, FACADE_CHUNK, display.facade_range)
 	_flush_fine(_inner, INNER_CHUNK, display.interior_range)
+
+
+func _build_dressing() -> void:
 	var dressing := VillageDressing.new()
 	dressing.name = "Sol_bourgs"
 	add_child(dressing)
 	dressing.setup(data, _solid, display.dressing_range)
-	_build_sites()
+
+
+func _build_details() -> void:
 	_details = GroundDetails.new()
 	add_child(_details)
 	_details.bare = AltarView.clearings(data)
@@ -232,12 +244,6 @@ func build(island) -> void:
 	_details.setup(data, _tufts if _tufts != null else _solid, func(i: int) -> Color:
 			return _ground_color(data, marks, i, data.heights[i], _up(data, i)),
 			display.surface_detail, _lawn)
-	set_wind(Surface.wind_strength({}))
-	# Les corps entrent dans la scène une fois remplis : ajouter les formes une à une
-	# à un corps déjà en place refait sa collision à chaque fois (plus d'une seconde).
-	for pair in _bodies:
-		pair[0].add_child(pair[1])
-	_bodies.clear()
 
 
 ## Les villages côtiers, au modèle d'un seul tenant.
