@@ -570,6 +570,7 @@ def parade(b, q, dressed, hd, p, cut):
     B.arcons(plates, 'metal_arcon', q, seat, trunk, 1.50, 1.65, .016)
     H.quartiers(b, q, over, 'cuir_quartier', H.cuir((17, 26, 22), (34, 49, 42), 9, worn=.25), tris=420, low=1.06, z=-.05, half=.125, t=(.001, .014))
     H.etriers(b, q, hard, 'cuir_bride', 'metal_or', over, size=1.05)
+    H.courroie(hard, 'cuir_bride', over, [(0, H.dos(over, z_ * q.Z), z_ * q.Z) for z_ in (-.52, -.43, -.34, -.25)], .024, .005, .003, 14)  # galon sur la fente des deux pans
     n = L.unit(np.array([0, .10, -1.0]))                                                            # écusson d'or au milieu du poitrail
     c = f_poi[2].at(1.2, 12)[0] + n * .002
     R.tourne(hard, 'metal_or', c, n, [(-.012, .064), (.006, .064), (.010, .058), (.006, .050), (.010, .030), (.013, 0)], 22)
@@ -592,7 +593,8 @@ def parade(b, q, dressed, hd, p, cut):
     B.oeillere(hard, 'metal_or', hd, head)
     b.bag('tete', plates, paint, 45, False)
     skin = B.gonfler(head, B.sur_chanfron(hd, .013))
-    collar = B.gonfler(head, lambda P: (lambda s, a: F(.017) * L.step(.26, .30, s) * L.step(1.0, .96, s) * L.step(.1, -.1, a - low(s)))(*cou.place(P)))
+    ridge = lambda P: .021 + .011 * np.exp(-(P[:, 0] / .022) ** 2)                                # l'arête des lames, sur la crête
+    collar = B.gonfler(head, lambda P: (lambda s, a: F(ridge(P)) * L.step(.26, .30, s) * L.step(1.0, .96, s) * L.step(.1, -.1, a - low(s)))(*cou.place(P)))
     H.bride(b, q, hd, skin, hard, 'cuir_bride', 'metal_or', wide=.024, brow=False, ring=.028, stud=('metal_or', .060, .0056))
     H.renes(b, q, hd, hard, 'cuir_bride', At.reunir(collar, over, .03), wide=.024)
     nn = hd.way(0, 1, .30)
@@ -618,11 +620,11 @@ def parade(b, q, dressed, hd, p, cut):
 
 
 MODELS = {
-    '38.1': dict(visage='trait', colors=CHARBON, mane=SUIE, after=braisier, bulk=1.02, neck=1.10, arch=1.20, chest=1.06, muscle=1.08, eye=((168, 92, 30), (112, 32, 8)), eye_mat='lueur_oeil', eye_dim=.80, ear=.95, ear_in=(30, 24, 24), ear_hair=(60, 52, 50),
+    '38.1': dict(visage='selle', colors=CHARBON, mane=SUIE, after=braisier, bulk=1.02, neck=1.10, arch=1.20, chest=1.06, muscle=1.08, eye=((168, 92, 30), (112, 32, 8)), eye_mat='lueur_oeil', eye_dim=.80, ear_in=(30, 24, 24), ear_hair=(60, 52, 50),
                  rim=(8, 7, 7), nose=(28, 24, 25), hoof_dark=(18, 16, 17), hoof_light=(54, 48, 46), tris=dict(corps=3600, tete=5000)),
     '38.2': dict(colors=NEIGE, mane=BLANCHE, after=nord, bulk=1.02, neck=1.10, arch=1.18, chest=1.06, muscle=1.02, hair=1.25, puff=.022, eye=((104, 124, 138), (44, 62, 78)), ear=.98, ear_in=(92, 74, 70), ear_hair=(128, 124, 116),
                  rim=(30, 26, 26), nose=(64, 54, 54), nose_pink=(122, 92, 86), hoof_dark=(48, 44, 42), hoof_light=(108, 100, 90), tris=dict(corps=2400, tete=5200)),
-    '38.3': dict(visage='trait', colors=BAI, mane=NOIRE, after=parade, bulk=1.0, neck=1.08, arch=1.24, chest=1.04, muscle=1.06, eye=((84, 48, 24), (36, 21, 13)), ear=.96, tris=dict(corps=3600, tete=5000)),
+    '38.3': dict(visage='selle', colors=BAI, mane=NOIRE, after=parade, bulk=1.0, neck=1.08, arch=1.24, chest=1.04, muscle=1.06, eye=((84, 48, 24), (36, 21, 13)), tris=dict(corps=3600, tete=5000)),
 }
 
 if __name__ == '__main__':

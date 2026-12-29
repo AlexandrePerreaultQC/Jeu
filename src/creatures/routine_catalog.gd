@@ -45,6 +45,7 @@ const TAVERN_REACH := 150.0     ## la taverne d'un village voisin, au plus à ce
 const TAVERN_SEATS := 10        ## places par taverne ; les autres font la veillée
 const ARRIVE := 1.6             ## à cette distance de sa place, il y est
 const ASLEEP_TALL := 0.55       ## hauteur du corps d'un dormeur (flèches et coups)
+const GET_UP := 2.4             ## secondes pour se lever de son lit, le matin, avant de partir (view/slumber.gd)
 const BATCH := 20               ## tics pour revoir tout le monde (20 : une fois par seconde)
 ## Loin de tous (personne pour le voir partir ni arriver), il est posé à sa nouvelle place
 ## sans marcher.

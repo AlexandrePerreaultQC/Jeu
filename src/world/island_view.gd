@@ -1161,6 +1161,23 @@ func _ordered(a: float, b: float, y: float, hz: float) -> Array:
 	return [Vector3(x0, y, hz - 0.3), Vector3(x1, y, hz - 0.3), Vector3(x1, y, hz + 0.2), Vector3(x0, y, hz + 0.2)]
 
 
+## Le trône (throne_hall.gd, SEAT) : l'assise entre deux accoudoirs massifs, et le dossier derrière.
+func _throne(mb: MeshBuilder, xf: Transform3D, box: AABB, look: Dictionary) -> void:
+	const PLANK := 0.07 ## épaisseur du bois sur les accoudoirs
+	var at := box.position
+	var size := box.size
+	var arm := (size.x - float(ThroneHall.SEAT.wide)) * 0.5
+	var high := float(ThroneHall.SEAT.high)
+	var arms := float(ThroneHall.SEAT.arms)
+	var back := float(ThroneHall.SEAT.back)
+	mb.box(xf, at + Vector3(arm, 0, back), at + Vector3(size.x - arm, high, size.z), look.dark)
+	mb.box(xf, at, at + Vector3(size.x, size.y, back), look.dark)
+	mb.box(xf, at + Vector3(arm, high, back), at + Vector3(size.x - arm, size.y - 0.3, back + 0.02), look.banner)
+	for x: float in [0.0, size.x - arm]:
+		mb.box(xf, at + Vector3(x, 0, back), at + Vector3(x + arm, arms - PLANK, size.z), look.dark)
+		mb.box(xf, at + Vector3(x, arms - PLANK, back), at + Vector3(x + arm, arms, size.z), WOOD_DARK)
+
+
 ## La salle du trône (throne_hall.gd) : quatre murs à ciel ouvert, une porte sur +z qui
 ## s'ouvre avec celles du château, et une tour ronde à chaque coin, dehors.
 func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, look: Dictionary) -> void:
@@ -1198,12 +1215,7 @@ func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 			mb.quad(xf * Vector3(x, 0.012, z + TILE_SIDE), xf * Vector3(x + TILE_SIDE, 0.012, z + TILE_SIDE),
 					xf * Vector3(x + TILE_SIDE, 0.012, z), xf * Vector3(x, 0.012, z),
 					(look.stone as Color).darkened(0.28 if (ix + iz) % 2 == 0 else 0.4))
-	# Le trône, sur son dossier.
-	var at := throne.position
-	mb.box(xf, at, at + Vector3(throne.size.x, 1.0, throne.size.z), look.dark)
-	mb.box(xf, at + Vector3(0, 1.0, 0), at + Vector3(throne.size.x, throne.size.y, 0.35), look.banner)
-	for x: float in [0.0, throne.size.x - 0.3]:
-		mb.box(xf, at + Vector3(x, 1.0, 0.35), at + Vector3(x + 0.3, 1.6, throne.size.z), WOOD_DARK)
+	_throne(mb, xf, throne, look)
 	_collide_box(body, xf, throne.position, throne.end)
 	# Braseros aux quatre coins : des repères pour s'orienter pendant le combat.
 	for x: float in [-HALF + 0.9, HALF - 0.9]:

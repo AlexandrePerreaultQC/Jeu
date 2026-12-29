@@ -3,7 +3,6 @@ extends "res://tests/creatures_test.gd"
 ## godot --headless --path . -s tests/cosmetics_test.gd -- --seed=1
 
 const Cosmetics := preload("res://src/game/cosmetics.gd")
-const Catalog2 := preload("res://src/creatures/creature_catalog.gd")
 const LocalLink := preload("res://src/net/local_link.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const ResidentView := preload("res://src/view/resident_view.gd")
@@ -96,14 +95,34 @@ func _filled() -> Dictionary:
 func _test_readable() -> void:
 	var gap := func(a: Color, b: Color) -> float:
 		return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length()
+	var worn := {} # modèle d'habitant -> la couleur de son buste
+	for kind: String in Folk.LOOKS:
+		for line: Dictionary in Folk.of(kind):
+			worn[line.model] = _chest_color(line.model)
 	for key: String in Cosmetics.OUTFITS:
 		var tunic: Color = Cosmetics.OUTFITS[key].tunic
 		_check(gap.call(tunic, Rules.ALLY_COLOR) > 0.4, "%s trop proche du rose de l'allié" % key)
 		_check(tunic.s >= 0.55 or tunic.v >= 0.8, "%s trop terne" % key)
-		for kind: String in Catalog2.KINDS:
-			var theirs: Dictionary = Catalog2.KINDS[kind].get("look", {})
-			if theirs.has("tunic"):
-				_check(gap.call(tunic, theirs.tunic) > 0.1, "%s trop proche de %s" % [key, kind])
+		for model: String in worn:
+			_check(gap.call(tunic, worn[model]) > 0.1, "%s trop proche de %s" % [key, model])
+
+
+## La couleur moyenne du buste d'un habitant, telle que son image la peint.
+func _chest_color(model: String) -> Color:
+	var arrays := Body.piece(model + "_torse").surface_get_arrays(0)
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var picture: Image = (Body.folk_paint(model).get_shader_parameter("skin") as Texture2D).get_image()
+	if picture.is_compressed():
+		picture.decompress()
+	var size := Vector2(picture.get_size() - Vector2i.ONE)
+	var sum := Color(0, 0, 0, 0)
+	for t in range(0, index.size(), 3):
+		var area := (at[index[t + 1]] - at[index[t]]).cross(at[index[t + 2]] - at[index[t]]).length()
+		var spot := ((uv[index[t]] + uv[index[t + 1]] + uv[index[t + 2]]) / 3.0).clamp(Vector2.ZERO, Vector2.ONE)
+		sum += Color(picture.get_pixelv(Vector2i(spot * size)), 1.0) * area
+	return sum / sum.a
 
 
 func _test_file() -> void:
@@ -195,7 +214,11 @@ func _test_views() -> void:
 	horse.setup({"id": 2, "kind": "warhorse", "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
 	var natural: Mesh = horse._meshes[0].mesh
 	horse.set_coat("blanche")
-	_check(horse._meshes[0].mesh != natural and horse._shape.has("bard"), "robe changée, armure gardée")
+	var dyed: Mesh = horse._meshes[0].mesh
+	_check(dyed != natural and dyed.surface_get_material(0) != natural.surface_get_material(0), "robe changée")
+	_check(dyed.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == natural.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			and dyed.surface_get_material(0).get_shader_parameter("skin")
+			== natural.surface_get_material(0).get_shader_parameter("skin"), "armure gardée : mêmes plaques, même peinture")
 	horse.set_coat("naturelle")
 	_check(horse._meshes[0].mesh == natural, "robe rendue")
 	horse.free()

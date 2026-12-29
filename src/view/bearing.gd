@@ -21,10 +21,15 @@ const BodyRig := preload("res://src/view/body_rig.gd")
 ##   sway     va-et-vient : [direction et ampleur (m), vitesse (rad/s), départ (rad)]
 ##   cane     main droite : elle marche appuyée dessus. Le bout se plante, recule et se lève avec le pied
 ##            gauche : tip, où il se pose quand ce pied est sous le corps (repère du modèle, x et z) ; grip,
-##            à quelle hauteur du bâton est la main (m) ; follow, part du chemin du pied que fait la main
+##            à quelle hauteur du bâton est la main (m), sans quoi elle reste où elle est sculptée ; follow,
+##            part du chemin du pied que fait la main ; under, pour une béquille : le creux de l'aisselle,
+##            où reste son haut ; runs, vrai s'il lui en faut aussi une pour courir
 ##   turn     elle tourne une manivelle : center, axis et speed (rad/s) ; « along » tourne avec elle
 ## chest, head : ce qui s'ajoute à l'inclinaison du buste et de la tête.
-## armed : ce qu'elle tient est son arme ; pour se battre, elle la reprend comme tout le monde (gestures.gd).
+## rock : le corps accompagne le geste, « chest », « head », « hips » ou « hips_at » -> [ampleur, vitesse (rad/s),
+##   départ (rad)] ; tap : à l'arrêt, un pied bat la mesure : [0 gauche ou 1 droit, pointe levée (rad), vitesse].
+## armed : ce que tient sa droite est son arme à elle (folk_looks.gd, « weapons ») ; pour se battre, elle la reprend
+##   comme tout le monde (gestures.gd), et avec une autre arme sa droite la tient comme tout le monde.
 ## act : un geste, avec les mêmes réglages, et quand il le fait :
 ##   every, seconds   toutes les tant de secondes, à l'arrêt, pendant tant de secondes
 ##   when             « music » : tant qu'il joue ; « field » : dans un champ (work_view.gd)
@@ -36,12 +41,12 @@ const BEARINGS := {
 	"pauvre_fagots": { # appuyée sur son bâton, l'autre main à la corde du fagot
 		"left": {"at": Vector3(-0.138, 1.215, -0.172), "elbow": Vector3(-0.75, -0.75, 0.55), "run": 1.0},
 		"right": {"at": Vector3(0.430, 1.055, -0.270), "elbow": Vector3(0.55, -0.25, 1.0), "along": Vector3(0.03, 0.995, -0.07),
-				"swing": 0.45, "run": 0.3, "trail": Vector3(-0.05, 0.45, -0.9)},
+				"run": 0.3, "trail": Vector3(-0.05, 0.45, -0.9), "cane": {"tip": Vector3(0.430, 0.0, -0.290), "follow": 0.5}},
 		"chest": Vector3(-0.12, 0.02, 0.01), "head": Vector3(0.05, 0.0, 0.0)},
 	"pauvre_veteran": { # béquille à droite, casque tendu à gauche
 		"left": {"at": Vector3(-0.190, 1.075, -0.290), "elbow": Vector3(-0.6, -0.35, 1.0), "swing": 0.1, "run": 0.7},
 		"right": {"at": Vector3(0.302, 0.900, -0.125), "elbow": Vector3(1.0, -0.1, 0.3), "along": Vector3(-0.1, 0.985, 0.11), "up": Vector3(0, 0, -1),
-				"fist": Vector3(0, 0.1, -0.99), "swing": 0.30, "run": 0.6},
+				"fist": Vector3(0, 0.1, -0.99), "run": 0.6, "cane": {"tip": Vector3(0.430, 0.0, -0.230), "under": Vector3(0.266, 1.256, -0.085), "runs": true}},
 		"act": {"every": 11.0, "seconds": 2.4, "head": Vector3(-0.10, 0.10, 0.0),
 				"left": {"at": Vector3(-0.150, 1.170, -0.370), "elbow": Vector3(-0.6, -0.45, 0.9), "sway": [[Vector3(0.0, 0.012, 0.0), 14.0, 0.0]]}}},
 
@@ -50,6 +55,7 @@ const BEARINGS := {
 		"right": {"at": Vector3(0.250, 1.012, -0.315), "elbow": Vector3(0.75, -0.35, 0.75), "along": Vector3(-0.024, -0.012, 1.0), "up": Vector3(0.971, -0.237, 0.020),
 				"fist": Vector3(-0.95, 0.24, 0.05), "run": 1.0},
 		"act": {"when": "music", "chest": Vector3(-0.03, 0.0, 0.0), "head": Vector3(0.05, 0.08, 0.06),
+				"rock": {"chest": [Vector3(0.018, 0.055, 0.030), 2.1, 0.0], "head": [Vector3(0.050, 0.0, 0.035), 4.2, 0.4]}, "tap": [0, 0.26, 6.3],
 				"left": {"at": Vector3(-0.096, 1.044, -0.310), "elbow": Vector3(-0.8, -0.55, 0.6), "sway": [[Vector3(0.032, -0.008, 0.0), 2.1, 0.0], [Vector3(0.0, 0.004, 0.010), 11.0, 0.0]]},
 				"right": {"at": Vector3(0.250, 1.012, -0.315), "elbow": Vector3(0.75, -0.35, 0.75), "along": Vector3(-0.024, -0.012, 1.0), "up": Vector3(0.971, -0.237, 0.020),
 						"fist": Vector3(-0.95, 0.24, 0.05), "turn": {"center": Vector3(0.2486, 1.0113, -0.2569), "axis": Vector3(0.971, -0.237, 0.020), "speed": 6.5}}}},
@@ -57,6 +63,7 @@ const BEARINGS := {
 		"left": {"at": Vector3(-0.084, 1.216, -0.335), "elbow": Vector3(-0.95, -0.25, 0.25), "run": 1.0},
 		"right": {"at": Vector3(-0.032, 1.276, -0.239), "elbow": Vector3(0.9, -0.3, 0.45), "fist": Vector3(-0.25, 0.95, -0.15), "run": 1.0},
 		"act": {"when": "music", "head": Vector3(-0.04, -0.06, -0.05),
+				"rock": {"chest": [Vector3(0.020, 0.060, 0.040), 1.3, 0.0], "head": [Vector3(0.030, 0.0, 0.060), 1.3, 0.7]},
 				"left": {"at": Vector3(-0.084, 1.210, -0.335), "elbow": Vector3(-0.95, -0.25, 0.25), "sway": [[Vector3(0.006, 0.042, -0.012), 1.9, 0.0], [Vector3(-0.012, 0.0, 0.006), 7.6, 0.0]]},
 				"right": {"at": Vector3(-0.032, 1.270, -0.239), "elbow": Vector3(0.9, -0.3, 0.45), "fist": Vector3(-0.25, 0.95, -0.15),
 						"sway": [[Vector3(0.006, 0.045, -0.012), 2.6, 1.3], [Vector3(0.014, 0.0, 0.004), 10.4, 0.6]]}}},
@@ -64,6 +71,7 @@ const BEARINGS := {
 		"left": {"at": Vector3(-0.179, 1.150, -0.266), "elbow": Vector3(-0.95, -0.55, 0.2), "run": 1.0},
 		"right": {"at": Vector3(0.056, 1.044, -0.333), "elbow": Vector3(0.85, -0.3, 0.55), "fist": Vector3(-0.35, 0.9, -0.2), "run": 1.0},
 		"act": {"when": "music", "chest": Vector3(0.02, 0.0, 0.0), "head": Vector3(0.04, -0.06, -0.08),
+				"rock": {"chest": [Vector3(0.020, 0.075, 0.050), 3.0, 0.0], "head": [Vector3(0.050, 0.060, 0.090), 3.0, 0.8], "hips_at": [Vector3(0.012, -0.010, 0.0), 3.0, 0.0]}, "tap": [1, 0.34, 6.0],
 				"left": {"at": Vector3(-0.168, 1.144, -0.268), "elbow": Vector3(-0.95, -0.55, 0.2), "sway": [[Vector3(0.026, -0.011, -0.004), 1.7, 0.0]]},
 				"right": {"at": Vector3(0.056, 1.044, -0.333), "elbow": Vector3(0.85, -0.3, 0.55), "fist": Vector3(-0.35, 0.9, -0.2), "sway": [[Vector3(0.010, 0.026, 0.0), 9.0, 0.0]]}}},
 
@@ -81,7 +89,7 @@ const BEARINGS := {
 	"habitue_pipe": { # sur sa canne, sa chopine à la main
 		"left": {"at": Vector3(-0.225, 1.045, -0.290), "elbow": Vector3(-0.7, -0.55, 0.8), "swing": 0.1, "run": 0.6},
 		"right": {"at": Vector3(0.350, 0.905, -0.190), "elbow": Vector3(0.7, -0.1, 1.0), "along": Vector3(0.045, 0.996, 0.05), "up": Vector3(0, 0.05, -1), "fist": Vector3(0, 0.03, -1),
-				"swing": 0.45, "run": 0.4, "trail": Vector3(0.0, 0.8, -0.6)},
+				"run": 0.4, "cane": {"tip": Vector3(0.355, 0.0, -0.200), "follow": 0.5, "runs": true}},
 		"chest": Vector3(-0.04, 0.0, 0.0),
 		"act": {"every": 12.0, "seconds": 2.4, "head": Vector3(0.06, 0.08, 0.0),
 				"left": {"at": Vector3(-0.256, 1.170, -0.410), "elbow": Vector3(-0.43, -0.71, 0.56)}}},
@@ -89,6 +97,7 @@ const BEARINGS := {
 	"fermier_semeur": { # une main au sac ; dans les champs, l'autre sème à la volée
 		"left": {"at": Vector3(-0.275, 1.065, -0.255), "elbow": Vector3(-0.85, -0.3, 0.65), "swing": 0.05, "run": 0.8},
 		"act": {"when": "field", "chest": Vector3(-0.04, 0.0, 0.0),
+				"rock": {"chest": [Vector3(0.0, -0.17, 0.0), 2.4, 0.35], "head": [Vector3(0.0, -0.12, 0.0), 2.4, 0.0]},
 				"right": {"at": Vector3(0.250, 1.070, -0.360), "elbow": Vector3(0.45, -0.85, 0.5),
 						"sway": [[Vector3(0.340, 0.060, 0.080), 2.4, 0.0], [Vector3(0.0, 0.035, -0.050), 4.8, 1.57]]}}},
 
@@ -112,7 +121,8 @@ const BEARINGS := {
 				"right": {"at": Vector3(0.260, 1.330, -0.370), "elbow": Vector3(0.85, -0.7, 0.3), "along": Vector3(-0.96, 0.04, 0.28), "up": Vector3.UP}}},
 	"bourgeois_armatrice": { # sa canne d'ivoire, ses cartes roulées
 		"left": {"at": Vector3(-0.215, 1.090, -0.295), "elbow": Vector3(-0.72, -0.45, 0.8), "swing": 0.1, "run": 0.7},
-		"right": {"at": Vector3(0.430, 1.030, -0.260), "elbow": Vector3(0.6, -0.25, 1.0), "along": Vector3(0.03, 0.995, -0.05), "swing": 0.45, "run": 0.3, "trail": Vector3(-0.05, 0.6, -0.8)},
+		"right": {"at": Vector3(0.430, 1.030, -0.260), "elbow": Vector3(0.6, -0.25, 1.0), "along": Vector3(0.03, 0.995, -0.05), "run": 0.3, "trail": Vector3(-0.05, 0.5, -0.85),
+				"cane": {"tip": Vector3(0.430, 0.0, -0.265), "follow": 0.5}},
 		"act": {"every": 13.0, "seconds": 2.2, "head": Vector3(0.0, 0.16, 0.0),
 				"left": {"at": Vector3(-0.257, 1.195, -0.425), "elbow": Vector3(-0.44, -0.68, 0.59)}}},
 	"bourgeois_elegant": { # le poing sur la hanche ; il se regarde dans son miroir
@@ -128,7 +138,8 @@ const BEARINGS := {
 				"right": {"at": Vector3(0.260, 1.340, -0.370), "elbow": Vector3(0.85, -0.8, 0.25), "along": Vector3(-0.839, 0.103, 0.535), "up": Vector3.UP}}},
 	"colporteur_herboriste": { # son bâton, et une fiole qu'il mire
 		"left": {"at": Vector3(-0.200, 1.115, -0.310), "elbow": Vector3(-0.66, -0.5, 0.75), "swing": 0.1, "run": 0.7},
-		"right": {"at": Vector3(0.430, 1.045, -0.265), "elbow": Vector3(0.55, -0.25, 1.0), "along": Vector3(0.03, 0.995, -0.07), "up": Vector3(0.55, 0.02, -0.8), "swing": 0.45, "run": 0.3, "trail": Vector3(-0.05, 0.5, -0.85)},
+		"right": {"at": Vector3(0.430, 1.045, -0.265), "elbow": Vector3(0.55, -0.25, 1.0), "along": Vector3(0.03, 0.995, -0.07), "up": Vector3(0.55, 0.02, -0.8), "run": 0.3, "trail": Vector3(-0.05, 0.5, -0.85),
+				"cane": {"tip": Vector3(0.430, 0.0, -0.275), "follow": 0.5}},
 		"chest": Vector3(-0.07, 0.0, 0.0), "head": Vector3(0.05, 0.0, 0.0),
 		"act": {"every": 12.0, "seconds": 3.0, "head": Vector3(0.04, 0.16, 0.0),
 				"left": {"at": Vector3(-0.173, 1.270, -0.428), "elbow": Vector3(-0.45, -0.79, 0.41), "sway": [[Vector3(0.0, 0.010, 0.0), 9.0, 0.0]]}}},
@@ -150,6 +161,24 @@ const BEARINGS := {
 				"right": {"at": Vector3(0.325, 1.260, -0.385), "elbow": Vector3(0.55, -0.95, 0.25), "along": Vector3.UP, "up": Vector3(0.15, 0, -1), "fist": Vector3(-0.055, 0.954, 0.296), "sway": [[Vector3(0.028, 0.0, 0.010), 3.4, 0.0]]}}},
 
 	# Gardes, bandits, naufrageurs et gobelins : la main sans arme, et ce qu'ils font en attendant.
+	"milicien_sergent": {"armed": true, # la lance plantée, le poing sur la hanche ; il se lisse la moustache
+		"right": {"at": Vector3(0.430, 1.045, -0.265), "elbow": Vector3(0.55, -0.25, 1.0), "run": 0.0,
+				"cane": {"tip": Vector3(0.430, 0.0, -0.275), "grip": 1.05, "follow": 0.45}},
+		"left": {"at": Vector3(-0.250, 0.960, -0.080), "elbow": Vector3(-1.0, -0.05, 0.6), "swing": 0.1, "run": 0.0},
+		"chest": Vector3(0.02, 0.04, 0.0),
+		"act": {"every": 11.0, "seconds": 2.8, "head": Vector3(0.04, 0.06, 0.0),
+				"left": {"at": Vector3(-0.060, 1.540, -0.225), "elbow": Vector3(-0.8, -0.8, 0.1), "sway": [[Vector3(-0.022, -0.008, 0.0), 5.0, 0.0]]}}},
+	"milicien_recrue": {"armed": true, # il renverse la tête pour voir sous son casque trop grand
+		"right": {"at": Vector3(0.430, 1.045, -0.265), "elbow": Vector3(0.55, -0.25, 1.0), "run": 0.0,
+				"cane": {"tip": Vector3(0.430, 0.0, -0.275), "grip": 1.05, "follow": 0.45}},
+		"head": Vector3(-0.03, 0.0, 0.05),
+		"act": {"every": 6.0, "seconds": 1.6, "head": Vector3(0.24, 0.12, -0.06), "chest": Vector3(0.03, 0.0, 0.0)}},
+	"soldat_sentinelle": {"armed": true, # l'épée dressée, l'écu au bras
+		"right": {"at": Vector3(0.375, 1.040, -0.290), "elbow": Vector3(0.75, -0.55, 0.6), "along": Vector3(0.16, 0.93, -0.33), "up": Vector3(0.50, -0.38, -0.78),
+				"swing": 0.15, "run": 0.0, "trail": Vector3(0.0, 0.42, -0.91)},
+		"act": {"every": 10.0, "seconds": 2.6, "head": Vector3(0.03, -0.30, 0.0)}},
+	"soldat_arbaletrier": {"armed": true, # il vérifie sa corde
+		"act": {"every": 10.0, "seconds": 2.4, "head": Vector3(-0.24, 0.10, 0.0), "chest": Vector3(-0.03, 0.0, 0.0)}},
 	"garde_routier": {"armed": true, # il marche appuyé sur sa lance, le pouce à la ceinture ; il tire sur sa pipe
 		"right": {"at": Vector3(0.440, 1.120, -0.300), "elbow": Vector3(0.7, -0.6, 0.5), "run": 0.0,
 				"cane": {"tip": Vector3(0.460, 0.0, -0.240), "grip": 1.12, "follow": 0.45}},
@@ -205,15 +234,18 @@ const ACT_BLEND := 0.7     ## secondes pour entrer dans le geste, ou en sortir
 const RUNNING := [0.30, 0.62] ## d'une allure à l'autre (BodyMotion.run), le maintien de marche devient celui de la course
 const SWITCH := 0.4        ## secondes, au moins, pour passer de l'un à l'autre
 const STILL := 0.4         ## m/s : au-delà, pas de geste de temps en temps
-const CANE := {"loose": 0.004, "lift": 0.8} ## le bout du bâton se lève de cette part de ce que le pied monte au-delà de « loose » (m)
+## Le bout du bâton se lève de cette part (lift) de ce que le pied monte au-delà de « loose », au plus de « most » (m).
+const CANE := {"loose": 0.004, "lift": 0.8, "most": 0.09}
 
 ## m : de la main au bout de ce que tient la droite (fighter_view.gd, _butt).
 var butt := 0.0
+## Elle a en main une de ses armes à elle (folk_looks.gd, « weapons »).
+var own := true
 
 var _how := {}
 var _late := 0.0 ## pour que deux voisins ne fassent pas le même geste ensemble
 var _clock := 0.0
-var _hold := 0.0
+var _hold := 1.0
 var _act := 0.0
 var _fast := 0.0 ## 0 : son maintien de marche, 1 : celui de la course
 
@@ -241,8 +273,14 @@ func apply(p: BodyPose, motion: BodyMotion, delta: float, free: bool, doing: Str
 	if _act > 0.0:
 		var k := hold * smoothstep(0.0, 1.0, _act)
 		_take(p, motion, act, k, k)
-	if _how.has("right") and _how.right.has("cane"):
-		_lean_on(p, motion, _how.right.cane, hold if _how.has("armed") else 1.0)
+	if _how.has("right") and _how.right.has("cane") and _for_this():
+		_lean_on(p, motion, _how.right, hold)
+		_clear(p, motion)
+
+
+## Le maintien de sa main droite est fait pour ce qu'elle tient.
+func _for_this() -> bool:
+	return own or not _how.has("armed")
 
 
 func _acting(act: Dictionary, motion: BodyMotion, doing: String) -> bool:
@@ -256,8 +294,14 @@ func _acting(act: Dictionary, motion: BodyMotion, doing: String) -> bool:
 func _take(p: BodyPose, motion: BodyMotion, how: Dictionary, k: float, held: float) -> void:
 	p.chest += (how.get("chest", Vector3.ZERO) as Vector3) * k
 	p.head += (how.get("head", Vector3.ZERO) as Vector3) * k
+	for part: String in how.get("rock", {}):
+		var wave: Array = how.rock[part]
+		p.set(part, (p.get(part) as Vector3) + (wave[0] as Vector3) * sin(_clock * float(wave[1]) + float(wave[2])) * k)
+	if how.has("tap"):
+		var still := 1.0 - smoothstep(0.0, STILL, motion.gait)
+		p.foot_turn[how.tap[0]].x += float(how.tap[1]) * maxf(sin(_clock * float(how.tap[2])), 0.0) * k * still
 	for i in 2:
-		if not how.has(SIDES[i]):
+		if not how.has(SIDES[i]) or i == 1 and not _for_this():
 			continue
 		var hand: Dictionary = how[SIDES[i]]
 		var share := k * lerpf(1.0, hand.get("run", 1.0), _fast)
@@ -293,23 +337,36 @@ func _point(p: BodyPose, hand: Dictionary, turned: Basis, k: float) -> void:
 
 ## Appuyée sur son bâton : le bout suit le pied gauche, posé en même temps que lui, et la main fait une part
 ## du chemin. Le bâton garde sa longueur : c'est lui qui dit à quelle hauteur est la main.
-func _lean_on(p: BodyPose, motion: BodyMotion, cane: Dictionary, k: float) -> void:
-	k *= (1.0 - smoothstep(0.0, 1.0, _fast)) * (1.0 - motion.air) * (1.0 - motion.swim)
+func _lean_on(p: BodyPose, motion: BodyMotion, hand: Dictionary, k: float) -> void:
+	var cane: Dictionary = hand.cane
+	k *= (1.0 - (0.0 if cane.has("runs") else smoothstep(0.0, 1.0, _fast))) * (1.0 - motion.air) * (1.0 - motion.swim)
 	if k <= 0.0 or p.ride:
 		return
 	var turned := motion.pivot(0)
 	var foot := p.feet[0].rotated(Vector3.UP, -turned)
 	var tip := ((cane.tip as Vector3) + Vector3(0, 0, foot.z)).rotated(Vector3.UP, turned)
 	var up := maxf(p.feet[0].y - motion.rise_at(p.feet[0]) - float(CANE.loose), 0.0) * float(CANE.lift)
-	tip.y = motion.rise_at(tip) + up * minf(motion.gait, 1.0)
+	tip.y = motion.rise_at(tip) + minf(up, float(CANE.most)) * minf(motion.gait, 1.0)
 	var trunk := BodyRig.trunk(p.hips_at, p.chest)
-	var at := trunk * p.hands[1] + Vector3(0, 0, foot.z * float(cane.follow))
-	var grip := float(cane.grip)
+	var grip := float(cane.get("grip", butt))
+	var at := trunk * p.hands[1] + Vector3(0, 0, foot.z * float(cane.get("follow", 0.0)))
+	if cane.has("under"):
+		at = tip + (trunk * (cane.under as Vector3) - tip).normalized() * grip
 	var aside := Vector2(at.x - tip.x, at.z - tip.z).limit_length(grip * 0.8)
 	at = tip + Vector3(aside.x, sqrt(grip * grip - aside.length_squared()), aside.y)
 	var back := trunk.affine_inverse()
 	var haft := (back.basis * (at - tip)).normalized()
+	var turn := Basis(Quaternion.IDENTITY.slerp(Quaternion(-p.weapon.z.normalized(), haft), k))
 	p.hands[1] = p.hands[1].lerp(back * at, k)
-	p.weapon = Basis(Quaternion.IDENTITY.slerp(Quaternion(-p.weapon.z.normalized(), haft), k)) * p.weapon
-	p.fist_axis = p.fist_axis.lerp(haft, k)
+	p.weapon = turn * p.weapon
+	p.fist_axis = turn * p.fist_axis if hand.has("fist") else p.fist_axis.lerp(haft, k)
 	p.slide = lerpf(p.slide, grip - butt, k)
+
+
+## Le dos rond ou les genoux pliés, sa main est plus basse : elle remonte, le bout ne passe pas sous le sol.
+func _clear(p: BodyPose, motion: BodyMotion) -> void:
+	if p.ride or motion.swim > 0.0:
+		return
+	var trunk := BodyRig.trunk(p.hips_at, p.chest)
+	var tip := trunk * (p.hands[1] + p.weapon.z * (butt + p.slide))
+	p.hands[1] += trunk.basis.inverse() * Vector3(0, maxf(motion.rise_at(tip) - tip.y, 0.0), 0)

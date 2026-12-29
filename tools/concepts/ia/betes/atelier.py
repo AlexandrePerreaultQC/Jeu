@@ -15,6 +15,7 @@ import sys
 import time
 
 import bpy
+import bmesh  # après bpy, qui l'apporte
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,7 +37,9 @@ LEGER = 'leger' in sys.argv[3:]   # la version rangée dans le jeu : mêmes form
 ## Part des triangles gardée : volumes sculptés (tête à part), nombre de mèches (en deux tronçons au
 ## plus, et plates quand on ne voit pas leur dessous) et petites pièces des sacs (boucles, cordes, crins).
 PARTS = {'volume': 0.40, 'tete': 0.46, 'meches': 0.90, 'troncons': 2, 'sac': 0.55}
-SLACK, KNEE = {'avant': 1.02, 'arriere': 1.09}, {'avant': 0.52, 'arriere': 0.50}  # LEG_PARTS d'animal_view.gd
+# Pattes : les mêmes cotes que LEG_PARTS d'animal_view.gd (tests/gestures_test.gd les compare).
+LEG_SLACK = {'avant': 1.02, 'arriere': 1.09}
+LEG_KNEE = {'avant': 0.52, 'arriere': 0.50}
 QUADRUPED = ['corps', 'tete', 'avant', 'avant_bas', 'avant_pied', 'arriere', 'arriere_bas', 'arriere_pied']
 
 
@@ -45,7 +48,7 @@ def shapes():
     source = open(os.path.join(GAME, 'src/view/animal_view.gd'), encoding='utf-8').read()
     block = source[source.index('const SHAPES := {') + len('const SHAPES := '):]
     block = re.sub(r'#.*', '', block[:block.index('\n}') + 2])
-    return eval(block, {'Color': lambda *c: c})
+    return eval(block, {'Color': lambda *c: c, 'true': True, 'false': False})
 
 
 class Bete:
@@ -66,8 +69,8 @@ class Bete:
         self.neck = np.array([0, self.leg + self.deep * 0.75 + self.hump, -self.long * 0.45])
         self.bones = {'corps': (np.eye(3), np.zeros(3)), 'tete': (np.eye(3), self.neck)}
         for name, sign, z in (('avant', 1, self.zf), ('arriere', -1, self.zb)):
-            full = self.down * SLACK[name]
-            up, low = full * KNEE[name], full * (1 - KNEE[name])
+            full = self.down * LEG_SLACK[name]
+            up, low = full * LEG_KNEE[name], full * (1 - LEG_KNEE[name])
             a = sign * math.acos((up * up + self.down ** 2 - low * low) / (2 * up * self.down))
             hip, sole = np.array([self.x, self.down, z]), np.array([self.x, 0, z])
             joint = hip + L.turn(a) @ np.array([0, -up, 0])
@@ -178,6 +181,30 @@ def alleger(ob, share, angle=50, least=48):
 STEP = 1.5 if DRAFT else 1.0
 
 
+def boucher(ob, sides=8):
+    """L'allègement perd parfois un ou deux triangles : on referme ces petits trous. Les grands bords
+    (une pièce qui sort de son volume, cachée dans une autre) restent ouverts."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    follow = {}                                                       # le long du trou : sommet -> suivant, à rebours des faces voisines
+    for e in bm.edges:
+        if e.is_boundary:
+            follow.setdefault(e.link_loops[0].link_loop_next.vert, []).append(e.link_loops[0].vert)
+    closed = []
+    while follow:
+        ring, v = [], next(iter(follow))
+        while v in follow:
+            ring.append(v)
+            v = follow.pop(v)[0]
+        if v is ring[0] and 3 <= len(ring) <= sides:
+            closed.append(bm.faces.new(ring))
+    if closed:
+        bmesh.ops.triangulate(bm, faces=closed)
+        bm.to_mesh(ob.data)
+        print('   %s : %d trou(s) refermé(s)' % (ob.name, len(closed)), flush=True)
+    bm.free()
+
+
 def _objet(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, detail=None, tidy=True):
     """Volume.object pour le modèle du jeu. L'allègement de Blender replie des centaines de faces à ce
     compte de triangles (taches noires) ; celui de pyfqmr, presque aucune."""
@@ -193,6 +220,7 @@ def _objet(self, name, mat, tris, weight=None, factor=0.003, keep_largest=True, 
     ob = L.raw_object(name, v, np.asarray(t, np.int32), mat)
     if tidy:
         L.unfold(ob, self, 4)
+    boucher(ob)
     L.own_normals(ob, self)
     L.FIELDS[ob.name] = detail or self
     return ob

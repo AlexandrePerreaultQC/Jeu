@@ -5,7 +5,9 @@ python gens.py <dossier des modèles> <dossier de sortie> [numéros...]
 godot --headless --path . -s tools/blender/graver.gd -- --depuis=<dossier de sortie> --seulement=<modèles>
 
 Un modèle = un corps (glb, png et json du même nom) et, à côté, ce qu'il tient (« arme », « bouclier »),
-rangé à part avec sa propre image : <modèle>_arme et <modèle>_ecu."""
+rangé à part avec sa propre image : <modèle>_arme et <modèle>_ecu. Les habitants (1 à 10) sortent de
+habitants/leger.py d'une seule pièce : ce qu'ils tiennent (<modèle>_objet, <modèle>_objet_g) partage
+l'image de leur corps."""
 import json
 import os
 import struct
@@ -16,7 +18,35 @@ from PIL import Image
 SOURCE, OUT, ONLY = sys.argv[1], sys.argv[2], sys.argv[3:]
 # Les cotes qui changent d'un corps à l'autre (joints_of dans soft_joints.gd ; GOBLIN dans folk_looks.gd).
 GOBELIN = {'coude': -0.28, 'main': [0, -0.33, -0.02], 'cou': [1.20, 1.26]}      # son menton pend devant sa poitrine
+HOTTE = {'charge': [[[-0.4, 0.7, 0.15], [0.4, 1.6, 0.7]]]}           # ce qu'il porte au dos ne plie pas avec sa taille
+PAVOIS = {'charge': [[[-0.4, 0.5, 0.15], [0.4, 1.6, 0.7]]]}          # un grand bouclier au dos, jusque sous les hanches
+PLATEAU = {'charge': [[[-0.4, 0.9, -0.7], [0.4, 1.3, -0.24]]]}      # devant lui, pendu à son cou
+VIELLE = {'charge': [[[-0.4, 0.9, -0.6], [0.4, 1.3, -0.2]], [[0.1, 0.7, 0.18], [0.3, 0.9, 0.3]]]}      # et le bout de sa canne
 CHOSEN = {  # choix d'Alexandre : numéro -> (modèle, son corps dans le dossier des modèles, ses cotes)
+    '1.1': ('pauvre_pecheur', '01-pauvre-1', {}),
+    '1.2': ('pauvre_fagots', '01-pauvre-2', {}),
+    '1.3': ('pauvre_veteran', '01-pauvre-3', HOTTE),
+    '2.1': ('musicien_vielle', '02-musicien-1', VIELLE),
+    '2.2': ('musicien_harpe', '02-musicien-2', {'cape': True}),
+    '2.3': ('musicien_luth', '02-musicien-3', {}),
+    '3.1': ('habitue_bucheron', '03-habitue-1', {}),
+    '3.2': ('habitue_tricheuse', '03-habitue-2', {}),
+    '3.3': ('habitue_pipe', '03-habitue-3', {}),
+    '4.1': ('fermier_semeur', '04-fermier-1', {}),
+    '5.2': ('artisan_pierre', '05-artisan-2', {}),
+    '5.3': ('artisan_souliers', '05-artisan-3', {}),
+    '6.1': ('bourgeois_notaire', '06-bourgeois-1', {}),
+    '6.2': ('bourgeois_armatrice', '06-bourgeois-2', {}),
+    '6.3': ('bourgeois_elegant', '06-bourgeois-3', {'cape': True}),
+    '7.1': ('colporteur_oiseleur', '07-colporteur-1', HOTTE),
+    '7.3': ('colporteur_herboriste', '07-colporteur-3', HOTTE),
+    '8.1': ('marchand_epices', '08-marchand-1', PLATEAU),
+    '8.2': ('marchand_fourrures', '08-marchand-2', {}),
+    '8.3': ('marchand_soies', '08-marchand-3', {}),
+    '9.1': ('milicien_sergent', '09-milicien-1', HOTTE),
+    '9.2': ('milicien_recrue', '09-milicien-2', {}),
+    '10.1': ('soldat_sentinelle', '10-soldat-1', {}),
+    '10.3': ('soldat_arbaletrier', '10-soldat-3', PAVOIS),
     '11.1': ('garde_braises', '11-1/corps', {}),
     '12.1': ('garde_routier', '12-1/corps', {}),
     '13.1': ('seigneur_noir', '13-1/corps', {'cape': True}),

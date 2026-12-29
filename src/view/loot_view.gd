@@ -191,7 +191,7 @@ static func weapon_mesh(weapon: String, pull := 0.0, own := "", bowstring := WHI
 			for side: float in [-1.0, 1.0]:
 				_bar(strings, Vector3(0, BOW_TIP.y, side * BOW_TIP.z), nock, 0.006, bowstring)
 		"crossbow":
-			for side: float in [-1.0, 1.0]:
+			for side: float in [-1.0, 1.0] if own == "" else []: # une arbalète à soi a déjà la sienne
 				_bar(strings, Vector3(side * 0.42, -0.42, -0.03), Vector3(0, -0.2, -0.07), 0.006, bowstring)
 	_cache[key] = painted(name, strings)
 	return _cache[key]

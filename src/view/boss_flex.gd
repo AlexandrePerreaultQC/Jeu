@@ -126,7 +126,7 @@ static func weights(at: PackedVector3Array, index: PackedInt32Array, piece: Stri
 	if parts.is_empty() or not piece.ends_with(TORSO):
 		return out
 	out.resize(at.size())
-	var owner := _islands(at, index)
+	var owner := islands(at, index)
 	var boxes := {}
 	for i in at.size():
 		var box: AABB = boxes.get(owner[i], AABB(at[i], Vector3.ZERO))
@@ -163,7 +163,7 @@ static func _weight(p: Vector3, island: AABB, parts: Dictionary) -> Vector2:
 
 
 ## Le morceau d'un seul tenant de chaque sommet (les coutures de l'image coupent la maille).
-static func _islands(at: PackedVector3Array, index: PackedInt32Array) -> PackedInt32Array:
+static func islands(at: PackedVector3Array, index: PackedInt32Array) -> PackedInt32Array:
 	var owner := PackedInt32Array()
 	owner.resize(at.size())
 	var welded := {}

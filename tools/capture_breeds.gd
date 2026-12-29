@@ -4,6 +4,7 @@ extends SceneTree
 ## vue des deux côtés.
 ## xvfb-run -a -s "-screen 0 640x480x24" godot --audio-driver Dummy --rendering-driver opengl3 \
 ##     --path . -s tools/capture_breeds.gd -- --out=captures [--only=jour,nuit,loin,robes,montees] [--races=loup_gris]
+##     [--agrandi=2 : vignettes deux fois plus grandes]
 
 const Breeds := preload("res://src/creatures/breeds.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
@@ -47,6 +48,8 @@ func _run() -> void:
 			_only = arg.get_slice("=", 1).split(",")
 		elif arg.begins_with("--races="):
 			_races = arg.get_slice("=", 1).split(",")
+		elif arg.begins_with("--agrandi="):
+			_size *= arg.get_slice("=", 1).to_int()
 	DirAccess.make_dir_recursive_absolute(_out)
 	_stage()
 	await _sheets()

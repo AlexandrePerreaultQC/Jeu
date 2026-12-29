@@ -53,6 +53,29 @@ def triangles(ob):
     return L.points(ob).astype(float), t.reshape(-1, 3)
 
 
+def follow(ob, was):
+    """Les normales d'une maille dont on a déplacé des sommets (was : leur place d'avant) tournent avec
+    sa surface : sinon la lumière dessine encore l'ancienne forme."""
+    if 'wn' not in ob.data.attributes:
+        return
+    now, tri = triangles(ob)
+    ways = []
+    for v in (np.asarray(was, float), now):
+        n = np.zeros((len(v), 3))
+        side = np.cross(v[tri[:, 1]] - v[tri[:, 0]], v[tri[:, 2]] - v[tri[:, 0]])
+        for k in range(3):
+            np.add.at(n, tri[:, k], side)
+        ways.append(L.unit(n))
+    turn = ways[1] - ways[0]
+    if not np.any(np.abs(turn) > 1e-5):
+        return
+    layer = ob.data.attributes['wn'].data
+    n, own = np.empty(len(ob.data.loops) * 3, F), np.empty(len(ob.data.loops), np.int32)
+    layer.foreach_get('vector', n)
+    ob.data.loops.foreach_get('vertex_index', own)
+    layer.foreach_set('vector', L.unit(n.reshape(-1, 3) + turn[own]).astype(F).ravel())
+
+
 # Où l'on compare deux mailles : à leurs sommets, au milieu des arêtes et des faces.
 SPOTS = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3]])
 

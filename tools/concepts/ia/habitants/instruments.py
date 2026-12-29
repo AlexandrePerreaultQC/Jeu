@@ -128,11 +128,17 @@ def vielle(h, place, piece='torse', wood=((78, 48, 28), (142, 92, 52)), pale=((1
     ob = head.object('tete_oiseau', 'bois_oiseau', 520)
     L.place(ob, place.at, matrix=place.R)
     h.pieces[piece].append(ob)
-    # manivelle
+    # manivelle : une pièce à part, tenue par la main droite, pour qu'elle tourne avec elle quand il joue
     c = 0.052
-    L.tube(bag, 'metal_manivelle', [(-0.200, 0.0, 0), (-0.226, 0.0, 0), (-0.231, 0.004, 0.002), (-0.234, c * 0.45, 0.012), (-0.236, c * 0.86, 0.022), (-0.241, c, 0.026), (-0.252, c, 0.026)], 0.0036, 6)
-    O.lathe(bag, 'os_touche', (-0.250, c, 0.026), (-1, 0, 0), [(0.004, 0.0), (0.0115, 0.004), (0.0135, 0.014), (0.0120, 0.026), (0.0060, 0.032), (0.001, 0.033)], 10)
+    knob, axis = np.array([-0.268, c, 0.026]), np.array([-0.268, 0.0, 0.0])
+    y, z = np.array([-1.0, 0, 0]), L.unit(knob - axis)                              # dans la main : -z vers l'axe de la roue, y vers le dehors
+    held = lambda q: (np.asarray(q, float) - knob) @ np.stack([np.cross(y, z), y, z], 1)
+    crank = L.Kitbag()
+    L.tube(crank, 'metal_manivelle', [held(q) for q in ((-0.200, 0.0, 0), (-0.226, 0.0, 0), (-0.231, 0.004, 0.002), (-0.234, c * 0.45, 0.012), (-0.236, c * 0.86, 0.022), (-0.241, c, 0.026), (-0.252, c, 0.026))], 0.0036, 6)
+    O.lathe(crank, 'os_touche', held((-0.250, c, 0.026)), (0, 1, 0), [(0.004, 0.0), (0.0115, 0.004), (0.0135, 0.014), (0.0120, 0.026), (0.0060, 0.032), (0.001, 0.033)], 10)
+    h.add('objet', crank, 'manivelle', 45)
     place.put(h, piece, bag, 'vielle', 45)
+    place.crank_way, place.crank_up = place.way(*-z), place.way(*y)
     place.crank = place(-0.268, c, 0.026)
     place.keys = place(0.070, 0.014, 0.046)
     low, high = wood

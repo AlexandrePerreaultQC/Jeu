@@ -13,6 +13,7 @@ var weapon := Basis.IDENTITY      ## arme de la main droite, dans le repère du 
 var slide := 0.0                  ## la main tient l'arme d'autant plus près de la pointe
 var held := ""                    ## l'arme pour laquelle « slide » compte
 var fist_axis := Vector3.FORWARD  ## manche serré par le poing droit, dans le repère du buste
+var empty := 0.0                  ## 1 : la main droite ne tient plus rien, elle reste dans l'axe de son bras
 var grip := 0.0                   ## où la main gauche tient l'arme, le long de sa pointe
 var grip_k := 0.0                 ## 0 : main gauche libre, 1 : sur l'arme
 var feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## semelles, sous la cheville
@@ -33,6 +34,7 @@ func copy(from: RefCounted) -> void:
 	slide = from.slide
 	held = from.held
 	fist_axis = from.fist_axis
+	empty = from.empty
 	grip = from.grip
 	grip_k = from.grip_k
 	ride = from.ride
@@ -57,6 +59,7 @@ func toward(to: RefCounted, k: float) -> void:
 	if held == to.held: # sinon, une autre arme : la main la prend là où elle se tient
 		slide = lerpf(slide, to.slide, k)
 	fist_axis = fist_axis.lerp(to.fist_axis, k)
+	empty = lerpf(empty, to.empty, k)
 	grip = lerpf(grip, to.grip, k)
 	grip_k = lerpf(grip_k, to.grip_k, k)
 	limp = lerpf(limp, to.limp, k)

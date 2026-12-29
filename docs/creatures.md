@@ -22,9 +22,9 @@
 | Ce que les marchands demandent et donnent | `STALLS` dans `src/game/trading.gd` |
 | Apparences d'une sorte de personne (garde, bandit, gobelin…), clans | `LOOKS` dans `src/creatures/folk.gd` |
 | Lumières qu'une personne porte, ses armes à elle, la longueur de ses bras | `LOOKS` dans `src/view/folk_looks.gd` |
-| Tenue d'un habitant sans modèle à lui | `look` dans le catalogue, et `src/view/resident_view.gd` pour un détail nouveau |
+| Comment il tient ses affaires, le geste qu'il refait | `BEARINGS` dans `src/view/bearing.gd` (`modeles.md`) |
 
-Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES`, et ses races dans `BREEDS`. Ajouter un habitant : une ligne dans `KINDS` et son nombre dans `VILLAGERS`. Aucun code à écrire tant qu'un des six caractères convient.
+Ajouter un animal : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES`, et ses races dans `BREEDS`. Ajouter un habitant : une ligne dans `KINDS`, son nombre dans `VILLAGERS` et au moins une apparence dans `LOOKS` de `folk.gd` (« Gens », plus bas). Aucun code à écrire tant qu'un des six caractères convient.
 
 Les monstres des grottes (`bat`, `spider`, `brood_spider`) sont placés par `crew` dans `src/world/cave_catalog.gd` ; leur silhouette, sans quatre pattes, a une clé `form` dans `SHAPES` et se dessine dans `src/view/cave_beast_view.gd`.
 
@@ -37,7 +37,7 @@ Une même bête vit sous une à trois apparences (`BREEDS`) : mêmes forces, mê
 - Deux races d'une même bête ne vivent jamais côte à côte : les bandes qui pourraient se croiser forment un seul territoire, d'une seule race (`territories`). `APART` dit de combien de laisses les écarter.
 - Une grotte n'a qu'une sorte de chauves-souris, une sorte d'araignées.
 - L'ours aux pierres ne vit que sur une île où le sorcier a son repaire (`boss`), dans les territoires les plus proches de lui, et reste le plus rare (`share`). Ses runes sont celles du Porteur de menhirs : si ce sorcier change de nom dans `KINDS`, changer `boss` aussi.
-- Poneys et chevaux : une race par bande, les bandes se mêlent.
+- Montures : une race par bande, les bandes se mêlent.
 
 Sur une île à plusieurs territoires, les races viennent à tour de rôle : on les voit toutes.
 
@@ -50,7 +50,8 @@ De même, une sorte de personne vit sous une ou plusieurs apparences (`LOOKS` de
 - Une bande de gobelins n'a qu'un clan (`clan`) : les pilleurs de cuisine du roi Casserole, ou les champignons de la vieille Amanite. Deux terriers sur une île : un clan chacun. L'archer sert les deux. Qui arrive en cours de partie rejoint le clan de sa bande.
 - Une apparence peut être réservée à qui porte une arme (`weapon`) : un modèle d'épéiste ne tombe jamais sur un archer.
 - Les armes, les boucliers et les lumières d'un modèle sont dans `folk_looks.gd`. Son arme se voit seulement dans sa main ; celle qu'il laisse en mourant est celle du jeu. `"shield": ""` : il n'en montre jamais, même quand le jeu lui en donne un.
-- Une sorte qui a un modèle n'a plus de `look` dans `KINDS`.
+- Tout habitant a un modèle : une sorte sans apparence dans `LOOKS` est refusée.
+- `feminine` : une femme ; son prénom et sa voix la suivent (`characters.gd`). `instrument` : ce que joue ce musicien ; il joue du sien, pas du luth du jeu.
 
 Ajouter une apparence : une ligne dans `LOOKS` de `folk.gd`, son modèle (`modeles.md`), et une entrée dans `folk_looks.gd` si elle tient une arme à elle ou porte une lumière. L'écran de chargement, les tests et les planches la prennent sans rien changer d'autre. La voir : `tools/capture_folk.gd` (`--races=<modèle>` ; de face, de dos, de près, en plein coup, en marche, la nuit).
 
@@ -78,7 +79,7 @@ Les habitants paisibles des villages suivent l'heure de la partie (35 s par heur
 | Pauvre, bourgeois | la place, autour du puits | taverne ou veillée | chez lui |
 | Marchands | à leur étal jusqu'à 20 h | taverne ou veillée | chez lui |
 
-Seules les trois hautes villes ont une taverne (`TAVERN_REACH`, `TAVERN_SEATS`) ; ailleurs, le soir, on veille au puits. Gardes, musicien et habitués gardent leur poste. Loin de tous (`UNSEEN`), un habitant est posé à sa nouvelle place sans marcher. Couché, il ne voit rien (un vol devant lui passe inaperçu), ne parle pas, et son corps est bas ; un coup ou un combat tout proche (`wake`) le réveille. Ajouter une sorte à la journée : une ligne dans `DAYS`.
+Seules les trois hautes villes ont une taverne (`TAVERN_REACH`, `TAVERN_SEATS`) ; ailleurs, le soir, on veille au puits. Gardes, musicien et habitués gardent leur poste. Loin de tous (`UNSEEN`), un habitant est posé à sa nouvelle place sans marcher. Couché, il ne voit rien (un vol devant lui passe inaperçu), ne parle pas, et son corps est bas ; un coup ou un combat tout proche (`wake`) le réveille. Comment on le voit se coucher et dormir : `animations.md`. Ajouter une sorte à la journée : une ligne dans `DAYS`.
 
 ## Combat au village
 
@@ -146,7 +147,9 @@ Les objets rangés dans les maisons habitées, coffres compris, appartiennent au
 
 À pied, on court à 7,5 m/s. E : monter, descendre (voir `controles.md`). En selle on frappe à l'arme de mêlée, plus fort au galop (sans attaque chargée), et on tire à l'arc ou à l'arbalète (visée comme à pied, la flèche part de la hauteur en selle ; au galop elle s'écarte davantage, `GALLOP_SPREAD` dans `riding.gd`), mais on ne garde pas, on ne roule pas, on ne se soigne pas, on ne s'accroupit pas, on n'est jamais caché et on ne ramasse rien : Les bots, eux, mettent toujours pied à terre pour se battre. Un coup bas touche la monture, un coup haut le cavalier. Monture tuée : le cavalier tombe et vacille. Le galop ne coûte pas l'endurance du cavalier, et ses blessures ne ralentissent pas la monture. Elle refuse les maisons et l'eau profonde, et reste où on la laisse.
 
-Une monture est une créature avec une entrée `ride`. Montée, elle suit son cavalier (`Fighter.mount`, `Fighter.rider`) et ne décide plus rien. En ajouter une : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES` (`extra` : `mane`), et ses races (plus haut). Le coursier et le destrier n'en ont pas encore : ils gardent les modèles de `cheval.py`.
+Une monture est une créature avec une entrée `ride`. Montée, elle suit son cavalier (`Fighter.mount`, `Fighter.rider`) et ne décide plus rien. En ajouter une : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES` (animal_view.gd ; avec `mane`, elle prend la robe choisie par son cavalier), et ses races (plus haut).
+
+Les meilleures (coursier, destrier) ne sont pas en liberté : on ne les trouve qu'aux trois écuries les plus proches du centre (`BEST` et `BEST_STABLES` dans `stable_catalog.gd`).
 
 ## Marchands
 
@@ -218,7 +221,7 @@ poitrine (s'approcher accroupi le laisse dormir, sauf de tout près), le chevali
 tertre, le sorcier apparaît dans une fumée violette, le seigneur est assis sur son trône et
 se lève ; le dragon attend l'œuf. S'approcher ou frapper réveille, et un boss réveillé ne se
 rendort pas. Réglages : `sleep` dans `creature_catalog.gd` ; `creatures/boss_wake.gd`,
-`view/wake_marks.gd`.
+`view/wake_marks.gd`, `view/enthroned.gd` (le seigneur).
 
 **Annonces** au sol en rouge (`view/zone_marks.gd`), au choix d'Alexandre, même avec le style « Brume nordique ».
 

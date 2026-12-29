@@ -17,6 +17,7 @@ from peinture import shift as shifted
 
 F = np.float32
 OVER_SHOULDER = 1.40                                                # une nappe qui monte si haut passe sur les épaules (m)
+UNDER_COAT = ((1.12, 0.22), (0.96, 0.62))       # au-delà du bord d'un manteau ouvert, ce qu'on garde dessous : (hauteur (m), angle (rad)) ; aux hanches, un pan s'écarte de dix centimètres en pleine course
 
 
 def rays(env, C, D, far=0.46, near=0.03, n=90):
@@ -95,7 +96,8 @@ def trimmed(cloth, keep):
 def ends(cloth, env, y, off, reach, lift, high=False, flat=0.030):
     """Remet à sa place le bord d'une nappe qui a glissé : son bas (ou son haut, avec high) finit à la
     hauteur y + off ; l'écart se fond sur reach (m). Près du bord, sur flat (m), elle est posée à plat
-    sur le volume porté, sans pli. Change l'étoffe."""
+    sur le volume porté, sans pli : ses colonnes se répartissent d'un côté à l'autre et chaque point
+    vient du dehors jusqu'au volume. Change l'étoffe."""
     P = cloth.P
     n, m = P.shape[:2]
     edge = P[0] if high else P[-1]
@@ -103,9 +105,12 @@ def ends(cloth, env, y, off, reach, lift, high=False, flat=0.030):
     S = np.abs(cloth.S - (cloth.S[:1] if high else cloth.S[-1:]))
     P[..., 1] += move * (1 - L.step(0.0, 1.0, S / np.maximum(reach + np.abs(move) * 1.6, 1e-6)))
     k = 1 - L.step(flat, flat + 0.050, np.abs(P[..., 1] - (y + off)))
-    rows = np.nonzero(k.max(1) > 0.002)[0]
-    on = env.settle(P[rows].reshape(-1, 3).copy(), lift).reshape(len(rows), m, 3)
-    P[rows] = P[rows] * (1 - k[rows][..., None]) + on * k[rows][..., None]
+    for i in np.nonzero(k.max(1) > 0.002)[0]:
+        turn = np.arctan2(P[i, :, 0], -P[i, :, 2])
+        even = np.linspace(turn[0], turn[-1], m)
+        on = np.array([env.around(*at) for at in zip(P[i, :, 1], turn + (even - turn) * k[i])], float)
+        on += env.normal(on, 0.02) * lift
+        P[i] += (on - P[i]) * k[i][:, None]
     refresh(cloth)
     return cloth
 
@@ -269,6 +274,14 @@ def bell(cloth, top, low, flare, m=72, rows=24):
     return out
 
 
+def cushion(back=0.12, r=0.10, low=0.24):
+    """Volume invisible entre les jambes, à donner en obstacle (extra) : sans lui, une cape portée sur
+    une robe étroite s'enfonce entre elles d'un seul pli noir. back : recul du bas (m) ; r : sa grosseur."""
+    f = L.Field(L.ticks(-0.30, 0.30, 0.008), L.ticks(low - 0.14, 0.95, 0.008), L.ticks(-0.20, 0.36, 0.008))
+    f.path([(0, 0.86, 0.04), (0, low, back)], np.array([0.09, r]), 0.01, 16)
+    return E.collider(f)
+
+
 def cape(h, env, top=1.505, low=0.30, half=1.25, fabric='laine', m=96, flare=0.16, step=0.0125, frames=44, lift=0.010, seed=6, ease=0.16, **more):
     """Cape ouverte, posée sur les épaules et tombant dans le dos : elle laisse les bras libres.
     half : demi-ouverture devant, au cou (rad) ; elle s'écarte jusque derrière les bras plus bas."""
@@ -276,7 +289,7 @@ def cape(h, env, top=1.505, low=0.30, half=1.25, fabric='laine', m=96, flare=0.1
         k = float(np.clip((top - y) / 0.17, 0, 1))
         a = half + (1.95 - half) * k ** 0.8 if half < 1.95 else half
         return a, math.tau - a
-    return h.wear(top, low, None, over=env, flare=lambda y: flare * np.clip((1.30 - y) / (1.30 - low), 0, 1), m=m, step=step, frames=frames, lift=lift, arms=None, fabric=fabric, span=span, seed=seed, ease=ease, **more)
+    return h.wear(top, low, None, over=env, flare=lambda y: flare * np.clip((1.30 - y) / (1.30 - low), 0, 1), m=m, step=step, frames=frames, lift=lift, arms=None, fabric=fabric, span=span, seed=seed, ease=ease, **{'unfolded': True, **more})
 
 
 def mantle(h, env, top=1.510, low=1.215, fabric='laine', side=0.50, front=0.95, back=1.0, flare=0.045, m=132, step=0.009, frames=34, lift=0.010, seed=6, ease=0.08, neck=None, **more):
@@ -368,6 +381,23 @@ def bare(h, piece, name, keep, vest=None, reach=0.070):
                 continue
         left.append(ob)
     h.pieces[piece] = left
+
+
+def around(v):
+    """Angle de points avec le devant du corps, d'un côté ou de l'autre (rad)."""
+    v = np.asarray(v, float)
+    return np.arctan2(np.abs(v[:, 0]), -v[:, 2])
+
+
+def under_coat(h, name, opening, low, lining, vest=None):
+    """Ce qui ne se voit jamais sous un manteau ouvert s'en va : la robe (name) loin de l'ouverture, et le fond de
+    la doublure (lining). opening(y) : demi-ouverture du manteau à cette hauteur (rad) ; low : hauteur sous
+    laquelle tout reste, on y regarde par-dessous. vest : comme pour bare."""
+    (high, still), (hips, swings) = UNDER_COAT
+    past = lambda v, more=0.0: opening(v[:, 1]) + np.interp(v[:, 1], [hips, high], [swings, still]) + more - around(v)
+    for piece in ('torse', 'bas'):
+        bare(h, piece, name, lambda v: np.maximum.reduce([past(v), (low - v[:, 1]) * 6, (v[:, 1] - OVER_SHOULDER) * 6]), vest)
+    bare(h, 'torse', lining, lambda v: np.maximum(past(v, 0.20), (low + 0.34 - v[:, 1]) * 4))
 
 
 def fluff(h, piece, name, mat, line, r=0.012, tris=900, closed=False, lumps=0.0035, freq=95.0, flat=0.85, normals=None, seed=1, gap=0.010):

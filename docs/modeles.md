@@ -13,13 +13,13 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `photos.py` | photos de matières (à lancer après `textures.py`, dont il remplace huit images), puis `graver.gd` | `src/view/decor.gd` |
 | `nature.py`, `textures.py` | arbres, buissons, rochers, images du sol et des murs | `src/view/decor.gd` |
 | `corps.py` | corps en pièces articulées (buste, bassin, bras, avant-bras, cuisse, tibia, pied, poings), vêtements, tête | `src/view/body_parts.gd`, `body_rig.gd` |
-| `equipement.py` | armures, bottes, coiffures, tenues de métier | `body_parts.gd` (`ARMOR`, `BOOTS`), `resident_view.gd` (`HATS`, `TRADES`) |
+| `equipement.py` | armures, bottes, coiffures, carquois ; les tenues de métier ne sont plus rangées (`DROPPED` dans `graver.gd`) : chaque habitant a son modèle | `body_parts.gd` (`ARMOR`, `BOOTS`), `folk_looks.gd` (`packs`) |
 | `perso.py` | visage féminin, coiffures et barbes de la personnalisation (image `perso`) | `cosmetics.gd`, `body_rig.gd` |
 | `armes.py` | armes et boucliers (la lame-sangsue et l'écu maudit sont refaits avec le butin des boss, plus bas) | `loot_view.gd` (`WEAPONS`, `SHIELDS`) |
-| `betes.py`, `cheval.py` | le coursier et le destrier, et les anciens animaux, remplacés par les races (plus bas ; `DROPPED` dans `graver.gd` ne les range plus). Chaque patte en trois pièces (haut, bas, pied) ; lit ses cotes dans `SHAPES` de `animal_view.gd`. Les chevaux sont dans `cheval.py` (tronc `TRUNK`, muscles `MUSCLES`, jambes, tête, crins). Pour juger une forme en quelques secondes : `betes.py <dossier> --seulement=horse --apercu` (sans peinture) | `animal_view.gd` |
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
 | `gobelins.py` | les anciens gobelins, remplacés par les gens (plus bas ; `DROPPED` dans `graver.gd` ne les range plus) | |
 | `autels.py` | les trois autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
+| `navire.py` | le grand navire de la salle d'attente : coque, pont, voile, flamme (image `navire`) | `src/view/voyage/ship_view.gd` |
 | `sommet.py` | statues, stèle, porte de glace, nid, œuf (image `sommet`) ; sa lame de givre est refaite avec le butin des boss, plus bas | `dragon_site_view.gd` |
 
 ## Les trois trolls
@@ -45,16 +45,20 @@ Un boss compte 17 000 à 25 000 triangles et pèse 250 à 390 Ko à télécharge
 
 ## Les races de bêtes
 
-Les vingt races choisies par Alexandre (`styles.md`) sont faites par `tools/concepts/ia/betes/` : un script par bête, les outils des trolls (`opus_lib.py`), `monture.py` pour le corps commun des chevaux. Elles gardent les os et les pièces du jeu, donc ses gestes. Python : `pip install bpy pillow scipy numba pyfqmr`. Une race prend une à trois minutes.
+Les vingt-quatre races choisies par Alexandre (`styles.md`) sont faites par `tools/concepts/ia/betes/` : un script par bête, les outils des trolls (`opus_lib.py`), `monture.py` pour le corps commun des chevaux, `visages.py` pour leurs têtes (une entrée de `VISAGES` par tête ; `visage` dans la monture dit la sienne) et `barde.py` pour les armures. Elles gardent les os et les pièces du jeu, donc ses gestes. Python : `pip install bpy pillow scipy numba pyfqmr`. Une race prend une à trois minutes.
 
 1. `PYTHON=<python> tools/concepts/ia/betes/finir.sh <copie du jeu> <dossier> 30.1 30.2` : les modèles, en pleine qualité. Pour le jeu, `MODE=leger` devant : deux fois moins de triangles, sans différence à l'œil (`atelier.py`).
-2. `python tools/concepts/ia/betes/integrer.py <dossier> <dossier 2> 30.1 30.2` : donne à chaque modèle le nom de sa race (`CHOSEN`), et aux montures les matières qui prennent la robe du cavalier.
+2. `python tools/concepts/ia/betes/integrer.py <dossier> <dossier 2> 30.1 30.2` : donne à chaque modèle le nom de sa race (`CHOSEN`), et aux montures les matières qui prennent la robe du cavalier ; il affiche les couleurs moyennes à recopier dans `LOOKS` (`breed_looks.gd`).
 3. `godot --headless --path . -s tools/blender/graver.gd -- --depuis=<dossier 2> --seulement=loup_gris,loup_enchaine`
 4. Regarder : `tools/capture_breeds.gd -- --out=<dossier> --races=loup_gris` (de jour, de nuit, de loin, dans chaque robe, montée).
 
 Les pattes d'araignée ont trois os et les ailes deux parties : leurs cotes sont en tête de `src/view/cave_beast_view.gd`, que `grottes.py` relit. Les os des autres sont dans `SHAPES` de `animal_view.gd`.
 
+Ce qui pend à la queue d'une monture sans être des crins (braises, anneaux, rubans) la suit quand elle se lève : `graver.gd` le marque d'après sa place (`TRAIN` dans `src/view/beast_flex.gd`).
+
 Une race pèse environ 230 Ko à télécharger, image comprise. De près elle compte 13 000 à 27 000 triangles (deux à cinq fois plus que l'ancien animal), à 25 m autant que lui, à 50 m moins.
+
+Un tapis de selle est posé à un centimètre du dos : simplifiés chacun de leur côté, le dos le percerait. `maille_fine.gd` reconnaît donc les tapis, les housses et les peaux (`SHEET`), les garde entiers jusqu'à 45 m (`sheet` dans `BEASTS`) et ne dessine plus de loin ce qui se cache dessous. Le test « races » mesure ce que la peau perce encore et les trous (`PIERCED`).
 
 ## Les gens
 
@@ -64,6 +68,16 @@ Les personnes choisies par Alexandre (`styles.md`) sont faites par `tools/concep
 2. `python tools/concepts/ia/gens.py <dossier> <dossier 2> 14.3` : chaque pièce prend le nom de son modèle (`CHOSEN`) ; ce qu'elle tient est rangé à part (`…_arme`, `…_ecu`).
 3. `godot --headless --path . -s tools/blender/graver.gd -- --depuis=<dossier 2> --seulement=bandit_gibet,bandit_gibet_arme`
 4. Regarder : `tools/capture_folk.gd -- --out=<dossier> --races=bandit_gibet`, puis en mouvement dans une vraie partie : `tools/film_folk.gd` (un plan de plus = une entrée dans `FOLK_SHOTS`). `planche_jeu.py` et `film_jeu.py` (`tools/concepts/ia/pnj/`) en font une image et un film à montrer, avec les numéros et les noms.
+
+Les habitants des villages (PNJ 1 à 10) viennent de `tools/concepts/ia/habitants/`, avec leurs propres outils : le corps et le visage sont sculptés (`anatomie.py`, `visage.py`), les étoffes sont simulées sur lui (`etoffe.py`, `drapes.py`), puis tout est peint et cuit dans une image (`peinture.py`). Python : `pip install bpy pillow scipy meshoptimizer`.
+
+1. `python tools/concepts/ia/habitants/pnj_04.py 1 <dossier>/04-fermier-1` : le modèle des planches (environ 45 000 triangles, image de 2 048 points), en deux à quatre minutes ; `brouillon` en plus : une minute, pour juger une forme.
+2. `python tools/concepts/ia/habitants/leger.py <dossier> <dossier 2> 04-fermier-1` : la version du jeu, 28 000 triangles dessinés. Elle amincit aussi les cuisses là où une jupe ou une tunique les cache, et écarte un peu la doublure de son étoffe : en pleine course, rien ne ressort. Un bouclier ou une arbalète y prend le repère du jeu (`TURNED`).
+3. `gens.py <dossier 2> <dossier 3> 4.1`, `graver.gd` et `capture_folk.gd`, comme ci-dessus. `--only=geste` montre ce qu'ils font de leurs mains.
+
+Ce que tiennent le forgeron et le pêcheur, et ce qui est posé devant eux : `python tools/concepts/ia/habitants/outils.py assets/style`, puis `graver.gd -- --seulement=outils,postes`.
+
+Relire de près la tête tournée, le bras levé et la jambe en pleine course : ce qu'un col, une manche ou un ourlet cache au repos se découvre dès que le corps bouge. Pour une tête nue, `soft` (`hair`, dans `coiffes.py`) fait naître les cheveux de la peau ; sans lui, leur bord épais, qu'une coiffe cache, a l'air d'une coque.
 
 Les bras sont cousus au corps : manche et buste partagent la même emmanchure, en plusieurs anneaux, et `src/view/soft_joints.gd` partage chaque anneau entre les deux os. Le creux de l'aisselle change d'un corps à l'autre : le script l'écrit dans `corps.json`, à côté du modèle. Chaque maillage reçoit ses plis par des variables d'instance ; Godot n'en sert que 4096 maillages par défaut, `project.godot` double cette place (`global_shader_variables/buffer_size`). Au pire, une île en montre environ 2 300. Une pièce gauche absente est celle de droite dans un miroir (`packed_mesh.gd`).
 
@@ -121,9 +135,26 @@ Le zip Mac approche la limite de GitHub (104,8 Mo). `graver.gd` range donc chaqu
 
 Après avoir réuni une branche dont `graver.gd` range encore à l'ancienne : `godot --headless --path . -s tools/blender/tasser.gd`. Il ne touche pas aux pièces déjà tassées. Si git signale un conflit sur une pièce de `assets/decor/corps`, garder celle de la branche qui l'a refaite, puis lancer `tasser.gd`.
 
+## Godot et Unreal
+
+Règle d'Alexandre (28 déc. 2026) : un nouveau modèle 3D doit pouvoir servir dans Godot et dans Unreal. `tools/portable/exporter.sh <modèle> <dossier>` sort n'importe quelle personne de `folk.gd` telle que le jeu la montre, en une quinzaine de secondes :
+
+- `relever.gd` prend au jeu ses pièces, leurs parts de souplesse et ses gestes (repos, habitude, marche, course, garde, coups ou tir, mort), avec son allure et son maintien à elle ;
+- `rendre_portable.py` en fait un seul corps souple sur un squelette aux noms d'Unreal, des images PBR, un `.glb` (partout), un `.fbx` (Unreal) et un `LISEZ-MOI.md` avec la durée, la vitesse et l'instant d'impact de chaque geste.
+
+À faire quand le modèle est gravé et que ses tests passent. Il faut un Python avec `bpy` (Blender 5) ; `IMAGE=<image de gens.py>` garde l'image d'origine, plus fine que celle du jeu. Dans un modèle, ne rien faire faire au seul shader du jeu : ce qui bouge doit tenir à une articulation (ou pendre sous la ceinture, ce que l'outil rend par des os `skirt_…`).
+
+Vérifié : validateur glTF officiel sans erreur, `.glb` et `.fbx` relus dans un projet Godot vide. Jamais essayé dans Unreal. Pas encore rendus : les couleurs teintées par le jeu (`tunique`, `peau`…, l'outil le dit), les lumières portées, les bêtes, montures, trolls et boss, qui ont d'autres os.
+
 ## Outils communs
 
 Les outils communs (formes fondues, peinture, cuisson) sont dans `forme.py`. Le château reste construit par `island_view.gd` ; sa pierre taillée est dans `src/world/castle_dress.gd`.
+
+## Vues de loin
+
+`graver.gd` donne à chaque pièce trois formes plus simples, pour 8, 20 et 45 m (`tools/blender/maille_fine.gd` ; réglages en tête : `PEOPLE`, `BEASTS`). Chaque morceau est simplifié à part : Godot, lui, ôte d'un coup les morceaux détachés, et une personne perdait sa barbe, son chapeau ou sa tête à 20 m. Une mèche ou un brin devient un losange, une lame mince garde ses deux faces, et ce qui ne se voit plus (`gone`) disparaît.
+
+Après un changement de ces réglages, sans les sources : `godot --headless --path . -s tools/blender/lointain.gd [-- --modeles=bandit_gibet]`. Il ne refait que ces formes ; pour les plis, il faut regraver.
 
 ## Articulations souples
 
@@ -131,14 +162,23 @@ Les personnes (`folk.gd`) n'ont pas de pièces qui tournent d'un bloc : `src/vie
 
 - **Épaule** : la manche reste cousue au buste à l'emmanchure et suit le bras plus bas. Le creux de l'aisselle vient du `.json` du modèle.
 - **Poignet** : l'avant-bras et la main se partagent le même pli ; une manche large ne suit pas la main (`cuff`).
-- **Buste** : ce qui est posé sur les épaules (châle, cape, fourrure) suit les bras comme la manche qu'il couvre (`over`).
+- **Buste** : ce qui est posé sur les épaules (châle, cape, fourrure) suit les bras comme la manche qu'il couvre (`over`) ; le flanc, coincé entre le bras et le corps, ne bouge pas (`flank`).
 - Deux mots du `.json` d'un modèle changent son épaule (`joints_of`) : `"bras_nus": true` pour des bras sans manche (`BARE`), `"cape": true` pour une cape qui pend derrière les bras au lieu de couvrir les épaules (`CLOAKED`) ; sans lui, un bras levé tire son bord en pointes. Pour les gens choisis, ils se mettent dans `CHOSEN` de `gens.py`.
-- **Ce qui pend** : une grande facette ne plie pas, et la doublure ou la jupe du dessous sort alors au travers. `graver.gd` coupe donc en deux, autant qu'il le faut, les arêtes plus longues que `CREASE` sous la ceinture (`refined`) : une cape allégée n'a rien à prévoir pour cela. Les formes lointaines gardent assez de ces facettes : vues à 10 et 22 m, les capes marchent encore sans fente. Une plaque dure, elle, reste d'un bloc : celle qui est tout entière sous une cape est à retirer de la version légère (`LEGER`), sinon un de ses coins perce le tissu en marche.
+- **Ce qui pend** : une grande facette ne plie pas, et la doublure ou la jupe du dessous sort alors au travers. `graver.gd` coupe donc en deux, autant qu'il le faut, les arêtes plus longues que `CREASE` à la taille et dessous (`refined`) : une cape allégée n'a rien à prévoir pour cela. Les formes lointaines gardent assez de ces facettes : vues à 10 et 22 m, les capes marchent encore sans fente. La couleur d'un sommet ne garde ses parts qu'à 4 mm près : `body.gdshader` (`hung`) recalcule celles d'une étoffe à sa place, sinon deux tissus superposés se croisent. Une plaque dure, elle, reste d'un bloc : celle qui est tout entière sous une cape est à retirer de la version légère (`LEGER`), sinon un de ses coins perce le tissu en marche.
 - **Cou** : le bas de la gorge, d'une barbe, d'une capuche ou d'un voile reste au buste quand la tête tourne (`neck`).
-- **Sous la ceinture** (0,90 m), tout pend : jupes, robes, pans de manteau. Chaque panneau, devant et derrière, est un fil tendu que le genou et le talon poussent, puis qui retombe d'aplomb (`SKIRT`). Un manteau d'une pièce suit le bassin sous la ceinture, comme la jupe qu'il couvre.
+- **Taille** : de 0,82 à 1,07 m (`WAIST`), le corps passe du bassin à la poitrine, et la jupe plie comme le buste. La ceinture ne s'ouvre pas ; une cape, une veste ou un manteau ne croise pas la robe qu'il couvre. Ce que porte la poitrine (hotte, couverture roulée, plateau, vielle) se déferait : donner ses boîtes dans `charge` (`CHOSEN` de `gens.py`, deux coins par boîte), et chaque morceau qui y a son milieu reste d'un bloc. Une pièce dure qui dépasse 1,07 m tient déjà d'elle-même à la poitrine.
+- **Sous la ceinture** (0,90 m), tout pend : jupes, robes, pans de manteau. Chaque panneau, devant et derrière, est un fil tendu que le genou et le talon poussent, puis qui retombe d'aplomb (`SKIRT`). Une jambe qui s'écarte soulève son côté, et une cuisse levée écarte le tissu qui la touche (`THIGH`, son épaisseur est lue sur le modèle). Sur un corps couché, l'étoffe se rabat sur les jambes (`lie`) ; sur le côté, elle s'y pose (`flat`).
 - Les matières dures (`HARD` : métal, bois, os…) prennent les parts du milieu de leur morceau : une boucle ne se tord pas. `metal_maille` plie comme une étoffe.
 
-Contrôle : `tools/test.sh` (cas `plis`). Pour voir de vrais pas du jeu : `portrait_habitant.gd -- --modele=<modèle> --out=<image> --allure=1.6:6` (vitesse, nombre d'images par foulée).
+Contrôle : `tools/test.sh` (cas `plis`). `tools/percees.gd` mesure les morceaux de jambe qui percent l'étoffe, en marche, en course et dans les chutes, et range les pires dans une image : à lancer après avoir gravé une jupe. Pour voir de vrais pas du jeu : `portrait_habitant.gd -- --modele=<modèle> --out=<image> --allure=1.6:6` (vitesse, nombre d'images par foulée).
+
+## Le maintien
+
+Qui a les mains prises (une canne, un luth, un sac de grain) a une entrée dans `BEARINGS` de `src/view/bearing.gd` : où est chaque main, vers où pointe ce que tient la droite, ce qu'il en reste en courant, et un geste (`act`) refait de temps en temps, en jouant (`"when": "music"`) ou au champ (`"when": "field"`). Il se pose par-dessus la marche et s'efface quand la personne se bat, travaille ou dort. Les mots sont expliqués en tête du fichier.
+
+- Partir de la pose des planches : `mains`, `coudes`, `arme` et `arme_haut` du `.json` du modèle sont dans le même repère.
+- Un objet de la main gauche fait corps avec elle : il penche avec l'avant-bras. Pour lever une chope sans la renverser, garder l'avant-bras dans le même sens.
+- Un poing sur la hanche doit la toucher : lire la planche `geste` ou `face` de `capture_folk.gd` avec `--agrandi=3`.
 
 ## Pièces articulées
 
@@ -156,9 +196,8 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 ## Ajouter
 
 - Une arme : une pièce dans `armes.py` (poignée à l'origine, pointe vers -z, le fil selon x) et une entrée dans `WEAPONS`. Une lame à un seul tranchant le tourne vers +x (à ajouter à `ONE_EDGED`, `tests/gestures_test.gd`) ; un fer tourné vers -y, comme une hache, se déclare par `edge` dans `CARRY` (`gestures.gd`).
-- Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Sans race, il prend les pièces de `betes.py` à son nom.
+- Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Seul le mouton est fait par le jeu (`built`, `sheep_mesh.gd`).
 - Une personne : une ligne dans `LOOKS` de `folk.gd` (`creatures.md`), son numéro dans `CHOSEN` de `gens.py`, sa taille d'image dans `FOLK` de `graver.gd`, et son script dans `tools/concepts/ia/`.
-- Une tenue de métier : `tenue_…` dans `equipement.py` et une entrée dans `TRADES`.
 
 ## Voir
 

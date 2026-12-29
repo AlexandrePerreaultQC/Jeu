@@ -1,7 +1,6 @@
 extends "res://src/view/fighter_view.gd"
 ## Un habitant : les gestes d'un combattant, sous l'apparence que lui donne folk.gd (un modèle
-## complet, avec ses armes et ses lumières : folk_looks.gd). Une sorte qui n'en a pas encore a le
-## corps des joueurs, avec un chapeau et une tenue de métier.
+## complet, avec ses armes et ses lumières : folk_looks.gd).
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Folk := preload("res://src/creatures/folk.gd")
@@ -12,29 +11,13 @@ const Glow := preload("res://src/view/breed_looks.gd")
 const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const WorkCatalog := preload("res://src/view/work_catalog.gd")
 const WindedMark := preload("res://src/view/winded_mark.gd")
+const Slumber := preload("res://src/view/slumber.gd")
+const SetDown := preload("res://src/view/set_down.gd")
+const Enthroned := preload("res://src/view/enthroned.gd")
 
-## Assis (le seigneur sur son trône) : cuisses et genoux pliés (rad), recul sur le siège (m).
-const SEATED := {"bend": 1.5, "back": 0.75}
 
 ## Essoufflé (le seigneur) : buste penché (rad), qui monte et descend au rythme « rate ».
 const PANT := {"lean": 0.42, "heave": 0.1, "rate": 1.3}
-
-const STRAW := Color(0.88, 0.74, 0.40)
-const HAIR := Color(0.27, 0.17, 0.10)
-const FUR := Color(0.88, 0.84, 0.76)
-## Tenue de métier de chaque sorte d'habitant sans modèle (body_parts.gd) ; sans entrée : la tunique seule.
-const TRADES := {
-	"farmer": "tenue_fermier", "villager": "tenue_villageois", "burgher": "tenue_bourgeois",
-	"pauper": "tenue_pauvre", "merchant": "tenue_marchand", "pedlar": "tenue_colporteur",
-	"militia": "tenue_milice", "soldier": "tenue_soldat",
-	"musician": "tenue_musicien", "patron": "tenue_patron",
-}
-## Coiffures du catalogue : la tête (body_parts.gd) et ce qu'elle porte.
-const HATS := {
-	"none": ["tete_barbe", ""], "straw": ["tete_nue", "chapeau_paille"], "kettle": ["tete", "chapel"],
-	"feather": ["tete_nue", "chapeau_plume"],
-	"coif": ["tete", "coiffe"], "cap": ["tete_nue", "bonnet"], "velvet": ["tete_nue", "beret"],
-}
 
 ## Regard vers qui l'on parle. Le serveur garde le cap (c'est lui qui juge les témoins) :
 ## le corps affiché ne s'en écarte donc que de BODY_TURN, la tête fait le reste.
@@ -43,21 +26,22 @@ const HEAD_TURN := deg_to_rad(40.0)
 const TURN_SPEED := 4.0     ## radians par seconde
 const GAZE_SECONDS := 0.3   ## sans rappel, il reprend son cap
 const HEAD_HEIGHT := 1.85
-const LYING_HEIGHT := 0.2 ## épaisseur d'un dormeur au-dessus du sol
+const STILL := 0.3   ## m/s : plus lent, il est arrivé
+const NEARLY := 0.1  ## rad : tourné à si peu près du côté où il s'étend, il se couche
 
 const BAR := 10 ## crans de la barre de vie du seigneur
 
 var _wake := 1.0 ## un boss qui se lève : 0 assis, 1 debout
+var _throne: Enthroned ## tant qu'il est assis, ou en descend
 var _winded: WindedMark ## créé à son premier répit (les boss seuls)
 var _kind := ""
-var _model := ""           ## son modèle complet, ou rien
+var _model := ""           ## son modèle
 var _own := {}             ## ce qu'il porte à lui (folk_looks.gd)
 var _bearing: Bearing      ## où sont ses mains quand il ne se bat pas (bearing.gd), ou rien
 var _lamps: Array[Array] = [] ## [lumière portée, ses réglages]
+var _kept: MeshInstance3D  ## ce que tient sa main gauche, ou rien
 var _phase := 0.0          ## décale la danse de ses flammes
-var _variant := 0          ## tenue : couleur et coiffure, d'après son numéro
-var _hat := "none"
-var _quiver := false       ## un carquois au dos : un tireur sans modèle à lui
+var _pack := ""            ## ce qu'il a de plus au dos avec cette arme (folk_looks.gd, « packs »), ou rien
 var _bar: Label3D          ## nom et vie d'un « boss »
 var _marks := ZoneMarks.new() ## zones des attaques annoncées (boss)
 var _gaze := Vector3.ZERO
@@ -66,12 +50,19 @@ var _gaze_left := 0.0
 var _turn := 0.0            ## écart actuel du corps au cap
 var _head_turn := 0.0
 var _lift := 0.0            ## debout sur une estrade
-var _sleeping := false      ## couché sur le dos
+var _sleeping := false      ## il dort, ou va se coucher
+var _slumber: Slumber       ## où il en est (slumber.gd)
+var _bedded := false        ## il a choisi sa place pour dormir
+var _laid: Array[SetDown] = [] ## ce qu'il tenait, posé ou tombé au sol
 var _work := ""             ## poste où il travaille (world/work_spots.gd), ou rien
 var _work_yaw := 0.0
 var _work_clock := 0.0
 var _work_left := 0.0       ## sans rappel, il lâche l'outil
-var _tool: MeshInstance3D
+var _work_mark := Vector3.ZERO ## le point qu'il y frappe, dans le monde
+var _at_work := 0.0         ## 0 : les mains libres, 1 : tout à son ouvrage
+var _tools: Array[MeshInstance3D] = [] ## ce qu'il y tient, à droite puis à gauche
+var _place := ""            ## où il se trouve, pour son geste (bearing.gd, « when »), ou rien
+var _place_left := 0.0
 
 
 func setup(info: Dictionary) -> void:
@@ -80,26 +71,20 @@ func setup(info: Dictionary) -> void:
 	_phase = float(id)
 	_model = Folk.entry(_kind, info.get("breed", 0)).get("model", "")
 	_own = FolkLooks.of(_model)
+	_pack = _own.get("packs", {}).get(info.get("weapon", ""), "")
 	var stats: Dictionary = Catalog.KINDS[_kind]
-	var dressed := info.duplicate()
-	if _model == "":
-		dressed["tunic"] = _choose_outfit(stats.look, id)
-		_quiver = Catalog.RANGED.has(info.get("weapon", ""))
-	super.setup(dressed)
+	super.setup(info)
 	add_child(_marks)
 	anim.slow_windup = stats.get("swing", {}).get("windup", 0.0)
+	anim.back_z = _own.get("back", anim.back_z)
 	scale = Vector3.ONE * float(stats.get("scale", 1.0))
-
-
-## La tenue d'une sorte sans modèle, d'après son numéro. Rend la couleur de sa tunique.
-func _choose_outfit(look: Dictionary, id: int) -> Color:
-	var tunics: Array = look.get("tunics", [look.tunic])
-	var hats: Array = look.get("hats", [look.hat])
-	var tunic := posmod(id, tunics.size())
-	var hat := posmod(id / 3, hats.size())
-	_variant = tunic * hats.size() + hat
-	_hat = hats[hat]
-	return tunics[tunic]
+	if _wake < 1.0:
+		_throne = Enthroned.new(_wake)
+	if _sleeping: # il dormait déjà quand on le découvre : debout, il choisit sa place, et il y est
+		_animate(0.0)
+		_slumber.at = Slumber.SECONDS
+		_turn = _slumber.turn
+		_animate(0.0)
 
 
 func apply(info: Dictionary) -> void:
@@ -123,13 +108,15 @@ func look_toward(point: Vector3) -> void:
 
 
 ## work_view.gd : il est à son poste, tourné vers son ouvrage.
-func work(place: String, yaw: float, clock: float) -> void:
-	if place != _work and _tool != null:
-		_tool.queue_free()
-		_tool = null
+func work(place: String, yaw: float, clock: float, mark: Vector3) -> void:
+	if place != _work:
+		for tool in _tools:
+			tool.queue_free()
+		_tools.clear()
 	_work = place
 	_work_yaw = yaw
 	_work_clock = clock
+	_work_mark = mark
 	_work_left = GAZE_SECONDS
 
 
@@ -137,49 +124,115 @@ func working() -> bool:
 	return _work_left > 0.0 and not dying and not _sleeping
 
 
+## work_view.gd : il est dans un champ (« field »), ce qui change ce que font ses mains.
+func be_in(place: String) -> void:
+	_place = place
+	_place_left = GAZE_SECONDS
+
+
+## Il tient ses affaires (bearing.gd), sauf quand il a mieux à faire de ses mains.
 func _settle(delta: float) -> void:
+	_place_left -= delta
 	if _bearing != null:
+		var doing := "music" if anim.playing_now() else _place if _place_left > 0.0 else ""
+		var busy := working() or anim.on_guard() or anim.draw >= 0.0 or anim.stagger or anim.rolling() or _saddle > 0.0
 		_bearing.butt = _butt
-		_bearing.apply(_pose, _motion, delta, not (anim.on_guard() or working() or _saddle > 0.0), "")
+		_bearing.own = _own.get("weapons", {}).has(weapon)
+		_bearing.apply(_pose, _motion, delta, not busy, doing)
+	_go_to_bed(delta)
+	if _throne != null:
+		_throne.fill(_pose)
+		if _throne.over():
+			_throne = null
 
 
-## L'outil et le geste du poste (work_catalog.gd), posés sur la pose.
+## Du trône à sa place, c'est l'allure de son corps qui fait ses pas, pas celle du serveur.
+func _read_motion(delta: float) -> Dictionary:
+	var ahead := (_last_pos - position).rotated(Vector3.UP, -rotation.y).z / scale.z
+	var read := super._read_motion(delta)
+	if _throne != null:
+		read.velocity = Vector3(0, 0, -_throne.advance(delta, _wake, ahead))
+	return read
+
+
+## Il se tourne du côté où il a la place de s'étendre, se couche, dort, puis se relève.
+func _go_to_bed(delta: float) -> void:
+	var bound := _sleeping and _speed < STILL
+	if bound and not _bedded:
+		_bedded = true
+		_slumber.make_room(self)
+		_rig.pose(_pose) # ses mains, d'où partent ses affaires
+		_let_go()
+	_slumber.advance(delta, bound and absf(angle_difference(_turn, _slumber.turn)) < NEARLY, _speed)
+	_slumber.fill(_pose)
+	if not _sleeping and _slumber.at <= 0.0:
+		_bedded = false
+
+
+## Ce qu'il a dans les mains ira au sol, à côté de lui : ses affaires ou, à son poste, ses outils.
+func _let_go() -> void:
+	_laid.clear()
+	if not is_inside_tree():
+		return
+	var held: Array = _tools if _at_work > 0.0 else [_weapon_node, _kept] # à droite, puis à gauche
+	for i in held.size():
+		if held[i] != null and held[i].mesh != null:
+			_laid.append(SetDown.new(held[i], 1 - i, self))
+
+
 func _animate(delta: float) -> void:
 	super._animate(delta)
 	_work_left -= delta
 	var busy := working()
-	if busy and _tool == null:
-		_tool = MeshInstance3D.new()
-		_tool.mesh = _tool_mesh(WorkCatalog.WORK[_work].tool)
-		_rig.hand.add_child(_tool)
-	if _tool != null:
-		_tool.visible = busy
-	if not busy:
-		return
-	_weapon_node.visible = false
+	_at_work = 0.0 if dying or _sleeping else move_toward(_at_work, 1.0 if busy else 0.0, delta / WorkCatalog.EASE)
+	if anim.playing_now() and _own.get("weapons", {}).has(weapon): # il joue du sien, sculpté avec lui
+		_lute.visible = false
+		_weapon_node.visible = true
+	if _kept != null:
+		_kept.visible = _at_work <= 0.0
+	for thing in _laid:
+		thing.carry(_slumber.let_go(), global_transform)
+	if busy and _tools.is_empty():
+		_take_tools(WorkCatalog.WORK[_work])
+	for tool in _tools:
+		tool.visible = _at_work > 0.0
+	if _at_work > 0.0:
+		_weapon_node.visible = false
+		_labour(smoothstep(0.0, 1.0, _at_work))
+
+
+## Le geste du poste (work_catalog.gd), posé sur la pose. k : de combien il s'y est mis.
+func _labour(k: float) -> void:
 	var entry: Dictionary = WorkCatalog.WORK[_work]
+	var left: Dictionary = entry.left
 	var up := WorkCatalog.lift(entry, _work_clock)
-	for i in 2: # « hands » : droite puis gauche ; la pose : gauche puis droite
-		_pose.hands[1 - i] = (entry.low.hands[i] as Vector3).lerp(entry.high.hands[i], up)
-	_pose.weapon = Basis(Vector3.RIGHT, lerpf(entry.low.weapon, entry.high.weapon, up))
-	_pose.chest.x += lerpf(entry.low.lean, entry.high.lean, up)
+	_pose.chest.x = lerpf(_pose.chest.x, lerpf(entry.low.lean, entry.high.lean, up), k) # même voûté, ses mains arrivent aux outils
+	_pose.head = _pose.head.lerp(Vector3(entry.gaze, 0, 0), k)
+	var trunk := BodyRig.trunk(_pose.hips_at, _pose.chest).affine_inverse()
+	var gap := WorkCatalog.gap(entry, Basis(Vector3.UP, -_work_yaw) * (_work_mark - position) / scale.y)
+	var haft := trunk.basis * Basis(Vector3.RIGHT, lerpf(entry.low.weapon, entry.high.weapon, up))
+	_pose.hands[1] = _pose.hands[1].lerp(trunk * ((entry.low.hand as Vector3) + gap).lerp(entry.high.hand, up), k)
+	_pose.poles[1] = _pose.poles[1].lerp(entry.elbow, k)
+	_pose.weapon = Basis(_pose.weapon.get_rotation_quaternion().slerp(haft.get_rotation_quaternion(), k))
 	_pose.fist_axis = _pose.weapon * Vector3.FORWARD
 	_pose.grip_k = 0.0
+	_pose.hands[0] = _pose.hands[0].lerp(trunk * ((left.at as Vector3) + gap), k)
+	_pose.poles[0] = _pose.poles[0].lerp(left.elbow, k)
+	if left.has("to"):
+		_rig.left_axis = trunk.basis * ((left.to as Vector3) - left.at)
+		_tools[1].transform = Transform3D(Basis.looking_at(_rig.left_axis, trunk.basis * Vector3.UP), _pose.hands[0])
 	_rig.pose(_pose)
+	_rig.left_axis = Vector3.ZERO
 
 
-static func _tool_mesh(tool_name: String) -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var id := Transform3D.IDENTITY
-	var wood := Color(0.40, 0.27, 0.15)
-	match tool_name:
-		"hammer":
-			mb.box(id, Vector3(-0.022, -0.022, -0.36), Vector3(0.022, 0.022, 0.08), wood)
-			mb.box(id, Vector3(-0.055, -0.09, -0.46), Vector3(0.055, 0.09, -0.34), Color(0.24, 0.25, 0.28))
-		"rod": # le fil descend sous l'eau : le surplus ne se voit pas
-			mb.box(id, Vector3(-0.018, -0.018, -2.3), Vector3(0.018, 0.018, 0.25), wood)
-			mb.box(id, Vector3(-0.004, -2.9, -2.3), Vector3(0.004, 0.0, -2.292), Color(0.85, 0.86, 0.88))
-	return mb.mesh(LootView.material())
+## Ses outils : celui de la main droite suit cette main, l'autre est posé par _labour().
+func _take_tools(entry: Dictionary) -> void:
+	for hand: Array in [[entry, _rig.hand], [entry.left, _rig.chest]]:
+		if hand[0].has("tool"):
+			var tool := MeshInstance3D.new()
+			tool.mesh = LootView.painted(hand[0].tool)
+			hand[1].add_child(tool)
+			_tools.append(tool)
 
 
 func _facing() -> float:
@@ -190,7 +243,9 @@ func _turn_to_gaze(delta: float) -> void:
 	var want := 0.0
 	var head_want := 0.0
 	_gaze_left -= delta
-	if working():
+	if _bedded and _speed < STILL:
+		want = _slumber.turn
+	elif working():
 		want = angle_difference(rotation.y, _work_yaw)
 	elif _gaze_left > 0.0 and _speed < 0.3 and not dying and not _sleeping:
 		var to := _gaze - position
@@ -254,23 +309,29 @@ func _build() -> void:
 		_motion.arm = anim.arm
 	_motion.manner = Gaits.of(_model)
 	_bearing = Bearing.of(_model, int(_phase))
+	_slumber = Slumber.new(_model, _rig, int(_phase))
 	if _own.has("arrow"):
 		_nock.mesh = LootView.painted(_own.arrow)
 	if _own.has("left"):
-		_part(_rig.wrists[0], Vector3.ZERO).mesh = LootView.painted(_own.left)
+		_kept = _part(_rig.wrists[0], Vector3.ZERO)
+		_kept.mesh = LootView.painted(_own.left)
 	var holders := {"torse": _rig.torso, "bassin": _rig.skirt, "tete": _rig.head, "bras_d": _rig.arms[1], "bras_g": _rig.arms[0],
 			"arme": _weapon_node, "ecu": _shield}
 	for lamp: Dictionary in _own.get("lights", []):
 		_lamps.append([Glow.light(holders[lamp.piece], lamp), lamp])
 
 
+## « "" » dans ses armes : rien en main, ce qu'il en montre est sculpté avec lui.
 func _weapon_mesh(value: String, pull := 0.0) -> ArrayMesh:
-	return LootView.weapon_mesh(value, pull, _own.get("weapons", {}).get(value, ""), _own.get("bowstring", LootView.WHITE))
+	var mine: Dictionary = _own.get("weapons", {})
+	if mine.get(value, "x") == "":
+		return null
+	return LootView.weapon_mesh(value, pull, mine.get(value, ""), _own.get("bowstring", LootView.WHITE))
 
 
 ## Un bouclier à lui se voit toujours, même sans bouclier au jeu ; « "" » : son modèle n'en montre jamais.
 func _set_shield(level: int) -> void:
-	var own: String = _own.get("shield", "")
+	var own: String = _own.get("shield", "") if _pack == "" else "" # jamais par-dessus son carquois
 	super._set_shield(maxi(level, 1) if own != "" else 0 if _own.has("shield") else level)
 	if own != "":
 		_shield.mesh = LootView.painted(own)
@@ -296,45 +357,29 @@ func _process(delta: float) -> void:
 		if not dying: # le corps seul monte sur l'estrade ; le serveur le tient au sol
 			if _lift > 0.0:
 				_rig.position.y = _lift
-			_far.position.y = _lift
-			_far.rotation.x = 0.0
+			var flat := _slumber.lying()
+			_far.position = Vector3(0, _lift + 0.2 * flat, -0.85 * flat)
+			_far.rotation.x = PI * 0.5 * flat
 			if _winded != null and _winded.left > 0.0: # plié en deux, il halète
 				_rig.rotation.x = -(float(PANT.lean) + float(PANT.heave)
 						* sin(_winded.time * TAU * float(PANT.rate))) * _winded.weight()
 			elif _winded != null:
 				_rig.rotation.x = 0.0
-			if _sleeping:
-				_lie_down()
-			if _wake < 1.0:
-				_stay_seated()
-
-
-func _stay_seated() -> void:
-	var down := 1.0 - smoothstep(0.0, 1.0, _wake)
-	for i in 2:
-		_rig.legs[i].basis = Basis(Vector3.RIGHT, float(SEATED.bend) * down)
-		_rig.knees[i].rotation = Vector3(-float(SEATED.bend) * down, 0, 0)
-		_rig.ankles[i].basis = Basis.IDENTITY
-	_rig.position.z = float(SEATED.back) * down
-	_rig.soften()
-
-
-## Allongé sur le dos, immobile, les bras le long du corps.
-func _lie_down() -> void:
-	_rig.rotation = Vector3(PI * 0.5, 0, 0)
-	_rig.position = Vector3(0, LYING_HEIGHT, 0)
-	_rig.rest()
-	_far.rotation.x = PI * 0.5
-	_far.position.y = LYING_HEIGHT
+			if _throne != null:
+				_rig.position.z = _throne.lag
+				_far.position += _throne.sunk()
 
 
 func play_death() -> void:
 	super.play_death()
-	if _sleeping: # tué dans son sommeil, il y reste
-		_lie_down()
+	if _slumber.at >= Slumber.DOWNED: # tué dans son sommeil, il y reste
 		_dead_from = _rig.transform
 		_abed = true
 	_dead_high += _lift # sur une estrade, il y tombe
+	if _own.get("weapons", {}).has("fists") and weapon == "fists" and _at_work <= 0.0: # son bâton, sa chope : aucun butin ne les montre
+		_weapon_node.visible = true
+	if not _bedded:
+		_let_go()
 	if _winded != null:
 		_winded.stop()
 	if _bar != null:
@@ -342,132 +387,25 @@ func play_death() -> void:
 	_marks.clear()
 
 
-## L'armure d'un modèle complet est sculptée avec lui.
+func _animate_death(delta: float) -> void:
+	super._animate_death(delta)
+	if _abed and _slumber.at < Slumber.SECONDS: # il finit de se coucher, sans force
+		_slumber.slump(_pose, delta)
+		_rig.pose(_pose)
+	var ground := global_transform * Transform3D(_dead_tilt, Vector3.UP * (_dead_high - _dead_drop - _sunk()))
+	var fallen := maxf(_slumber.let_go() if _bedded else 0.0, minf(_dead_time / SetDown.FALL, 1.0))
+	for thing in _laid:
+		thing.carry(fallen * fallen, ground)
+
+
+## Son armure est sculptée avec lui.
 func _set_armor(level: int) -> void:
 	armor = level
-	if _model != "":
-		_rig.wear(0, 0)
-		return
-	_rig.wear(level, boots)
-	_far.mesh = _dress("far", func(mb: MeshBuilder) -> void:
-		_add_outfit(mb, level)
-		_add_face(mb)
-		for side: float in [-1.0, 1.0]:
-			_add_leg(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.14, 0.82, 0)))
-			_add_limb(mb, Transform3D(Basis.IDENTITY, Vector3(side * 0.37, 1.38, 0)), _tunic))
+	_rig.wear(0, 0)
 
 
 func _kit() -> Dictionary:
-	if _model != "":
-		return BodyRig.whole(_model, _own.get("arms", {}))
-	var worn: Array = HATS[_hat]
-	var extras: Array[String] = []
-	if TRADES.has(_kind):
-		extras.append(TRADES[_kind])
-	if _quiver:
-		extras.append("carquois")
-	return {"torso": "torse_nu", "torso_armored": "torse_nu", "hips": "bassin", "head": worn[0], "head_armored": worn[0], "hat": worn[1], "extras": extras}
-
-
-func _dress(part: String, fill: Callable) -> ArrayMesh:
-	var key := "resident/%s/%d%s/%s" % [_kind, _variant, "q" if _quiver else "", part]
-	if not _cache.has(key):
-		var mb := MeshBuilder.new()
-		fill.call(mb)
-		_keep(key, mb)
-	return _cache[key]
-
-
-func _add_outfit(mb: MeshBuilder, level: int) -> void:
-	_add_torso(mb, _tunic, level)
-	_add_extras(mb)
-
-
-## Tenue de métier de la silhouette lointaine ; de près : TRADES.
-func _add_extras(mb: MeshBuilder) -> void:
-	var id := Transform3D.IDENTITY
-	if _quiver: # carquois de cuir en biais, empennages clairs
-		var tilt := Transform3D(Basis(Vector3.BACK, -0.45), Vector3(0.06, 1.2, 0.29))
-		mb.box(tilt, Vector3(-0.08, -0.33, -0.06), Vector3(0.08, 0.27, 0.07), LEATHER.darkened(0.2))
-		for k in 3:
-			mb.box(tilt, Vector3(-0.07 + 0.05 * k, 0.27, -0.015), Vector3(-0.03 + 0.05 * k, 0.45, 0.015),
-					LootView.WHITE)
-	match _kind:
-		"musician": # baudrier doré, ceinture et pan de cape courte sur une épaule
-			mb.box(id, Vector3(-0.27, 0.86, -0.24), Vector3(0.27, 0.96, 0.22), LootView.GOLD.darkened(0.15))
-			mb.box(id, Vector3(-0.33, 1.36, -0.21), Vector3(0.33, 1.48, 0.22), Color(0.14, 0.34, 0.32))
-			mb.box(id, Vector3(-0.3, 0.7, 0.19), Vector3(0.06, 1.42, 0.25), Color(0.14, 0.34, 0.32))
-		"patron": # gilet de cuir et chope à la ceinture
-			for side: float in [-1.0, 1.0]:
-				mb.box(id, Vector3(side * 0.18 - 0.08, 0.95, -0.235), Vector3(side * 0.18 + 0.08, 1.44, -0.2), LEATHER)
-			mb.cone(id, Vector3(0.3, 0.8, -0.12), 0.07, 0.065, 0.16, 6, LootView.IRON.lightened(0.3))
-		"farmer": # tablier et bretelles
-			mb.box(id, Vector3(-0.2, 0.68, -0.215), Vector3(0.2, 1.2, -0.15), Color(0.80, 0.74, 0.60))
-			for side: float in [-1.0, 1.0]:
-				mb.box(id, Vector3(side * 0.14 - 0.03, 1.15, -0.19), Vector3(side * 0.14 + 0.03, 1.47, 0.19), LEATHER)
-		"villager": # tablier de cuir et ceinture à outils
-			mb.box(id, Vector3(-0.18, 0.62, -0.22), Vector3(0.18, 1.12, -0.15), LEATHER.lightened(0.1))
-			mb.box(id, Vector3(-0.27, 0.88, -0.23), Vector3(0.27, 0.96, 0.22), LEATHER.darkened(0.3))
-			mb.box(id, Vector3(0.2, 0.7, -0.14), Vector3(0.3, 0.92, 0.0), LootView.IRON)
-		"burgher": # col clair, ceinture dorée et long pourpoint
-			mb.box(id, Vector3(-0.26, 1.40, -0.2), Vector3(0.26, 1.49, 0.2), FUR)
-			mb.box(id, Vector3(-0.25, 0.9, -0.235), Vector3(0.25, 0.97, 0.21), LootView.GOLD.darkened(0.2))
-			mb.box(id, Vector3(-0.2, 0.62, -0.215), Vector3(0.2, 0.9, -0.16), _tunic.darkened(0.2))
-		"pauper": # pièces cousues
-			mb.box(id, Vector3(-0.2, 1.02, -0.18), Vector3(-0.04, 1.2, -0.14), Color(0.55, 0.49, 0.40))
-			mb.box(id, Vector3(0.05, 0.70, -0.205), Vector3(0.22, 0.84, -0.15), Color(0.33, 0.29, 0.26))
-		"merchant": # ventre, col de fourrure, chaîne et bourse
-			mb.blob(Vector3(0, 1.02, -0.10), Vector3(0.27, 0.25, 0.2), _tunic.lightened(0.06))
-			mb.box(id, Vector3(-0.33, 1.38, -0.21), Vector3(0.33, 1.5, 0.21), FUR)
-			mb.box(id, Vector3(-0.05, 1.16, -0.315), Vector3(0.05, 1.27, -0.2), LootView.GOLD)
-			mb.box(id, Vector3(0.24, 0.72, -0.12), Vector3(0.36, 0.9, 0.04), LootView.GOLD.darkened(0.3))
-		"pedlar": # hotte chargée sur le dos
-			mb.box(id, Vector3(-0.27, 0.85, 0.17), Vector3(0.27, 1.62, 0.48), LEATHER.lightened(0.15))
-			mb.box(id, Vector3(-0.31, 1.62, 0.13), Vector3(0.31, 1.76, 0.52), STRAW)
-			mb.box(id, Vector3(-0.24, 1.76, 0.2), Vector3(0.05, 1.92, 0.42), Color(0.62, 0.25, 0.18))
-			mb.box(id, Vector3(0.24, 0.72, -0.12), Vector3(0.36, 0.9, 0.04), LootView.GOLD.darkened(0.3))
-		"militia": # baudrier
-			mb.hexa(id, [Vector3(-0.25, 0.92, -0.225), Vector3(-0.13, 0.92, -0.225), Vector3(-0.13, 0.92, -0.19), Vector3(-0.25, 0.92, -0.19)],
-					[Vector3(0.13, 1.45, -0.225), Vector3(0.25, 1.45, -0.225), Vector3(0.25, 1.45, -0.19), Vector3(0.13, 1.45, -0.19)], LEATHER)
-		"soldier": # tabard à croix claire
-			for z: float in [-0.235, 0.205]:
-				mb.box(id, Vector3(-0.19, 0.62, z), Vector3(0.19, 1.42, z + 0.03), _tunic)
-			mb.box(id, Vector3(-0.035, 0.98, -0.245), Vector3(0.035, 1.36, -0.23), LootView.WHITE)
-			mb.box(id, Vector3(-0.12, 1.17, -0.245), Vector3(0.12, 1.24, -0.23), LootView.WHITE)
-
-
-func _add_face(mb: MeshBuilder) -> void:
-	var id := Transform3D.IDENTITY
-	BodyMesh.face(mb)
-	BodyMesh.hair(mb)
-	match _hat:
-		"straw":
-			mb.cone(id, Vector3(0, 1.74, 0), 0.40, 0.36, 0.035, 10, STRAW)
-			mb.cone(id, Vector3(0, 1.77, 0), 0.20, 0.14, 0.15, 8, STRAW.darkened(0.08))
-			mb.cone(id, Vector3(0, 1.775, 0), 0.21, 0.20, 0.04, 8, LEATHER)
-		"kettle": # chapeau de fer à large bord
-			mb.cone(id, Vector3(0, 1.73, 0), 0.31, 0.24, 0.05, 10, LootView.IRON)
-			mb.cone(id, Vector3(0, 1.78, 0), 0.21, 0.09, 0.17, 8, LootView.IRON.lightened(0.12))
-			BodyMesh.loft(mb, id, [[1.44, 0.15, 0.08, 0.09], [1.56, 0.175, 0.105, 0.06], [1.74, 0.17, 0.11, 0.06]],
-					LEATHER, true, false) # coiffe de cuir sur la nuque
-		"feather": # chapeau pointu à large bord et grande plume claire
-			mb.cone(id, Vector3(0, 1.76, 0.0), 0.31, 0.27, 0.04, 9, Color(0.14, 0.34, 0.32))
-			mb.cone(id, Vector3(0, 1.80, 0.02), 0.22, 0.05, 0.22, 8, Color(0.14, 0.34, 0.32).lightened(0.08))
-			mb.box(Transform3D(Basis(Vector3.RIGHT, 0.95), Vector3(0.17, 1.82, 0)), Vector3(-0.012, 0, -0.05), Vector3(0.012, 0.46, 0.05), LootView.WHITE)
-		"coif": # coiffe de lin
-			BodyMesh.loft(mb, id, [[1.56, 0.18, 0.09, 0.10], [1.72, 0.188, 0.11, 0.075]], FUR, true, false)
-			BodyMesh.loft(mb, id, [[1.70, 0.19, 0.182, 0.01], [1.80, 0.172, 0.168, 0.015], [1.86, 0.08, 0.08, 0.03]], FUR)
-		"cap": # bonnet de feutre
-			mb.cone(id, Vector3(0, 1.75, 0.01), 0.21, 0.19, 0.06, 8, _tunic.darkened(0.3))
-			mb.cone(id, Vector3(0, 1.81, 0.01), 0.19, 0.06, 0.1, 8, _tunic.darkened(0.15))
-		"velvet": # béret à plume
-			mb.cone(id, Vector3(0, 1.76, 0.02), 0.25, 0.29, 0.06, 9, _tunic.darkened(0.25))
-			mb.cone(id, Vector3(0, 1.82, 0.02), 0.29, 0.13, 0.07, 9, _tunic)
-			mb.box(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(0.2, 1.82, 0)), Vector3(-0.012, 0, -0.04), Vector3(0.012, 0.32, 0.04), LootView.GOLD)
-		_: # tête nue : cheveux fournis et barbe courte
-			BodyMesh.loft(mb, id, [[1.70, 0.178, 0.168, 0.008], [1.77, 0.172, 0.165, 0.012], [1.83, 0.10, 0.095, 0.02]],
-					HAIR, false, true)
-			BodyMesh.loft(mb, id, [[1.50, 0.155, 0.065, 0.11], [1.61, 0.180, 0.10, 0.075], [1.72, 0.178, 0.10, 0.072]],
-					HAIR, true, false)
-			BodyMesh.loft(mb, id, [[1.445, 0.055, 0.035, -0.13], [1.49, 0.115, 0.045, -0.125], [1.535, 0.12, 0.022, -0.138]],
-					HAIR)
+	var kit := BodyRig.whole(_model, _own.get("arms", {}))
+	if _pack != "":
+		kit.extras = [_pack]
+	return kit

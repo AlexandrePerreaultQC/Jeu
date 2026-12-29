@@ -284,7 +284,8 @@ Changer un village : modifier `cote_1.py` ou `cote_3.py`, puis suivre « Les lie
 
 Une par ferme et par village (`src/world/stable_plan.gd`, réglages dans `stable_catalog.gd`, bâtiment
 « stable » de `home_catalog.gd`), posées après tout le reste avec leur propre hasard. Devant la porte, un
-ou deux chevaux attachés (`population.gd`), de la qualité de la zone ; leur nombre suit le réglage des
+ou deux chevaux attachés (`population.gd`), de la qualité de la zone, assez loin de la barre pour brouter
+sans y passer la tête (`BACK`, une distance par monture) ; leur nombre suit le réglage des
 chevaux. On ne monte pas à l'intérieur (comme dans toute maison).
 
 ## Les cavernes sur la carte

@@ -3,16 +3,46 @@ extends RefCounted
 ## armes à elle et la longueur de ses bras. Un modèle = une entrée ; sans entrée, une personne sans
 ## lumière, qui tient les armes du jeu.
 
+const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const Folk := preload("res://src/creatures/folk.gd")
+
 ## lights : vraies lumières, comme dans breed_looks.gd. piece : « torse », « bassin », « tete »,
 ## « bras_d », « bras_g », « arme » ou « ecu » ; at : place dans le repère de cette pièce (m) ;
 ## range : portée (m) ; flicker : une flamme, qui danse.
-## weapons : arme de rules.gd -> sa pièce à elle ; les autres sont celles du jeu. « fists » : ce que
-## tient sa main droite quand elle n'a pas d'arme ; left : ce que tient la gauche.
+## weapons : arme de rules.gd -> sa pièce à elle ; les autres sont celles du jeu. « "" » à la place
+## d'une pièce : rien en main, elle est sculptée avec le corps (le luth d'un musicien). « fists » : ce
+## que tient sa main droite quand elle n'a pas d'arme ; left : ce que tient la gauche. Comment ces deux
+## mains se tiennent : bearing.gd.
 ## arrow, bowstring : la flèche de son arc et la couleur de sa corde.
+## packs : arme -> une pièce de plus à son buste quand elle la porte (body_parts.gd) : le carquois.
 ## shield : son bouclier, toujours porté, même quand elle n'en a pas selon le jeu : seule l'image
 ## change ; « "" » : elle n'en montre jamais.
+## back : la profondeur de son dos, où pend ce bouclier quand il lui faut ses deux mains (m).
 ## arms : coude sous l'épaule et poignée sous le coude, pour qui n'a pas les bras d'un humain.
 const LOOKS := {
+	"pauvre_pecheur": {"left": "pauvre_pecheur_objet_g"},
+	"pauvre_fagots": {"weapons": {"fists": "pauvre_fagots_objet"}},
+	"pauvre_veteran": {"weapons": {"fists": "pauvre_veteran_objet"}, "left": "pauvre_veteran_objet_g"},
+	"musicien_vielle": {"weapons": {"lute": "musicien_vielle_objet"}}, # la manivelle, qui tourne avec sa main
+	"musicien_harpe": {"weapons": {"lute": ""}},
+	"musicien_luth": {"weapons": {"lute": ""}},
+	"habitue_bucheron": {"weapons": {"fists": "habitue_bucheron_objet"}},
+	"habitue_tricheuse": {"weapons": {"fists": "habitue_tricheuse_objet"}, "left": "habitue_tricheuse_objet_g"},
+	"habitue_pipe": {"weapons": {"fists": "habitue_pipe_objet"}, "left": "habitue_pipe_objet_g"},
+	"artisan_pierre": {"weapons": {"fists": "artisan_pierre_objet"}, "left": "artisan_pierre_objet_g"},
+	"artisan_souliers": {"weapons": {"fists": "artisan_souliers_objet"}, "left": "artisan_souliers_objet_g"},
+	"bourgeois_notaire": {"weapons": {"fists": "bourgeois_notaire_objet"}, "left": "bourgeois_notaire_objet_g"},
+	"bourgeois_armatrice": {"weapons": {"fists": "bourgeois_armatrice_objet"}, "left": "bourgeois_armatrice_objet_g"},
+	"bourgeois_elegant": {"weapons": {"fists": "bourgeois_elegant_objet"}},
+	"colporteur_oiseleur": {"weapons": {"fists": "colporteur_oiseleur_objet"}, "left": "colporteur_oiseleur_objet_g"},
+	"colporteur_herboriste": {"weapons": {"fists": "colporteur_herboriste_objet"}, "left": "colporteur_herboriste_objet_g"},
+	"marchand_epices": {"weapons": {"fists": "marchand_epices_objet"}},
+	"marchand_fourrures": {"weapons": {"fists": "marchand_fourrures_objet"}},
+	"marchand_soies": {"weapons": {"fists": "marchand_soies_objet"}, "left": "marchand_soies_objet_g"},
+	"milicien_sergent": {"weapons": {"spear": "milicien_sergent_objet"}},
+	"milicien_recrue": {"weapons": {"spear": "milicien_recrue_objet"}, "shield": "milicien_recrue_ecu", "back": 0.20, "packs": {"bow": "carquois"}},
+	"soldat_sentinelle": {"weapons": {"sword": "soldat_sentinelle_objet"}, "shield": "soldat_sentinelle_ecu"},
+	"soldat_arbaletrier": {"weapons": {"crossbow": "soldat_arbaletrier_objet"}, "shield": ""}, # son pavois est sculpté dans son dos
 	"garde_braises": {"weapons": {"sword": "garde_braises_arme"}, "shield": "garde_braises_ecu", "lights": [
 			{"piece": "tete", "at": Vector3(0.0, 1.95, -0.15), "color": Color(1.0, 0.55, 0.18), "energy": 1.3, "range": 3.2, "flicker": true}, # la cage de son casque
 			{"piece": "torse", "at": Vector3(0.0, 1.18, -0.45), "color": Color(1.0, 0.48, 0.14), "energy": 0.8, "range": 2.2, "flicker": true}]}, # la grille de son plastron
@@ -67,3 +97,16 @@ const GOBLIN := {"elbow": Vector3(0.0, -0.28, 0.0), "hand": Vector3(0.0, -0.33, 
 
 static func of(model: String) -> Dictionary:
 	return LOOKS.get(model, {})
+
+
+## Les armes de rules.gd avec lesquelles on peut voir cette apparence, la sienne d'abord : tout ce qui a une
+## image à préparer, à essayer ou à photographier. Une bête : ses crocs ou ses griffes.
+static func arms(kind: String, breed: int) -> Array[String]:
+	var stats: Dictionary = Catalog.KINDS[kind]
+	var line := Folk.entry(kind, breed)
+	var own := of(line.get("model", ""))
+	var out: Array[String] = [line.get("weapon", stats.get("archer", stats.get("weapon", "fists")))]
+	for weapon: String in own.get("weapons", {}).keys() + own.get("packs", {}).keys():
+		if not weapon in out:
+			out.append(weapon)
+	return out

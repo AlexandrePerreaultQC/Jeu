@@ -10,6 +10,7 @@ const Limbs := preload("res://src/view/limbs.gd")
 const Riding := preload("res://src/game/riding.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+const BreedLooks := preload("res://src/view/breed_looks.gd")
 
 ## Ce qu'on porte sous l'armure, une entrée par sorte de personne ; « _armored » : ce qui en
 ## reste quand une armure ou un casque prend la place ; hips : le bas de la tunique ; hat :
@@ -36,6 +37,7 @@ var neck: Node3D
 var arms: Array[Node3D] = []     ## gauche, puis droite
 var elbows: Array[Node3D] = []
 var wrists: Array[Node3D] = []   ## portent les poings
+var left_axis := Vector3.ZERO    ## vers où pointe ce que tient la main gauche seule (repère du buste) ; ZERO : comme vient son bras
 var legs: Array[Node3D] = []
 var knees: Array[Node3D] = []
 var ankles: Array[Node3D] = []
@@ -67,6 +69,7 @@ var _along := Basis.IDENTITY     ## quand le poignet plie : du repère du coude 
 var _soft: Array[Array] = []     ## membres souples : [maille, son os, l'os d'avant le tient, l'os d'après]
 var _soft_wrists: Array[Array] = [] ## gauche, puis droite : [maille de l'avant-bras, maille de la main]
 var _plumb := Vector3.DOWN ## vers où tombe l'étoffe (BodyPose.hang)
+var _girth := 0.0 ## rayon de ses cuisses (m)
 var _hanging: Array[MeshInstance3D] = [] ## ce qui pend sous la ceinture : la jupe, puis le manteau d'une pièce s'il y en a un
 
 
@@ -153,10 +156,11 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 	wear(0, 0)
 	if kit.has("model"):
 		_hanging = [skirt]
+		_girth = SoftJoints.girth(_limb_node(legs[1]).mesh)
 		SoftJoints.hang_from(skirt, SoftJoints.HANGS)
+		SoftJoints.hang_from(torso, SoftJoints.WAIST.y)
 		if torso.mesh != null and torso.mesh.get_aabb().position.y < SoftJoints.SKIRT.top:
 			_hanging.append(torso)
-			SoftJoints.hang_from(torso, SoftJoints.SKIRT.top)
 	rest()
 
 
@@ -189,6 +193,7 @@ func _bone(parent: Node3D, at: Vector3) -> Node3D:
 func _part(parent: Node3D, list: Array[MeshInstance3D] = []) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.visibility_range_end = _reach
+	node.layers |= BreedLooks.BODIES
 	parent.add_child(node)
 	list.append(node)
 	meshes.append(node)
@@ -226,13 +231,16 @@ func pose(p: BodyPose) -> void:
 	chest.transform = trunk(p.hips_at, p.chest)
 	neck.basis = chest.basis.transposed() * turn(p.head)
 	var haft := p.fist_axis.normalized()
-	_pose_arm(1, p.hands[1], p.poles[1], haft, 1.0)
+	_pose_arm(1, p.hands[1], p.poles[1], haft, 1.0 - p.empty)
 	hand.basis = (arms[1].basis * elbows[1].basis).transposed() * p.weapon
 	hand.position = wrists[1].position + hand.basis * Vector3(0, 0, p.slide)
 	var left := p.hands[0]
 	if p.grip_k > 0.0:
 		left = left.lerp(p.hands[1] + haft * p.grip, p.grip_k)
-	_pose_arm(0, left, p.poles[0], haft, p.grip_k)
+	if left_axis == Vector3.ZERO:
+		_pose_arm(0, left, p.poles[0], haft, p.grip_k)
+	else:
+		_pose_arm(0, left, p.poles[0], left_axis.normalized(), 1.0)
 	for i in 2:
 		_pose_leg(i, p)
 	_plumb = p.hang
@@ -251,18 +259,19 @@ func soften() -> void:
 		SoftJoints.bend_wrist(_soft_wrists[i][0], _soft_wrists[i][1], _hold, wrists[i].basis, _side(i), _wrist)
 	if _hanging.is_empty():
 		return
-	var thighs: Array[Vector3] = []
-	var shins: Array[Vector3] = []
+	var thighs: Array[Basis] = []
+	var shins: Array[Basis] = []
+	var feet: Array[Basis] = []
 	for i in 2:
-		thighs.append(-legs[i].basis.y)
-		shins.append(-(legs[i].basis * knees[i].basis).y)
-	SoftJoints.hang(_hanging, hips.basis, thighs, shins, basis.transposed() * _plumb)
-	if _hanging.size() > 1:
-		SoftJoints.hang_coat(torso, chest.basis, hips.basis)
+		thighs.append(legs[i].basis)
+		shins.append(thighs[i] * knees[i].basis)
+		feet.append(shins[i] * ankles[i].basis)
+	SoftJoints.hang(_hanging, hips.basis, thighs, shins, feet, _girth, basis.transposed() * _plumb)
+	SoftJoints.bend_waist(torso, skirt, chest.basis, hips.basis)
 
 
 ## Place un bras : la poignée à target, le coude du côté de pole, le poing droit autour du manche
-## haft. grip : de combien le poing gauche s'y referme aussi (0 : il reste dans l'axe de son bras).
+## haft. grip : de combien le poing s'y referme (0 : il reste dans l'axe de son bras).
 ## Quand le poignet plie, c'est lui que vise l'avant-bras, et la main part de là vers la poignée.
 func _pose_arm(i: int, target: Vector3, pole: Vector3, haft: Vector3, grip: float) -> void:
 	pole = _free_elbow(i, target, pole)
@@ -310,7 +319,7 @@ func _aim_arm(i: int, target: Vector3, fore: float, pole: Vector3) -> void:
 func _closed_fist(i: int, haft: Vector3, grip: float) -> Basis:
 	var fore := arms[i].basis * elbows[i].basis * _along
 	var axis := haft
-	if i == 0:
+	if grip < 1.0:
 		axis = -fore.z
 		if grip > 0.0: # il se referme sur le manche sans se retourner
 			axis = axis.slerp(haft if haft.dot(axis) > -0.99 else axis, grip).normalized()

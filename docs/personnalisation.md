@@ -21,7 +21,7 @@ La clé sert à la sauvegarde et au réseau : la changer renvoie les joueurs à 
 
 ## Ce qui reste lisible
 
-- **Habitants** : ils gardent leurs chapeaux et leurs tenues de métier, sans écu. Un joueur porte le chaperon pointu, le casque à cimier ou la tête nue ; la pèlerine crantée et le sac le distinguent toujours.
+- **Habitants** : chacun a son modèle peint (`src/creatures/folk.gd`), aux couleurs sourdes. Un joueur porte le chaperon pointu, le casque à cimier ou la tête nue ; la pèlerine crantée et le sac le distinguent toujours.
 - **Silhouettes** : même taille, mêmes articulations et même cible pour les deux.
 - **Équipes à tenue commune** : la tenue, le blason, la cape et le cheval sont communs ; chacun garde son personnage (`person` dans `SLOTS`).
 - **Armures** : mêmes formes et mêmes couleurs ; l'écu, petit, passe devant le plastron.
@@ -29,7 +29,7 @@ La clé sert à la sauvegarde et au réseau : la changer renvoie les joueurs à 
 - **Allié** : en Duo, il porte la tenue et le blason qu'il a choisis ; un triangle rose au-dessus de sa tête le désigne.
 - **Couronne** : au-dessus de la tête, inchangée.
 - **Chevaux** : la robe s'applique à la monture tant qu'on la chevauche. Sa taille, sa selle et son armure restent celles de sa sorte. Sur une race peinte, elle remplace la couleur du pelage et des crins en gardant leurs nuances et leurs marques ; la corne des sabots et le harnais ne changent pas (`robe`, `crins` et `hoof` dans `src/view/breed_looks.gd`).
-- Le test refuse une tenue terne, proche du rose de l'allié ou d'une tenue d'habitant.
+- Le test refuse une tenue terne, proche du rose de l'allié ou de la couleur du buste d'un habitant.
 
 ## Sauvegarde et réseau
 

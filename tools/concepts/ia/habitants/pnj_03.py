@@ -125,7 +125,7 @@ def bucheron(draft, out):
     h.recipes['corne_boire'] = ox_horn
     h.recipes['metal_corne'] = engraved((104, 76, 40), (214, 170, 98))
     h.dense.update({'corne_boire': 1.5, 'metal_corne': 1.6})
-    h.pose.update({'mains': [[-0.300, 0.965, -0.150], [0.400, 1.345, -0.330]], 'coudes': [[-1.0, -0.05, 0.60], [0.80, -0.80, 0.10]], 'poing': [0.02, 0.98, -0.16], 'arme': [0.02, 0.98, -0.16], 'arme_haut': [0.9, 0.05, 0.4],
+    h.pose.update({'mains': [[-0.270, 0.960, -0.080], [0.400, 1.345, -0.330]], 'coudes': [[-1.0, -0.05, 0.60], [0.80, -0.80, 0.10]], 'poing': [0.02, 0.98, -0.16], 'arme': [0.02, 0.98, -0.16], 'arme_haut': [0.9, 0.05, 0.4],
                    'chest': [0.05, 0.10, -0.03], 'head': [0.10, 0.08, 0.08], 'pieds': [[-0.150, 0, -0.03], [0.165, 0, 0.05]], 'pointes': [[0, 0.24, 0], [0, -0.30, 0]]})
     h.finish(out, 'Le bûcheron en fête', "Une tournée pour toute la salle ! Chemise à carreaux, tuque à pompon, corne à boire cerclée, hache au dos.", tete=(0.0, 1.665, -0.02), rayon=0.262)
 

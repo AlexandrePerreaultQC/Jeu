@@ -19,6 +19,7 @@ const SWING := 0.2           ## durée de la frappe (s), qui finit à l'impact
 const SWING_PART := 0.35     ## au plus cette part de l'élan
 const COCK := 0.22           ## pendant qu'il tient, il arme encore un peu plus (rad)
 const FOLLOW := 0.22         ## il reste sur sa frappe (s)
+const TEETER := [1.0, 0.5]   ## le pied qu'il va abattre se lève à tant de l'impact, et il est en haut à tant (s) : sinon, une longue annonce le laisse planté sur une jambe
 const BACK := 0.4            ## retour au repos (s)
 const LOAD_PART := 0.4       ## part de la levée passée à ramasser l'arme (« load ») ; « gather » d'un geste la remplace
 const LEAD := {"lean": 0.72, "twist": 0.72, "dip": 0.80, "head": 0.6, "spin": 1.0} ## la frappe : le corps part avant les bras (part de sa durée)
@@ -30,7 +31,9 @@ const HOLD: Array[String] = ["wrist", "down", "around"] ## dans une pose, commen
 ## load : pose d'où l'élan part (il ramasse son arme en bas avant de la lever), pendant
 ## LOAD_PART de l'élan ; lift : part de l'élan pour lever, si ce n'est pas RAISE_PART ; hold : secondes gardées sur la frappe (FOLLOW sinon) ; slam : l'arme
 ## touche le sol à cette distance devant lui (m, à sa taille 1) : terre et éclats jaillissent ;
-## rush : sa pose pendant la charge qui suit l'annonce (« dash » de boss_catalog.gd).
+## rush : sa pose pendant la charge qui suit l'annonce (« dash » de boss_catalog.gd) ;
+## flies : il lance son arme au bout d'une corde jusqu'au bout de la zone (tether.gd) : out, secondes de vol,
+## stay, plantée là-bas, back, retour ; haul : sa pose pendant qu'il la ramène, prise pendant « hold ».
 const GESTURES := {
 	# Massue ramassée bas derrière lui, hissée à deux mains, puis abattue de tout son poids :
 	# le dos plie, les jambes se fendent, et il reste un instant penché sur son coup.
@@ -53,6 +56,25 @@ const GESTURES := {
 		"raise": {"r": Vector3(3.05, 0, 0.05), "l": Vector3(3.05, 0, -0.05), "lean": 0.3, "elbow_r": 1.1, "elbow_l": 1.1, "head": 0.15},
 		"strike": {"r": Vector3(1.1, 0, -0.1), "l": Vector3(1.1, 0, 0.1),
 				"lean": -0.45, "dip": 0.12, "elbow_r": 0.15, "elbow_l": 0.15}},
+	# Son arme ramenée loin derrière lui, lancée droit devant au bout de sa corde, puis halée d'un coup de reins.
+	"cast": {"swing": 0.36, "hold": 0.95, "flies": {"out": 0.32, "stay": 0.16, "back": 0.55},
+		"load": {"r": Vector3(-0.7, 0, 0.5), "l": Vector3(1.0, 0, -0.1), "wrist": -0.4, "lean": -0.15, "twist": -0.9,
+				"dip": 0.25, "elbow_r": 0.4, "elbow_l": 0.8},
+		"raise": {"r": Vector3(2.9, 0, 0.55), "l": Vector3(1.5, 0, 0.05), "wrist": -0.9, "twist": -0.75, "lean": 0.32,
+				"dip": 0.08, "elbow_r": 1.2, "elbow_l": 0.4, "head": 0.05},
+		"strike": {"r": Vector3(1.45, 0, -0.15), "l": Vector3(-0.4, 0, -0.4), "wrist": -1.5, "twist": 0.75, "lean": -0.55,
+				"dip": 0.28, "elbow_r": 0.05, "elbow_l": 0.6, "head": 0.1},
+		"haul": {"r": Vector3(0.75, 0, 0.3), "l": Vector3(1.15, 0, 0.25), "wrist": -1.2, "twist": -0.65, "lean": 0.26,
+				"dip": 0.22, "elbow_r": 1.4, "elbow_l": 0.4, "head": 0.05}},
+	# Il se ramasse, puis se redresse d'un coup, les bras jetés au ciel : la cire de ses cierges s'envole. Il
+	# rentre la tête sous son bras quand elle retombe.
+	"shed": {"swing": 0.30, "lift": 0.62, "gather": 0.62,
+		"load": {"r": Vector3(0.5, 0, 0.3), "l": Vector3(0.9, 0, 0.35), "wrist": -1.2, "lean": -0.95, "dip": 0.42,
+				"elbow_r": 0.8, "elbow_l": 1.2, "head": -0.4, "down": 1.0, "around": 0.9},
+		"raise": {"r": Vector3(2.5, 0, 1.0), "l": Vector3(2.5, 0, -1.0), "wrist": -0.9, "lean": 0.36, "elbow_r": 0.35,
+				"elbow_l": 0.35, "head": 0.45},
+		"strike": {"r": Vector3(0.6, 0, 0.5), "l": Vector3(2.0, 0, 0.55), "wrist": -0.9, "lean": -0.35, "dip": 0.3,
+				"elbow_r": 0.8, "elbow_l": 1.7, "head": -0.3}},
 	# Sorcier : les deux bras au ciel, puis écartés d'un coup (l'onde).
 	"burst": {
 		"raise": {"r": Vector3(3.0, 0, 0.25), "l": Vector3(3.0, 0, -0.25), "wrist": -1.6, "lean": 0.2, "elbow_r": 0.8, "elbow_l": 0.8, "head": 0.45},
@@ -200,6 +222,8 @@ static func follow_time(gesture: String) -> float:
 ## « windup » ; from : la pose d'où il part ; rest : celle où il revient.
 static func sample(gesture: String, elapsed: float, windup: float, from: Dictionary, rest := REST) -> Dictionary:
 	var pose := _sampled(gesture, elapsed, windup, from, rest)
+	if elapsed < windup:
+		pose.foot = minf(pose.foot, smoothstep(windup - TEETER[0], windup - TEETER[1], elapsed))
 	if GESTURES[gesture].get("throws", false): # son arme est par terre : il la reprendra comme au repos
 		for key: String in HOLD:
 			pose[key] = rest[key]
@@ -233,9 +257,11 @@ static func _sampled(gesture: String, elapsed: float, windup: float, from: Dicti
 			pose[part] = lerpf(cocked[part], low[part], smoothstep(0.0, float(LEAD[part]), k))
 		return pose
 	var follow := follow_time(gesture)
-	if elapsed < windup + follow:
-		return low
 	var done := low.duplicate()
+	if data.has("haul"): # il ramène son arme
+		done = mix(low, REST.merged(data.haul, true), smoothstep(0.5 * float(data.flies.out), float(follow), elapsed - windup))
+	if elapsed < windup + follow:
+		return done
 	done.spin = wrapf(float(low.spin), -PI, PI) # après un tour, il ne se dévide pas
 	return mix(done, rest, smoothstep(0.0, 1.0, (elapsed - windup - follow) / BACK))
 

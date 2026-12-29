@@ -35,6 +35,7 @@ const TEXTS := {
 	"oui": "yes",
 	"non": "no",
 	"Génération de l'île…": "Generating the island…",
+	"Le navire prend la mer…": "The ship is setting sail…",
 	"En attente des autres joueurs…": "Waiting for the other players…",
 	# Son, tenue, défis, réglages
 	"Son": "Sound",

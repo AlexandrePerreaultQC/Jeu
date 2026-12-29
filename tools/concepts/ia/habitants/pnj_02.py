@@ -95,8 +95,7 @@ def vielleur(draft, out):
     I.vielle(h, pl)
     bag = L.Kitbag()
     way = [pl(-0.198, -0.01, 0.0), env.around(1.05, 1.05), env.around(1.13, 2.0), env.back(0.06, 1.28), env.back(-0.06, 1.40), env.top(-0.120, 0.035), env.top(-0.140, -0.050), env.front(-0.165, 1.330), env.front(-0.190, 1.235), pl(0.205, 0.015, 0.0)]
-    n = 0.004
-    K.strap(bag, 'cuir_courroie', env, np.array([q for q in way if q is not None]), 0.030, 0.0045, n, 60, smooth=4)
+    O.sling(bag, 'cuir_courroie', env, np.array([q for q in way if q is not None]), 0.030, (pl.way(0, -0.4, -1.0), pl.way(0, 1.0, 0.3)))
     h.add('torse', bag, 'courroie')
 
     # sébile, bourse et flûte à la ceinture ; canne blanche au dos
@@ -179,7 +178,7 @@ def vielleur(draft, out):
     h.cord_swatch('corde')
     h.cord_swatch('lacet', (62, 46, 32), (124, 98, 68))
     h.pose.update({'mains': [list(pl(0.075, 0.018, 0.066)), list(pl.crank)], 'coudes': [[-0.8, -0.55, 0.6], [0.75, -0.35, 0.75]], 'poing': [-0.95, 0.24, 0.05],
-                   'chest': [-0.05, 0.02, 0.0], 'head': [0.10, 0.12, 0.10]})
+                   'arme': list(pl.crank_way), 'arme_haut': list(pl.crank_up), 'chest': [-0.05, 0.02, 0.0], 'head': [0.10, 0.12, 0.10]})
     h.finish(out, 'Le vielleur aveugle', "Il va de village en village, et chacun a cousu une pièce à son manteau. Vielle à roue à tête d'oiseau, canne blanche, grelots.", tete=(0.0, 1.640, -0.02), rayon=0.235)
 
 
@@ -192,7 +191,7 @@ def harpiste(draft, out):
     roux = ((96, 46, 24), (156, 82, 42), (198, 120, 70))
     k = hd.scale / 1000
     masse = lambda g: g.ell(hd.at(0, -6, -72), np.array([56, 52, 40]) * k, 0.02)
-    tete = Q.hair(h, 'tete', roux, line=[(-120, -78), (-60, -70), (-10, -34), (16, 14), (46, 44), (74, 62), (100, 70)], thick=7.5, length=0.075, gap=0.012, size=0.0085, style='raie', smooth=True, tris=1500, extra=masse, ears=True)
+    tete = Q.hair(h, 'tete', roux, line=[(-120, -78), (-60, -70), (-10, -34), (16, 14), (46, 44), (74, 62), (100, 70)], thick=7.5, soft=34, length=0.075, gap=0.012, size=0.0085, style='raie', smooth=True, tris=1500, extra=masse, ears=True)
     # tresse en couronne, à demi enfoncée dans les cheveux
     ring = []
     for q in np.linspace(0, math.tau, 40, endpoint=False):
@@ -219,7 +218,7 @@ def harpiste(draft, out):
     h.hands('libre', 'libre', red=0.35)
 
     chemise = h.wear(1.482, 1.05, neck=E.neckline(-0.040, 0.006), fabric='lin', ease=0.10, stretch=1.02, flare=0.02, m=104, seed=21, frames=30, lift=0.004)
-    robe = h.wear(1.462, 0.185, belt=(1.015, 0.024), neck=E.neckline(-0.085, -0.010, sharp=1.2), fabric='laine', ease=0.12, stretch=1.03, flare=0.150, m=132, seed=22, lift=0.0125)
+    robe = h.wear(1.462, 0.185, belt=(1.015, 0.024), neck=E.neckline(-0.085, -0.010, sharp=1.2), fabric='laine', ease=0.12, stretch=1.03, flare=0.150, stride=12.0, m=132, seed=22, lift=0.0125)
     h.garment(chemise, 'lin_chemise', (420, 0), name='chemise', collar=0.012, show=0, deep=1.330)
     h.garment(robe, 'laine_robe', (1700, 2900), 1.000, 'robe', hem=0.012, collar=0.010)
     h.tuck(chemise)
@@ -233,7 +232,7 @@ def harpiste(draft, out):
     C.shoe(h, 'cuir_bottine', 'botte', 0.170, (850, 420), width=0.90, long=0.94)
 
     env = h.envelope([chemise, robe])
-    cape = D.cape(h, env, top=1.492, low=0.300, half=0.95, flare=0.13, seed=24)
+    cape = D.cape(h, env, top=1.492, low=0.300, half=0.95, flare=0.13, stride=12.0, seed=24, extra=[D.cushion()])
     D.sheet(h, cape, 'laine_cape', 'torse', 1900, 'cape', hem=0.014, thick=0.004, hem_mat='laine_galon')
     env2 = h.envelope([chemise, robe, cape])
     bag = L.Kitbag()                                                        # fibules et rangs de perles
@@ -422,7 +421,7 @@ def bouffon(draft, out):
     h.add('torse', bag, 'rubans', 70)
     bag = L.Kitbag()
     way = [pl(-0.196, -0.02, 0.0), env.around(1.00, 1.15), env.around(1.10, 2.1), env.back(0.05, 1.27), env.back(-0.07, 1.40), env.top(-0.110, 0.030), env.top(-0.125, -0.050), env.front(-0.160, 1.340), pl(0.350, -0.018, 0.0)]
-    K.strap(bag, 'soie_rouge', env, np.array([q for q in way if q is not None]), 0.026, 0.0030, 0.004, 60, smooth=4)
+    O.sling(bag, 'soie_rouge', env, np.array([q for q in way if q is not None]), 0.026, (pl.way(0, -0.4, -1.0), pl.way(0, 1.0, 0.3)), 0.0030)
     h.add('torse', bag, 'courroie')
 
     bleu, ocre, creme, vin = (70, 78, 84), (150, 114, 62), (190, 174, 138), (112, 44, 40)

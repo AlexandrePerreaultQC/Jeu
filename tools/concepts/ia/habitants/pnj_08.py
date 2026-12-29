@@ -68,15 +68,12 @@ def epices(draft, out):
     env1 = h.envelope([chemise, robe])
     ouvert = lambda y: 0.46 + 0.34 * np.clip((1.02 - y) / 0.75, 0, 1) + 0.12 * np.clip((y - 1.36) / 0.12, 0, 1)
     manteau = D.vest(h, env1, top=1.502, low=0.235, gap=ouvert, fabric='drap', m=128, step=0.0115, seed=193, lift=0.016, flare=0.170, belt=None)
-    angle = lambda v: np.arctan2(np.abs(v[:, 0]), -v[:, 2])
-    for piece in ('torse', 'bas'):                                          # sous le manteau, la robe ne se voit pas
-        D.bare(h, piece, 'robe', lambda v: np.maximum.reduce([ouvert(v[:, 1]) + 0.22 - angle(v), (0.275 - v[:, 1]) * 6, (v[:, 1] - 1.40) * 6]))
     manteau = h.sew(manteau)                                                # ses manches larges, cousues à lui
     h.cut_armholes(D.sheet(h, manteau, 'drap_manteau', 'torse', 2000, 'manteau', hem=0.018, thick=0.005, edges='low,high,sides', hem_mat='soie_galon', lining='soie_doublure'), manteau.hole)
     large = h.arm_cloth((0.080, 0.084, 0.094, 0.104, 0.112), 'drap', to=-0.372, ease=0.10, stretch=1.02, seed=18, on=manteau)
     D.hang(large, start=EL + 0.040, over=0.075, narrow=0.45, arm=0.052, wave=0.004)
     h.sleeve(large, 'drap_manche', (760, 520), name='manche_large', cuff=0.018, cuff_mat='soie_galon', lined=0.10)
-    D.bare(h, 'torse', 'manteau_envers', lambda v: np.maximum(ouvert(v[:, 1]) + 0.42 - angle(v), (0.60 - v[:, 1]) * 4))
+    D.under_coat(h, 'robe', ouvert, 0.275, 'manteau_envers')
     h.beneath(manteau, 'torse', 'ceinture_etoffe', gap=0.004)
     env2 = h.envelope([chemise, robe, manteau])
 
@@ -88,15 +85,13 @@ def epices(draft, out):
     for s in (-1, 1):                                                       # poignées tournées aux deux bouts
         O.lathe(bag, 'bois_plateau', f(s * 0.224, -0.020, 0.060), (0, 1.0, 0.0), [(0.0005, -0.052), (0.0125, -0.050), (0.0140, -0.040), (0.0095, -0.030), (0.0118, 0.0), (0.0122, 0.030), (0.0096, 0.062), (0.0140, 0.072), (0.0155, 0.084), (0.0095, 0.094), (0.0005, 0.095)], 9)
         CP.box(bag, 'bois_plateau', f(s * 0.213, 0.004, 0.060), (0.012, 0.006, 0.014), f.axes)
-        a, b = f(s * 0.207, 0.036, -0.085), env2.front(s * 0.118, 1.335)
-        L.tube(bag, 'cuir_sangle', [a, (a + b) / 2 + [s * 0.012, 0.010, -0.012], b + [0, 0, -0.006]], [0.0036, 0.0036, 0.0036], 6, n=9, flat=3.4, up=(s * 0.8, 0.2, -0.6))
-        K.ball(bag, 'metal_or', a + [s * 0.004, 0.002, 0], 0.0062, (s, 0, 0), 3, 7)
+        K.ball(bag, 'metal_or', f(s * 0.211, 0.026, -0.085), 0.0062, (s, 0, 0), 3, 7)
     N.cinnamon(bag, places[5] + f.up * 0.026, (0.9, 0.18, -0.25), (0, 1, 0), 6, 0.078, 0.0050, seed=3)
     N.scoop(bag, places[1] + f.up * 0.022, L.unit(np.array([0.25, 0.80, -0.35])), (0, 0.2, 1.0))
     h.add('torse', bag, 'eventaire', 50)
     bag = L.Kitbag()
-    way = [env2.front(-0.118, 1.335), env2.front(-0.108, 1.430), env2.top(-0.092, 0.0), env2.back(-0.060, 1.470), env2.back(0.0, 1.455), env2.back(0.060, 1.470), env2.top(0.092, 0.0), env2.front(0.108, 1.430), env2.front(0.118, 1.335)]
-    K.strap(bag, 'cuir_sangle', env2, np.array([v for v in way if v is not None]), 0.024, 0.0045, 0.003, 40, smooth=4)
+    way = [f(-0.206, 0.012, -0.085), env2.front(-0.118, 1.335), env2.front(-0.108, 1.430), env2.top(-0.092, 0.0), env2.back(-0.060, 1.470), env2.back(0.0, 1.455), env2.back(0.060, 1.470), env2.top(0.092, 0.0), env2.front(0.108, 1.430), env2.front(0.118, 1.335), f(0.206, 0.012, -0.085)]
+    O.sling(bag, 'cuir_sangle', env2, np.array([v for v in way if v is not None]), 0.024, ((-0.8, 0.2, -0.6), (0.8, 0.2, -0.6)), lift=0.003, n=96)
     h.add('torse', bag, 'sangle_cou', 50)
 
     planche = N.board(f, (92, 54, 35), (142, 92, 60), 3)
@@ -192,7 +187,7 @@ def fourrures(draft, out):
     h.tuck(chemise)
     h.tuck(manteau, 0.018, 0.040, 'torse', 'chemise_haut')
     manche = h.arm_cloth((0.079, 0.077, 0.076, 0.077, 0.074), 'velours', to=-0.440, ease=0.10, stretch=1.045, seed=26)
-    h.sleeve(manche, 'velours_manche', (700, 600), cuff=0)
+    h.sleeve(manche, 'velours_manche', (700, 600), cuff=0, lined=0.10)
     D.fur(h, 'avant_bras_d', 'poignets', manche.P[-1] + [0, 0.008, 0], 0.0215, LOUP, closed=True, back=1, teeth=0.0150, length=1.9, seed=3, shift=(0, -EL, 0))
     D.fur(h, 'bas', 'ourlet', manteau.P[-1] + [0, 0.014, 0], 0.0230, LOUP, closed=True, rows=(-0.2, 0.8, 1.7), back=0, teeth=0.0185, length=1.9, seed=2)
     braie = h.leg_cloth((0.096, 0.092, 0.085, 0.078, 0.066), 'laine', to=-0.640, ease=0.12, stretch=1.10)
@@ -290,7 +285,7 @@ def fourrures(draft, out):
     h.recipes['metal_argent'] = lambda t: Mt.metal(t, (92, 88, 80), (200, 192, 174), 8, tarnish=(58, 54, 50), amount=0.4)
     h.cord_swatch('lacet', (52, 38, 30), (118, 90, 62))
     main_d, coude_d = [0.340, 1.340, -0.370], [0.85, -0.75, 0.25]
-    h.pose.update({'mains': [[-0.345, 0.985, -0.165], main_d], 'coudes': [[-1.0, -0.05, 0.60], coude_d], 'poing': B.grip(main_d, coude_d, 82), 'arme': [0.0, 1.0, 0.0], 'arme_haut': [0.10, 0, -1.0],
+    h.pose.update({'mains': [[-0.270, 0.990, -0.100], main_d], 'coudes': [[-1.0, -0.05, 0.60], coude_d], 'poing': B.grip(main_d, coude_d, 82), 'arme': [0.0, 1.0, 0.0], 'arme_haut': [0.10, 0, -1.0],
                    'chest': [0.03, 0.0, 0.0], 'head': [0.02, -0.06, 0.03], 'pieds': [[-0.128, 0, -0.03], [0.132, 0, 0.03]], 'pointes': [[0, 0.30, 0], [0, -0.30, 0]]})
     h.finish(out, 'Le marchand de fourrures', "Il passe l'hiver au nord et en revient chargé de peaux. Collet et toque de loup, renard roux, queues à la ceinture, collier d'ambre.", tete=(0.0, 1.690, -0.02), rayon=0.262)
 
@@ -310,7 +305,7 @@ def soies(draft, out):
     h.finger_ring('index', left=True)
 
     chemise = h.wear(1.486, 1.05, neck=E.neckline(-0.070, 0.004, sharp=1.2), fabric='lin', ease=0.08, stretch=1.02, flare=0.02, m=104, seed=210, frames=30, lift=0.004)
-    robe = h.wear(1.474, 0.095, belt=(1.140, 0.046), neck=E.neckline(-0.150, -0.004, sharp=1.7), fabric='velours', ease=0.10, stretch=1.03, flare=0.190, m=140, seed=211, lift=0.010)
+    robe = h.wear(1.474, 0.095, belt=(1.140, 0.046), neck=E.neckline(-0.150, -0.004, sharp=1.7), fabric='velours', ease=0.10, stretch=1.03, flare=0.190, stride=12.0, m=140, seed=211, lift=0.010)
     h.garment(chemise, 'soie_guimpe', (420, 0), name='chemise', collar=0.010, collar_mat='soie_galon', show=0, deep=1.280, plug=0.100)
     h.garment(robe, 'velours_robe', (1400, 2500), 0.965, 'robe', hem=0.014, collar=0.026, hem_mat='soie_galon', collar_mat='soie_revers')
     h.tuck(chemise)
@@ -327,6 +322,7 @@ def soies(draft, out):
     voile = N.veil(h, coiffe, 'voile_soie', tris=1500)
     env = h.envelope([chemise, robe])
     h.belt(env, 1.140, 0.044, 'soie_haute', buckle={'mat': 'metal_or', 'x': 0.0})
+    h.belt(env, 0.968, 0.030, 'velours_coulisse', thick=0.0030, tilt=0.012)       # la coulisse où passe l'orfèvrerie : elle cache la taille, où buste et jupe se séparent
     bag = L.Kitbag()                                                        # ceinture d'orfèvre, basse sur les hanches, et son pendant
     tour = [env.around(0.968 - 0.012 * math.cos(a), a) + out_at(a)[0] * 0.0065 for a in np.linspace(0, math.tau, 40, endpoint=False)]
     K.closed_tube(bag, 'metal_or', K.smooth_line(np.array(tour), 2, True), 0.0034, 5, (0, 1, 0))
@@ -345,7 +341,7 @@ def soies(draft, out):
         K.ball(bag, 'perle', pend[i] + n * 0.002, 0.0072, (0, 1, 0), 4, 8)
     K.disc(bag, 'metal_or', pend[-1] + n * 0.004 - [0, 0.018, 0], n, (0, 1, 0), 0.0200, 0.35, 14, 0.004)
     K.dome(bag, 'verre_emeraude', pend[-1] + n * 0.0110 - [0, 0.018, 0], n, 0.0085, 0.7, 8, 2)
-    h.add('bas', bag, 'orfevrerie', 50)
+    h.add('torse', bag, 'orfevrerie', 50)
     h.pouch(env, 0.955, 0.80, 'velours_bourse', 420, seed=5, scale=0.95)
 
     bag = L.Kitbag()                                                        # collier de perles et médaillon
@@ -379,6 +375,7 @@ def soies(draft, out):
         c, hh = Mt.embroidery(t, c, hh, robe.hem_at(t, 0.070), 0.064, 'feuilles', OR, None, wide=robe.wide, cell=0.062, edge=OR)
         return Mt.embroidery(t, c, hh, robe.hem_at(t, 0.122), 0.022, 'points', OR, None, wide=robe.wide, cell=0.026)
     h.recipes['velours_robe'] = robe_
+    h.recipes['velours_coulisse'] = lambda t: Mt.cloth(t, violet, (54, 32, 42), 'serge', 0.0022, wear=0.1, nap=0.9, seed=211, pattern=ton)
 
     def manche_(t):
         c, hh = Mt.cloth(t, violet, (54, 32, 42), 'serge', 0.0022, wear=0.1, nap=0.9, seed=212, pattern=ton)

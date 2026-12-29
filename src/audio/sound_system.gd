@@ -119,6 +119,16 @@ func attach(data: IslandData, client: MatchClient, body: Node3D, sky: Node = nul
 	drips.setup(data, player)
 
 
+## La salle d'attente en mer (voyage_view.gd) : le vent et les vagues, sous la musique du menu.
+func sail(data: IslandData, ship: Node3D, sky: Node) -> void:
+	detach()
+	var surface := Surface.new()
+	surface.setup(data)
+	ambient = AmbientSounds.new()
+	add_child(ambient)
+	ambient.setup(data, null, ship, surface, library, sky)
+
+
 func detach() -> void:
 	if director != null:
 		director.leave()

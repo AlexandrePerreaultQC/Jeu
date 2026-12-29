@@ -12,6 +12,9 @@ const DOOR_HEIGHT := 7.0
 const DOOR_LEAF := 0.5     ## épaisseur des battants, au milieu du mur
 const OUTER := HALF + WALL
 const THRONE := Vector3(2.6, 3.0, 1.2) ## largeur, hauteur, profondeur, contre le mur du fond
+## Le siège dessiné dans cette boîte, à la taille du seigneur (view/enthroned.gd l'y assoit) : hauteur de
+## l'assise, sa largeur entre les accoudoirs, hauteur des accoudoirs, épaisseur du dossier (m).
+const SEAT := {"high": 0.42, "wide": 1.0, "arms": 0.92, "back": 0.6}
 
 
 ## Boîtes pleines : les quatre murs (deux pans et un linteau devant), et le trône.

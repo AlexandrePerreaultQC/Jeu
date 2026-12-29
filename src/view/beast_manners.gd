@@ -4,28 +4,29 @@ extends RefCounted
 ## parts de la patte sauf mention ; + : levé, vers la gauche, à droite plus haut.
 
 ## Allures. beats : quand chaque patte se pose (avant gauche, avant droite, arrière gauche, arrière
-## droite), en part du tour ; duty : part du tour passée au sol ; lift : hauteur du pied levé ;
-## reach : chemin du pied au sol, au plus ; stride : longueur d'un tour [base, gain x allure].
+## droite), en part du tour ; duty : part du tour passée au sol, au moins ; lift : hauteur du pied levé ;
+## swing : il ne reste pas en l'air plus longtemps (s, pour une patte d'un mètre) : lente, elle fait des pas
+## plus courts ; reach : chemin du pied au sol, au plus ; stride : longueur d'un tour [base, gain x allure].
 ## rise : les épaules et les hanches montent quand la patte est droite (+, marche) ou quand elle
 ## a poussé (-, course) ; beat : 2 quand les pattes d'une paire alternent, 1 quand elles vont ensemble ;
 ## hop, hops : le corps entier saute entre les appuis, une ou deux fois par tour ;
 ## tilt, yaw : bascule et pivot des épaules et des hanches ; flex : le dos se ramasse et se détend ;
 ## nod : la tête marque le pas (rad).
 const GAITS := {
-	"walk": {"beats": [0.25, 0.75, 0.0, 0.5], "duty": 0.62, "lift": 0.15, "reach": 0.80, "stride": [1.25, 1.75],
+	"walk": {"beats": [0.25, 0.75, 0.0, 0.5], "duty": 0.62, "lift": 0.15, "swing": 0.50, "reach": 0.80, "stride": [1.25, 1.75],
 			"rise": 0.020, "beat": 2.0, "hop": 0.0, "hops": 0.0, "tilt": 0.035, "yaw": 0.050, "flex": 0.0, "nod": 0.045},
 	# L'amble de l'ours : les deux pattes d'un même côté presque ensemble, le corps qui roule.
-	"amble": {"beats": [0.16, 0.66, 0.0, 0.5], "duty": 0.52, "lift": 0.18, "reach": 0.92, "stride": [1.25, 1.75],
+	"amble": {"beats": [0.16, 0.66, 0.0, 0.5], "duty": 0.52, "lift": 0.18, "swing": 0.50, "reach": 0.92, "stride": [1.25, 1.75],
 			"rise": 0.022, "beat": 2.0, "hop": 0.0, "hops": 0.0, "tilt": 0.075, "yaw": 0.085, "flex": 0.0, "nod": 0.060},
-	"trot": {"beats": [0.0, 0.5, 0.5, 0.0], "duty": 0.44, "lift": 0.26, "reach": 0.95, "stride": [1.25, 1.75],
+	"trot": {"beats": [0.0, 0.5, 0.5, 0.0], "duty": 0.44, "lift": 0.26, "swing": 0.50, "reach": 0.95, "stride": [1.25, 1.75],
 			"rise": -0.040, "beat": 2.0, "hop": 0.0, "hops": 0.0, "tilt": 0.016, "yaw": 0.035, "flex": 0.0, "nod": 0.012},
 	# Le galop du cheval et du cerf : un seul temps en l'air, les pattes ramassées sous le corps.
-	"gallop": {"beats": [0.52, 0.64, 0.0, 0.13], "duty": 0.27, "lift": 0.42, "reach": 0.90, "stride": [2.2, 1.0],
+	"gallop": {"beats": [0.52, 0.64, 0.0, 0.13], "duty": 0.27, "lift": 0.42, "swing": 1.0, "reach": 0.90, "stride": [2.2, 1.0],
 			"rise": -0.080, "beat": 1.0, "hop": 0.030, "hops": 0.0, "tilt": 0.0, "yaw": 0.0, "flex": 1.0, "nod": 0.0},
 	# Celui des chasseurs : en l'air deux fois, ramassé puis étendu, le dos travaille.
-	"dash": {"beats": [0.60, 0.50, 0.0, 0.10], "duty": 0.24, "lift": 0.40, "reach": 0.95, "stride": [2.2, 1.0],
+	"dash": {"beats": [0.60, 0.50, 0.0, 0.10], "duty": 0.24, "lift": 0.40, "swing": 1.0, "reach": 0.95, "stride": [2.2, 1.0],
 			"rise": -0.070, "beat": 1.0, "hop": 0.0, "hops": 0.045, "tilt": 0.0, "yaw": 0.0, "flex": 1.0, "nod": 0.0},
-	"bound": {"beats": [0.48, 0.57, 0.0, 0.03], "duty": 0.27, "lift": 0.60, "reach": 1.15, "stride": [2.2, 1.70],
+	"bound": {"beats": [0.48, 0.57, 0.0, 0.03], "duty": 0.27, "lift": 0.60, "swing": 1.0, "reach": 1.15, "stride": [2.2, 1.70],
 			"rise": -0.16, "beat": 1.0, "hop": 0.20, "hops": 0.0, "tilt": 0.0, "yaw": 0.0, "flex": 1.0, "nod": 0.0},
 }
 ## Rang de chaque allure dans les ports de tête, de queue et d'oreilles : [arrêt, pas, trot, galop].

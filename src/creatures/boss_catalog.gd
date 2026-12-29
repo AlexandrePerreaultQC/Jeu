@@ -277,7 +277,7 @@ const MOVES := {
 			"radius": 1.8, "width": 1.2, "wave": 0.14, "beat": 0.6, "rises": "bramble", "windup": 1.3,
 			"recover": 1.3, "cooldown": 12.0, "near": 0.0, "far": 25.0, "cause": "troll_roots"},
 	# --- Troll des épaves : son ancre, la mer et son filet --------------------
-	"wreck_anchor": {"gesture": "hurl", "shape": "line", "at": "self", "length": 15.0, "width": 2.4,
+	"wreck_anchor": {"gesture": "cast", "shape": "line", "at": "self", "length": 15.0, "width": 2.4,
 			"windup": 1.1, "recover": 1.4, "cooldown": 7.0, "near": 3.0, "far": 15.0, "cause": "wreck_anchor",
 			"sight": true},
 	"wreck_tide": {"gesture": "stomp", "shape": "flood", "at": "flood", "radius": 20.0, "hole": 2.6,
@@ -301,7 +301,7 @@ const MOVES := {
 	"bell_rose": {"gesture": "call", "shape": "circle", "at": "stars", "count": 6, "offset": 6.0,
 			"radius": 1.8, "width": 1.2, "wave": 0.14, "beat": 0.6, "windup": 1.3, "recover": 1.3,
 			"cooldown": 12.0, "near": 0.0, "far": 25.0, "cause": "stained_light"},
-	"bell_wax": {"gesture": "hurl", "shape": "circle", "at": "scatter", "radius": 2.1, "count": 7,
+	"bell_wax": {"gesture": "shed", "shape": "circle", "at": "scatter", "radius": 2.1, "count": 7,
 			"wave": 0.14, "linger": 3.0, "falls": "fire", "windup": 1.4, "recover": 1.2, "cooldown": 11.0,
 			"near": 0.0, "far": 40.0, "cause": "bell_wax"},
 	"bell_rays": {"gesture": "burst", "shape": "line", "at": "fan", "count": 5, "spread": 36.0,

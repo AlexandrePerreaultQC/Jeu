@@ -13,7 +13,8 @@ extends SceneTree
 ## scene=portraits : les animaux immobiles, en grand, de profil, de trois quarts avant et arrière.
 ## scene=cavalier : un cavalier sur sa monture, à l'arrêt, au pas, au trot, au galop
 ##     (--armes=horse,film : plus une image par trentième de seconde, pour un clip).
-## scene=boss : les mini-boss (repos, marche, une attaque, coup reçu, mort).
+## scene=boss : les mini-boss (repos, marche, une attaque, coup reçu, mort) ;
+##     --armes=troll:moss_log,troll_epaves:wreck_tide : celles-là seulement, une ligne par attaque.
 ## scene=film : une image par trentième de seconde de tout l'enchaînement, pour en faire un clip.
 
 const FighterView := preload("res://src/view/fighter_view.gd")
@@ -27,6 +28,7 @@ const BOSSES := {"troll": "troll_slam", "sorcerer": "menhir_crush", "sorcerer_ra
 		"knight_thorns": "thorn_whip", "knight_swords": "nine_wheel", "magma_golem": "magma_fist"}
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const Folk := preload("res://src/creatures/folk.gd")
+const FolkLooks := preload("res://src/view/folk_looks.gd")
 const GOBLINS := ["goblin", "goblin_archer", "goblin_chief"]
 const Rules := preload("res://src/game/rules.gd")
 
@@ -400,7 +402,7 @@ func _person(kind: String, breed: int) -> FighterView:
 	var stats: Dictionary = Catalog.KINDS[kind]
 	var view: FighterView = CreaturesView.make(kind)
 	_view.add_child(view)
-	view.setup({"id": 1, "kind": kind, "breed": breed, "weapon": stats.get("archer", stats.get("weapon", "fists")),
+	view.setup({"id": 1, "kind": kind, "breed": breed, "weapon": FolkLooks.arms(kind, breed)[0],
 			"armor": stats.get("armor", 0), "shield": stats.get("shield", 0)})
 	view.set_process(false)
 	_play(view, 0.3)
@@ -529,19 +531,23 @@ func _cavalier(asked: Array, file: String) -> void:
 
 
 ## Les mini-boss : repos, marche, leur attaque (élan, tenue, impact, suite), coup reçu, mort.
-func _boss(_asked: Array, file: String) -> void:
+func _boss(asked: Array, file: String) -> void:
+	var rows: Array = asked.filter(func(a: String) -> bool: return ":" in a).map(func(a: String) -> Array: return Array(a.split(":")))
+	if rows.is_empty():
+		for kind: String in BOSSES:
+			rows.append([kind, BOSSES[kind]])
 	var acts: Array = [["", 0.5], ["", 1.6], ["walk", 0.8], ["", 0.15], ["", 0.15], ["", 0.15], ["warn", 0.35], ["", 0.4],
 			["hit", 0.0], ["", 0.15], ["", 0.5], ["hurt", 0.08], ["death", 0.35], ["", 0.5], ["", 2.0]]
-	var sheet := Image.create(_tile.x * acts.size(), _tile.y * BOSSES.size(), false, Image.FORMAT_RGB8)
-	var r := 0
-	for kind: String in BOSSES:
+	var sheet := Image.create(_tile.x * acts.size(), _tile.y * rows.size(), false, Image.FORMAT_RGB8)
+	for r in rows.size():
+		var kind: String = rows[r][0]
 		var boss := BossView.new()
 		_view.add_child(boss)
 		boss.setup({"id": 3, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0, "health": 1.0})
 		boss.set_process(false)
 		_camera.size = float(Catalog.KINDS[kind].tall) * 1.45
 		_look(Vector3(0, float(Catalog.KINDS[kind].tall) * 0.42, 0), _camera.size * 0.2)
-		var windup: float = BossMoves.MOVES[BOSSES[kind]].windup
+		var windup: float = BossMoves.MOVES[rows[r][1]].windup
 		var pace := 0.0
 		var at := Vector3.ZERO
 		for c in acts.size():
@@ -551,7 +557,7 @@ func _boss(_asked: Array, file: String) -> void:
 					pace = float(Catalog.KINDS[kind].pace) * Rules.WALK_SPEED
 				"warn":
 					pace = 0.0
-					boss.play_warn(BOSSES[kind], [], windup)
+					boss.play_warn(rows[r][1], [], windup)
 				"hit":
 					seconds = windup - 0.75
 				"hurt":
@@ -566,7 +572,6 @@ func _boss(_asked: Array, file: String) -> void:
 				boss._process(STEP)
 			_look(boss.position + Vector3(0, float(Catalog.KINDS[kind].tall) * 0.42, 0), _camera.size * 0.2)
 			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, _tile), Vector2i(c, r) * _tile)
-		r += 1
 		boss.free()
 	sheet.save_png(_out.path_join(file))
 	_camera.size = 2.6

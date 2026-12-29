@@ -23,11 +23,13 @@ const BREEDS := {
 	"brood_spider": [{"model": "mere_oeufs"}, {"model": "mere_voilee"}, {"model": "mere_champignons"}],
 	"pony": [{"model": "poney_colporteur"}, {"model": "poney_mine"}],
 	"horse": [{"model": "cheval_labours"}, {"model": "cheval_raid"}],
+	"courser": [{"model": "coursier_jarl"}, {"model": "coursier_cimes"}],
+	"warhorse": [{"model": "destrier_braise"}, {"model": "destrier_parade"}],
 }
 ## Deux races d'une même bête ne vivent jamais côte à côte : les bandes à moins de tant de fois
 ## leur laisse (« leash » du catalogue) l'une de l'autre sont de la même race. 0 : les bandes se
 ## mêlent, seule une même bande garde sa race. Sans entrée : MIX.
-const APART := {"bear": 1.2, "pony": 0.0, "horse": 0.0}
+const APART := {"bear": 1.2, "pony": 0.0, "horse": 0.0, "courser": 0.0, "warhorse": 0.0}
 const MIX := 2.3
 
 
@@ -40,6 +42,14 @@ static func of(kind: String) -> Array:
 static func entry(kind: String, breed: int) -> Dictionary:
 	var all := of(kind)
 	return {} if all.is_empty() else all[breed if breed >= 0 and breed < all.size() else 0]
+
+
+## La bête dont ce modèle est une race ; "" sinon.
+static func kind_of(model: String) -> String:
+	for kind: String in BREEDS:
+		if (BREEDS[kind] as Array).any(func(breed: Dictionary) -> bool: return breed.model == model):
+			return kind
+	return ""
 
 
 ## Donne sa race à chaque bête d'une partie. homes : boss présents -> place de leur repaire.

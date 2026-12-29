@@ -37,6 +37,7 @@ const CLIMB_SLACK := 0.1       ## sur les marches, un point n'est atteint que de
 const CLIMB_JOIN := 2.0        ## à cette distance d'un escalier, on le vise précisément
 const PATH_REFRESH := 4.0     ## la cible a bougé d'autant : nouveau chemin
 const POST_SLACK := 0.5        ## à cette distance de sa place, il y est
+const WORK_SLACK := 0.05       ## à son poste (enclume, canne à pêche), il va jusqu'au bout : ses outils touchent l'ouvrage
 const SCARE_SECONDS := 1.5     ## un coup reçu près de lui l'effraie s'il date d'aussi peu
 const TRAVEL_RETRY := 4.0      ## sans chemin vers sa place, il réessaie après ce temps
 const STUCK_TIME := 4.0        ## moins de STUCK_DIST en ce temps avec un chemin : coincé
@@ -661,6 +662,8 @@ func steer(c: Creature, dt: float) -> void:
 		else:
 			_set_path(c, PackedVector2Array([way.get("step", way.get("to"))]))
 	var slack := maxf(pace * 0.6, 0.3) if c.climb_goal == Vector3.INF else CLIMB_SLACK
+	if c.roam_now == 0.0 and c.path_at == c.path.size() - 1 and c.path[-1] == c.home:
+		slack = WORK_SLACK
 	while c.path_at < c.path.size() and (pos.distance_to(c.path[c.path_at]) <= slack
 			or _sim.ground.obstacles.hides(pos, c.path[c.path_at], c.girth)):
 		c.path_at += 1

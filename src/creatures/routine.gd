@@ -211,9 +211,9 @@ func _keep_time(sim: RefCounted, c: Creature) -> void:
 		var spot: Dictionary = c.day[place]
 		c.home = spot.at
 		c.roam_now = spot.roam
-		c.lie(false)
 		c.path = PackedVector2Array()
-		c.rest_until = 0.0
+		c.rest_until = sim.time + Catalog.GET_UP if c.asleep else 0.0
+		c.lie(false)
 	# Endormi par la distance : posé à sa place si personne ne peut le voir faire.
 	if c.span_ticks != 0 or c.duty != "" or c.asleep:
 		return

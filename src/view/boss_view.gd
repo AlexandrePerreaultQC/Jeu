@@ -20,6 +20,7 @@ const BossPosture := preload("res://src/view/boss_posture.gd")
 const BossFlex := preload("res://src/view/boss_flex.gd")
 const Footing := preload("res://src/view/footing.gd")
 const BodyLights := preload("res://src/view/body_lights.gd")
+const Tether := preload("res://src/view/tether.gd")
 
 ## model : nom de son image et début du nom de ses pièces (tools/concepts/ia) ; size : facteur de
 ## taille ; arm : [écart à l'axe, hauteur de l'épaule] ; hip : [écart, hauteur] ; held : son arme ;
@@ -92,6 +93,7 @@ const BENT := 1.4            ## m : marge d'affichage, son buste plié sort de s
 const LIGHT_FADE := 40.0     ## au-delà, ses lumières s'éteignent (m)
 const DUST_EVERY := 1.6      ## en chargeant, un nuage de poussière tous les tant de mètres
 const HEAVY := 1.9           ## à cette taille, ses chocs soulèvent toute la terre qu'ils peuvent (dust.gd)
+const SIGHT := 1.0           ## m : un rocher plus haut que cela arrête son arme lancée (comme CHEST de boss_moves.gd)
 const BAR_PIXEL := 0.008
 
 var delay := 0.15
@@ -121,7 +123,9 @@ var _from: Dictionary = Gestures.REST ## pose au départ du geste
 var _loose := 1.0            ## part de la marche dans ses bras, 0 pendant un geste
 var _held: MeshInstance3D    ## l'arme au poing, s'il en a une
 var _reach := 0.0            ## de sa poignée à son bout (m, taille 1)
+var _tail := 0.0             ## … et à l'autre bout, derrière son poing
 var _thick := 0.0            ## et ce que ce bout a sous son axe, posé au sol
+var _tether := Tether.new()  ## … quand il la lance au bout d'une corde
 var _prop: MeshInstance3D    ## ce qu'un geste lui met dans les mains
 var _load := Transform3D.IDENTITY ## … tourné et mis à sa taille
 var _bulk := 0.0             ## … sa demi-largeur (m, taille 1)
@@ -213,12 +217,27 @@ func play_warn(move: String, zones: Array, seconds: float) -> void:
 	_path.expect(Moves.MOVES[move].get("effect", ""), seconds, zones[0].pos if not zones.is_empty() else Vector3.INF, _gesture)
 	_marks.show_zones(move, zones, seconds)
 	_winded.stop()
-	if Gestures.GESTURES.get(_gesture, {}).get("throws", false): # il soulève ce qu'il va lancer
+	var how: Dictionary = Gestures.GESTURES.get(_gesture, {})
+	if how.has("flies") and _held != null and not zones.is_empty() and is_inside_tree(): # il lance son arme au bout de la zone
+		var zone: Dictionary = zones[0]
+		var way := Vector3(zone.dir.x, 0, zone.dir.y)
+		var far := float(zone.length)
+		if Moves.MOVES[move].get("sight", false): # un rocher en protège : elle s'y arrête
+			far = _clear(zone.pos, way, far)
+		_tether.cast(how.flies, _windup, _path.at, zone.pos + way * far, float(_shape.size), _reach, _tail, _thick)
+	if how.get("throws", false): # il soulève ce qu'il va lancer
 		var load := ZoneThings.held(Moves.MOVES[move])
 		_prop.mesh = load.mesh
 		_prop.material_override = load.paint
 		_load = load.at
 		_bulk = _load.basis.get_scale().x * load.mesh.get_aabb().size.x * 0.5
+
+
+## Jusqu'où va ce qui part de « from » vers « way », au plus « far » : un rocher ou la paroi l'arrête (m).
+func _clear(from: Vector3, way: Vector3, far: float) -> float:
+	var eye := from + Vector3.UP * SIGHT
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + way * far, Footing.FLOORS))
+	return far if hit.is_empty() else minf(far, maxf(eye.distance_to(hit.position), _reach * float(_shape.size)))
 
 
 ## Il reprend son souffle, « seconds » durant ; spent : à bout.
@@ -249,6 +268,7 @@ func telling() -> bool:
 
 func _process(delta: float) -> void:
 	_lights.update(delta)
+	_tether.advance(delta, dying)
 	var gone := _advance_path(delta)
 	var turn := angle_difference(_last_turn, rotation.y) / delta if delta > 0.0 else 0.0
 	_last_turn = rotation.y
@@ -412,6 +432,8 @@ func _show() -> void:
 	if _held != null:
 		_grip(_hands[0].transform * HAND, float(_pose.wrist) + float(_pose.elbow_r) * GRIP)
 		_lay_aside()
+		if is_inside_tree():
+			_held.global_transform = _tether.carry(_held.global_transform)
 	if _prop.visible: # entre ses paumes
 		var middle := (_arms[0].transform * _hands[0].transform * HAND + _arms[1].transform * _hands[1].transform * HAND) * 0.5
 		var out := (middle - Vector3(0, _shape.arm[1], 0)).normalized()
@@ -515,8 +537,10 @@ func _build() -> void:
 		_held.position = HAND
 		var box := _held.mesh.get_aabb()
 		_reach = -box.position.z
+		_tail = box.end.z
 		_thick = minf(box.size.x, box.size.y) * 0.3
 		_arms[0].add_child(_held)
+	add_child(_tether)
 	_lights.start(_shape.get("open", false), LIGHT_FADE)
 	for lamp: Dictionary in _shape.get("lights", []):
 		var bearers: Array = {"hands": _hands, "held": [_held], "head": [_crown]}.get(lamp.get("on", ""), [_chest])
