@@ -207,6 +207,12 @@ est une entrée de `THINGS`, dans `view/zone_things.gd`.
 
 Le seigneur du château, l'idole d'obsidienne et les trois dragons en ont au moins 20 aussi.
 
+**Force** (`creatures/boss_strength.gd`) : pour tous, +35 % de vie, +12 % de vitesse et des
+délais plus courts. La force suit le mode choisi (solo, duo, 3…), pas le nombre de ceux qui
+l'affrontent : le seul survivant d'une équipe de quatre trouve un boss taillé pour quatre.
+Chaque place d'équipe de plus ajoute 60 % de vie effective (sa barre descend moins vite), des
+attaques plus rapprochées, +8 % de dégâts et plus de cibles visées, jusqu'à six.
+
 **Formes** : en plus du rond, de l'arc, de la ligne et de l'anneau, des anneaux emboîtés, des
 couronnes, des encerclements, des murs en travers, des couloirs, des damiers et des spirales
 (`boss_moves.zones_for`). Une attaque peut porter en **vagues** (`wave`, secondes entre deux

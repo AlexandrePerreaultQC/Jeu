@@ -22,6 +22,7 @@ const Tracks := preload("res://src/game/tracks.gd")
 const Crown := preload("res://src/game/crown.gd")
 const Pings := preload("res://src/game/pings.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
+const BossStrength := preload("res://src/creatures/boss_strength.gd")
 const Stats := preload("res://src/game/stats.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Revival := preload("res://src/game/revival.gd")
@@ -1538,6 +1539,8 @@ func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
 		if ward < 1.0:
 			damage *= ward
 			events.append({"t": "warded", "id": by, "target": target.id})
+		if target.stats.get("boss", false): # en équipe, chaque coup compte moins
+			damage *= BossStrength.toughness(target)
 	_hits.append({"to": target, "by": by, "damage": damage, "cause": cause, "from": from,
 			"head": head, "tech": technique})
 

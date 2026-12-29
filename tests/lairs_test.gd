@@ -4,6 +4,7 @@ extends SceneTree
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const IslandData := preload("res://src/world/island_data.gd")
+const BossStrength := preload("res://src/creatures/boss_strength.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
@@ -60,6 +61,7 @@ func _run() -> void:
 	_test_life_drain()
 	_test_linger_sight()
 	_test_wake()
+	_test_strength()
 	_test_outside(40.0)
 	_test_outside(62.0)
 	_test_no_blind_spot()
@@ -213,6 +215,25 @@ func _test_archers_wait() -> void:
 	raid._arrived = sim.time - LairRaid.RALLY_SECONDS - 1.0
 	_check(raid.quarry(sim, f) == null, "les bots visent un boss absent")
 	_check(raid._ready_for(sim, f) == boss, "les bots n'avancent pas sur le repaire")
+
+
+## En solo, le boss est déjà renforcé ; la taille d'équipe du mode le renforce bien davantage,
+## même face au dernier survivant.
+func _test_strength() -> void:
+	var boss := _arena("troll")
+	var sim := _server.sim
+	_check(float(boss.stats.hp) > float(Catalog.KINDS.troll.hp) * 1.2
+			and float(boss.stats.pace) > float(Catalog.KINDS.troll.pace), "troll pas renforcé")
+	_put(sim.fighters[0], boss, 4.0)
+	sim.team_size = 1
+	_run_for(0.2)
+	var alone := BossStrength.toughness(boss)
+	_check(alone == 1.0, "solo : %d adversaires" % BossStrength.size(boss))
+	sim.team_size = 4
+	_run_for(0.2)
+	_check(BossStrength.size(boss) == 4 and BossStrength.toughness(boss) < alone * 0.5
+			and BossStrength.haste(boss) < BossStrength.COOLDOWN and BossStrength.fury(boss) > 1.0,
+			"équipe de quatre : pas plus fort, seul devant lui")
 
 
 ## Chaque boss a au moins dix attaques qui blessent et qu'il lance de lui-même, et toute
