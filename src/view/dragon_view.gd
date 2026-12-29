@@ -118,7 +118,7 @@ func setup(info: Dictionary) -> void:
 	if not _aloft:
 		_stood = position.y
 	_motion.start(float(info.get("id", 0)), _turn, _aloft)
-	if _aloft: # il paraît dans le ciel
+	if _aloft and float(info.get("health", 1.0)) >= 1.0: # il paraît dans le ciel ; blessé, c'est un simple envol
 		say("cry")
 	apply(info)
 	_show()

@@ -219,8 +219,8 @@ static func zones_for(sim: RefCounted, c: RefCounted, move: Dictionary, target: 
 				centres.append(_floor(sim, p))
 		"target":
 			centres.append(target.pos)
-			if move.get("effect", "") == "leap":
-				centres[0] = _floor(sim, leaps_at(c, aim))
+			if move.get("effect", "") == "leap" and c.stats.get("penned", false):
+				centres[0] = _floor(sim, leaps_at(c, aim)) # les autres bondissent jusqu'à elle, même perchée
 			for f: RefCounted in sim.fighters_near(target.pos, float(c.stats.pursuit)):
 				if centres.size() >= count:
 					break

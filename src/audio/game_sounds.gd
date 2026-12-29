@@ -38,6 +38,7 @@ var _interrupted := false
 var _live := true   ## la partie avance : sinon plus un pas, plus une bête
 var _later: Array[Dictionary] = [] ## attaques annoncées : {at, sound, id}
 var _voice := 0.0   ## heure où le dragon aura fini de crier
+var _said := ""     ## ce qu'il crie
 var _time := -1.0   ## heure du dernier instantané
 var _stale := 0.0   ## secondes sans instantané nouveau
 
@@ -235,11 +236,15 @@ func _on_warned(id: int, move: String, _zones: Array, seconds: float) -> void:
 		_shout(info.kind, found.shout, info.pos)
 
 
-## Un dragon crie (DRAGON_VOICES). Il ne rugit pas par-dessus ce qu'il est en train de dire.
+## Un dragon crie (DRAGON_VOICES), une chose à la fois : il ne rugit pas par-dessus ce qu'il est en train de dire, et un
+## mot coupe son rugissement.
 func _shout(kind: String, what: String, pos: Vector3) -> void:
 	var sound: String = Catalog.DRAGON_VOICES.get(kind, {}).get(what, [""])[0]
 	if sound == "" or (what == "roar" and _clock < _voice):
 		return
+	if _clock < _voice and _said != sound:
+		_sounds.hush(_said)
+	_said = sound
 	_voice = _clock + float(Catalog.SOUNDS[sound].len)
 	if float(Catalog.SOUNDS[sound].range) <= 0.0:
 		_sounds.play_own(sound)

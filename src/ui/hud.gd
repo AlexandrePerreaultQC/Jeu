@@ -416,7 +416,7 @@ func _build_game() -> void:
 	_anchor(_banner, Vector2(0.5, 0), Vector2(0, BANNER_TOP))
 	_pickup_label = _announcement(22, Vector2(0, 92))
 	_mount_label = _announcement(22, Vector2(0, 144))
-	_said_label = _announcement(24, Vector2(0, 196))
+	_said_label = _announcement(24, Vector2(0, 258)) # sous le panneau de soin
 
 	_trade_panel = _floating(Vector2(0, 205))
 	_trade_panel.add_theme_stylebox_override("panel",
@@ -1279,6 +1279,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_ritual.visible = not spectating
 	_ritual.show_state(me, _client.rituals, p, Rules.MODES[_client.mode].team_size > 1,
 			_client.allies.values().any(func(a: Dictionary) -> bool: return not a.alive))
+	_said_time = maxf(_said_time - delta, 0.0)
 	if spectating: # plus rien à moi à afficher
 		_wanted_label.visible = false
 		_spectate.show_watch(_client.watch, _who(_client.watch.id), can_choose)
@@ -1293,7 +1294,6 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_call_time = maxf(_call_time - delta, 0.0)
 	_call_label.visible = _call_time > 0.0
 	_call_label.modulate.a = clampf(_call_time * 3.0, 0.0, 1.0)
-	_said_time = maxf(_said_time - delta, 0.0)
 	_said_label.visible = _said_time > 0.0
 	_said_label.modulate.a = clampf(_said_time * 3.0, 0.0, 1.0)
 	_update_mount(me, p, delta)

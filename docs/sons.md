@@ -44,7 +44,7 @@ page des cris de Skyrim (https://thuum.org/learn/practice/shouts.php, lue le 29 
 
 | Dragon | Il s'éveille (`cry`) | Ses souffles (`word`) | Sa plus grande attaque (`might`) |
 | --- | --- | --- | --- |
-| Vieux Roi des glaces (`frost_…`), rauque et usé | « Vhoraskan » : l'hiver se souvient | « Ivernor » : gèle | « Harvandôr » : à genoux |
+| Vieux Roi des glaces (`frost_…`), rauque et usé | « Vhoraskan » : l'hiver se souvient | « Ivernor » : gèle | « Krandevôr » : à genoux |
 | Dragon des aurores (`aurora_…`), chante à deux voix | « Élounaï » : que le ciel s'allume | « Loumaïné » : lumière, viens | « Nouïvalé » : que la nuit tombe |
 | Dormeur sous la colline (`hill_…`), une voix de roche | « Mougrondan » : qui m'a réveillé ? | « Gravandour » : deviens pierre | « Tombargon » : dors sous la colline |
 
@@ -52,11 +52,14 @@ page des cris de Skyrim (https://thuum.org/learn/practice/shouts.php, lue le 29 
 - Il crie dès l'annonce de l'attaque (`"shout"` dans `MOVE_SOUNDS`) : qui connaît le mot sait ce
   qui vient. Donner un mot à une attaque : y ajouter `"shout": "word"` ; l'essai « dragon » vérifie
   qu'il a le temps de le dire et que ceux qu'elle vise l'entendent.
-- Rugissements (`roar`, pendant le combat et en quittant le sol), blessure et mort sont sans mots.
+- Rugissements (`roar`, pendant le combat et en quittant le sol), blessure et mort sont sans mots. Il crie une chose à la
+  fois : un mot coupe son rugissement (`_shout` dans `game_sounds.gd`).
 - Fabrication : `tools/sounds/dragon_tongue.py` (`build_sounds.py --only=dragons`, moins d'une minute). De
   vrais cris d'homme ralentis et un chameau donnent la gorge ; le code y redessine, son par
   son, les résonances d'une gueule de géant. Un mot s'écrit comme il se dit (`"v:.14 ô:.55 r:.30…"` :
   son, durée, force). Nouveau mot : une entrée dans `WORDS`, une dans `SOUNDS` et une dans `DRAGON_VOICES`.
+  Le chercher d'abord en ligne : « Harvandôr », le premier choix du Vieux Roi, ressemblait trop à l'Arvandor de Donjons et
+  Dragons.
 - Leur gueule s'ouvre et se referme avec chaque son : `src/audio/dragon_lips.gd`, fabriqué avec les voix, que
   suit `SHOUT` (`src/view/dragon_motion.gd`).
 - Pas encore écouté par un humain. Un logiciel de reconnaissance (anglais, donc sans r roulé ni

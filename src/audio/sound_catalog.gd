@@ -14,6 +14,7 @@ const VoiceRules := preload("res://src/dialogue/voice_rules.gd")
 const VOICES := 24   ## lecteurs 3D, réutilisés
 const UI_VOICES := 6 ## lecteurs sans position (boutons, annonces, ce qui m'arrive)
 const FULL_WITHIN := 0.2 ## plein volume (jamais plus) jusqu'à cette part de la portée
+const HUSH := {"seconds": 0.12, "volume": -50.0} ## un son qu'on fait taire s'efface en « seconds », jusqu'à « volume » (dB)
 
 ## Ce qu'on entend d'un dragon sans son enregistrement : un grondement.
 const DRAGON_THROAT := [
@@ -660,7 +661,7 @@ const ANIMAL_SOUNDS := {
 ## le combat et en quittant le sol. Sa douleur et sa mort : ANIMAL_SOUNDS.
 const DRAGON_VOICES := {
 	"mist_dragon": {"cry": ["frost_cry", "Vhoraskan"], "word": ["frost_word", "Ivernor"],
-			"might": ["frost_might", "Harvandôr"], "roar": ["frost_roar", ""]},
+			"might": ["frost_might", "Krandevôr"], "roar": ["frost_roar", ""]},
 	"aurora_dragon": {"cry": ["aurora_cry", "Élounaï"], "word": ["aurora_word", "Loumaïné"],
 			"might": ["aurora_might", "Nouïvalé"], "roar": ["aurora_roar", ""]},
 	"hill_dragon": {"cry": ["hill_cry", "Mougrondan"], "word": ["hill_word", "Gravandour"],
