@@ -97,7 +97,7 @@ Ajouts du 2026-12-25 (fil de la finition) :
 - **Tutoriel de 2 minutes, facultatif** (fait, voir `entrainement.md`).
 - **Charabia des habitants, sous-titré** (fait, voir `paroles.md`).
 - **Journal des plantages et « Signaler un bogue »** (fait, voir `bogues.md`).
-- **Export Mac non signé** (préréglage « Mac » prêt, jamais essayé sur un Mac) : seulement aux sorties importantes. `godot --headless --path . --export-release Mac build/BattleRoyale-mac.zip`
+- **Export Mac non signé** (préréglages « Mac Apple » et « Mac Intel », jamais essayés sur un Mac) : seulement aux sorties importantes. `godot --headless --path . --export-release "Mac Apple" build/BattleRoyale-Mac-Apple.zip`
 - **Site de téléchargement** : version à regarder faite, rien en ligne sans l'accord d'Alexandre.
 - **Mise à jour automatique** : faite (`mise-a-jour.md`), par pack de données, le serveur sans couper ses parties (`serveur.md`). Allumée depuis la 0.2.1 ; à essayer sous un vrai Windows.
 - **Manette** : fait (`docs/manette.md`), détectée dès qu'on la branche. Restent : boutons au choix, vibrations.
