@@ -10,6 +10,16 @@ const CropMesh := preload("res://src/world/crop_mesh.gd")
 const CropPlan := preload("res://src/world/crop_plan.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
 const GroundStyle := preload("res://src/world/ground_style.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const BuildingPlan := preload("res://src/world/building_plan.gd")
+const TownMesh := preload("res://src/world/town_mesh.gd")
+## Les bâtiments d'aujourd'hui (« maison:hut ») : la taille où les propositions sont dessinées (longueur, murs, profondeur).
+const HOMES := {
+	"hut": Vector3(7.2, 2.8, 6.2), "house": Vector3(9.6, 3.8, 7.6), "house_two": Vector3(10.0, 6.1, 7.8), "manor": Vector3(12.0, 6.5, 9.6),
+	"tavern": Vector3(13.7, 4.3, 10.0), "farm_house": Vector3(10.0, 6.1, 7.8), "farm_barn": Vector3(13.0, 3.6, 7.2), "stable": Vector3(11.0, 3.4, 7.0),
+	"cabin": Vector3(5.8, 2.5, 5.4), "sawmill": Vector3(9.4, 3.2, 7.2), "ruin_tower": Vector3(9.0, 7.4, 9.0), "ruin_chapel": Vector3(9.0, 5.4, 13.0),
+	"wreck": Vector3(7.0, 5.6, 15.0), "hunter_camp": Vector3(8.0, 3.0, 8.0), "outpost": Vector3(8.0, 5.0, 8.0), "bandit_camp": Vector3(14.0, 6.0, 13.0),
+}
 const WOOD := Color(0.42, 0.29, 0.18)
 const TILE := Color(0.55, 0.24, 0.18)
 const STONE := Color(0.55, 0.55, 0.57)
@@ -20,6 +30,9 @@ const FLAME := Color(1.0, 0.55, 0.15)
 
 static func build(key: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
+	if key.begins_with("maison:"):
+		_home(key.trim_prefix("maison:"), mb, glow)
+		return
 	match key:
 		"puits": # island_view.gd (_well), bell_view.gd, village_flags.gd
 			mb.cone(id, Vector3(0, 0, 0), 1.2, 1.2, 0.9, 8, STONE)
@@ -52,6 +65,15 @@ static func build(key: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
 			mb.cone(id, Vector3(0.7, 0.3, 0), 0.19, 0.19, 0.8, 8, STONE)
 			mb.cone(id, Vector3(0.7, 1.05, 0), 0.20, 0.52, 0.35, 8, STONE.darkened(0.4))
 			glow.cone(id, Vector3(0.7, 1.38, 0), 0.38, 0.0, 0.9, 6, FLAME)
+
+
+static func _home(kind: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
+	var b := {"kind": kind, "size": HOMES[kind], "tint": 0.3, "rot": 0.0, "pos": Vector3.ZERO}
+	var detail := MeshBuilder.new()
+	var inner := MeshBuilder.new()
+	HomeMesh.build(mb, glow, Transform3D.IDENTITY, b, BuildingPlan.make(b), 0.3, detail, inner)
+	mb.append(detail)
+	mb.append(inner)
 
 
 ## Les formes déjà entières du jeu : « arbre:oak » (decor.gd), « campagne:birch » (countryside_view.gd), « buisson ». Rien d'autre : null.

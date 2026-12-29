@@ -1276,7 +1276,7 @@ class Place:
                     paints={m: PAINTS[m] for m in used},
                     ground=dict(i=[int(k) for k in self.i[moved]], h=num(self.h[moved]), road=num(self.road[moved]), inland=num(self.inland[moved])),
                     pieces=[[key, 0, 0, 0, 0, 0, 0, 1] for key in self.objects],
-                    lights=[[*num(l[:3]), l[3], float(l[4]), float(l[5])] for l in self.lights],
+                    lights=[[*num(l[:3]), l[3], *map(float, l[4:])] for l in self.lights],
                     halos=[[*num(h[:3]), h[3], float(h[4])] for h in self.halos],
                     pools=[[*num(p[:3]), p[3], float(p[4]), float(p[5]), *(num(p[6:7]) or under(p))] for p in self.pools],      # 7e valeur : dallage au-dessus du terrain
                     mirrors=[[*num(h[:3]), h[3], round(min(1.0, 0.42 * float(h[4])), 3)] for h in self.halos if self.mirror and h[1] > 0.3 and self.mirror(h[0], h[2])],

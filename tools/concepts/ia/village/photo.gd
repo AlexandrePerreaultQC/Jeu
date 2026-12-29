@@ -154,6 +154,7 @@ func _photo(shot: Dictionary) -> void:
 		node.visible = where == 1
 	for node in _meadow:
 		node.visible = where == 2 or where == 3 and not node.has_meta("herbes")
+	_mow(shot.get("creux", []))
 	if _field != null:
 		_field.set_shader_parameter("bare", 100.0 if where == 3 else -100.0)
 		_field.set_shader_parameter("soil", Vector3(1.30, 1.20, 1.02) if where == 3 else Vector3(0.86, 0.82, 0.77))
@@ -435,6 +436,35 @@ func _set_meadow() -> void:
 		if node.mesh.surface_get_material(0).resource_name == "herbe":
 			node.set_meta("herbes", true)
 		_meadow.append(node)
+
+
+## Retire du pré les brins qui pousseraient dans la maison photographiée ; creux : [x0, x1, z0, z1], ou rien.
+func _mow(hollow: Array) -> void:
+	for node in _meadow:
+		if not node.has_meta("herbes"):
+			continue
+		if not node.has_meta("entier"):
+			node.set_meta("entier", node.mesh)
+		var whole: Mesh = node.get_meta("entier")
+		if node.get_meta("creux", []) == hollow:
+			continue
+		node.set_meta("creux", hollow)
+		if hollow.is_empty():
+			node.mesh = whole
+			continue
+		var a := whole.surface_get_arrays(0)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var f: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var kept := PackedInt32Array()
+		for i in range(0, f.size(), 3):
+			var p := v[f[i]]
+			if p.x < hollow[0] or p.x > hollow[1] or p.z < hollow[2] or p.z > hollow[3]:
+				kept.append_array([f[i], f[i + 1], f[i + 2]])
+		a[Mesh.ARRAY_INDEX] = kept
+		var mown := ArrayMesh.new()
+		mown.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		mown.surface_set_material(0, whole.surface_get_material(0))
+		node.mesh = mown
 
 
 func _ground(into: Array[Node3D], skin: Material, wide: float) -> void:

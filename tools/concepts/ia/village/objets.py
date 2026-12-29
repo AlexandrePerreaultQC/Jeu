@@ -932,8 +932,9 @@ def bouclier_rond(b, at, normale, r, rng, teinte_a=GARANCE, teinte_b=SUIE, cercl
 
 # --- Le bois de charpente -----------------------------------------------------------------------------------------------------------
 
-def bardeaux(b, faite, egout, rangs, mat='chene', tint=FUME, rng=None, large=0.16, epais=0.016, recouvre=1.45, forme='droit', irregulier=0.5, spread=0.11, hue=0.010, mousse=0.0):
-    """Un pan de toit en bardeaux, lauzes ou ardoises. faite, egout : deux points chacun, de gauche à droite vus de dehors."""
+def bardeaux(b, faite, egout, rangs, mat='chene', tint=FUME, rng=None, large=0.16, epais=0.016, recouvre=1.45, forme='droit', irregulier=0.5, spread=0.11, hue=0.010, mousse=0.0, vert=(0.74, 0.86, 0.50), dessin=None):
+    """Un pan de toit en bardeaux, lauzes ou ardoises. faite, egout : deux points chacun, de gauche à droite vus de dehors.
+    dessin(le long, montée, teinte) : un motif de couleurs, en mètres depuis le milieu de l'égout."""
     rng = rng or np.random.default_rng(5)
     f0, f1, e0, e1 = (np.asarray(p, float) for p in (*faite, *egout))
     N = unit(np.cross(e1 - e0, (f0 + f1 - e0 - e1) / 2))
@@ -972,9 +973,11 @@ def bardeaux(b, faite, egout, rangs, mat='chene', tint=FUME, rng=None, large=0.1
             wide = (u1 - u0) * W
             uv = np.array([(sy * pente, ux * W) for ux, sy in q] + [(s1 * pente, u1 * W), (s1 * pente, u0 * W)] + [(sy * pente - 0.02, ux * W) for ux, sy in q]) / np.asarray(TILE[mat]) + o
             c = tints(rng, tint, spread, hue)
+            if dessin:
+                c = np.asarray(dessin(((u0 + u1) * 0.5 - 0.5) * W, s0 * pente, c))
             if mousse:
                 g = verdure((u0 + u1) * 0.5 * W, s0 * pente)
-                c = c * ((1 - g) + g * np.array((0.74, 0.86, 0.50)))
+                c = c * ((1 - g) + g * np.asarray(vert))
             col = np.repeat([c], 2 * k + 2, 0)
             col[k:k + 2] *= 0.72
             col[k + 2:] *= 0.55
