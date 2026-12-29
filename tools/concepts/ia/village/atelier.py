@@ -1032,9 +1032,11 @@ def signe_sur(bag, fam, nom, P, tint=1.0):
     return grid(bag, 'signe%d' % fam, P, np.stack(np.meshgrid(u, v, indexing='ij'), -1), np.broadcast_to(teinte(tint), P.shape), n)
 
 
-def sculpture(bag, nom, mat, at, avant=X, haut=Y, long=0.14, tint=FUME, triangles=900, miroir=False, taille=None):
-    """Une tête ou une bête de sculptures.py ; long : sa longueur le long de « avant » (ou taille : le nombre de fois sa taille de réserve) ; at : la nuque (ou les pattes)."""
+def sculpture(bag, nom, mat, at, avant=X, haut=Y, long=0.14, tint=FUME, triangles=900, miroir=False, taille=None, grain=1.0, creux=0.0):
+    """Une tête ou une bête de sculptures.py ; long : sa longueur le long de « avant » (ou taille : le nombre de fois sa taille de réserve) ; at : la nuque (ou les pattes).
+    creux : clarté minimale des creux (les lames minces sortent trop noires) ; grain : finesse du veinage."""
     v, t, n, c = sculptures.prendre(nom, triangles)
+    c = np.maximum(c, creux)
     size = taille or (long / (v[:, 0].max() - v[:, 0].min()) if nom != 'queue' else long / v[:, 1].max())
     f = unit(avant)
     u = unit(np.asarray(haut, float) - f * np.dot(haut, f))
@@ -1044,7 +1046,7 @@ def sculpture(bag, nom, mat, at, avant=X, haut=Y, long=0.14, tint=FUME, triangle
     p, nn = v[g] * size, n[g]
     big = np.abs(nn)
     ax = big.argmax(1)
-    uv = np.where((ax == 0)[:, None], p[:, (2, 1)], np.where((ax == 1)[:, None], p[:, (0, 2)], p[:, (0, 1)])) / np.asarray(TILE[mat]) + 0.21
+    uv = np.where((ax == 0)[:, None], p[:, (2, 1)], np.where((ax == 1)[:, None], p[:, (0, 2)], p[:, (0, 1)])) * grain / np.asarray(TILE[mat]) + 0.21
     b.add(mat, p, np.arange(len(p)).reshape(-1, 3), uv, np.clip(teinte(tint) * c[g][:, None], 0, 1), nn)
     return bag.merge(b, at, matrix=m @ (np.diag((1.0, 1, -1)) if miroir else np.eye(3)))
 

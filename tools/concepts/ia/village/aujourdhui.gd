@@ -35,9 +35,41 @@ const IRON := Color(0.30, 0.31, 0.34)
 const LAMP := Color(1.0, 0.82, 0.45)
 const FLAME := Color(1.0, 0.55, 0.15)
 
+## Les meubles d'aujourd'hui (home_mesh.gd, _furniture) : [sorte, coin bas, taille].
+const FURNITURE := {
+	"lit": [["bed", Vector3(-0.55, 0, 0), Vector3(1.1, 0.55, 2.1)]],
+	"table": [["bench", Vector3(-0.7, 0, -0.95), Vector3(1.4, 0.45, 0.35)], ["table", Vector3(-0.7, 0, -0.45), Vector3(1.4, 0.75, 0.9)], ["bench", Vector3(-0.7, 0, 0.60), Vector3(1.4, 0.45, 0.35)]],
+	"etagere": [["shelf", Vector3(-0.9, 0, 0), Vector3(1.8, 1.9, 0.45)]],
+	"atre": [["hearth", Vector3(-0.75, 0, 0), Vector3(1.5, 1.3, 0.8)]],
+	"comptoir": [["counter", Vector3(-0.3, 0, -1.7), Vector3(0.6, 1.05, 3.4)]],
+	"estrade": [["stage", Vector3(-1.7, 0, 0), Vector3(3.4, 0.25, 1.4)]],
+	"salle_de_taverne": [["counter", Vector3(-2.9, 0, 0.1), Vector3(0.6, 1.05, 3.4)], ["stage", Vector3(-1.0, 0, -0.2), Vector3(3.4, 0.25, 1.4)]],
+	"autel": [["altar", Vector3(-1.0, 0, 0), Vector3(2.0, 0.95, 0.8)], ["bench", Vector3(-0.9, 0, 1.9), Vector3(1.8, 0.45, 0.5)]],
+	"feu": [["campfire", Vector3(0.9, 0, 0.6), Vector3(1.1, 0.45, 1.1)], ["tent", Vector3(-2.6, 0, -1.4), Vector3(2.6, 0.9, 2.0)]],
+	"stalle": [["stall", Vector3(-1.36, 0, 0), Vector3(0.12, 1.4, 1.6)], ["stall", Vector3(1.24, 0, 0), Vector3(0.12, 1.4, 1.6)], ["hay", Vector3(-0.8, 0, 0), Vector3(1.6, 0.6, 0.8)],
+		["trough", Vector3(1.6, 0, 0), Vector3(0.5, 0.6, 1.6)]],
+}
+
+
+static func _furnish_like_today(items: Array, mb: MeshBuilder, glow: MeshBuilder) -> void:
+	for item: Array in items:
+		var box := AABB(item[1], item[2])
+		match item[0]:
+			"stage":
+				HomeMesh._stage(mb, glow, Transform3D.IDENTITY, box)
+			"tent":
+				var rng := RandomNumberGenerator.new()
+				rng.seed = 3
+				HomeMesh._tent(mb, Transform3D.IDENTITY, box, rng)
+			_:
+				HomeMesh._furniture(mb, glow, Transform3D.IDENTITY, {"kind": item[0], "box": box, "front": Vector3(0, 0, 1)}, {"hearth_side": 1}, 0.0)
+
 
 static func build(key: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
+	if FURNITURE.has(key):
+		_furnish_like_today(FURNITURE[key], mb, glow)
+		return
 	if key.begins_with("maison:"):
 		_home(key.trim_prefix("maison:"), mb, glow)
 		return

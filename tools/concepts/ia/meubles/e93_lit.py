@@ -14,13 +14,17 @@ def clan(e):
     m = piece_(e, 1, lampes=(-1.35,))
     CH, AC = np.asarray(FUME) * 1.12, (0.62, 0.64, 0.70)
     for sx in (-1, 1):
-        for z, h, k in ((0.075, 1.40, 0.40), (P_ - 0.06, 0.84, 0.30)):
+        for z, h, k in ((0.075, 1.34, 0.46), (P_ - 0.06, 0.78, 0.36)):
             poutre(b, 'chene', (sx * 0.495, 0, z), (sx * 0.495, h, z), 0.115, 0.115, Z, tints(rng, CH, 0.05), 0.014, rng)
-            for y in (0.20, h - 0.10):
-                bande(b, 'forge', [(sx * 0.495 + 0.060 * i, y, z + 0.060 * j) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))], (sx, 0, 0), 0.035, 0.005, AC) if False else None
-            av = unit((sx * 0.30, 0.10, 1.0))
-            sculpture(b, 'dragon', 'chene', (sx * 0.495, h + 0.015, z - 0.01), av, UP, k, tints(rng, CH * 1.15, 0.03), 3200)
-            yeux(b, (sx * 0.495, h + 0.015, z - 0.01), av, UP, k, (0.98, 0.66, 0.24), 'laiton')
+            av = unit((sx * 0.22, 0.02, 1.0))
+            g = k / 0.46
+            col = np.array([(sx * 0.495, h - 0.02, z), (sx * 0.495, h + 0.07 * g, z - 0.012), (sx * 0.497, h + 0.14 * g, z + 0.012), (sx * 0.505, h + 0.185 * g, z + 0.06 * g)])
+            tube(b, 'chene', Ch.spline(col, 12), np.interp(np.linspace(0, 1, 12), (0, 0.33, 0.66, 1), (0.062, 0.050, 0.046, 0.050)) * (0.55 + 0.45 * g), 10, 12, 1.0, Z, CH * 1.1)
+            for q in range(3):                                                                                              # la crinière, en crans
+                c_ = col[0] + (0, 0.05 + 0.055 * q * g, -0.045 * g)
+                tube(b, 'chene', [c_, c_ + (0, 0.035 * g, -0.045 * g), c_ + (0, 0.075 * g, -0.05 * g)], (0.020 * g, 0.014 * g, 0.002), 6, tint=CH * 1.2)
+            sculpture(b, 'dragon', 'chene', (sx * 0.505, h + 0.185 * g, z + 0.055 * g), av, UP, k, tints(rng, CH * 1.15, 0.03), 3200)
+            yeux(b, (sx * 0.505, h + 0.185 * g, z + 0.055 * g), av, UP, k, (0.98, 0.66, 0.24), 'laiton')
         # les longs pans, tressés
         planche(b, 'chene', (sx * 0.505, 0.33, 0.10), (sx * 0.505, 0.33, P_ - 0.10), 0.27, 0.055, X * sx, tints(rng, CH * 0.95, 0.04), 0.012, rng)
         a, z = (0.535, 0.33, P_ - 0.13), (0.535, 0.33, 0.14)
@@ -37,17 +41,17 @@ def clan(e):
     signe(b, 1, 'betes', (0, 0.46, P_ - 0.034), Z, 0.27, UP, (0.80, 0.82, 0.90))
     rivets(b, [(sx * x, y, P_ - 0.034) for sx in (-1, 1) for x in (0.40, 0.33) for y in (0.38, 0.54)], Z, 0.012)
     # la couche : paille, laine grise, une peau de loup
-    matelas(b, 0.92, 0.10, P_ - 0.09, 0.34, 0.56, (0.84, 0.80, 0.70), rng)
+    matelas(b, 0.92, 0.10, P_ - 0.09, 0.34, 0.56, (0.82, 0.80, 0.76), rng)
     bouchon(b, np.stack([rng.uniform(-0.46, 0.46, 60) * 0 + rng.choice((-0.44, 0.44), 60), rng.uniform(0.44, 0.50, 60), rng.uniform(0.3, 1.9, 60)], 1), UP * 0.2 + X * 0, rng, 0.10)
     etaler(b, nappage(0.475, 0.62, P_ - 0.10, 0.575, 0.10, rng, 0.05, 0.010), 'laine', (0.42, 0.47, 0.57), rng, ('frise1', (0.70, 0.72, 0.78), 3))
-    etaler(b, nappage(0.480, 0.56, 0.80, 0.592, 0.11, rng, 0.05, 0.010, (41, 9)), 'laine', (0.88, 0.86, 0.80), rng)
-    peau(b, [(0.02, 0.600, 0.92), (0.0, 0.612, 1.30), (-0.01, 0.612, 1.70), (0.0, 0.60, 1.99)], [UP] * 4, 0.52, (0.80, 0.79, 0.82), (0.42, 0.42, 0.46), rng, 15, 26, pattes=0.10, tombe=0.95, queue=False)
-    oreiller(b, (0, 0.555, 0.335), 0.78, 0.42, 0.16, (0.90, 0.88, 0.82), -14, 0, rng=rng)
-    tournage(b, 'laine', [(0.0, -0.42), (0.07, -0.41), (0.10, -0.36), (0.105, 0.0), (0.10, 0.36), (0.07, 0.41), (0.0, 0.42)], (0, 0.64, 0.185), X, 16, (0.62, 0.20, 0.18))
+    etaler(b, nappage(0.480, 0.56, 0.80, 0.592, 0.11, rng, 0.05, 0.010, (41, 9)), 'laine', (0.86, 0.86, 0.86), rng)
+    peau(b, [(0.02, 0.600, 0.92), (0.0, 0.612, 1.30), (-0.01, 0.612, 1.70), (0.0, 0.60, 1.99)], [UP] * 4, 0.50, (1.0, 0.99, 1.0), (0.60, 0.60, 0.66), rng, 15, 26, pattes=0.10, tombe=0.10, queue=False)
+    oreiller(b, (0, 0.560, 0.355), 0.80, 0.44, 0.20, (0.88, 0.88, 0.88), -22, 0, rng=rng)
+    tournage(b, 'laine', [(0.0, -0.42), (0.07, -0.41), (0.10, -0.36), (0.105, 0.0), (0.10, 0.36), (0.07, 0.41), (0.0, 0.42)], (0, 0.655, 0.175), X, 16, (0.46, 0.17, 0.17))
     # au montant : une corne à boire et sa courroie
     corne(b, (0.575, 0.98, 0.16), unit((0.1, 0.75, 0.55)), 0.26, 0.030, X, cercle=('laiton', ARGENT))
     s = e.partie('salle')
-    bouclier_rond(s, m.at(5.15, 1.62, 0.13), m.n, 0.36, rng, (0.36, 0.42, 0.52), (0.20, 0.21, 0.24))
+    bouclier_rond(s, m.at(4.05, 1.86, 0.11), m.n, 0.36, rng, (0.36, 0.42, 0.52), (0.20, 0.21, 0.24))
 
 
 def bourgeois(e):
@@ -101,15 +105,15 @@ def bourgeois(e):
     rideau(b, (-0.565, 0, ZC - 0.01), (0.565, 0, ZC - 0.01), 2.03, 1.86, Z, 'brocart', R, rng, 9, 0.014, galon=galon, n=(73, 4))
     for sx in (-1, 1):
         rideau(b, (sx * 0.560, 0, 0.13), (sx * 0.560, 0, ZC - 0.02), 2.03, 1.86, X * sx, 'brocart', R, rng, 5, 0.014, galon=galon, n=(45, 4))
-        rideau(b, (sx * 0.575, 0, 0.14), (sx * 0.575, 0, 0.56), 2.00, 0.30, X * sx, 'brocart', R * 1.02, rng, 5, 0.026, 1.12, 0.42, galon)
+        rideau(b, (sx * 0.575, 0, 0.14), (sx * 0.575, 0, 0.62), 2.00, 0.24, X * sx, 'brocart', R * 1.02, rng, 6, 0.028, 1.10, 0.34, galon, vers=0.0)
     # la literie
     matelas(b, 0.92, 0.10, P_ - 0.10, 0.36, 0.56, (0.92, 0.90, 0.84), rng)
     etaler(b, nappage(0.485, 0.74, P_ - 0.10, 0.575, 0.12, rng, 0.05, 0.008), 'brocart', R, rng, ('frise2', DORE, 3))
     capiton(b, (0, 0.590, 1.36), X, -Z, UP, 0.88, 1.24, rng, 'brocart', R * 1.05, 0.15, 0.022, ('laiton', OR), bosse=0.012)
-    etaler(b, nappage(0.490, 0.58, 0.84, 0.600, 0.13, rng, 0.05, 0.008, (41, 9)), 'laine', (0.97, 0.95, 0.90), rng, ('frise2', (0.95, 0.80, 0.55), 2))
+    etaler(b, nappage(0.490, 0.58, 0.84, 0.600, 0.13, rng, 0.05, 0.008, (41, 9)), 'laine', (0.92, 0.92, 0.90), rng, ('frise2', (0.90, 0.76, 0.52), 2))
     for sx in (-1, 1):
-        oreiller(b, (sx * 0.225, 0.565, 0.40), 0.44, 0.40, 0.15, (0.97, 0.95, 0.90), -24, sx * 4, rng=rng)
-    oreiller(b, (0.0, 0.62, 0.50), 0.38, 0.30, 0.12, R * 1.05, -40, 0, 'brocart', ('laiton', OR), rng, (0.88, 0.66, 0.26))
+        oreiller(b, (sx * 0.225, 0.590, 0.36), 0.46, 0.44, 0.21, (0.92, 0.92, 0.90), -42, sx * 5, rng=rng)
+    traversin(b, (0.0, 0.672, 0.575), 0.46, 0.074, R * 1.05, glands=(0.80, 0.62, 0.32))
 
 
 def barque(e):
@@ -148,7 +152,7 @@ def barque(e):
     ligature(o, et[-1] - (0.004, 0.02, 0), (0.12, 1, 0), 0.045, 0.06, 0.010, (0.80, 0.78, 0.72), (0.040, 0.050))
     poutre(o, 'bois', (DEMI - 0.45, 0.075, 0), (-DEMI + 0.03, 0.075, 0), 0.07, 0.09, UP, BOIS * 0.9, 0.012, rng)             # la quille
     for x in (0.42, -0.62):                                                                                                # les deux bers
-        q = np.array([(-0.42, 0.0), (0.42, 0.0), (0.44, 0.20), (0.36, 0.15), (0.22, 0.105), (0.0, 0.09), (-0.22, 0.105), (-0.36, 0.15), (-0.44, 0.20)])
+        q = np.array([(-0.36, 0.0), (0.36, 0.0), (0.33, 0.19), (0.25, 0.145), (0.14, 0.115), (0.0, 0.105), (-0.14, 0.115), (-0.25, 0.145), (-0.33, 0.19)])
         silhouette(o, 'bois', [tuple(k) for k in q], (x, 0, 0), Z, UP, 1.0, 0.075, BOIS * 0.86)
     b.merge(o, (0, 0, DEMI), -90)
     # le tableau, à la tête : des planches bleues, la baleine, deux côtes nouées en ogive
@@ -164,9 +168,12 @@ def barque(e):
         tube(b, 'os', c, np.interp(np.linspace(0, 1, 26), (0, 0.4, 0.85, 1), (0.046, 0.042, 0.030, 0.010)), 10, 24, 0.78, Z, tints(rng, OS_, 0.03), rng, bump=0.02, seed=5 + sx)
         ligature(b, c[9], c[10] - c[8], 0.044, 0.07, 0.010, (0.80, 0.78, 0.72))
     ligature(b, (0, 1.80, 0.12), UP, 0.034, 0.08, 0.012, (0.80, 0.78, 0.72))
-    b.merge(lanterne(3, 1.45, rng), (0, 1.76, 0.16))
+    b.merge(lampe(3, 1.45, rng), (0, 1.76, 0.16))
     # la couche : une courtepointe de carreaux bleus et blancs
-    matelas(b, 0.94, 0.09, 1.86, 0.36, 0.56, (0.93, 0.92, 0.88), rng, raies=(0.62, 0.72, 0.80))
+    f_ = np.linspace(0, 1, 60)
+    zs = np.linspace(0.05, 2.0, 40)
+    dans = np.array([np.interp(0.42, *(lambda q: (q[::-1, 1], q[::-1, 2]))(S(np.full(60, 1 - z / P_), f_))) for z in zs])   # la demi-largeur de la coque, là où pose le matelas
+    matelas(b, 0.94, 0.09, 1.80, 0.36, 0.56, (0.93, 0.92, 0.88), rng, raies=(0.62, 0.72, 0.80), taille=lambda z: np.clip((np.interp(z, zs, dans) - 0.035) / 0.47, 0.05, 1.0))
     P = nappage(0.505, 0.62, 1.80, 0.578, 0.02, rng, 0.05, 0.004, (41, 37), 0.03)
     P[..., 0] *= np.interp(P[..., 2], (0.6, 1.25, 1.55, 1.80), (1.0, 0.96, 0.82, 0.60))
     tons = [(0.30, 0.43, 0.56), (0.90, 0.91, 0.90), (0.46, 0.62, 0.68), (0.74, 0.80, 0.82), (0.22, 0.32, 0.44), (0.86, 0.80, 0.70)]
@@ -181,8 +188,8 @@ def barque(e):
             q[..., 1] += 0.012 * (1 - U ** 4) * (1 - W ** 4)
             etaler(b, q, 'laine', np.array(tons[k]) * rng.uniform(0.93, 1.05))
     etaler(b, nappage(0.500, 0.52, 0.76, 0.592, 0.02, rng, 0.05, 0.004, (41, 9)), 'laine', (0.96, 0.95, 0.92), rng)
-    oreiller(b, (0.02, 0.565, 0.32), 0.74, 0.40, 0.16, (0.95, 0.94, 0.90), -18, 0, rng=rng)
-    oreiller(b, (-0.12, 0.655, 0.40), 0.36, 0.30, 0.11, (0.34, 0.48, 0.58), -36, 8, rng=rng)
+    oreiller(b, (0.02, 0.575, 0.33), 0.78, 0.42, 0.20, (0.90, 0.91, 0.91), -26, 0, rng=rng)
+    oreiller(b, (-0.12, 0.670, 0.43), 0.38, 0.32, 0.15, (0.36, 0.48, 0.57), -44, 8, rng=rng)
     bouee(b, (0.60, 0.44, 1.10), 0.085, 0.20)
     cord(b, [(0.565, 0.64, 1.10), (0.605, 0.60, 1.10), (0.60, 0.545, 1.10)], 0.008, 5, 0.9)
 
@@ -192,8 +199,8 @@ CHOIX = {'numero': 93, 'element': "Le lit", 'boite': (1.1, 0.55, 2.1), 'choix': 
     2: {'titre': "Le lit à ciel", 'texte': "chêne miel, petit rempart doré, rideaux rouges noués d'or, courtepointe capitonnée", 'fait': bourgeois},
     3: {'titre': "Le lit-bateau", 'texte': "coque à clins, deux côtes de baleine en ogive, lanterne de verre, courtepointe de carreaux", 'fait': barque}}}
 VUES = {'groupe_haut': 560, 'jeu': {'decor': 'lit', 'cap': 32, 'plongee': 20}, 'groupe': [('r0_0', 1.0)], 'rangs': [
-    (980, [vue((0, 0.80, 1.05), 1.42, 1.24, 34, 17), vue((0, 0.86, 1.05), 1.42, 0.80, -20, 10)]),
-    (720, [vue((0, 0.78, 1.05), 1.50, 1.30, 38, 15, nuit=1, clarte=1.5), vue((0.0, 1.22, 0.2), 0.78, 0.92, 18, 6), vue((0.40, 0.62, 1.95), 0.52, 0.78, 40, 14)])]}
+    (980, [vue((0, 0.98, 1.05), 1.56, 1.24, 34, 15), vue((0, 1.02, 1.05), 1.56, 0.80, -20, 9)]),
+    (720, [vue((0, 0.98, 1.05), 1.56, 1.24, 38, 13, nuit=1, clarte=2.0), vue((0.0, 1.16, 0.3), 0.80, 0.92, 18, 12), vue((0.40, 0.66, 1.95), 0.56, 0.78, 40, 14)])]}
 
 if __name__ == '__main__':
     sortir(CHOIX, sys.argv)

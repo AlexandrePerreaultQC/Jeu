@@ -460,15 +460,16 @@ func _set_meadow() -> void:
 	_horizon(_meadow, 3.6)
 	for node in _model(_plan_of.pre + "/pre.json", Transform3D.IDENTITY, [], {}, false):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.set_meta("semis", true)
 		if node.mesh.surface_get_material(0).resource_name == "herbe":
 			node.set_meta("herbes", true)
 		_meadow.append(node)
 
 
-## Retire du pré les brins qui pousseraient dans la maison photographiée ; creux : [x0, x1, z0, z1], ou rien.
+## Retire du pré les brins et les cailloux qui pousseraient dans la maison photographiée ; creux : [x0, x1, z0, z1], ou rien.
 func _mow(hollow: Array) -> void:
 	for node in _meadow:
-		if not node.has_meta("herbes"):
+		if not node.has_meta("semis"):
 			continue
 		if not node.has_meta("entier"):
 			node.set_meta("entier", node.mesh)
