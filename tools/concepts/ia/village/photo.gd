@@ -5,11 +5,12 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ##     -s tools/concepts/ia/village/photo.gd -- plan.json
 ## Plan : {"cour": dossier de cour.py, "images": dossier des matières, "photos": [ {…}, … ]}. Une photo :
 ##   "out", "size": [l, h] ; "nuit": 1 : la nuit, lanternes allumées ;
+##   "teintes": {matière de feuillage: [r, v, b]} : une autre saison ;
 ##   ce qu'on voit : "modele": NN-k.json d'atelier.py (devant vers +z, posé sur y = 0), "sans": [parties à taire], "ouvre": {partie: [x, y, z, tangage, cap, roulis]} ;
 ##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ou d'aujourdhui.gd ; "avec": [[clé ou .json, x, y, z, cap], …] : d'autres choses à côté ;
 ##   d'où : "cap" (degrés, 0 : de face, 90 : de son côté droit), "plongee" (degrés vers le bas), "look": [x, y, z], "half" : demi-hauteur de l'image (m) ;
 ##     sans « look », la photo se cadre toute seule sur l'objet, avec "marge" ;
-##   "scene": 1 : dans un coin de cour, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
+##   "scene": 1 : dans un coin de cour, 2 : dans un pré (../nature/pre.py, « pre » du plan), 3 : sur le sable, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
 
 const Aujourdhui := preload("res://tools/concepts/ia/village/aujourdhui.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -21,6 +22,32 @@ const Surface := preload("res://src/view/surface_settings.gd")
 ## La lumière du jeu en plein jour et la nuit (sky_3d : MOMENTS).
 const DAY := {"ambient": Color(0.600, 0.700, 0.755), "energy": 0.62, "sun": Color(0.970, 0.918, 0.810), "force": 1.02, "rim": 0.26}
 const NIGHT := {"ambient": Color(0.322, 0.408, 0.620), "energy": 0.34, "sun": Color(0.651, 0.769, 0.933), "force": 0.22, "rim": 0.10}
+## Un feuillage découpé : éclairé comme la masse qui le porte (sa normale vaut des deux côtés), plein au loin, traversé par le soleil. Comme leaves.gdshader.
+const LEAF := """
+shader_type spatial;
+render_mode cull_disabled, specular_disabled, diffuse_burley;
+uniform sampler2D skin : source_color, filter_linear_mipmap, repeat_enable;
+uniform float cut = 0.42;
+uniform vec3 through = vec3(0.0);
+uniform vec3 tint = vec3(1.0);
+void fragment() {
+	vec4 c = texture(skin, UV);
+	vec2 texel = max(abs(dFdx(UV)), abs(dFdy(UV))) * vec2(textureSize(skin, 0));
+	vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	float seen = smoothstep(0.10, 0.45, abs(dot(face, VIEW)));      // une carte vue par la tranche s'efface au lieu de faire une arête
+	if (c.a * seen * (1.0 + 0.28 * max(0.0, log2(max(texel.x, texel.y)))) < cut) {
+		discard;
+	}
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
+	vec3 hue = c.rgb * tint * COLOR.rgb;
+	ALBEDO = mix(vec3(dot(hue, vec3(0.3, 0.59, 0.11))), hue, 0.80);
+	BACKLIGHT = through * c.rgb * 2.0 * COLOR.g;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+}
+"""
 const GROUND := """
 shader_type spatial;
 uniform sampler2D dirt : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -28,6 +55,9 @@ uniform sampler2D grass : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D dirt_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 haze : source_color;
+uniform float bare = 1.9;           // rayon de la terre battue
+uniform vec2 fade = vec2(4.0, 17.0); // où le sol se perd dans la brume
+uniform vec3 soil = vec3(0.86, 0.82, 0.77);
 varying vec2 p;
 void vertex() {
 	p = VERTEX.xz;
@@ -35,16 +65,20 @@ void vertex() {
 void fragment() {
 	float a = atan(p.y, p.x);
 	float r = length(vec2(p.x * 0.80, p.y)) + 0.30 * sin(a * 3.0 + 1.3) + 0.16 * sin(a * 7.0 + 0.4) + 0.08 * sin(p.x * 5.1 + p.y * 3.3);
-	float k = clamp((r - 1.9) / 0.75, 0.0, 1.0);
+	float k = clamp((r - bare) / 0.75, 0.0, 1.0);
 	vec3 d = texture(dirt, p / 1.7).rgb;
 	vec3 g = texture(grass, p / 1.5).rgb;
 	float bite = smoothstep(0.15, 0.85, k + (dot(g, vec3(0.33)) - dot(d, vec3(0.33))) * 0.9);
 	float patches = 0.88 + 0.12 * sin(p.x * 1.3 + 0.7) * sin(p.y * 1.7 + 2.0);
-	ALBEDO = mix(d * vec3(0.86, 0.82, 0.77), g * vec3(0.62, 0.70, 0.58), bite) * patches;
+	ALBEDO = mix((bare > 50.0 ? mix(vec3(0.30), vec3(dot(d, vec3(0.33))), 0.42) : d) * soil, g * vec3(0.62, 0.70, 0.58), bite) * patches;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.1;
 	NORMAL_MAP = mix(texture(dirt_n, p / 1.7).xyz, texture(grass_n, p / 1.5).xyz, bite);
-	float far = smoothstep(4.0, 17.0, length(p));
+	if (bare <= 0.0) {                                                // le pré : de grandes taches plus sèches
+		float dry = 0.5 + 0.5 * sin(p.x * 0.41 + 1.1) * sin(p.y * 0.53 + 0.4) + 0.2 * sin(p.x * 0.17 - p.y * 0.23);
+		ALBEDO = mix(vec3(dot(ALBEDO, vec3(0.3, 0.59, 0.11))), ALBEDO, 0.62) * mix(vec3(1.02, 1.05, 1.04), vec3(1.24, 1.16, 0.98), clamp(dry, 0.0, 1.0));
+	}
+	float far = smoothstep(fade.x, fade.y, length(p));
 	ALBEDO *= 1.0 - far;
 	EMISSION = haze * far;
 }
@@ -57,7 +91,10 @@ var _env := Environment.new()
 var _sun := DirectionalLight3D.new()
 var _rim := DirectionalLight3D.new()
 var _yard: Array[Node3D] = []
+var _meadow: Array[Node3D] = []
 var _haze: ShaderMaterial
+var _field: ShaderMaterial
+var _leaf := Shader.new()
 var _back: StandardMaterial3D
 var _plan_of := {}     ## tout le plan
 var _view: Dictionary
@@ -88,7 +125,10 @@ func _run() -> void:
 	for node: Node in [world, _sun, _rim, _cam]:
 		_vp.add_child(node)
 	_cam.make_current()
+	_leaf.code = LEAF
 	_set_yard()
+	if _plan_of.has("pre"):
+		_set_meadow()
 	_stay = _vp.get_children()
 	for shot: Dictionary in _plan_of.photos:
 		await _photo(shot)
@@ -109,8 +149,14 @@ func _photo(shot: Dictionary) -> void:
 	_vp.size = Vector2i(int(shot.size[0]), int(shot.size[1]))
 	_vp.transparent_bg = not scene
 	_env.background_mode = Environment.BG_COLOR if scene else Environment.BG_CLEAR_COLOR
+	var where := int(shot.get("scene", 0))
 	for node in _yard:
-		node.visible = scene
+		node.visible = where == 1
+	for node in _meadow:
+		node.visible = where == 2 or where == 3 and not node.has_meta("herbes")
+	if _field != null:
+		_field.set_shader_parameter("bare", 100.0 if where == 3 else -100.0)
+		_field.set_shader_parameter("soil", Vector3(1.30, 1.20, 1.02) if where == 3 else Vector3(0.86, 0.82, 0.77))
 	var shown: Array[MeshInstance3D] = []
 	if shot.has("modele"):
 		shown = _model(shot.modele, Transform3D.IDENTITY, shot.get("sans", []), shot.get("ouvre", {}), not scene and not shot.has("nu") or scene)
@@ -145,7 +191,13 @@ func _light(turned: Basis, night: float, scene: bool) -> void:
 	_sun.basis = Basis(Vector3.UP, from) * Basis(Vector3.RIGHT, deg_to_rad(-42))
 	_rim.basis = Basis(Vector3.UP, heading + deg_to_rad(152)) * Basis(Vector3.RIGHT, deg_to_rad(-24))
 	_back.albedo_texture = _picture("nuit" if night > 0.5 else "horizon")
-	_haze.set_shader_parameter("haze", _shared["brume:" + ("nuit" if night > 0.5 else "horizon")])
+	for ground in [_haze, _field]:
+		if ground != null:
+			ground.set_shader_parameter("haze", _shared["brume:" + ("nuit" if night > 0.5 else "horizon")])
+	var seasons: Dictionary = _view.get("teintes", {})
+	for m: ShaderMaterial in _shared.values().filter(func(x: Variant) -> bool: return x is ShaderMaterial and x.shader == _leaf):
+		var t: Array = seasons.get(m.resource_name, [1.0, 1.0, 1.0])
+		m.set_shader_parameter("tint", Vector3(t[0], t[1], t[2]))
 	_env.background_color = Color(0.62, 0.71, 0.76).lerp(Color(0.045, 0.065, 0.10), night)
 	for lamp in _lamps:
 		lamp.light_energy = lerpf(lamp.get_meta("day"), lamp.get_meta("force"), night)
@@ -197,7 +249,7 @@ func _aim(shot: Dictionary, shown: Array[MeshInstance3D], turned: Basis) -> void
 	_cam.fov = lens
 	_cam.near = clampf(away * 0.05, 0.02, 0.5)
 	_cam.transform = Transform3D(turned, target + turned.z * away)
-	_sun.directional_shadow_max_distance = away + 9.0
+	_sun.directional_shadow_max_distance = away + maxf(9.0, half * 4.0 if int(shot.get("scene", 0)) >= 2 else 0.0)
 	for k in 3:
 		await process_frame
 	RenderingServer.render_loop_enabled = true
@@ -274,6 +326,13 @@ func _today(key: String, place: Transform3D, tint: float) -> MeshInstance3D:
 		_shared["bati"] = walls
 	var mb := MeshBuilder.new()
 	var glow := MeshBuilder.new()
+	var ready := Aujourdhui.painted(key, _shared["bati"])           # un arbre, un rocher, une culture : sa forme entière
+	if ready != null:
+		var whole := MeshInstance3D.new()
+		whole.mesh = ready
+		whole.transform = place
+		_vp.add_child(whole)
+		return whole
 	if PlaceCatalog.PROPS.has(key):
 		var entry: Dictionary = PlaceCatalog.PROPS[key]
 		HomeMesh.build_prop(mb, Transform3D.IDENTITY, entry.shape, entry.size, tint)
@@ -305,12 +364,25 @@ func _someone(p: Array) -> void:
 		label.visible = false
 
 
-# --- Matières et coin de cour --------------------------------------------------------------------------------------
+# --- Matières, coin de cour et pré --------------------------------------------------------------------------------------
 
 func _matter(name: String) -> Material:
 	if not _shared.has("m:" + name):
 		_shared["m:" + name] = _paint(name)
 	return _shared["m:" + name]
+
+
+func _paint(name: String) -> Material:
+	var set_up: Dictionary = _plan.paints.get(name, {})
+	if not set_up.has("leaf"):
+		return super._paint(name)
+	var m := ShaderMaterial.new()
+	m.resource_name = name
+	m.shader = _leaf
+	m.set_shader_parameter("skin", _image(name, "a"))
+	m.set_shader_parameter("cut", float(set_up.cut))
+	m.set_shader_parameter("through", Vector3(set_up.leaf[0], set_up.leaf[1], set_up.leaf[2]))
+	return m
 
 
 func _image(name: String, suffix: String, bumps := false) -> Texture2D:
@@ -338,35 +410,57 @@ func _set_yard() -> void:
 	_haze.shader.code = GROUND
 	for pair: Array in [["dirt", "terre", "a"], ["grass", "gazon", "a"], ["dirt_n", "terre", "n"], ["grass_n", "gazon", "n"]]:
 		_haze.set_shader_parameter(pair[0], _image(pair[1], pair[2], pair[2] == "n"))
-	var ground := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(60, 60)
-	plane.material = _haze
-	ground.mesh = plane
-	_vp.add_child(ground)
-	_yard.append(ground)
+	_ground(_yard, _haze, 60.0)
 	_back = StandardMaterial3D.new()                              # le lointain : un rouleau peint, derrière tout
 	_back.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_back.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_back.disable_fog = true
+	_horizon(_yard, 1.0)
+	for node in _model(_plan_of.cour + "/cour.json", Transform3D.IDENTITY, [], {}, false):
+		if String(node.name).begins_with("herbes") or node.mesh.surface_get_material(0).resource_name == "herbe":
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_yard.append(node)
+
+
+## Un pré ouvert, trois fois plus grand que la cour : pour les arbres, les rochers, les bâtiments.
+func _set_meadow() -> void:
+	_field = _haze.duplicate()
+	_field.set_shader_parameter("bare", -100.0)
+	_field.set_shader_parameter("fade", Vector2(16.0, 62.0))
+	_ground(_meadow, _field, 260.0)
+	_horizon(_meadow, 3.6)
+	for node in _model(_plan_of.pre + "/pre.json", Transform3D.IDENTITY, [], {}, false):
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if node.mesh.surface_get_material(0).resource_name == "herbe":
+			node.set_meta("herbes", true)
+		_meadow.append(node)
+
+
+func _ground(into: Array[Node3D], skin: Material, wide: float) -> void:
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(wide, wide)
+	plane.material = skin
+	ground.mesh = plane
+	_vp.add_child(ground)
+	into.append(ground)
+
+
+func _horizon(into: Array[Node3D], scale: float) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const SIDES := 48
 	for k in SIDES + 1:
-		for y in 2:
+		for ring: Array in [[28.0, -1.95, 1.0], [28.0, 8.45, 0.002], [2.0, 30.0, 0.002]]:   # le rouleau, puis un dôme de la couleur du haut
 			var a := TAU * k / SIDES
-			st.set_uv(Vector2(3.0 * k / SIDES, 1.0 - y))
-			st.add_vertex(Vector3(sin(a) * 28.0, -1.95 + y * 10.4, cos(a) * 28.0))
+			st.set_uv(Vector2(3.0 * k / SIDES, ring[2]))
+			st.add_vertex(Vector3(sin(a) * ring[0], ring[1], cos(a) * ring[0]) * scale)
 	for k in SIDES:
-		for i: int in [0, 1, 2, 1, 3, 2]:
-			st.add_index(k * 2 + i)
+		for i: int in [0, 1, 3, 1, 4, 3, 1, 2, 4, 2, 5, 4]:
+			st.add_index(k * 3 + i)
 	var far := MeshInstance3D.new()
 	far.mesh = st.commit()
 	far.material_override = _back
 	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_vp.add_child(far)
-	_yard.append(far)
-	for node in _model(_plan_of.cour + "/cour.json", Transform3D.IDENTITY, [], {}, false):
-		if String(node.name).begins_with("herbes") or node.mesh.surface_get_material(0).resource_name == "herbe":
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_yard.append(node)
+	into.append(far)

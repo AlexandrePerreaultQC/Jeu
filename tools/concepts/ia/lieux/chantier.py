@@ -16,6 +16,7 @@ from scipy.spatial import Voronoi
 from matieres import PAINTS, TILE, step
 
 UP = np.array((0.0, 1.0, 0.0))
+SPARSE = {}                                                                                          # feuillages découpés : la part pleine de la carte
 AIRY = {'filet', 'herbe', 'lueur'}                                                               # trop légères pour faire de l'ombre dans les recoins
 SOFT = dict(herbe=0.2, neige=0.35, glace=0.5, givre=0.5, cristal=0.3)                              # matières claires : l'ombre des recoins y pèse moins
 
@@ -1193,7 +1194,7 @@ class Place:
     def shade(self, cell=0.20, strength=0.80, least=0.22, only=None):
         """Occlusion : le lieu en petits cubes, puis des cônes lancés depuis chaque sommet. only : ces objets seulement (et ce qui les entoure)."""
         wanted = {k: b for k, b in self.objects.items() if only is None or k in only}
-        parts = [(v, f, c, n) for bag in self.objects.values() for mat, ps in bag.mats.items() if mat not in AIRY for v, f, uv, c, n in ps]
+        parts = [(v, f, SPARSE.get(mat, 1.0)) for bag in self.objects.values() for mat, ps in bag.mats.items() if mat not in AIRY for v, f, uv, c, n in ps]
         V = np.concatenate([v for bag in wanted.values() for ps in bag.mats.values() for v, *_ in ps])
         lo, hi = V.min(0) - 1.5, V.max(0) + 1.5
         if only is not None:
@@ -1202,9 +1203,9 @@ class Place:
         dims = np.ceil((hi - lo) / cell).astype(int) + 1
         occ = np.zeros(dims, np.float32)
         rng = np.random.default_rng(5)
-        for v, f, c, n in parts:
+        for v, f, full in parts:
             a, b, d = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
-            area = np.linalg.norm(np.cross(b - a, d - a), axis=1) / 2
+            area = np.linalg.norm(np.cross(b - a, d - a), axis=1) / 2 * full
             count = np.clip(np.ceil(area / (0.30 * cell ** 2)), 1, 4000).astype(int)
             who = np.repeat(np.arange(len(f)), count)
             r1, r2 = np.sqrt(rng.random(len(who))), rng.random(len(who))

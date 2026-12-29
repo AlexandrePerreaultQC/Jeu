@@ -2,6 +2,9 @@ extends RefCounted
 ## Ce que le jeu montre aujourd'hui et qui n'est pas dans PlaceCatalog.PROPS : redessiné avec les mêmes boîtes, pour la vignette des planches.
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const Decor := preload("res://src/view/decor.gd")
+const Countryside := preload("res://src/view/countryside_view.gd")
+const BushShader := preload("res://shaders/bush_leaves.gdshader")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const WOOD := Color(0.42, 0.29, 0.18)
 const TILE := Color(0.55, 0.24, 0.18)
@@ -45,3 +48,22 @@ static func build(key: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
 			mb.cone(id, Vector3(0.7, 0.3, 0), 0.19, 0.19, 0.8, 8, STONE)
 			mb.cone(id, Vector3(0.7, 1.05, 0), 0.20, 0.52, 0.35, 8, STONE.darkened(0.4))
 			glow.cone(id, Vector3(0.7, 1.38, 0), 0.38, 0.0, 0.9, 6, FLAME)
+
+
+## Les formes déjà entières du jeu : « arbre:oak » (decor.gd), « campagne:birch » (countryside_view.gd), « buisson ». Rien d'autre : null.
+static func painted(key: String, solid: Material) -> Mesh:
+	var parts := key.split(":")
+	match parts[0]:
+		"arbre":
+			return Decor.tree(parts[1], false, Decor.leaves())
+		"campagne":
+			return Countryside.meshes(parts[1], Decor.leaves(), solid)[0]
+		"buisson":
+			var skin := ShaderMaterial.new()
+			skin.shader = BushShader
+			Decor.dress(skin, Decor.BUSH)
+			var core := ShaderMaterial.new()
+			core.shader = BushShader
+			Decor.dress(core, Decor.BUSH_CORE)
+			return Decor.model("buisson", {"feuilles": skin, "coeur": core})
+	return null

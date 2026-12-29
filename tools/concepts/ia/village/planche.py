@@ -20,6 +20,7 @@ A = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(A)
 WIDE, GAP = A.WIDE, A.GAP
 COUR, IMAGES = os.environ.get('COUR', '/tmp/w/cour'), os.environ.get('IMAGES', '/tmp/w/images')
+PRE = os.environ.get('PRE', '/tmp/w/pre')                                                      # le pré de ../nature/pre.py, s'il est fait
 
 
 def plan(mod, models, shots, choices, scale):
@@ -40,7 +41,7 @@ def shoot(photos, where, parts=3):
     for q in range(parts):
         mine = photos[q::parts]
         path = os.path.join(where, 'plan%d.json' % q)
-        json.dump({'cour': COUR, 'images': IMAGES, 'photos': mine}, open(path, 'w'))
+        json.dump({'cour': COUR, 'images': IMAGES, 'photos': mine, **({'pre': PRE} if os.path.exists(PRE + '/pre.json') else {})}, open(path, 'w'))
         for p in mine:
             if os.path.exists(p['out']):
                 os.remove(p['out'])
