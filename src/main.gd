@@ -343,10 +343,11 @@ func _welcome(seed_value: int, resume: Dictionary, crashed: bool) -> void:
 
 ## Écran de départ (main_menu.gd). Ici, seulement ce que font ses boutons.
 func _show_menu(seed_value: int) -> void:
-	_start_seed = seed_value
 	_loading.visible = false
 	if prepare_ahead:
 		_prepare_next(seed_value)
+		seed_value = _next_seed # déjà en route pendant l'écran de fin : c'est elle qu'on lancera
+	_start_seed = seed_value
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_menu = MainMenu.new()
 	add_child(_menu)
@@ -1265,6 +1266,7 @@ func new_island(seed_value: int) -> void:
 		_take_next()
 		return
 	_next.discard()
+	_ahead.cancel()
 	_leave_island()
 	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
 	_thread = Thread.new()
@@ -1306,6 +1308,8 @@ func _next_ready() -> bool:
 
 
 func _take_next() -> void:
+	if not _ahead.holds(_ahead.island, DisplaySettings.resolve(quality, shadows)):
+		_ahead.cancel() # l'affichage a changé : ne pas attendre l'ancien décor
 	_leave_island()
 	var wanted := _wanted_mode()
 	_thread = _next.take([wanted, crown_memory],
@@ -1452,6 +1456,9 @@ func _work_ahead() -> void:
 	if not prepare_ahead:
 		return
 	var made := _next.peek()
+	if _menu != null and _ahead.busy() and not made.is_empty() \
+			and not _ahead.holds(made.data, DisplaySettings.resolve(quality, shadows)):
+		_ahead.cancel()
 	var free := _opening == null and mode == Mode.OFFLINE and _thread == null and not ViewMaker.working()
 	if _menu != null and free and _view_script != null and not made.is_empty() \
 			and not _ahead.holds(made.data, DisplaySettings.resolve(quality, shadows)):
@@ -1483,13 +1490,17 @@ func _spare_seed(otherwise: int) -> int:
 func _build_view(island: IslandData) -> Node3D:
 	ViewMaker.settle()
 	var view := _new_view()
-	if _keep_saves:
-		var sharpness := Sharpness.new()
-		sharpness.setup(view.display.scale)
-		view.add_child(sharpness)
 	add_child(view)
 	view.build(island)
 	return view
+
+
+## Une fois le décor bâti : build() vide la vue de tout ce qu'elle contenait.
+func _sharpen() -> void:
+	if _keep_saves and _view_script != null and not _view.has_node(Sharpness.NAME):
+		var sharpness := Sharpness.new()
+		sharpness.setup(_view.display.scale)
+		_view.add_child(sharpness)
 
 
 ## Une vue vide, à l'affichage choisi, et l'écran réglé pour elle.
@@ -1518,6 +1529,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 		push_warning("island_view.gd absent ou invalide : l'île n'est pas affichée.")
 		_view = Node3D.new()
 		add_child(_view)
+	_sharpen()
 	_add_missing_lights()
 
 	if mode == Mode.OFFLINE:

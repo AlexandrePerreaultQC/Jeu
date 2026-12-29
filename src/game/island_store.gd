@@ -22,11 +22,13 @@ static func usable() -> bool:
 	return not OS.has_feature("editor")
 
 
-## L'île rangée là si c'est bien celle-ci, sinon une île générée. null si « stop » l'interrompt.
+## L'île rangée là si c'est bien celle-ci, sinon une île générée. null si « stop » l'interrompt. Elle ne sert
+## qu'une fois : le fichier s'en va, pour ne pas rejouer la même île au lancement suivant.
 ## path : "" pour ne pas regarder le disque.
 static func fetch(path: String, seed_value: int, settings := {}, stop := []) -> IslandData:
 	if path != "" and holds(path, seed_value, settings):
 		var kept := _read(path)
+		DirAccess.remove_absolute(path)
 		if kept != null:
 			return kept
 	return IslandGenerator.generate(seed_value, settings, stop)
@@ -89,6 +91,8 @@ static func _read(path: String) -> IslandData:
 		if not values.has(name):
 			return null
 		data.set(name, values[name])
+	if data.seed_value != head.seed or data.settings != head.settings:
+		return null
 	for cell: int in data.rock_cells:
 		data.rock_cells[cell] = data.mountains[data.rock_cells[cell]]
 	if not data.dragon.is_empty():

@@ -8,6 +8,8 @@ const DisplaySettings := preload("res://src/view/display_settings.gd")
 
 const EVERY := 0.5 ## secondes entre deux décisions
 
+const NAME := "Nettete"
+
 var _base := 1.0  ## netteté du préréglage, jamais dépassée
 var _share := 1.0 ## part de cette netteté en ce moment
 var _wait := EVERY
@@ -16,11 +18,11 @@ var _count := 0
 
 
 func setup(scale: float) -> void:
-	name = "Nettete"
+	name = NAME
 	_base = scale
 
 
-func _ready() -> void:
+func _enter_tree() -> void: # à chaque fois : la vue passe parfois du navire à la partie
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 

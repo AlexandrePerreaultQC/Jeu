@@ -10,6 +10,7 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const IslandStore := preload("res://src/game/island_store.gd")
 const IslandView := preload("res://src/world/island_view.gd")
 const NextMatch := preload("res://src/game/next_match.gd")
+const Sharpness := preload("res://src/view/sharpness.gd")
 const ViewMaker := preload("res://src/view/view_maker.gd")
 
 const PATH := "user://essai-ile.dat"
@@ -57,7 +58,7 @@ func _test_store(data: IslandData) -> void:
 	_check(not IslandStore.holds(PATH, SEED, SMALL), "d'autres réglages sont acceptés")
 	var since := Time.get_ticks_msec()
 	var back := IslandStore.fetch(PATH, SEED)
-	print("île relue en %d ms, %d Ko" % [Time.get_ticks_msec() - since, FileAccess.get_file_as_bytes(PATH).size() / 1024])
+	print("île relue en %d ms" % (Time.get_ticks_msec() - since))
 	for name in IslandStore._fields(data):
 		_check(typeof(back.get(name)) == typeof(data.get(name)) and back.get(name) == data.get(name), "« %s » a changé" % name)
 	_check(data.rock_cells.is_empty() or back.rock_cells.values()[0] in back.mountains, "montagne perdue")
@@ -65,6 +66,8 @@ func _test_store(data: IslandData) -> void:
 	if data.peak != null:
 		_check(back.peak.heights == data.peak.heights and back.peak.frame == data.peak.frame and back.peak.box == data.peak.box,
 				"le sol de la montagne a changé")
+	_check(IslandStore.peek(PATH).is_empty(), "une île déjà prise reste rangée")
+	IslandStore.keep(PATH, data)
 	# Abîmée : ignorée, sans erreur.
 	var bytes := FileAccess.get_file_as_bytes(PATH)
 	bytes[bytes.size() - 100] ^= 0xFF
@@ -152,7 +155,20 @@ func _test_game() -> void:
 		await process_frame
 	_check(main._view == ready, "la partie refait le décor déjà prêt")
 	_check(main._view.data == main.data and main.player != null, "la partie n'a pas la bonne île")
+	main._keep_saves = true
+	main._sharpen()
+	main._keep_saves = false
+	_check(main._view.has_node(Sharpness.NAME), "la netteté automatique manque")
+	# Un décor devenu inutile n'est pas attendu, et le menu prépare l'île qu'il lancera.
+	main._prepare_next(777)
 	main._quit_match()
+	_check(main._start_seed == 777, "le menu lance une autre île que celle préparée")
+	while not main._ahead.busy():
+		await process_frame
+	main.quality = "minimal"
+	await process_frame
+	_check(main._ahead._stop.size() > 0 or main._ahead.holds(main._next.peek().data, DisplaySettings.resolve("minimal", main.shadows)),
+			"un décor périmé continue")
 	await process_frame
 	root.remove_child(main) # en pleine préparation : la fermeture ne se bloque pas
 	main.free()
