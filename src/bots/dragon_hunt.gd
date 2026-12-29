@@ -333,6 +333,7 @@ func steer(sim: MatchSim, f: Fighter) -> void:
 		target = DragonPlan.point(site, 1.0, 0.0)
 		if pos.distance_to(target) < 4.0:
 			target = DragonPlan.point(site, LOOK, 0.0)
+		target = around(site, pos, target) # sans buter sur un rocher du sommet
 	else:
 		var where := DragonPlan.locate(site, pos)
 		if where.x < 0.0:
