@@ -18,8 +18,11 @@ extends SceneTree
 ##   "teinte": {"tenue", "chaperon", "peau", "cheveux": clés de cosmetics.gd, "motif": clé de PATTERNS} : les couleurs du joueur, sur les matières
 ##   que la fiche du modèle (.json, « zones » : début du nom de la matière -> zone de body.gdshader) dit teintées ;
 ##   "tete": chemin sans extension d'une tête proposée, à la place de la sienne ; "cache": [pièces du modèle à ne pas montrer]
+## Posé au sol comme dans le jeu, avec son halo : "sol": la sorte de butin (loot_view.gd), "objet", "quantite" ; avec "glb", notre pièce
+##   prend la place de la sienne ; "cap": degrés.
 ## Plusieurs pièces d'un même .glb posées côte à côte : "pieces": [[nom, [x, y, z], [tangage, lacet, roulis]], …].
-## Sans "glb" : l'objet tel qu'il est dans le jeu ("jeu": clé de rules.gd, ou "decor": pièce, "image": sa peinture).
+## Sans "glb" : l'objet tel qu'il est dans le jeu ("jeu": clé de rules.gd, ou "decor": pièce, "image": sa peinture, ou "meuble": un meuble de
+##   home_mesh.gd, "boite": [large, haut, profond]).
 
 const Body := preload("res://src/view/body_parts.gd")
 const LootView := preload("res://src/view/loot_view.gd")
@@ -28,12 +31,18 @@ const Glow := preload("res://src/view/breed_looks.gd")
 const Fighter := preload("res://src/view/fighter_view.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+const HomeMesh := preload("res://src/world/home_mesh.gd")
+const MeshBuilder := preload("res://src/world/mesh_builder.gd")
+const BuiltShader := preload("res://shaders/built.gdshader")
+const Decor := preload("res://src/view/decor.gd")
+const Surface := preload("res://src/view/surface_settings.gd")
 const FOV := 18.0
 ## Où va chaque pièce d'une armure proposée : clé de BodyRig.gear, ou « shoulder » (haut du bras) et « thigh » (cuisse) -> nom de la pièce.
 const SLOTS := {"torso": "torse", "waist": "taille", "head": "casque", "arm": "canon", "shin": "jambiere", "boot": "botte", "foot": "pied",
 		"shoulder": "epaule", "thigh": "cuisse", "back": "dos", "cape": "pelerine", "bag": "sac", "hood": "capuchon"}
 const CHEST := ["torse", "pelerine"] ## les pièces où le jeu dessine le motif de la tenue
 const HAIR := ["cheveux", "barbe", "meches"] ## ce qu'une tête proposée porte ; les mèches : ce qui dépasse d'un capuchon
+const OVER := ["capuchon", "pelerine", "sac"] ## ce qu'il porte par-dessus : avec la tête, puis avec le buste
 const ZONES := {"metal": 7.0, "lueur": 8.0} ## comme graver.gd : par le début du nom de la matière
 ## Le soleil et l'ombre des portraits du jeu ; la caméra regarde ici vers -z.
 const DAY := {"ambient": 0.62, "tint": Color(0.68, 0.74, 0.86), "sun": 0.9, "color": Color.WHITE}
@@ -103,7 +112,9 @@ func _run() -> void:
 		_env.ambient_light_energy = mood.ambient
 		_sun.light_energy = mood.sun
 		_sun.light_color = mood.color
-		if shot.has("main") or shot.has("bouclier") or shot.has("personne"):
+		if shot.has("sol"):
+			await _on_ground(shot, night)
+		elif shot.has("main") or shot.has("bouclier") or shot.has("personne"):
 			await _in_hand(shot, night)
 		else:
 			await _alone(shot)
@@ -178,6 +189,35 @@ func _bounds(mesh: Mesh, turned: Basis) -> AABB:
 			else:
 				box = box.expand(turned * v)
 	return box
+
+
+func _on_ground(shot: Dictionary, night: bool) -> void:
+	_vp.transparent_bg = false
+	_env.background_mode = Environment.BG_COLOR
+	_env.background_color = SCENE.night if night else SCENE.day
+	_grass.albedo_color = SCENE.dark if night else SCENE.grass
+	_ground.visible = true
+	_sun.rotation_degrees = Vector3(-42, 215, 0)
+	for other: String in _actors:
+		_actors[other][0].visible = false
+	var loot: Node3D = LootView.new()
+	_vp.add_child(loot)
+	loot.setup({"kind": shot.sol, "item": shot.get("objet", ""), "amount": int(shot.get("quantite", 1)), "id": 0})
+	loot.set_process(false)
+	loot._model.rotation.y = deg_to_rad(float(shot.get("cap", 25)))
+	if shot.has("glb"):
+		for old in loot._model.get_children():
+			old.free()
+		var node := MeshInstance3D.new()
+		node.mesh = _mesh(shot)
+		loot._model.add_child(node)
+	var look: Array = shot.get("look", [0, 0.60, 0])
+	var target := Vector3(look[0], look[1], look[2])
+	var dist := float(shot.get("half", 0.66)) / tan(deg_to_rad(FOV) / 2.0)
+	_cam.fov = FOV
+	_cam.look_at_from_position(target + Vector3(0, dist * float(shot.get("plongee", 0.22)), -dist), target)
+	await _snap(shot.out)
+	loot.queue_free()
 
 
 func _in_hand(shot: Dictionary, night: bool) -> void:
@@ -401,7 +441,12 @@ func _thin(mesh: ArrayMesh, name: String) -> ArrayMesh:
 func _dress_hair(actor: Node3D, pieces: Dictionary) -> void:
 	for name: String in HAIR:
 		_child(actor._rig.head, name.capitalize()).mesh = pieces.get(name)
-	_child(actor._rig.head, "Meches").visible = false
+	for name: String in OVER: # le bonnet, la pèlerine et le sac d'un joueur proposé
+		if pieces.has(name):
+			_child(actor._rig.head if name == "capuchon" else actor._rig.torso, name.capitalize()).mesh = pieces[name]
+	var hooded: bool = actor._rig.head.has_node("Capuchon")
+	_child(actor._rig.head, "Cheveux").visible = not hooded
+	_child(actor._rig.head, "Meches").visible = hooded
 
 
 ## L'arc du jeu refait sa corde à chaque image : on cache le sien, on garde sa corde.
@@ -451,6 +496,8 @@ func _mesh(shot: Dictionary) -> Mesh:
 		return LootView.shield_mesh(int(now.get_slice(":", 1))) if now.begins_with("bouclier") else LootView.weapon_mesh(now)
 	if shot.has("decor"):
 		return Body.piece(shot.decor)
+	if shot.has("meuble"):
+		return _home_piece(shot.meuble, Vector3(shot.boite[0], shot.boite[1], shot.boite[2]))
 	var pieces := _pieces(shot)
 	if not shot.has("pieces"):
 		return pieces[shot.piece] if shot.has("piece") else pieces.values()[0]
@@ -466,6 +513,32 @@ func _mesh(shot: Dictionary) -> Mesh:
 				arrays[Mesh.ARRAY_NORMAL][i] = place.basis * arrays[Mesh.ARRAY_NORMAL][i]
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			out.surface_set_material(out.get_surface_count() - 1, mesh.surface_get_material(k))
+	return out
+
+
+## Un meuble des maisons d'aujourd'hui, sa face vers -z ; un coffre avec son couvercle fermé.
+func _home_piece(kind: String, size: Vector3) -> Mesh:
+	var walls := ShaderMaterial.new()
+	walls.shader = BuiltShader
+	Decor.dress(walls, Surface.BUILT)
+	Decor.dress(walls, Decor.WALLS)
+	var box := AABB(Vector3(-size.x, 0, -size.z) * Vector3(0.5, 0, 0.5), size)
+	var item := {"kind": kind, "box": box, "front": Vector3(0, 0, -1)}
+	var mb := MeshBuilder.new()
+	var glow := MeshBuilder.new()
+	HomeMesh._furniture(mb, glow, Transform3D.IDENTITY, item, {"hearth_side": 1}, 0.3)
+	mb.append(glow)
+	var out := mb.mesh(walls)
+	if kind == "chest":
+		var hinge: Transform3D = HomeMesh.lid_hinge(item)
+		var lid: ArrayMesh = HomeMesh.chest_lid(box, walls)
+		for k in lid.get_surface_count():
+			var arrays := lid.surface_get_arrays(k)
+			for i in arrays[Mesh.ARRAY_VERTEX].size():
+				arrays[Mesh.ARRAY_VERTEX][i] = hinge * arrays[Mesh.ARRAY_VERTEX][i]
+				arrays[Mesh.ARRAY_NORMAL][i] = hinge.basis * arrays[Mesh.ARRAY_NORMAL][i]
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			out.surface_set_material(out.get_surface_count() - 1, walls)
 	return out
 
 
@@ -522,7 +595,7 @@ func _load(path: String, picture: String, joints := {}, worn := {}) -> Dictionar
 			colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
 			colors.fill(Color(zone, 1.0 if String(node.name) in CHEST else 0.0, 0))
 			if not joints.is_empty():
-				var parts := SoftJoints.weights(arrays, node.name, node.mesh.surface_get_material(s).resource_name, joints)
+				var parts := SoftJoints.weights(arrays, "torse" if String(node.name) in CHEST else String(node.name), node.mesh.surface_get_material(s).resource_name, joints)
 				for i in parts.size():
 					colors[i] = SoftJoints.painted(colors[i], parts[i])
 			arrays[Mesh.ARRAY_COLOR] = colors

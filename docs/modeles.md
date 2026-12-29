@@ -129,6 +129,16 @@ le choix d'Alexandre. Tout est dans `tools/concepts/ia/armes/` :
   les fourrures. Pièces : `torse`, `taille`, `casque`, `epaule`, `canon`, `cuisse`, `jambiere` ; `SLOTS` de `photo.gd` dit où
   chacune se pose. À l'intégration : deux places à ajouter à `BodyRig` (épaule et cuisse), et rentrer d'un centimètre
   l'étoffe sous l'armure (`THIN` dans `photo.gd`), sinon elle perce.
+- Les bottes (70 à 72) : `bottes.py` ; les matières de cuir, de fourrure et d'étoffe : `teintes.py`.
+- Le personnage du joueur : `voyageur.py` (coupe des vêtements sur les corps de `corps.py`), `tetes.py` (visages, cheveux et
+  barbes mèche par mèche), `e73`, `e74` (une tête par coiffure, `<choix><h ou f>_<coiffure>`) et `e75` (capuchon, pèlerine
+  et sac ; `rentrer` coupe la barbe et les mèches au bord du capuchon). Les étoffes que le jeu reteint portent les noms
+  de zones `tunique, galon, braies, chaperon, peau, cheveux` ; toute autre matière doit s'appeler autrement.
+- Le butin au sol (76 à 81) : `butin.py` (verre, liquides, toiles, flammes) et `menuiserie.py` (planches, pentures). Le
+  coffre est en deux pièces, `coffre` et `couvercle`, dont l'origine est la charnière. Une matière `lueur…` s'ajoute à la
+  lumière du jour : la peindre sombre, sinon elle devient toute blanche.
+- `photo.gd` sait poser un objet dans la main (`main`), au sol comme dans une partie (`sol`), sur un corps proposé
+  (`personne`), ou montrer ce que le jeu a aujourd'hui (`jeu`, `decor`, `meuble`).
 - Le moteur éclaircit et bleuit : peindre les gris, les rouges et les laitons plus sombres et plus chauds que voulu.
 
 ## Le poids des pièces

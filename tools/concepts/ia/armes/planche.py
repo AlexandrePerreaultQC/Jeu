@@ -56,7 +56,8 @@ def laid(path, size):
 
 def rangees(mod, k):
     """Les rangées d'images d'un choix quand l'élément les décrit lui-même : VUES['rangs'] = [(hauteur, [photo…]), …] ;
-    une photo : les clés de photo.gd, plus 'large' (sa part de la rangée)."""
+    une photo : les clés de photo.gd, plus 'large' (sa part de la rangée) ;
+    « {k} » y devient le numéro du choix."""
     v = {**mod.VUES, **mod.CHOIX['choix'][k].get('vues', {})}
     out = []
     for i, (tall, row) in enumerate(v['rangs']):
@@ -76,7 +77,10 @@ def plan(mod, models, shots, choices, scale):
         n = c['numero']
         for k in choices:
             for _, _, wide, tall, name, p in rangees(mod, k):
-                base = {} if 'jeu' in p or 'decor' in p else {'glb': os.path.join(models, '%s-%d.glb' % (n, k)), 'png': os.path.join(models, '%s-%d.png' % (n, k))}
+                base = {} if 'jeu' in p or 'decor' in p or isinstance(p.get('sol'), str) or 'personne' in p and 'porte' not in p else {'glb': os.path.join(models, '%s-%d.glb' % (n, k)), 'png': os.path.join(models, '%s-%d.png' % (n, k))}
+                p = {q: x.replace('{k}', str(k)) if isinstance(x, str) else x for q, x in p.items()}
+                if p.get('sol') is True:
+                    p['sol'] = v['jeu']['sol']
                 out.append({**base, 'out': os.path.join(shots, '%s-%d_%s.png' % (n, k, name)), 'size': [wide * scale, tall * scale], **p})
         if v.get('jeu'):
             now = v['jeu'] if isinstance(v['jeu'], dict) else {'jeu': v['jeu'], 'marge': 1.06, 'pose': v.get('pose', 'plat')}
