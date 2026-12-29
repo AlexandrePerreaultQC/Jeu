@@ -54,6 +54,13 @@ func setup(data: IslandData, view: IslandView) -> void:
 	advance(0.0)
 
 
+## Rend la vue de l'île, sans parent : la partie la reprend. Ce nœud doit partir aussitôt.
+func release_view() -> IslandView:
+	set_process(false)
+	remove_child(_view)
+	return _view
+
+
 ## Le ciel du moment, pour les sons (ambient_sounds.gd).
 func sky() -> Ambience:
 	return _ambience

@@ -70,6 +70,7 @@ const Language := preload("res://src/text/language.gd")
 const Opening := preload("res://src/intro/opening.gd")
 const LandingScreen := preload("res://src/ui/landing_screen.gd")
 const LandingView := preload("res://src/view/landing_view.gd")
+const Isle := preload("res://src/net/isle.gd")
 const VoyageView := preload("res://src/view/voyage/voyage_view.gd")
 const PauseMenu := preload("res://src/ui/pause_menu.gd")
 const Autoplay := preload("res://src/autoplay/autoplay.gd")
@@ -97,8 +98,13 @@ var _landing_view: LandingView
 ## La salle d'attente sur le navire (docs/lobby-bateau.md) : le jeu ; les tests le demandent.
 var sail_lobby := false
 var _voyage: VoyageView
-var _sea := NextMatch.new() ## l'île dont le navire fait le tour, générée dans un fil
-var _moored := {}           ## {data, view} : cette île, prête ; « view » déjà bâtie après une partie
+## Générer l'île de la partie pendant l'attente dans la salle : le jeu ; les tests le demandent.
+var early_island := false
+var _sea := NextMatch.new() ## l'île de la prochaine partie, ou du voyage, générée dans un fil
+var _sea_isle := {}         ## laquelle (isle.gd) ; {} : au hasard, pour le voyage seulement
+var _moored := {}           ## {data, map, view} : cette île, prête ; « view » déjà bâtie après une partie
+var _around := {}           ## {data, map} : l'île dont le navire fait le tour
+var _built: Node3D          ## vue déjà bâtie de l'île de la partie qui se lance, ou null
 var _boarding := 0          ## images d'écran de chargement déjà montrées avant l'embarquement
 var training := false ## entraînement (docs/entrainement.md), hors ligne seulement
 var course_key := Lessons.FULL ## à l\'entraînement, le parcours (Lessons.COURSES)
@@ -232,6 +238,7 @@ func _ready() -> void:
 			and not "--sans-barque" in OS.get_cmdline_user_args())
 	sail_lobby = sail_lobby or (get_tree().current_scene == self
 			and not "--sans-navire" in OS.get_cmdline_user_args())
+	early_island = early_island or sail_lobby or get_tree().current_scene == self
 	threaded_match = threaded_match or (get_tree().current_scene == self
 			and not "--sans-fil" in OS.get_cmdline_user_args())
 	if get_tree().current_scene == self: # choix gardé ; l'option ci-dessous l'emporte
@@ -635,6 +642,10 @@ func host_game(player_name: String, port := NetRules.DEFAULT_PORT) -> void:
 	room = opened
 	_load_match_settings()
 	room.set_fighters(MatchSettings.value(match_settings, "players"))
+	# L'île déjà préparée dans le menu sert à cette salle, si sa taille convient.
+	var isle := Isle.of(_next_seed, _next_settings)
+	room.set_isle(isle if _next.pending() and isle.size == MatchSettings.value(match_settings, "map_size")
+			else Isle.of(_random_seed(), match_settings))
 	_room_port = port
 	_invite = {"secret": secret, "print": identity.print, "typed": "", "wrong": ""}
 	if upnp_enabled:
@@ -776,58 +787,83 @@ func _on_lobby_changed() -> void:
 	_show_crew()
 
 
-## En ligne, la partie préparée dans le menu ne servira pas ; son île, si, derrière le navire.
+## En ligne, la partie préparée dans le menu ne servira pas ; son île, si.
 func _reuse_prepared() -> void:
-	if sail_lobby and not _sea.pending():
+	if early_island and not _sea.pending():
+		_sea_isle = Isle.of(_next_seed, _next_settings) if _next.pending() else {}
 		var idle := _sea
 		_sea = _next
 		_next = idle
 	_next.discard()
 
 
-## À chaque image dans la salle : prépare l'île, puis embarque dès qu'elle est prête.
+## À chaque image dans la salle : génère l'île de la prochaine partie, et le navire en fait le tour.
 func _update_voyage() -> void:
-	if not sail_lobby or lobby == null or not lobby.visible or client != null or session.me < 0 \
-			or session.in_match or session.about_to_start() \
-			or (room != null and room.state != Room.State.LOBBY):
+	if not early_island or lobby == null or not lobby.visible or client != null or session.me < 0 \
+			or session.in_match or (room != null and room.state != Room.State.LOBBY):
+		return
+	_dig_island()
+	if not sail_lobby or session.about_to_start():
 		return
 	if _voyage != null:
 		_voyage.panel_share = lobby.panel_share()
+	var wanted: Dictionary = session.isle
+	if _moored.is_empty() or _wardrobe.visible or _settings_panel.visible:
 		return
-	if _moored.is_empty():
-		_moored = _sea.collect()
-		if _moored.is_empty():
-			if not _sea.pending():
-				var stop := []
-				_sea.prepare([], _sea_island.bind(_random_seed(), stop), stop)
-			return
-	# Bâtir l'île fige l'image un moment : l'écran de chargement d'abord.
+	# Bâtir une île fige l'image : une seule fois, pour la bonne. Déjà bâtie, elle sert tout de suite.
+	if _moored.get("view") == null and not wanted.is_empty() and not Isle.fits(_moored.data, wanted):
+		return
+	# L'écran de chargement d'abord.
 	_loading.visible = true
-	_loading_label.text = "Le navire prend la mer…"
+	_loading_label.text = "Le navire prend la mer…" if _voyage == null else "Cap sur l'île de la prochaine partie…"
 	_boarding += 1
 	if _boarding > COVERED_FRAMES:
 		_board()
 
 
-## Exécuté dans le fil : l'île seule, sans partie ni carte.
-static func _sea_island(seed_value: int, stop: Array) -> Dictionary:
-	var island := IslandGenerator.generate(seed_value, {}, stop)
-	return {} if island == null else {"data": island}
+## Garde un fil au travail tant que l'île de la prochaine partie n'est pas prête.
+func _dig_island() -> void:
+	var wanted: Dictionary = session.isle
+	if _sea.pending() and not wanted.is_empty() and _sea_isle != wanted:
+		_sea.discard() # une autre île a été annoncée
+	var made := _sea.collect()
+	if not made.is_empty():
+		if _moored.get("view") != null:
+			_moored.view.free()
+		_moored = made
+	if _sea.pending() or not _at_hand(wanted).is_empty():
+		return
+	if wanted.is_empty() and (not sail_lobby or _voyage != null or not _moored.is_empty()):
+		return
+	_sea_isle = wanted
+	var isle := wanted if not wanted.is_empty() else Isle.of(_random_seed(), MatchSettings.defaults())
+	var stop := []
+	_sea.prepare([], _generate.bind(isle.seed, 0, "", "", 1, Isle.settings(isle), 0, stop), stop)
+
+
+## Cette île, si elle est déjà là : {data, map, view (peut-être)}, sinon {}.
+func _at_hand(isle: Dictionary) -> Dictionary:
+	for place: Dictionary in [_around, _moored]:
+		if Isle.fits(place.get("data"), isle):
+			return place
+	return {}
 
 
 func _board() -> void:
-	var island: IslandData = _moored.data
-	var view: Node3D = _moored.get("view")
-	if view == null:
-		view = _build_view(island)
-		remove_child(view)
+	var next := _moored
 	_moored = {}
 	_boarding = 0
+	_sink_voyage()
+	var view: Node3D = next.get("view")
+	if view == null:
+		view = _build_view(next.data)
+		remove_child(view)
+	_around = {"data": next.data, "map": next.get("map")}
 	_voyage = VoyageView.new()
 	add_child(_voyage)
 	_voyage.panel_share = lobby.panel_share()
-	_voyage.setup(island, view)
-	_sound.sail(island, _voyage.ship, _voyage.sky())
+	_voyage.setup(next.data, view)
+	_sound.sail(next.data, _voyage.ship, _voyage.sky())
 	_loading.visible = false
 	_show_crew()
 
@@ -848,13 +884,31 @@ func _leave_voyage() -> void:
 	if _boarding > 0:
 		_loading.visible = false
 	_boarding = 0
+	_sink_voyage()
+	if lobby != null:
+		lobby.scenery = false
+
+
+func _sink_voyage() -> void:
+	_around = {}
 	if _voyage != null:
 		_sound.detach()
 		remove_child(_voyage)
 		_voyage.queue_free()
 		_voyage = null
-	if lobby != null:
-		lobby.scenery = false
+
+
+## La vue du navire passe à la partie : même île, déjà bâtie.
+func _keep_view(isle: Dictionary) -> void:
+	_drop_built()
+	if _voyage != null and Isle.fits(_around.get("data"), isle):
+		_built = _voyage.release_view()
+
+
+func _drop_built() -> void:
+	if _built != null:
+		_built.free()
+		_built = null
 
 
 ## Démonte la partie en réseau, sans quitter la salle.
@@ -944,6 +998,7 @@ func _online_process(delta: float) -> void:
 				_show_island(result.data, result.map)
 				session.send({"k": "ready"})
 			else:
+				_drop_built()
 				lobby.visible = true # revenu dans la salle pendant la génération
 				_loading.visible = false
 		elif client != null:
@@ -952,7 +1007,7 @@ func _online_process(delta: float) -> void:
 	_update_voyage()
 	if room != null and room.state == Room.State.STARTING:
 		var seeds := MatchServer.draw_seeds() # secret, public
-		_prepare_online(_random_seed(), seeds[0], room.mode, room.humans(),
+		_prepare_online(room.isle.seed, seeds[0], room.mode, room.humans(),
 				match_settings.duplicate(), seeds[1])
 		return
 	if session.in_match and client == null:
@@ -984,6 +1039,11 @@ func _online_process(delta: float) -> void:
 ## settings : chez l'hôte les siens, chez l'invité ceux reçus de l'hôte (bornés).
 func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, humans: int,
 		settings: Dictionary, public_seed := 0) -> void:
+	var isle := Isle.of(seed_value, settings)
+	var ready := _at_hand(isle)
+	_keep_view(isle)
+	var finish := _finish_match.bind(match_seed, rules_mode, maxi(humans, 1), settings, public_seed)
+	var coming: Thread = _sea.take_then(finish) if ready.is_empty() and _sea_isle == isle else null
 	_leave_voyage()
 	lobby.visible = false
 	_settings_panel.close()
@@ -992,9 +1052,24 @@ func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, human
 	_loading.visible = true
 	_loading_label.text = "Génération de l'île…"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_thread = Thread.new()
-	_thread.start(_generate.bind(seed_value, match_seed, rules_mode, "", maxi(humans, 1),
-			settings, public_seed))
+	_thread = coming
+	if _thread == null:
+		_thread = Thread.new()
+		if ready.is_empty():
+			_thread.start(_generate.bind(seed_value, match_seed, rules_mode, "", maxi(humans, 1),
+					settings, public_seed))
+		else:
+			_thread.start(func() -> Dictionary: return finish.call(ready))
+
+
+## Exécuté dans le fil : l'île a été générée pendant l'attente ; chez l'hôte, reste la partie.
+func _finish_match(prepared: Dictionary, match_seed: int, rules_mode: String, humans: int,
+		settings: Dictionary, public_seed: int) -> Dictionary:
+	var island: IslandData = prepared.data
+	island.settings = MatchSettings.clean(settings)
+	var host: MatchServer = null if match_seed == 0 \
+			else _host(island, match_seed, rules_mode, "", humans, public_seed)
+	return {"data": island, "map": prepared.map, "server": host}
 
 
 func _load_match_settings() -> void:
@@ -1013,6 +1088,8 @@ func _on_settings_changed(chosen: Dictionary) -> void:
 	match_settings = chosen
 	if room != null:
 		room.set_fighters(MatchSettings.value(chosen, "players"))
+		if room.state == Room.State.LOBBY:
+			room.set_isle(Isle.of(room.isle.seed, chosen))
 
 
 func _show_sound() -> void:
@@ -1368,7 +1445,11 @@ func _build_view(island: IslandData) -> Node3D:
 
 func _show_island(island: IslandData, map: Image) -> void:
 	data = island
-	if _view_script != null:
+	if _built != null:
+		_view = _built
+		_built = null
+		add_child(_view)
+	elif _view_script != null:
 		_view = _build_view(data)
 	else:
 		push_warning("island_view.gd absent ou invalide : l'île n'est pas affichée.")
@@ -1605,6 +1686,7 @@ func _add_missing_lights() -> void:
 
 
 func _free_island() -> void:
+	_drop_built()
 	if _match_view != null:
 		talk = _match_view.speech.mode # changé avec B en partie
 	_pause.close()

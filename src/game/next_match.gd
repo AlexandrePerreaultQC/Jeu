@@ -23,6 +23,11 @@ func prepare(key: Array, build: Callable, stop := []) -> void:
 		_thread.start(build, Thread.PRIORITY_LOW) # l'écran montré reste fluide
 
 
+## Comme take(), mais finish(résultat préparé) achève toujours la partie dans un autre fil.
+func take_then(finish: Callable) -> Thread:
+	return take([RefCounted.new()], finish) # une clé que rien n'égale
+
+
 ## Le fil à attendre pour lancer la partie, null si rien n'a été préparé. Si la clé a changé,
 ## rehost(résultat préparé) refait la partie sur la même île, sans bloquer l'image.
 func take(key: Array, rehost: Callable) -> Thread:

@@ -36,6 +36,7 @@ const TEXTS := {
 	"non": "no",
 	"Génération de l'île…": "Generating the island…",
 	"Le navire prend la mer…": "The ship is setting sail…",
+	"Cap sur l'île de la prochaine partie…": "Heading for the next match's island…",
 	"En attente des autres joueurs…": "Waiting for the other players…",
 	# Son, tenue, défis, réglages
 	"Son": "Sound",

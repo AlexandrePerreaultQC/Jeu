@@ -9,6 +9,7 @@ const FinderClient := preload("res://src/net/finder_client.gd")
 const FinderRules := preload("res://src/net/finder_rules.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
 const Secure := preload("res://src/net/secure.gd")
+const Isle := preload("res://src/net/isle.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const FinderNames := preload("res://src/net/finder_names.gd")
 const Rules := preload("res://src/game/rules.gd")
@@ -435,6 +436,18 @@ func _teams() -> void:
 	a.search("quad")
 	await _wait(func() -> bool: return a.state == "room", "salle", 5000)
 	_check_screen(a)
+	# L'île se génère pendant l'attente ; quitter puis revenir la retrouve, sans travail de plus.
+	await _wait(func() -> bool: return _server.rooms[0].isle.has("data"), "île générée d'avance")
+	var ready: RefCounted = _server.rooms[0].isle.data
+	_check(Isle.fits(ready, a.isle), "île annoncée autre que celle générée")
+	a.cancel()
+	await _wait(func() -> bool: return a.state == "home" and _server.rooms.is_empty(), "retour", 5000)
+	_check(a.isle.is_empty(), "île annoncée à l'accueil")
+	a.search("quad")
+	await _wait(func() -> bool: return a.state == "room", "salle", 5000)
+	# Celle-ci, ou une autre gardée d'une salle précédente : l'essentiel est de n'en générer aucune.
+	ready = _server.rooms[0].isle.get("data")
+	_check(ready != null and Isle.fits(ready, a.isle), "aucune île prête reprise")
 	_server.bots_after = 0.0
 	_server.start_after = 0.0
 	await _wait(func() -> bool: return _named("Ami1").room.state == FinderServer.State.LOADING,
@@ -443,6 +456,7 @@ func _teams() -> void:
 	var sim: RefCounted = room.game.sim
 	var first: int = _named("Ami1").fighter
 	var second: int = _named("Ami2").fighter
+	_check(sim.data == ready, "partie sur une autre île que celle annoncée")
 	_check(sim.fighters.size() == 10 and first > 0 and second > 0
 			and sim.fighters[first - 1].team == sim.fighters[second - 1].team, "équipe de 4")
 	var uniform: bool = sim.fighters.all(func(f: RefCounted) -> bool:
