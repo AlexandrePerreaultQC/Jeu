@@ -89,6 +89,17 @@ func play_own(name: String, gain := 1.0) -> bool:
 	return true
 
 
+## Fait taire un son en cours : il s'efface vite, sans claquer.
+func hush(name: String) -> void:
+	for voice in _world + _own:
+		if voice.name == name and voice.until > _clock:
+			voice.name = ""
+			voice.until = _clock + float(Catalog.HUSH.seconds)
+			voice.fade = create_tween()
+			voice.fade.tween_property(voice.node, "volume_db", Catalog.HUSH.volume, Catalog.HUSH.seconds)
+			voice.fade.tween_callback(voice.node.stop)
+
+
 ## Lecteurs occupés, en tout ou par un son donné.
 func busy(name := "") -> int:
 	var count := 0
@@ -110,6 +121,9 @@ func _start(voice: Dictionary, name: String, entry: Dictionary, gain: float, tun
 	if variants.is_empty(): # pas encore fabriqué
 		return false
 	var node: Node = voice.node
+	if voice.has("fade"): # ce lecteur finissait de se taire
+		voice.fade.kill()
+		voice.erase("fade")
 	var pitch := (1.0 + _rng.randf_range(-1.0, 1.0) * float(entry.get("pitch", 0.0))) * tune
 	var chosen := variant % variants.size() if variant >= 0 else _rng.randi_range(0, variants.size() - 1)
 	node.set("stream", variants[chosen])

@@ -28,6 +28,13 @@ const POSES := {
 	"flare": {"neck": [0.35, 0.30, 0.0], "head": -0.40, "pitch": 0.62, "rise": 0.0, "tail": -0.25, "curl": 0.05,
 			"open": 1.0, "lift": 0.30, "sweep": 0.18, "feather": 0.40, "elbow": 0.12, "shut": 0.0, "flap": 1.0,
 			"legs": 1.0, "thigh": -0.10, "knee": -0.30, "foot": 0.30},
+	# Il plonge, ailes serrées contre lui, tout le corps dans sa chute ; et monte de même à la verticale, en battant.
+	"dive": {"neck": [-0.72, -0.88, -0.99], "head": -0.85, "jaw": 0.25, "pitch": -0.62, "tail": 0.27, "curl": 0.17, "sway": 0.3,
+			"open": 1.0, "lift": 0.30, "sweep": -0.80, "elbow": 0.45, "shut": 0.62, "flap": 0.3,
+			"legs": 1.0, "thigh": -0.95, "knee": -0.35, "foot": -0.8},
+	"soar": {"neck": [0.66, 0.80, 0.90], "head": 0.80, "pitch": 0.50, "tail": -0.22, "curl": -0.13, "sway": 0.3,
+			"open": 1.0, "lift": 0.05, "sweep": -0.10, "elbow": 0.25, "shut": 0.15, "flap": 0.9,
+			"legs": 1.0, "thigh": -0.95, "knee": -0.35, "foot": -0.8},
 	# Avant de s'envoler, il se ramasse, les ailes déjà hautes.
 	"crouch": {"neck": [0.15, 0.45, 0.35], "head": 0.10, "pitch": 0.10, "rise": -0.62, "tail": -0.10, "curl": 0.10,
 			"open": 1.0, "lift": 0.85, "sweep": -0.15, "elbow": 0.35, "hand": 0.10, "shut": 0.1},

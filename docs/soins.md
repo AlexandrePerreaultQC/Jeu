@@ -31,6 +31,7 @@ La nourriture vient aussi des bêtes et des fermiers (`creature_catalog.gd`, `dr
 ## Inventaire
 
 - Le sac tient `BAG_SIZE` = 6 objets de soin, toutes sortes confondues, sans poids. Armes (2), armure, bouclier et flèches ont leurs places à part.
+- **Ramassage** : les soins libres se prennent en passant, sans touche. Sac plein, le soin qui rend le moins de PV est lâché pour un meilleur. Ce qui est à quelqu'un (le prendre est un vol) ou qu'on a lâché soi-même ne se prend qu'avec E. Rien n'est ramassé en passant pendant un soin, et un allié bot ne prend pas en passant les soins à moins de 6 m de toi.
 - **Jeter** : G tenu et 1 à 5 (1 et 2 : armes ; 3 à 5 : un objet du sac). L'objet tombe à côté.
 - **Échanger** : jeter, puis E. Une arme ramassée les deux mains pleines remplace toujours l'arme active.
 - À la mort, tout le sac tombe.

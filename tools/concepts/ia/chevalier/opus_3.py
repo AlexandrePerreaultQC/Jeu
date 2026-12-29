@@ -767,7 +767,7 @@ def brooch(t):
 
 
 def sun_disc(t):
-    """Soleil noir : deux couronnes tressées, rayons gravés, champ noirci."""
+    """Médaillon au soleil : deux couronnes tressées, de courts rayons droits au centre, fond noirci."""
     c, h = C.brass(t, *GILT, 7, 0.05)
     x, y = t.V, t.S - 0.088
     rad, ang = np.hypot(x, y), np.arctan2(x, y)

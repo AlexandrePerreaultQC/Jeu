@@ -691,17 +691,13 @@ func _test_death_and_food() -> void:
 			"mort du lapin non annoncée")
 	_check(_server.sim.alive_count == alive and f.kills == 0, "un lapin compte comme un joueur")
 	_check(_server.sim.population.near(rabbit.pos, 5.0).is_empty(), "le lapin mort est encore là")
+	# La viande, à portée, va dans le sac en passant ; elle se mange ensuite, avec un temps d'utilisation.
 	var meat := _server.sim.loot_near(f.pos, 4.0).filter(func(i: Dictionary) -> bool: return i.kind == "food")
-	_check(meat.size() == 1, "pas de viande")
-	if meat.is_empty():
-		return
-	# La viande va dans le sac ; elle se mange ensuite, avec un temps d'utilisation.
-	f.pos = meat[0].pos
+	_check(meat.is_empty() and f.supplies.get("food", 0) == 1,
+			"pas de viande dans le sac : %s, au sol %d" % [f.supplies, meat.size()])
 	f.hp = 50.0
-	f.intent.pickup = meat[0].id
 	_server.sim.step()
-	_check(f.supplies.get("food", 0) == 1 and f.hp == 50.0 and not _server.sim.loot.has(meat[0].id),
-			"la viande ne va pas dans le sac : %s, %.0f PV" % [f.supplies, f.hp])
+	_check(f.hp == 50.0, "la viande est mangée au ramassage : %.0f PV" % f.hp)
 	var eat: float = Rules.CONSUMABLES.food.seconds
 	f.intent.heal = true
 	_run_for(eat * 0.5)

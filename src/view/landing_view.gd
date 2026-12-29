@@ -87,6 +87,8 @@ func _process(delta: float) -> void:
 			if _me != null:
 				_me.queue_free()
 				_me = null
+				# Traversée passée : la barque était encore au large, elle repart du sable.
+				boat.position = stranding(_data, _seen.spot)
 				offing.recall(boat)
 	offing.advance(delta)
 	if not sailing:

@@ -11,6 +11,7 @@ extends RefCounted
 const Catalog := preload("res://src/world/dragon_catalog.gd")
 const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const DragonWind := preload("res://src/world/dragon_wind.gd")
+const DragonFlight := preload("res://src/world/dragon_flight.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Creature := preload("res://src/creatures/creature.gd")
@@ -32,7 +33,7 @@ var _wakes := 0               ## réveils déjà faits (Catalog.WAKE_MAX)
 var _woken: Array = []        ## les derniers réveillés
 var _roared_at := -1000.0
 var _flights := 0            ## envols déjà faits depuis qu'il a toute sa vie
-var _flight := {}            ## vol en cours : {since, seconds, from (angle), arrive}
+var _flight := {}            ## vol en cours (dragon_flight.gd), et « since », l'heure où il a commencé
 var _rain_at := 0.0
 var _drift := {}             ## id humain -> mètres remontés contre la rafale
 var _topped := {}            ## id humain -> heure où il était au sommet
@@ -147,7 +148,7 @@ func hatch(sim: RefCounted) -> void:
 	beast.steady_until = INF # rien ne le fait vaciller : ses coups vont au bout
 	sim.population.casters.append(beast)
 	_flights = 0
-	_take_off(sim, Catalog.ARRIVE_SECONDS, true)
+	_take_off(sim, DragonFlight.arrival())
 	sim.events.append({"t": "dragon_cry", "pos": beast.pos})
 
 
@@ -169,45 +170,20 @@ func step(sim: RefCounted) -> void:
 		if _flights < Catalog.TAKEOFF_AT.size() and beast.hp <= full * float(Catalog.TAKEOFF_AT[_flights]) \
 				and not m.has("cast") and sim.time >= float(m.get("busy_until", 0.0)):
 			_flights += 1
-			_take_off(sim, Catalog.FLIGHT_SECONDS, false)
+			var spot := Vector2(beast.pos.x - _site.pos.x, beast.pos.z - _site.pos.y)
+			_take_off(sim, DragonFlight.outing(_site, spot, beast.heading))
 	if beast.foe != 0 and sim.time - _roared_at >= Catalog.ROAR_EVERY:
 		_roared_at = sim.time
 		sim.events.append({"t": "dragon_roar", "pos": beast.pos, "reach": Catalog.ROAR_HEAR})
 
 
-func _take_off(sim: RefCounted, seconds: float, arrive: bool) -> void:
+func _take_off(sim: RefCounted, flight: Dictionary) -> void:
 	var m := beast.boss
 	m.aloft = true
 	m.want = ""
-	var from := Vector2(beast.pos.x - _site.pos.x, beast.pos.z - _site.pos.y)
-	_flight = {"since": sim.time, "seconds": seconds, "arrive": arrive,
-			"from": from.angle() if from.length() > 0.5 else float(_site.turn0) + PI}
-	_rain_at = sim.time + Catalog.FLIGHT_RISE
+	_flight = flight.merged({"since": sim.time})
+	_rain_at = 0.0
 	_fly(sim)
-
-
-## Où il est en vol à cet instant : [position, cap]. Son arrivée : une descente en spirale
-## depuis le lointain ; ses envols : des cercles au-dessus du plateau.
-func _aloft(time: float) -> Array:
-	var t: float = time - float(_flight.since)
-	var seconds: float = _flight.seconds
-	var centre := Vector3(_site.pos.x, _site.y, _site.pos.y)
-	var a: float = _flight.from
-	var radius: float
-	var height: float
-	if _flight.arrive:
-		var left := clampf(1.0 - t / seconds, 0.0, 1.0)
-		radius = Catalog.ARRIVE_FAR * pow(left, 1.3)
-		height = Catalog.ARRIVE_HEIGHT * left * left
-		a += Catalog.ARRIVE_TURNS * TAU * (1.0 - left)
-	else:
-		var way: Dictionary = Catalog.FLIGHT_AROUND.get(_site.layout, {})
-		var k := smoothstep(0.0, 1.0, clampf(minf(t, seconds - t) / Catalog.FLIGHT_RISE, 0.0, 1.0))
-		radius = float(way.get("circle", Catalog.FLIGHT_CIRCLE)) * k
-		height = float(way.get("height", Catalog.FLIGHT_HEIGHT)) * k
-		a += float(way.get("spin", Catalog.FLIGHT_SPIN)) * t
-	var pos := centre + Vector3(cos(a) * radius, height, sin(a) * radius)
-	return [pos, a]
 
 
 func _fly(sim: RefCounted) -> void:
@@ -221,16 +197,14 @@ func _fly(sim: RefCounted) -> void:
 		sim.population.moved(beast)
 		_cast(sim, Catalog.LANDING)
 		return
-	var now := _aloft(sim.time)
+	var now := DragonFlight.at(_site, _flight, t)
 	var before: Vector3 = beast.pos
 	beast.pos = now[0]
-	var moved := beast.pos - before
-	beast.speed = Vector2(moved.x, moved.z).length() / Rules.TICK
-	if Vector2(moved.x, moved.z).length() > 0.01:
-		beast.heading = atan2(-moved.x, -moved.z)
+	beast.heading = now[1]
+	beast.speed = Vector2(beast.pos.x - before.x, beast.pos.z - before.z).length() / Rules.TICK
 	sim.population.moved(beast)
-	if not _flight.arrive and sim.time >= _rain_at and not m.has("cast") \
-			and t < float(_flight.seconds) - Catalog.FLIGHT_RISE:
+	if not _flight.rain.is_empty() and t >= float(_flight.rain[0]) and t < float(_flight.rain[1]) \
+			and sim.time >= _rain_at and not m.has("cast"):
 		_rain_at = sim.time + Catalog.RAIN_EVERY
 		_cast(sim, Catalog.RAIN)
 
@@ -252,9 +226,10 @@ func hold(sim: RefCounted) -> void:
 	if state != AWAKE or not beast.alive or beast.boss.get("aloft", false):
 		return
 	var off := Vector2(beast.pos.x, beast.pos.z) - (_site.pos as Vector2)
-	var at: Vector2 = (_site.pos as Vector2) + off.limit_length(Catalog.HOLD_RADIUS)
+	var most: float = beast.stats.arena
+	var at: Vector2 = (_site.pos as Vector2) + off.limit_length(most)
 	var held := Vector3(at.x, _site.y, at.y)
-	if off.length() > Catalog.HOLD_RADIUS or absf(beast.pos.y - held.y) > 0.5:
+	if off.length() > most or absf(beast.pos.y - held.y) > 0.5:
 		beast.pos = held
 		sim.population.moved(beast)
 

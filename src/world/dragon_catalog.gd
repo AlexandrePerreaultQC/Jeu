@@ -80,10 +80,7 @@ const WAKE_MAX := 3         ## réveils par partie, au plus ; aucun tant que les
 const STRIKE_PAUSE := 0.4    ## s entre deux coups comptés sur la pierre ou l'œuf
 const FRESCO_SIGHT := 90.0   ## la fresque n'est envoyée qu'à cette distance (m)
 
-# --- L'œuf, l'arrivée et le vol (game/dragon_quest.gd) ---
-## Au sol, il ne quitte jamais le plateau : ni marche, ni élan, ni bond ne le mènent au-delà
-## de ce rayon (m) du milieu (tombé sur la corniche, il n'en remonterait pas).
-const HOLD_RADIUS := PLATEAU - 1.5
+# --- L'œuf et le combat (game/dragon_quest.gd) ---
 const EGG_HITS := 3
 const EGG_RADIUS := 1.4
 const GROUP := 9600          ## numéro de bande du dragon (population.gd)
@@ -92,21 +89,43 @@ const TOP_AGAIN := 20.0      ## s : qui vient de quitter le sommet par son bord 
 const ECHO_HEAR := 70.0      ## un écho, juste ou faux
 const ROAR_HEAR := 900.0     ## ses rugissements pendant le combat : presque toute l'île
 const ROAR_EVERY := 9.0
-## Son arrivée : il descend du ciel en tournant, de ARRIVE_FAR mètres et ARRIVE_HEIGHT de haut.
-const ARRIVE_SECONDS := 10.0
-const ARRIVE_HEIGHT := 80.0
-const ARRIVE_FAR := 140.0
-const ARRIVE_TURNS := 0.75
 ## Il reprend son vol sous ces parts de vie, tourne au-dessus du plateau en faisant pleuvoir
 ## le givre, puis se repose : c'est le moment de frapper.
 const TAKEOFF_AT := [0.66, 0.33]
-const FLIGHT_SECONDS := 11.0
-const FLIGHT_HEIGHT := 14.0
-const FLIGHT_CIRCLE := 19.0
-const FLIGHT_RISE := 2.0     ## s pour monter et pour redescendre
-const FLIGHT_SPIN := 0.9     ## rad/s
-## Sur cette montagne, des aiguilles courbées couvrent le plateau : il tourne plus haut et au large d'elles.
-const FLIGHT_AROUND := {"orgues": {"height": 20.0, "circle": 32.0, "spin": 0.6}}
 const RAIN := "dragon_rain"  ## attaque lancée du ciel (boss_catalog.gd), toutes les RAIN_EVERY s
 const RAIN_EVERY := 2.6
 const LANDING := "dragon_slam" ## attaque en se posant
+
+# --- Ses vols (dragon_flight.gd) ---
+## Un vol s'écrit par étapes : [s, distance au milieu du plateau (m), hauteur (m), tours depuis turn0, part qu'il
+## garde de la place d'où il part] ; il passe de l'une à l'autre sans à-coup. Après tout changement ici ou dans une
+## montagne, tests/flight_test.gd dit si son cou, sa queue ou une aile passe à travers quelque chose.
+const NARROW := 0.732        ## son cap (tours depuis turn0) à la verticale : ses ailes passent entre les aiguilles des Orgues
+const INWARD := NARROW + 0.5 ## … donc de quel côté il vient se poser
+const ON_COURSE := [2.0, 5.0] ## m/s : plus lent il garde ce cap, plus vite il regarde où il va
+const TURN_AWAY := 1.4       ## s pour s'y tourner en quittant le sol
+## Son arrivée : du lointain, il passe au-dessus de tout, puis plonge au milieu, ailes serrées, et freine en les ouvrant.
+const ARRIVE_SECONDS := 10.0
+const ARRIVE := [[0.0, 140.0, 80.0, INWARD - 0.22, 0.0], [5.0, 26.0, 51.0, INWARD - 0.03, 0.0]]
+const DIVE := [[-4.0, 9.0, 46.0, INWARD, 0.0], [-3.4, 3.0, 39.0, INWARD, 0.0], [-2.8, 0.6, 29.5, INWARD, 0.0], [-1.6, 0.0, 11.0, INWARD, 0.0],
+		[-0.8, 0.0, 4.0, INWARD, 0.0], [0.0, 0.0, 0.0, INWARD, 0.0]] ## s avant la fin
+## Ses envols, selon la montagne. ways : en combien de sens il peut faire ce vol (il prend le plus proche de son cap ;
+## 0 : droit devant lui) ; rain : entre ces instants (s) il fait pleuvoir le givre ; land : les étapes de la fin.
+const FLIGHTS := {
+	# Un tour au-dessus du plateau, puis il y revient par-dessus les rochers.
+	"escalier": {"seconds": 11.0, "ways": 0, "rain": [2.0, 9.0], "keys": [
+			[0.0, 0.0, 0.0, INWARD - 1.02, 1.0], [0.3, 0.0, 0.0, INWARD - 1.02, 1.0], [1.3, 1.0, 7.6, INWARD - 1.01, 0.4],
+			[2.5, 9.5, 12.0, INWARD - 0.93, 0.1], [3.8, 16.5, 15.0, INWARD - 0.765, 0.0], [7.3, 17.0, 15.0, INWARD - 0.24, 0.0]],
+			"land": [[-2.9, 14.5, 14.2, INWARD - 0.115, 0.0], [-1.9, 8.0, 10.8, INWARD - 0.03, 0.0], [-1.1, 3.0, 6.5, INWARD, 0.0],
+			[-0.5, 0.7, 2.6, INWARD, 0.0], [0.0, 0.0, 0.0, INWARD, 0.0]]},
+	"glacier": {"seconds": 11.0, "ways": 0, "rain": [2.0, 9.0], "keys": [
+			[0.0, 0.0, 0.0, INWARD - 1.12, 1.0], [0.3, 0.0, 0.0, INWARD - 1.12, 1.0], [1.3, 1.0, 7.6, INWARD - 1.11, 0.4],
+			[2.5, 8.0, 12.0, INWARD - 1.01, 0.1], [3.8, 12.5, 15.0, INWARD - 0.8, 0.0], [7.3, 13.0, 15.0, INWARD - 0.21, 0.0]],
+			"land": [[-2.9, 11.5, 14.2, INWARD - 0.09, 0.0], [-1.9, 7.0, 10.8, INWARD - 0.02, 0.0], [-1.1, 3.0, 6.5, INWARD, 0.0],
+			[-0.5, 0.7, 2.6, INWARD, 0.0], [0.0, 0.0, 0.0, INWARD, 0.0]]},
+	# Des aiguilles courbées couvrent le plateau : il monte tout droit entre elles, fait un demi-tour au-dessus, et replonge.
+	"orgues": {"seconds": 13.5, "ways": 2, "rain": [2.5, 10.5], "land": DIVE, "keys": [
+			[0.0, 0.0, 0.0, NARROW, 1.0], [0.3, 0.0, 0.0, NARROW, 1.0], [1.7, 0.0, 6.0, NARROW, 0.0], [3.2, 0.0, 25.0, NARROW, 0.0],
+			[4.0, 1.5, 37.0, NARROW, 0.0], [4.9, 9.0, 43.0, NARROW + 0.05, 0.0], [5.9, 15.0, 45.0, NARROW + 0.17, 0.0],
+			[8.7, 16.0, 48.0, INWARD - 0.05, 0.0]]},
+}

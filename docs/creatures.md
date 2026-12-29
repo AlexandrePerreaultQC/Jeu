@@ -97,7 +97,7 @@ Une part des gardes existants (`ARCHERS`, au moins un par lieu) porte une arme �
 
 Ils tiennent les camps (`crew` dans `PLACES`, `src/world/place_catalog.gd`) : un chef (épée, plastron, 95 PV) et deux hommes (hache, 65 PV), parfois un quatrième qui guette devant la palissade. Capuchon noir, foulard, ceinture et épaules rouges, et un fanion rouge sur le camp.
 
-Ils attaquent à vue joueurs et bots, et viennent en renfort les uns des autres ; les gardes n'en sont pas avertis. Ce sont des hors-la-loi (`outlaw` dans `KINDS`) : ils ne témoignent d'aucun vol, les frapper ou les tuer n'est pas un crime, et ce qu'ils gardent est à qui le prend. Les bots faibles (moins de `CAMP_HP` PV, désarmés, ou moins de `CAMP_GEAR` niveaux d'armure et de bouclier réunis, `src/bots/bot_brain.gd`) les fuient et ne vont rien chercher à moins de `CAMP_DANGER` m d'eux.
+Ils attaquent à vue joueurs et bots, et viennent en renfort les uns des autres ; les gardes n'en sont pas avertis. Ce sont des hors-la-loi (`outlaw` dans `KINDS`) : ils ne témoignent d'aucun vol, les frapper ou les tuer n'est pas un crime, et ce qu'ils gardent est à qui le prend. Les bots faibles (moins de `CAMP_HP` PV, désarmés, ou moins de `CAMP_GEAR` niveaux d'armure et de bouclier réunis, `src/bots/bot_brain.gd`) les fuient et ne vont rien chercher à moins de `CAMP_DANGER` m d'eux. En route, ceux-là font aussi le tour du camp : ils restent à `CAMP_BERTH` m du bandit le plus proche, par pas de côté de `SKIRT_STEP` m, et reprennent leur chemin après `SKIRT_SECONDS` s si le tour ne mène nulle part.
 
 Ajouter une bande à un lieu : ses sortes dans `KINDS` avec `outlaw`, puis les lignes `[sorte, place, chance]` dans `crew`.
 
