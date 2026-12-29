@@ -400,16 +400,27 @@ func _test_bag() -> void:
 		return id
 	take.call("bandage", 3)
 	take.call("food", 2)
+	# Sac plein : une nourriture est lâchée pour la seconde potion, meilleure.
 	var rest: int = take.call("potion", 2)
-	_check(Rules.bag_count(a.supplies) == Rules.BAG_SIZE and sim.loot[rest].amount == 1,
-			"sac plein : %s" % [a.supplies])
+	_check(Rules.bag_count(a.supplies) == Rules.BAG_SIZE and a.supplies.potion == 2 and a.supplies.food == 1
+			and not sim.loot.has(rest), "sac plein : %s" % [a.supplies])
 	rest = take.call("food", 1)
-	_check(sim.loot.has(rest) and a.supplies.food == 2, "objet pris malgré le sac plein")
+	_check(sim.loot.has(rest) and a.supplies.food == 1, "objet moins bon pris malgré le sac plein")
 	var server := MatchServer.new()
 	server.sim = sim
 	server.receive(1, {"k": "act", "a": "drop", "v": 2}) # un bandage
 	sim.step()
-	_check(a.bandages == 2 and Rules.bag_count(a.supplies) == 5, "bandage pas jeté : %s" % [a.supplies])
+	# La nourriture laissée là est reprise toute seule dans la place libre ; pas ce qu'on jette.
+	sim.step()
+	_check(a.bandages == 2 and a.supplies.food == 2 and Rules.bag_count(a.supplies) == Rules.BAG_SIZE,
+			"bandage pas jeté : %s" % [a.supplies])
+	# En passant, sans touche : un soin libre est pris, pas celui de quelqu'un.
+	a.supplies = {}
+	var free := sim.add_loot("food", "", 1, a.pos + Vector3(1.0, 0, 0))
+	var owned := sim.add_loot("potion", "", 1, a.pos + Vector3(-1.0, 0, 0), 0)
+	sim.step()
+	_check(not sim.loot.has(free) and sim.loot.has(owned), "ramassage en passant : %s" % [a.supplies])
+	sim.remove_loot(owned)
 	_give(a, "bow", 5)
 	server.receive(1, {"k": "act", "a": "drop", "v": 0})
 	sim.step()

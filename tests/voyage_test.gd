@@ -10,6 +10,8 @@ const Route := preload("res://src/view/voyage/voyage_route.gd")
 const Offing := preload("res://src/view/voyage/offing.gd")
 const BoatView := preload("res://src/view/boat_view.gd")
 const LandingView := preload("res://src/view/landing_view.gd")
+const LandingRules := preload("res://src/game/landing_rules.gd")
+const MatchClient := preload("res://src/net/match_client.gd")
 const CrewView := preload("res://src/view/voyage/crew_view.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
@@ -77,6 +79,35 @@ func _test_route(seed_value: int) -> void:
 	_check(outside == 0, "île %d : l'île n'est pas à tribord (%d fois)" % [seed_value, outside])
 	_check(sharp < 0.3, "île %d : virage brusque (%.2f rad en 10 m)" % [seed_value, sharp])
 	_test_offing(data, seed_value)
+	_test_skip(data, seed_value)
+
+
+## Un personnage sans corps, que l'arrivée pose à terre.
+class Passenger extends Node3D:
+	func place(at: Vector3, _toward: Vector3) -> void:
+		position = at
+
+
+## Traversée passée aussitôt : la barque repart de la plage, pas du large.
+func _test_skip(data: IslandData, seed_value: int) -> void:
+	var client := MatchClient.new()
+	var passenger := Passenger.new()
+	root.add_child(passenger)
+	var landing := LandingView.new()
+	root.add_child(landing)
+	landing.set_process(false)
+	landing.setup(data, client, passenger)
+	var spot: Vector3 = data.spawns[0]
+	client.landing = {"phase": "sail", "left": LandingRules.SAIL_SECONDS, "spot": spot}
+	landing._process(0.1)
+	var beach := LandingView.stranding(data, spot)
+	_check(landing.boat.position.distance_to(beach) > 20.0, "île %d : la barque part du large" % seed_value)
+	client.landing = {}
+	landing._process(0.1)
+	_check(landing.boat.position.distance_to(beach) < 0.01 and landing.offing.rowing(),
+			"île %d : traversée passée, la barque est sur le sable" % seed_value)
+	landing.free()
+	passenger.free()
 
 
 ## De chaque départ, notre navire attend au large et la barque y retourne sans repasser à terre.
