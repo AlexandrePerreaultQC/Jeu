@@ -154,6 +154,7 @@ Images : `xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --pa
 ## Coffres
 
 - Tout meuble `chest` d'un plan est un coffre qui s'ouvre une fois (touche E), depuis la même pièce, à 2 m, à la hauteur du plancher et sans mur entre les deux. Son contenu tombe près de lui, loin des murs, et se ramasse comme le reste.
+- À l'écran, il se tient à 12 cm de son mur (`WALL` dans `src/view/chest_view.gd`) et son couvercle s'arrête juste avant le mur, quel que soit son modèle : l'angle se calcule d'après la forme du couvercle. Serré entre un mur et un meuble, il est un peu plus petit. `tests/props_test.gd` ouvre un coffre dans chaque sorte de maison, maisons des villages côtiers comprises, et vérifie que rien ne passe à travers ce qui est dessiné.
 - Dans une maison habitée, l'ouvrir est un vol (mêmes témoins et avis de recherche) et le contenu reste à la maison. Maison abandonnée, chalet, scierie : jamais.
 - Contenu tiré au début de la partie, selon le niveau du village (listes de `Rules.LOOT`), la liste du lieu, ou le secteur du lieu (`chest_sector` : ruines, épaves, et un niveau de plus pour les camps).
 - Les bots les ouvrent quand ils passent à moins de 16 m, après le butin au sol.

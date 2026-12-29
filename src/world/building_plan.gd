@@ -34,6 +34,16 @@ static func prop_box(b: Dictionary) -> AABB:
 	return AABB(Vector3(-s.x * 0.5, 0.0, -s.z * 0.5), s)
 
 
+## Ce qui peut toucher ce meuble : les murs du bâtiment et ses autres meubles.
+static func around(plan: Dictionary, item: Dictionary) -> Array[AABB]:
+	var out: Array[AABB] = []
+	out.append_array(plan.walls)
+	for other: Dictionary in plan.furniture + plan.above:
+		if not is_same(other, item):
+			out.append(other.box)
+	return out
+
+
 ## {door_x, door_z (face extérieure du mur de la porte), door_w, door_h, wall, rise (du plus
 ## haut faîte au-dessus des murs), split (haut du rez-de-chaussée), wings: Array[Dictionary]
 ## ({rect: Rect2 (x, z), floors, axis, eave}), walls: Array[AABB], faces: Array[Dictionary],

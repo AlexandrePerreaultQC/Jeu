@@ -941,7 +941,7 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, draw
 			var turned: bool = item.front.x != 0.0 # sa longueur est alors le long de z
 			var size: Vector3 = item.box.size
 			var chest := ChestView.make(style, Vector3(size.z, size.y, size.x) if turned else size, reach)
-			chest.transform = xf * HomeMesh.chest_place(item)
+			chest.settle(xf, HomeMesh.chest_place(item), BuildingPlan.around(plan, item))
 			chunk.node.add_child(chest)
 			chests.append(chest)
 	for fitting: Array in HomeFittings.outside(b, plan, style):

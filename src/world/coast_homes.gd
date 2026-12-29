@@ -21,7 +21,7 @@ const HOMES := {
 			["table", Vector2(-1, 0), Vector2(0, -1.0), Vector3(0.8, 0.75, 1.4)],
 			["barrel", Vector2(1, 1), Vector2(-0.85, -0.85), Vector3(0.7, 0.9, 0.7)],
 			["bed", Vector2(-1, -1), Vector2(0, 0.45), Vector3(1.0, 0.55, 1.9), 1],
-			["chest", Vector2(1, 0), Vector2(-0.65, -0.3), Vector3(0.65, 0.55, 0.85), 1],
+			["chest", Vector2(1, 0), Vector2(-0.85, -0.15), Vector3(0.65, 0.55, 0.85), 1], # la coque se resserre derrière
 			["shelf", Vector2(0, -1), Vector2(-1.0, 0), Vector3(2.0, 1.7, 0.4), 1],
 		],
 	},
@@ -49,8 +49,8 @@ const HOMES := {
 			["barrel", Vector2(-1, 1), Vector2(0.1, -0.85), Vector3(0.75, 0.95, 0.75)],
 			["hearth", Vector2(1, 0), Vector2(-0.9, -0.9), Vector3(0.9, 1.5, 1.8), 1],
 			["shelf", Vector2(-1, 0), Vector2(0, -0.9), Vector3(0.45, 1.9, 1.8), 1],
-			["chest", Vector2(-1, -1), Vector2(0, 0), Vector3(1.1, 0.6, 0.7), 2],
-			["chest", Vector2(1, -1), Vector2(-1.1, 0), Vector3(1.1, 0.6, 0.7), 2],
+			["chest", Vector2(-1, -1), Vector2(0.55, 0.45), Vector3(1.1, 0.6, 0.7), 2], # la coque arrondit les coins
+			["chest", Vector2(1, -1), Vector2(-1.65, 0.45), Vector3(1.1, 0.6, 0.7), 2],
 		],
 	},
 	# 39.3 : une maison de tourbe adossée aux côtes de la baleine, étroite et profonde.

@@ -18,6 +18,11 @@ const LootTable := preload("res://src/game/loot_table.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeFittings := preload("res://src/view/home_fittings.gd")
+const HomeMesh := preload("res://src/world/home_mesh.gd")
+const CoastHomes := preload("res://src/world/coast_homes.gd")
+const CoastPlan := preload("res://src/world/coast_plan.gd")
+const SiteModel := preload("res://src/view/site_model.gd")
+const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const CountrysideView := preload("res://src/view/countryside_view.gd")
 
 const ISLANDS := [1, 2, 3]
@@ -31,6 +36,9 @@ const SUNK := 0.4       ## ce qui peut s'enfoncer sous le plancher, où rien ne 
 const FILL := 0.8       ## part de sa boîte qu'un meuble occupe au moins, dans chaque sens
 const CEILING := 0.02   ## ce qu'il peut rester à une hotte pour toucher le plafond (m)
 const JOINT := 0.2      ## d'une travée de clôture au poteau suivant (m)
+const GRAZE := 0.02     ## ce qu'un coin de coffre peut mordre dans une plinthe ou un chambranle, sans que ça se voie (m)
+const AROUND := 1.3     ## on regarde les murs jusqu'à cette distance d'un coffre (m)
+const OPENED := 0.9     ## un couvercle se relève au moins de cet angle : on voit dans le coffre
 
 var _failed := 0
 
@@ -48,6 +56,7 @@ func _run() -> void:
 	_fires()
 	_fences()
 	_chests()
+	_lids()
 	_racks()
 	print("%s objets du décor" % ("OK" if _failed == 0 else "%d échec(s)" % _failed))
 	quit(1 if _failed > 0 else 0)
@@ -218,6 +227,97 @@ func _chests() -> void:
 			chest.set_open(false)
 			_check(not chest.is_open() and _box_of(chest).is_equal_approx(box), "coffre mal refermé")
 			chest.free()
+
+
+## Dans chaque sorte de maison, ni un coffre fermé ni son couvercle, en s'ouvrant, ne passe à travers ce qui est dessiné.
+func _lids() -> void:
+	var kinds := {}
+	var ends := {} # maille -> ses points les plus avancés, de tous les côtés
+	var data := IslandGenerator.generate(1)
+	for b: Dictionary in data.buildings:
+		if kinds.has(b.kind) or not BuildingPlan.enterable(b.kind):
+			continue
+		var plan := BuildingPlan.make(b)
+		var chests: Array = (plan.furniture + plan.above).filter(func(item: Dictionary) -> bool: return item.kind == "chest")
+		if chests.is_empty():
+			continue
+		kinds[b.kind] = true
+		var drawn := _drawn(data, b, plan)
+		for item: Dictionary in chests:
+			var place := HomeMesh.chest_place(item)
+			var walls := PackedVector3Array()
+			for k in range(0, drawn.size(), 3):
+				if _box([drawn[k], drawn[k + 1], drawn[k + 2]]).grow(AROUND).has_point(place.origin):
+					walls.append_array(drawn.slice(k, k + 3))
+			var size: Vector3 = item.box.size
+			for style: int in ([Styles.SEA] if b.kind in CoastHomes.HOMES else PropLooks.TOWNS):
+				var chest := ChestView.make(style, Vector3(size.z, size.y, size.x) if item.front.x != 0.0 else size)
+				chest.settle(Transform3D.IDENTITY, place, BuildingPlan.around(plan, item))
+				root.add_child(chest)
+				var heart := chest.transform * Vector3(0, size.y * 0.75, 0.15)
+				var deep := _through(chest, heart, walls, ends)
+				chest.set_open(true)
+				var lid: MeshInstance3D = chest.find_children("*", "MeshInstance3D", true, false).back()
+				for part: float in [0.5, 0.75, 1.0]:
+					lid.rotation.x = chest.widest * part
+					deep = maxf(deep, _through(chest, heart, walls, ends))
+				_check(deep < GRAZE, "%s, coffre de style %d : traverse un mur de %.2f m" % [b.kind, style, deep])
+				_check(chest.widest > OPENED, "%s, coffre de style %d : ne s'ouvre que de %.2f" % [b.kind, style, chest.widest])
+				chest.free()
+	_check(kinds.size() > 15, "%d sortes de maison à coffre seulement" % kinds.size())
+
+
+## Les triangles dessinés d'une maison, dans son repère : les siens, ou ceux du modèle de son village quand il la dessine.
+func _drawn(data: IslandData, b: Dictionary, plan: Dictionary) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if not HomeCatalog.style_of(b).get("made", false):
+		var parts: Array[MeshBuilder] = [MeshBuilder.new(), MeshBuilder.new(), MeshBuilder.new(), MeshBuilder.new()]
+		HomeMesh.build(parts[0], parts[1], Transform3D.IDENTITY, b, plan, 0.0, parts[2], parts[3])
+		for part in parts:
+			out.append_array(part.verts)
+		return out
+	var village: Dictionary = data.villages[b.village]
+	var into := Transform3D(Basis(Vector3.UP, b.rot), b.pos).affine_inverse() * CoastPlan.frame(village)
+	for cell: Dictionary in SiteModel.prepare(village.coast).cells:
+		if (into * (cell.mesh as Mesh).get_aabb()).intersects(AABB(b.size * -0.5, b.size)):
+			var arrays: Array = cell.mesh.surface_get_arrays(0)
+			var at: PackedVector3Array = into * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+			for k: int in arrays[Mesh.ARRAY_INDEX]:
+				out.append(at[k])
+	return out
+
+
+## De combien ce qui se voit du coffre dépasse derrière ces triangles, vu de son cœur.
+func _through(chest: Node3D, heart: Vector3, walls: PackedVector3Array, ends: Dictionary) -> float:
+	var out := 0.0
+	for node: MeshInstance3D in chest.find_children("*", "MeshInstance3D", true, false):
+		if not node.visible:
+			continue
+		if not ends.has(node.mesh):
+			ends[node.mesh] = _ends(node.mesh)
+		for p: Vector3 in node.global_transform * (ends[node.mesh] as PackedVector3Array):
+			for k in range(0, walls.size(), 3):
+				var hit: Variant = Geometry3D.segment_intersects_triangle(heart, p, walls[k], walls[k + 1], walls[k + 2])
+				if hit != null:
+					out = maxf(out, p.distance_to(hit))
+	return out
+
+
+## Les points les plus avancés d'une maille, de tous les côtés.
+func _ends(mesh: Mesh) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for k in mesh.get_surface_count():
+		points.append_array(mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX])
+	var out := PackedVector3Array()
+	for turn in 12:
+		for tilt: float in [-60.0, -20.0, 15.0, 45.0, 75.0]:
+			var way := Basis.from_euler(Vector3(deg_to_rad(tilt), turn * TAU / 12.0, 0.0)) * Vector3.FORWARD
+			var best := points[0]
+			for p in points:
+				if p.dot(way) > best.dot(way):
+					best = p
+			out.append(best)
+	return out
 
 
 func _box_of(chest: Node3D) -> AABB:
