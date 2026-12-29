@@ -103,6 +103,13 @@ func _test_blood() -> void:
 	f = _walker(10.0)
 	_march(f, 6.0, true)
 	_check(not _marks("blood").is_empty(), "un blessé accroupi ne saigne plus")
+	# Selon la blessure : rien, quelques gouttes, des gouttes, puis des flaques en plus.
+	for case: Array in [[Tracks.BLOOD_LIGHT + 5.0, []], [Tracks.BLOOD_UNDER + 5.0, ["blood_light"]],
+			[Tracks.BLOOD_UNDER - 5.0, ["blood"]], [Tracks.BLOOD_HEAVY - 5.0, ["blood", "blood_heavy"]]]:
+		f = _walker(case[0])
+		_march(f, 20.0)
+		for kind: String in ["blood_light", "blood", "blood_heavy"]:
+			_check(_marks(kind).is_empty() != (kind in case[1]), "%.0f PV : %s" % [case[0], kind])
 
 
 func _test_sleeper() -> void:
