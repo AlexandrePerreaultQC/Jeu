@@ -52,7 +52,8 @@ func _init(sail := 0) -> void:
 ## speed : son allure (m/s), pour le sillage ; grounded : elle a touché le sable.
 func advance(delta: float, speed: float, grounded: bool) -> void:
 	_clock += delta
-	_beached = _beached + delta if grounded else 0.0
+	# Remise à flot, elle se redresse en douceur.
+	_beached = _beached + delta if grounded else maxf(minf(_beached, float(BEACHED.seconds)) - delta, 0.0)
 	var firm := smoothstep(0.0, float(BEACHED.seconds), _beached)
 	var sea := 1.0 - 0.9 * firm
 	_sway.position.y = sin(_clock * TAU * HEAVE[1]) * HEAVE[0] * sea + float(BEACHED.rise) * firm
