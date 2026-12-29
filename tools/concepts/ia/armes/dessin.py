@@ -358,6 +358,35 @@ def corbeau(d, ici, k=1.0, value=1.0, creux=0.0):
     return d
 
 
+def corbeau_eploye(d, ici, k=1.0, value=1.0, creux=0.0):
+    """Un corbeau de face, ailes ouvertes, la tête tournée, le bec fort : ailes de -1 à 1, queue en -0.92. k : l'épaisseur des
+    traits (1 pour 12 cm d'envergure)."""
+    fin = lambda P, n=6: np.vstack([np.linspace(a, b, n, endpoint=False) for a, b in zip(np.asarray(P, float), np.asarray(P, float)[1:])] + [np.asarray(P, float)[-1:]])
+    aile = [(0.08, 0.34), (0.22, 0.46), (0.40, 0.62), (0.58, 0.70), (0.74, 0.62), (0.88, 0.46), (1.00, 0.20), (0.87, 0.24), (0.96, -0.06), (0.81, 0.04), (0.86, -0.28), (0.70, -0.12), (0.70, -0.44), (0.55, -0.22), (0.50, -0.48), (0.39, -0.26), (0.31, -0.42), (0.22, -0.18), (0.10, -0.12)]
+    for s in (-1, 1):
+        P = np.array(aile) * [s, 1]
+        d.area(ici(fin(np.vstack([P, P[:1]]))), value)
+    corps = curve([(0.0, 0.44), (0.12, 0.36), (0.17, 0.14), (0.13, -0.16), (0.07, -0.40), (-0.07, -0.40), (-0.13, -0.16), (-0.17, 0.14), (-0.12, 0.36)], 90, True)
+    d.stroke(ici(corps), 0.0011 * k, creux, True).area(ici(corps), value)
+    queue = [(0.06, -0.40), (0.27, -0.84), (0.15, -0.79), (0.07, -0.93), (0.0, -0.82), (-0.07, -0.93), (-0.15, -0.79), (-0.27, -0.84), (-0.06, -0.40), (0.06, -0.40)]
+    d.area(ici(fin(queue)), value)
+    tete = curve([(-0.02, 0.76), (0.10, 0.70), (0.13, 0.56), (0.12, 0.40), (0.0, 0.36), (-0.11, 0.42), (-0.14, 0.56), (-0.12, 0.70)], 70, True)
+    d.stroke(ici(tete), 0.0010 * k, creux, True).area(ici(tete), value)
+    d.area(ici(fin([(-0.08, 0.72), (-0.24, 0.68), (-0.38, 0.57), (-0.41, 0.47), (-0.33, 0.52), (-0.20, 0.515), (-0.10, 0.50), (-0.08, 0.72)])), value)
+    d.stroke(ici(fin([(-0.13, 0.595), (-0.25, 0.585), (-0.36, 0.53)])), 0.0006 * k, creux)
+    oeil = ici(np.array([(-0.035, 0.625)]))[0]
+    d.disk(*oeil, 0.0024 * k, creux).disk(*oeil, 0.0011 * k, value)
+    for s in (-1, 1):
+        for a, b in (((0.70, 0.44), (0.87, 0.25)), ((0.62, 0.36), (0.81, 0.05)), ((0.52, 0.28), (0.70, -0.11)), ((0.42, 0.20), (0.555, -0.21)), ((0.31, 0.12), (0.395, -0.25)), ((0.22, 0.06), (0.225, -0.17))):
+            d.stroke(ici(fin([(a[0] * s, a[1]), (b[0] * s, b[1])])), 0.0007 * k, creux)
+        d.stroke(ici(curve([(0.19 * s, 0.30), (0.40 * s, 0.42), (0.62 * s, 0.50), (0.78 * s, 0.42)], 30)), 0.0008 * k, creux)
+        d.stroke(ici(fin([(0.03 * s, -0.46), (0.15 * s, -0.77)])), 0.0006 * k, creux)
+        d.stroke(ici(fin([(0.09 * s, -0.36), (0.17 * s, -0.50), (0.13 * s, -0.56)])), 0.0011 * k, value).stroke(ici(fin([(0.17 * s, -0.50), (0.23 * s, -0.53)])), 0.0009 * k, value)
+    for y in (0.24, 0.12, 0.0, -0.12):
+        d.stroke(ici(fin([(-0.075, y + 0.045), (0.0, y - 0.03), (0.075, y + 0.045)])), 0.0006 * k, creux)
+    return d
+
+
 def runes(word, high, x=0.0, y=0.0, gap=0.34):
     """Un mot en runes, de gauche à droite, centré en (x, y) : des traits."""
     out, at = [], 0.0

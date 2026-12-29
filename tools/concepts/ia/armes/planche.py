@@ -144,7 +144,7 @@ def board(mod, shots, dest, choices, scale=1):
                 if i != last:
                     y, last = y + v['rangs'][last][0] + GAP, i
                 path = os.path.join(shots, '%s-%d_%s.png' % (n, k, name))
-                scene = any(q in p for q in ('main', 'bouclier', 'porte', 'sol'))
+                scene = 'fond' not in p and any(q in p for q in ('main', 'bouclier', 'porte', 'sol'))
                 sheet.paste(Image.open(path).convert('RGB').resize((wide, high), Image.LANCZOS) if scene else laid(path, (wide, high)), (x, y))
             y += v['rangs'][last][0] + GAP
             continue

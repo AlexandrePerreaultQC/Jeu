@@ -124,6 +124,12 @@ le choix d'Alexandre. Tout est dans `tools/concepts/ia/armes/` :
 - Mêmes repères et mêmes tailles que les pièces de `assets/` : poignée à l'origine, pointe vers `-z`, mains aux mêmes
   places. Un modèle choisi remplace donc sa pièce sans toucher aux gestes. Tout est dans le maillage et l'image,
   rien dans un nuanceur : il sert aussi dans Unreal.
+- Les armures (67 et suivantes) sont taillées sur un corps d'essai aux mesures du jeu : `corps.py` le bâtit une fois
+  (deux minutes, dans `/tmp/w/corps`), `armure.py` a les patrons (`Gilet`, `Epaule`, `Timbre`, `cuirasse`, `tassette`) et
+  les fourrures. Pièces : `torse`, `taille`, `casque`, `epaule`, `canon`, `cuisse`, `jambiere` ; `SLOTS` de `photo.gd` dit où
+  chacune se pose. À l'intégration : deux places à ajouter à `BodyRig` (épaule et cuisse), et rentrer d'un centimètre
+  l'étoffe sous l'armure (`THIN` dans `photo.gd`), sinon elle perce.
+- Le moteur éclaircit et bleuit : peindre les gris, les rouges et les laitons plus sombres et plus chauds que voulu.
 
 ## Le poids des pièces
 
