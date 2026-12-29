@@ -46,6 +46,8 @@ const DIN_SKILL := 0.3
 ## Marge autour de l'arc d'un coup, pour ne pas toucher un compagnon qui bouge.
 const MASK_ANGLE := 20.0      ## degrés
 const MASK_REACH := 0.6
+const SPACE := 2.6              ## écart voulu entre compagnons autour du boss
+const SPACE_PULL := 2.0         ## force avec laquelle on s'écarte
 const SAME_LAIR := 30.0        ## un fracas aussi près de son repaire est celui de sa chasse
 
 var parties := {}             ## numéro du boss -> {id d'un membre: true}
@@ -184,6 +186,22 @@ func friend(f: Fighter, other: Fighter) -> bool:
 
 func _near_lair(f: Fighter) -> bool:
 	return Vector2(f.pos.x, f.pos.z).distance_to(_boss.get("home")) <= TRUCE_NEAR
+
+
+## Autour d'un gros boss, les compagnons gardent leurs distances : de quoi s'écarter de
+## ceux qui sont trop près, nul si la place est libre.
+func spacing(sim: MatchSim, f: Fighter) -> Vector3:
+	var push := Vector3.ZERO
+	if _boss == null or not _boss.alive or not _near_lair(f):
+		return push
+	for id: int in parties[_boss.id]:
+		var mate := sim.being(id)
+		if mate == null or mate == f or not mate.alive:
+			continue
+		var away := Vector3(f.pos.x - mate.pos.x, 0.0, f.pos.z - mate.pos.z)
+		if away.length() > 0.01 and away.length() < SPACE:
+			push += away.normalized() * (1.0 - away.length() / SPACE)
+	return push * SPACE_PULL
 
 
 ## Un compagnon prendrait-il le coup destiné à « target » ? Le coup touche le plus proche

@@ -1887,8 +1887,8 @@ func _gather(f: Fighter) -> void:
 		if item.kind == "soul":
 			if team_size > 1 and Vector2(item.pos.x - f.pos.x, item.pos.z - f.pos.z).length() <= ReviveRules.SOUL_PULL:
 				take(f, item.id)
-		elif Rules.CONSUMABLES.has(item.kind) and int(item.owner) < 0 and f.heal_left <= 0.0 \
-				and f.mount == null and not f.left_behind.has(item.id) and not _left_to_mate(f, item.pos):
+		elif f.mount == null and Rules.CONSUMABLES.has(item.kind) and int(item.owner) < 0 and f.heal_left <= 0.0 \
+				and not f.left_behind.has(item.id) and not _left_to_mate(f, item.pos):
 			take(f, item.id)
 
 

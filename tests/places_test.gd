@@ -39,6 +39,7 @@ func _tests() -> void:
 	_test_camp_crews()
 	_test_bandits_attack()
 	_test_bandits_no_crime()
+	_test_bandit_raids()
 	_test_camp_loot()
 	_test_bot_loots_sites()
 	_test_frail_bot_avoids()
@@ -477,6 +478,46 @@ func _test_camp_crews() -> void:
 		_check(crew.filter(func(c: Creature) -> bool: return c.kind == "wreck_master").size() == 1, "pas un seul maître")
 		for c: Creature in crew:
 			_check(sim.ground.is_free(c.pos.x, c.pos.z), "naufrageur dans un obstacle")
+
+
+## Chaque camp a un tireur, et sa bande sort se tapir hors du camp puis rentre.
+func _test_bandit_raids() -> void:
+	var camps := 0
+	var away := 0
+	var lying := 0
+	for seed_value in [1, 2, 3]:
+		var server := MatchServer.new()
+		server.start(IslandGenerator.generate(seed_value), seed_value, 1)
+		var sim: MatchSim = server.sim
+		for k in sim.data.places.size():
+			var place: Dictionary = sim.data.places[k]
+			if place.kind != "bandit_camp":
+				continue
+			var band := sim.population.list.filter(func(c: Creature) -> bool:
+				return c.group == sim.population.CREW_GROUP + k)
+			camps += 1
+			var bows := band.filter(func(c: Creature) -> bool: return c.stats.has("archery"))
+			_check(bows.size() == 1 and bows[0].kind == "bandit", "camp %d : %d tireur(s)" % [camps, bows.size()])
+			var out := band.filter(func(c: Creature) -> bool: return c.round.has("raid"))
+			_check(out.size() == band.size() - 1, "camp %d : %d sortants sur %d" % [camps, out.size(), band.size()])
+			if out.is_empty():
+				continue
+			var man: Creature = out[0]
+			var spot: Vector2 = man.round.stops[1]
+			man.round.until = 0.0 # ils sont au camp : le départ est donné
+			man.round.at = 0
+			var watcher := sim.fighters[0] # un humain à portée les tient éveillés, hors de leur vue
+			for n in roundi(70.0 / Rules.TICK):
+				watcher.pos = Vector3(place.pos.x + 100.0, man.pos.y, place.pos.y)
+				watcher.hp = Rules.MAX_HP
+				server.tick()
+				if man.crouched:
+					break
+			var gap := Vector2(man.pos.x, man.pos.z).distance_to(spot)
+			away += int(gap < 6.0)
+			lying += int(man.crouched)
+	_check(camps >= 6 and away == camps and lying == camps,
+			"embuscades : %d camps, %d arrivés, %d tapis" % [camps, away, lying])
 
 
 ## Ils attaquent à vue joueurs et bots, sans alerter les gardes.

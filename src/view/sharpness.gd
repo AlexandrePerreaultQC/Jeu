@@ -41,10 +41,10 @@ func _process(delta: float) -> void:
 	_wait -= delta
 	if _wait > 0.0:
 		return
-	var share := next_share(_share, _sum / _count)
+	var share := next_share(_share, _sum / _count, Engine.max_fps)
 	if share != _share:
 		_share = share
-		get_viewport().scaling_3d_scale = _base * share
+		get_viewport().scaling_3d_scale = final_scale(_base, share)
 	_wait = EVERY
 	_sum = 0.0
 	_count = 0
@@ -52,8 +52,11 @@ func _process(delta: float) -> void:
 
 ## Part suivante, un cran à la fois, selon le temps moyen de la carte graphique (ms).
 ## On ne remonte que si le cran du dessus tient aussi : la netteté n'oscille pas.
-static func next_share(share: float, gpu_ms: float) -> float:
+## cap : images par seconde au plus, choisies par le joueur (0 : illimitées).
+static func next_share(share: float, gpu_ms: float, cap := 0) -> float:
 	var s := DisplaySettings.SHARPNESS
+	if cap > 0 and cap < s.pace: # il a choisi moins d'images : la carte a plus de temps
+		gpu_ms *= float(cap) / s.pace
 	if gpu_ms <= 0.0:
 		return share
 	if gpu_ms > s.slow_ms:
@@ -62,3 +65,8 @@ static func next_share(share: float, gpu_ms: float) -> float:
 	if gpu_ms * pow(up / share, 2.0) < s.easy_ms: # au pire, le temps suit le nombre de points
 		return up
 	return share
+
+
+## Un préréglage déjà peu net ne devient pas illisible.
+static func final_scale(base: float, share: float) -> float:
+	return maxf(base * share, minf(base, DisplaySettings.SHARPNESS.least))
