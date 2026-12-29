@@ -38,6 +38,7 @@ jobs:
               -s tests/visibility_test.gd
               -s tests/update_test.gd
               -s tests/finder_test.gd
+              -s tests/server_list_test.gd
               -s tests/autoplay_test.gd
               --fixed-fps 60 -s tests/claims_test.gd
               -s tests/team_test.gd
