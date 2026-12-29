@@ -358,6 +358,13 @@ func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDS
 	hud._update_mount(rider, Vector3.ZERO, 0.1)
 	_check(hud._mount_label.visible and hud._mount_label.modulate.a == 1.0,
 			"remonté en selle : pas de rappel")
+	# Le mot d'un dragon s'affiche sous le panneau de soin, pas dessus ; un mort revenu ne relit pas un vieux mot.
+	client.me.heal_left = 1.0
+	hud._say(client.data.dragon.kind, "word")
+	await _wait(0.1)
+	_check(hud._heal_box.visible and hud._said_label.visible, "ni soin ni mot à l'écran")
+	_check(not hud._heal_box.get_global_rect().intersects(hud._said_label.get_global_rect()), "le mot du dragon cache le panneau de soin")
+	client.me.heal_left = 0.0
 	client.gates_open = false
 	client.alive = 12
 	hud._warned = false

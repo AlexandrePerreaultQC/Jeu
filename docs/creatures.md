@@ -97,7 +97,7 @@ Une part des gardes existants (`ARCHERS`, au moins un par lieu) porte une arme �
 
 Ils tiennent les camps (`crew` dans `PLACES`, `src/world/place_catalog.gd`) : un chef (épée, plastron, 95 PV) et deux hommes (hache, 65 PV), parfois un quatrième qui guette devant la palissade. Capuchon noir, foulard, ceinture et épaules rouges, et un fanion rouge sur le camp.
 
-Ils attaquent à vue joueurs et bots, et viennent en renfort les uns des autres ; les gardes n'en sont pas avertis. Ce sont des hors-la-loi (`outlaw` dans `KINDS`) : ils ne témoignent d'aucun vol, les frapper ou les tuer n'est pas un crime, et ce qu'ils gardent est à qui le prend. Les bots faibles (moins de `CAMP_HP` PV, désarmés, ou moins de `CAMP_GEAR` niveaux d'armure et de bouclier réunis, `src/bots/bot_brain.gd`) les fuient et ne vont rien chercher à moins de `CAMP_DANGER` m d'eux.
+Ils attaquent à vue joueurs et bots, et viennent en renfort les uns des autres ; les gardes n'en sont pas avertis. Ce sont des hors-la-loi (`outlaw` dans `KINDS`) : ils ne témoignent d'aucun vol, les frapper ou les tuer n'est pas un crime, et ce qu'ils gardent est à qui le prend. Les bots faibles (moins de `CAMP_HP` PV, désarmés, ou moins de `CAMP_GEAR` niveaux d'armure et de bouclier réunis, `src/bots/bot_brain.gd`) les fuient et ne vont rien chercher à moins de `CAMP_DANGER` m d'eux. En route, ceux-là font aussi le tour du camp : ils restent à `CAMP_BERTH` m du bandit le plus proche, par pas de côté de `SKIRT_STEP` m, et reprennent leur chemin après `SKIRT_SECONDS` s si le tour ne mène nulle part.
 
 Ajouter une bande à un lieu : ses sortes dans `KINDS` avec `outlaw`, puis les lignes `[sorte, place, chance]` dans `crew`.
 
@@ -207,6 +207,12 @@ est une entrée de `THINGS`, dans `view/zone_things.gd`.
 
 Le seigneur du château, l'idole d'obsidienne et les trois dragons en ont au moins 20 aussi.
 
+**Force** (`creatures/boss_strength.gd`) : pour tous, +35 % de vie, +12 % de vitesse et des
+délais plus courts. La force suit le mode choisi (solo, duo, 3…), pas le nombre de ceux qui
+l'affrontent : le seul survivant d'une équipe de quatre trouve un boss taillé pour quatre.
+Chaque place d'équipe de plus ajoute 60 % de vie effective (sa barre descend moins vite), des
+attaques plus rapprochées, +8 % de dégâts et plus de cibles visées, jusqu'à six.
+
 **Formes** : en plus du rond, de l'arc, de la ligne et de l'anneau, des anneaux emboîtés, des
 couronnes, des encerclements, des murs en travers, des couloirs, des damiers et des spirales
 (`boss_moves.zones_for`). Une attaque peut porter en **vagues** (`wave`, secondes entre deux
@@ -272,9 +278,10 @@ Tests : `tests/lairs_test.gd`. Images : `tools/capture_lairs.gd`.
 ## La météorite et l'idole d'obsidienne
 
 Au milieu de la partie (après 2 min 30 s dès qu'il reste 60 % des combattants, au plus tard à
-5 min, jamais après l'ouverture du château), une météorite tombe en 16 s dans un endroit vide à
+5 min, jamais après l'ouverture du château), une météorite tombe en 6 s dans un endroit vide à
 20-45 m du combattant qui a le plus d'éliminations au début de la chute (plus loin faute de
-place). Elle se voit de toute l'île (boule de feu, colonne de lueur, carte, boussole, son).
+place). Elle se voit de toute l'île (boule de feu, colonne de lueur, carte, boussole) ; on ne
+l'entend qu'à moins de 450 m (chute) et 550 m (impact), de moins en moins fort avec la distance.
 À 7 m de l'impact, on meurt quoi qu'on porte. Du cratère sort l'idole d'obsidienne : 26 attaques,
 essoufflement, sans repaire (il vous voit à 60 m et marche vers qui est à 140 m). Les gardes à
 45 m l'attaquent et ses coups les atteignent. Les bots s'écartent de la chute.

@@ -22,6 +22,9 @@ const GATE_DOOR := Vector2(1.35, 1.85) ## battants fermés dans l'arche, comme �
 
 const CLAIM_SMALL := 3.0     ## en deçà, une boîte est un décor, pas un mur
 const CLAIM_SKIN := 0.6      ## ce que les boîtes dépassent parfois de la collision affichée
+const BRUSH := 0.5            ## autour du milieu du corps : le sol qu'il peut toucher (m)
+const BRUSH_UNDER := 0.5      ## et jusqu'à combien sous ses pieds
+const BRUSH_SIDES := 8        ## côtés regardés
 const COVER_HASH := 16.0
 const COVER_SHARE := 0.8      ## part du rayon d'une cachette où l'on est bien caché
 ## Cachettes : liste de l'île, rayon à l'échelle 1, et si elle couvre un homme debout.
@@ -280,6 +283,23 @@ func support_y(x: float, z: float, from: float) -> float:
 		var deck := decks.height(x + side.x * Decks.BODY, z + side.y * Decks.BODY, from)
 		if not is_nan(deck):
 			best = maxf(best, deck)
+	# Le sol exact de la montagne a des parois à pic : le corps pose sur leur arête, son milieu au-dessus du vide.
+	if _data.peak_box.has_point(Vector2(x, z)):
+		best = maxf(best, minf(_around(x, z), from))
+	return best
+
+
+## Le corps touche-t-il une paroi ou le bord d'un rocher, son milieu au-dessus du vide ? Il y frotte ou s'y appuie.
+func brushes(pos: Vector3) -> bool:
+	return _around(pos.x, pos.z) > pos.y - BRUSH_UNDER
+
+
+## Le plus haut du sol que touche un corps qui se tient là.
+func _around(x: float, z: float) -> float:
+	var best := -INF
+	for k in BRUSH_SIDES:
+		var side := Vector2.from_angle(TAU * k / BRUSH_SIDES) * BRUSH
+		best = maxf(best, _data.surface_at(x + side.x, z + side.y))
 	return best
 
 

@@ -1,10 +1,11 @@
 extends SceneTree
 ## Les plantes, les rochers et les petites choses du sol (nature_looks.gd) : une forme lointaine cache un homme autant que celle de
-## près, et les petites choses ne cachent personne. Mêmes plantes dans tous les affichages : view_test.gd ; rien ne flotte :
-## grounded_test.gd.
+## près, les petites choses ne cachent personne, et chaque modèle choisi se voit quelque part. Mêmes plantes dans tous les
+## affichages : view_test.gd ; rien ne flotte : grounded_test.gd.
 ## godot --headless --path . -s tests/nature_test.gd
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const IslandGenerator := preload("res://src/world/island_generator.gd")
 const Style := preload("res://src/world/ground_style.gd")
 const Looks := preload("res://src/view/nature_looks.gd")
 const Model := preload("res://src/view/nature_model.gd")
@@ -16,6 +17,9 @@ const CARDS := 9             ## les planches découpées, avant les matières pl
 const CUT := 0.42            ## opacité sous laquelle un point d'une carte ne se dessine pas
 const HIDES := 0.85          ## une forme lointaine cache au moins cette part de ce que cache celle de près
 const LOW := 0.25            ## m : une petite chose du sol ne cache personne, même couché
+const ISLANDS := [1, 2]
+## Une seule des deux sortes de blé, d'orge… peut manquer à une île : ses champs sont tous près du rivage, ou tous loin.
+const SOMEWHERE := "crop"
 
 var _errors := ErrorCounter.new()
 var _checks := 0
@@ -28,6 +32,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	_test_forms()
 	_test_small()
+	_test_everywhere()
 	print("RÉSUMÉ : %d vérification(s), %d échec(s), %d erreur(s) de script" % [_checks, _failures, _errors.count])
 	quit(0 if _failures == 0 and _errors.count == 0 else 1)
 
@@ -110,6 +115,32 @@ func _test_small() -> void:
 		for model: String in entry.things:
 			var high: float = Model.form(model, 0).get_aabb().end.y * float(entry.size[1])
 			_check(high <= LOW, "%s : %.2f m de haut, on s'y cacherait" % [model, high])
+
+
+## Chaque modèle de nature_looks.gd pousse quelque part sur chaque île, ou au sol près du joueur ; un champ n'a qu'une sorte de tiges.
+func _test_everywhere() -> void:
+	var small := {}
+	for entry: Dictionary in Style.DETAILS:
+		for model: String in entry.things:
+			small[model] = true
+	var crops := {}
+	for seed_value: int in ISLANDS:
+		var data := IslandGenerator.generate(seed_value)
+		var seen := {}
+		for plant in Looks.of_trees(data, data.trees) + Looks.of_bushes(data) + Looks.of_grass(data):
+			seen[plant.model] = true
+		var of_field := {} # champ -> ses modèles
+		var plants := Looks.of_crops(data).filter(func(plant: Dictionary) -> bool: return not (plant.model as String).begins_with(Looks.CROP_EDGE))
+		_check(plants.size() == data.crops.size(), "île %d : %d touffes dessinées pour %d" % [seed_value, plants.size(), data.crops.size()])
+		for k in mini(plants.size(), data.crops.size()):
+			of_field.get_or_add(data.crops[k].field, {})[plants[k].model] = true
+		for field: int in of_field:
+			crops.merge(of_field[field])
+			_check(of_field[field].size() == 1, "île %d, champ %d : %s mêlés" % [seed_value, field, of_field[field].keys()])
+		for model: String in Looks.MODELS:
+			_check(seen.has(model) or small.has(model) or Looks.MODELS[model] == SOMEWHERE, "île %d : %s ne pousse nulle part" % [seed_value, model])
+	for model: String in Looks.MODELS:
+		_check(Looks.MODELS[model] != SOMEWHERE or crops.has(model) or model.begins_with(Looks.CROP_EDGE), "%s ne pousse nulle part" % model)
 
 
 func _check(ok: bool, message: String) -> void:

@@ -36,7 +36,7 @@ COURONNES = {
             (-1.90, 0.164, 0.044, 0.24, -0.14), (-2.26, 0.094, 0.036, 0.34, 0.04), (-2.62, 0.142, 0.042, 0.26, -0.08)],
         'retour': 0.22, 'crans': 0.50, 'vrille': 0.7, 'tordu': 0.050, 'braise': False,
     },
-    # Soleil noir : les pointes s'ouvrent en éventail autour du front ; deux joues de fer gardent les tempes.
+    # Éventail de fer : les pointes s'ouvrent en éventail autour du front ; deux joues de fer gardent les tempes.
     'soleil': {
         'bas': -0.026, 'haut': 0.022, 'pointe': (0.030, 0.26), 'tempes': (0.096, 0.30, 1.14), 'epais': 0.0085, 'relief': 0.0050,
         'pointes': [(0.0, 0.286, 0.040, 0.06, 0.0)] + [(s * a, h, w, o, s * p) for s in (1, -1) for a, h, w, o, p in (

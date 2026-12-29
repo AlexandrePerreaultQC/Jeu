@@ -1,6 +1,6 @@
 """47.1 L'Escalier des géants : une montagne taillée par des géants, dont trois portent encore le sommet.
 
-    python montagne_1.py <terrain-47.json> <images> <sortie> <mailles>
+    python montagne_1.py <terrain-47.json.gz> <images> <sortie> <mailles>
 Un escalier de pierre monte en spirale, bordé de vasques de feu. La porte est gardée par deux colosses aux épées
 croisées, soudées par la glace. En haut, sur l'anneau de pierre que portent les géants, un cercle de pierres dressées.
 """
@@ -9,6 +9,7 @@ import sys
 import numpy as np
 
 from chantier import TILE, UP, Bag, beam, block, boulder, mix, shield, spline, step, sweep, tints, tube, turn, unit
+from colonnes import giant_stone, stand
 from gardiens import beast
 from glacier import cascade, egg, fringe, icicle, shard
 from montagne import COURT, PLATEAU, RAMP_HALF, Mountain
@@ -65,8 +66,7 @@ def stairs(M, rng):
     cold = step(84, 140, tops) * 1.3 - 0.20
     xz = polys.mean(1)
     veil = 0.52 + 0.55 * wave(np.stack([xz[:, 0], 0 * tops, xz[:, 1]], 1), 6.0, 21) - 0.34 * (np.abs(at[:, 1]) < 2.6) + 0.25 * (np.abs(at[:, 1]) > 5.0)
-    icy = np.any([np.linalg.norm(xz - p, axis=1) < r * rng.uniform(0.85, 1.05, len(xz)) for p, r in M.ice], axis=0)
-    snowy = (veil < cold) & (cold > 0) & ~icy
+    snowy = (veil < cold) & (cold > 0)
     for part in range(8):                                                                   # par tronçons : huit lampes au plus chacun
         here = (at[:, 0] // 19.2).astype(int) == part
         k = np.nonzero(here)[0]
@@ -77,16 +77,6 @@ def stairs(M, rng):
             back = polys[q].copy()
             back[:, 2:] -= unit(back[:, 2] - back[:, 1])[:, None] * (0.09 + 0.10 * rng.random(len(q)))[:, None, None]
             slabs(bag, back, tops[q] + rng.uniform(0.07, 0.17, len(q)), 0.24, SNOW, rng, 'neige', bevel=np.minimum(0.10, at[q, 2] * 0.25), gap=-0.02, tilt=0.02, soft=0.8, foot=0.9)
-        q = np.nonzero(here & icy)[0]                                                          # verglas : chaque marche prise dans la glace, frangée de glaçons
-        if len(q):
-            back = polys[q].copy()
-            nose = unit(back[:, 2] - back[:, 1])
-            back[:, 2:] += nose[:, None] * rng.uniform(0.03, 0.10, len(q))[:, None, None]
-            slabs(bag, back, tops[q] + rng.uniform(0.05, 0.11, len(q)), deep[q] - 0.25, np.array((0.80, 0.93, 1.0)) * rng.uniform(0.86, 1.08, (len(q), 1)), rng, 'glace', bevel=0.09, gap=-0.03, tilt=0.012, soft=0.7, foot=0.75)
-            for c, n_, y in zip(back, nose, tops[q]):
-                for t in np.arange(0.12, 0.95, 0.30):
-                    e = c[3] + (c[2] - c[3]) * (t + rng.uniform(-0.1, 0.1)) + n_ * 0.02
-                    icicle(bag, (e[0], y - 0.02, e[1]), rng.uniform(0.18, 0.5), 0.045, rng, tint=(0.88, 0.96, 1.0))
 
 
 def parapet(M, rng):
@@ -306,6 +296,8 @@ def nest(M, rng, top):
         r = 4.5 + rng.uniform(-0.45, 0.45) - 0.4 * lay
         long = rng.uniform(0.9, 1.4)
         h = 0.12 + 1.75 * lay
+        if M.arrival(a, 0.24 + 0.55 * long):
+            continue
         p = [polar(r + 0.45, a - long * 0.55, h + rng.uniform(-0.1, 0.45)), polar(r - 0.2, a, h + 0.08), polar(r + 0.8, a + long * 0.5, h + rng.uniform(0.1, 0.85))]
         w = rng.uniform(0.17, 0.36)
         tube(b, 'ecorce', p, (w, w * 0.9, w * 0.55), 9, 8, tint=tints(rng, (1.0, 0.94, 0.86), 0.12, 0.03), rng=rng, bump=0.12, seed=k)
@@ -317,20 +309,36 @@ def nest(M, rng, top):
             tube(b, 'ecorce', [q0, (q0 + q1) / 2 + UP * 0.08, q1], (w * 0.34, w * 0.24, 0.02), 5, 4, tint=(0.94, 0.88, 0.80), rng=rng)
     for k in range(13):
         a = k * 0.483 + 0.25
+        if M.arrival(a, 0.42):
+            continue
         q = polar(5.45 + rng.uniform(-0.1, 0.25), a, rng.uniform(0.6, 1.5))
         shield(b, q, unit(polar(1, a) + UP * rng.uniform(0.25, 0.6)), rng.uniform(0.66, 0.86), rng, (((0.60, 0.20, 0.15), (0.86, 0.82, 0.72)), ((0.22, 0.34, 0.44), (0.86, 0.82, 0.72)), ((0.74, 0.54, 0.22), (0.24, 0.22, 0.22)))[k % 3], (4, 8, 6)[k % 3])
     for k in range(17):
         a = k * 0.37 + 0.5
+        if M.arrival(a, 0.36):
+            continue
         q = polar(rng.uniform(4.9, 6.9), a, -0.1 + 0.8 * (k % 3 == 0))
         blade(b, q, unit(UP * 2.2 + polar(1, a) * rng.uniform(-0.4, 0.9) + polar(1, a + 1.57) * rng.uniform(-0.6, 0.6)), rng.uniform(1.7, 2.3), rng)
     for k in range(40):                                                                         # lit de braises
         a, r = k * 2.4, 0.50 * np.sqrt(k)
         boulder(b, polar(r, a, 0.30 + 0.10 * r), rng.uniform(0.35, 0.6, 3) * (1, 0.6, 1), k, 1, 'lueur' if k % 3 == 0 else 'roc', tint=(1.0, 0.34, 0.09) if k % 3 == 0 else 0.34)
-    egg(b, (0, 0.40, 0), 3.5, (1.0, 0.46, 0.14), rng, (0.62, 0.50, 0.46), 'roc', open_=0.20)
-    b.halos.append([0, 2.4, 0, 'ff7a2c', 5.6])
-    M.put(b, 0, 0, 0, y=top, name='nid')
-    M.lights.append([0, top + 5.0, 0, 'ff8436', 17.0, 3.8])
-    M.pools.append([0, top + 0.5, 0, 'ff7a2c', 10.0, 0.36])
+    settle(M, b, lambda bag: egg(bag, (0, 0.40, 0), 3.5, (1.0, 0.46, 0.14), rng, (0.62, 0.50, 0.46), 'roc', open_=0.20), top,
+        [0, 2.4, 0, 'ff7a2c', 5.6], [0, 5.0, 0, 'ff8436', 17.0, 3.8], [0, 0.5, 0, 'ff7a2c', 10.0, 0.36])
+
+
+def settle(M, nest_, egg_, top, halo, light, pool):
+    """Pose le nid et l'œuf au milieu du plateau, avec la lueur de l'œuf. Dans le jeu, chacun est à part : l'œuf éclot."""
+    shell = Bag() if M.game else nest_
+    egg_(shell)
+    shell.halos.append(halo)
+    if M.game:
+        shell.lights.append(light), shell.pools.append(pool)
+        M.part('nid', nest_, (0, top, 0))
+        M.part('oeuf', shell, (0, top, 0))
+        return
+    M.put(nest_, 0, 0, 0, y=top, name='nid')
+    M.lights.append([light[0], top + light[1], *light[2:]])
+    M.pools.append([pool[0], top + pool[1], *pool[2:]])
 
 
 def summit(M, rng, g):
@@ -370,7 +378,7 @@ def court(M, rng, g):
     for t in np.arange(0.45, 2.75, 0.125):                                                         # bornes au sud et à l'est
         r = COURT + rng.uniform(0.7, 1.4)
         x, z = M.court + r * np.array((np.cos(t), np.sin(t)))
-        if (x < -9 and z > 76) or rng.random() < 0.25:
+        if (x < -9 and z > 76) or rng.random() < 0.25 or M.game and M.way_out(x, z) > 0.05:
             continue
         menhir(kerbs, (x, g(x, z) - 0.1, z), (rng.uniform(1.0, 1.6), rng.uniform(0.7, 1.5) if rng.random() < 0.75 else rng.uniform(2.0, 3.4), rng.uniform(0.5, 0.8)), np.degrees(np.arctan2(np.cos(t), np.sin(t))) + rng.uniform(-9, 9), rng, STONE * (0.94, 0.97, 0.90), (rng.uniform(-6, 6), rng.uniform(-6, 6)), 0, 0.18, rng.uniform(-0.2, 0.2))
     M.objects['bornes'] = kerbs
@@ -380,7 +388,7 @@ def guardians(M, rng, g, folder):
     foot = [M.path(M.foot + 0.6, t) for t in (3.4, 0.0, -3.4)]
     for k, (name, q) in enumerate(zip(('renard', 'corbeau', 'loup'), M.statues)):
         yaw = float(np.degrees(np.arctan2(M.gate[0] - q[0], M.gate[1] - q[1])))
-        on = k == 1                                                                               # un écho a déjà répondu : son feu court vers la porte
+        on = k == 1 or M.game                                                                     # un écho a déjà répondu : son feu court vers la porte
         b = Bag()
         for r0, r1, n, h, deep in ((0.0, 2.35, 8, 0.48, 0.9), (0.0, 1.85, 8, 1.02, 0.8)):
             P, _ = wedges((0.25, r1), (n,), None, (0, 0), np.pi / 8)
@@ -403,7 +411,7 @@ def guardians(M, rng, g, folder):
         fwd = np.array((np.sin(m), np.cos(m)))
         start = q + fwd * 3.8
         gully(M, rng, [start, start + fwd * 1.6, (start + fwd * 3 + foot[k]) / 2, foot[k] - M.down(M.foot) * -1.5, foot[k]], on, name)
-        if not on:
+        if not on or M.game:
             M.lights.append([q[0] + fwd[0] * 3.0, y + 2.6, q[1] + fwd[1] * 3.0, 'ffb070', 8.0, 1.0])
 
 
@@ -417,6 +425,11 @@ def gully(M, rng, points, on, name):
     sect = np.array(((-0.09, -0.12), (-0.09, 0.05), (-0.05, 0.09), (0.05, 0.09), (0.09, 0.05), (0.09, -0.12)))
     for s in (-1, 1):
         sweep(b, 'roc', p + side * s * 0.27 + UP * y, sect, None, STONE * 0.86, rng, flat=True)
+    if on and M.game:                                                                             # la rigole éteinte, et le feu à part
+        ribbon(b, 'roc', p + UP * (y + 0.02), UP, 0.40, (0.16, 0.14, 0.14))
+        M.objects['rigole_%s' % name] = b
+        b, y = Bag(), y + 0.015
+        M.objects['feu_%s' % name] = b
     ribbon(b, 'lueur' if on else 'roc', p + UP * (y + 0.02), UP, 0.40, (1.0, 0.38, 0.10) if on else (0.16, 0.14, 0.14))
     if on:
         s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
@@ -427,7 +440,7 @@ def gully(M, rng, points, on, name):
             q = p[int(t * 25)]
             b.halos.append([q[0], y + 0.5, q[2], FIRE, 1.8])
             b.pools.append([q[0], y + 0.4, q[2], FIRE, 3.4, 0.30])
-    M.objects['rigole_%s' % name] = b
+    M.objects.setdefault('rigole_%s' % name, b)
 
 
 def gate(M, rng, g, folder):
@@ -468,7 +481,7 @@ def gate(M, rng, g, folder):
             shard(b, 'glace', p, unit(UP + X2 * (-t * 0.10 + rng.uniform(-0.08, 0.08)) + D * rng.uniform(-0.05, 0.08)) * h, h * 0.125 * rng.uniform(0.9, 1.2), rng, np.array((0.72, 0.90, 1.0)) * rng.uniform(0.85, 1.08), 7, 0.20)
     b.halos.append([*(base + UP * 3.6 + D * 0.8), '9cd8ff', 4.4])
     M.objects['mur_de_glace'] = b
-    M.lights.append([*(base + UP * 4.6 - D * 2.6), '8cd0ff', 11.0, 1.8])
+    M.home(b).lights.append([*(base + UP * 4.6 - D * 2.6), '8cd0ff', 11.0, 1.8])
 
 
 def stele(M, rng, g, folder):
@@ -511,7 +524,7 @@ def stele(M, rng, g, folder):
     block(b, 'roc', (0, 0.30, 1.35), (4.3, 1.2, 1.15), STONE * 0.94, None, 0.10, 0.05, rng)
     for q, name in enumerate(('corbeau', 'renard', 'loup')):
         px = (q - 1) * 1.36
-        b.merge(beast(folder, name + '_petit', 'roc', (0.92, 0.90, 0.88), (1, 1, 1), (0.42, 0.43, 0.48), mark=EMBER * 0.85, size=0.44, seed=q), (px, 0.90, 1.30))
+        M.sign(b, q, name, beast(folder, name + '_petit', 'roc', (0.92, 0.90, 0.88), (1, 1, 1), (0.42, 0.43, 0.48), mark=EMBER * 0.85, size=0.44, seed=q), (px, 0.90, 1.30), x, y, z, yaw)
         for t in range(q + 1):
             p = np.array((px + (t - q / 2) * 0.30, 0.48, 1.94))
             ring_ = np.array([p + (np.sin(e) * 0.095, np.cos(e) * 0.095, 0) for e in np.arange(8) * np.pi / 4])
@@ -546,18 +559,16 @@ def wild(M, rng, g):
         a = rng.uniform(0.35, 2.75)
         r = rng.uniform(16.5, 23)
         x, z = M.court + r * np.array((np.cos(a), np.sin(a)))
-        if x < -13 and z < 91:
+        if x < -13 and z < 91 or M.game and M.way_out(x, z) > 0.05:
             continue
         w = rng.uniform(0.8, 2.6)
         boulder(b, (x, g(x, z) + 0.2 * w, z), (w, w * rng.uniform(0.6, 0.9), w * rng.uniform(0.7, 1.1)), k, 2, tint=STONE * (0.92, 0.95, 0.88), rot=turn(rng.uniform(0, 360)), top=(0.52, 0.60, 0.38))
     M.objects['eboulis'] = b
 
 
-def mountain(survey, folder):
-    M = Mountain(survey, 'montagne-1')
-    M.widen()
-    M.dig(DUG)
-    M.pave()
+def mountain(survey, folder, M=None):
+    M = M or Mountain(survey, 'montagne-1')
+    M.prepare(DUG)
     g = lambda x, z: float(M.floor(x, z))
     rng = np.random.default_rng(471)
 
@@ -576,6 +587,7 @@ def mountain(survey, folder):
     cliffs.build(lambda k: M.objects.setdefault('falaise_%d' % k, Bag()), base=ROCK, tile=1.4, paint=shadowed)
     stairs(M, rng)
     parapet(M, np.random.default_rng(61))
+    stand(M, giant_stone(M), 6100)
     portal(M, np.random.default_rng(62), 3.6, 'dernier_portique', 8.2, 8.3)
     portal(M, np.random.default_rng(63), 75.0, 'portique_haut', 9.0)
     portal(M, np.random.default_rng(64), 97.0, 'portique_bas', 9.0)
@@ -606,6 +618,10 @@ def mountain(survey, folder):
     M.view('nuit3', (11.4, 153.9, 6.6), (-3.0, 153.6, -4.0), 62, hour=22.5, night=1.0)
     M.view('nuit4', (-46, 118, 62), (-16, 138, 26), 62, hour=22.5, night=1.0)
     M.view('nuit5', at(105, 1.5, 1.9), at(70, -1.5, 5.5), 68, hour=22.5, night=1.0)
+    M.view('abri', at(33.0, 0.5, 1.8), at(26.0, 2.6, 2.6), 66, hour=9.0, cloud=0.25)
+    M.view('abri2', at(74.0, -0.5, 1.9), at(64.0, -2.4, 2.8), 70, hour=9.0, cloud=0.25)
+    M.view('abri3', at(74.0, -0.5, 1.9), at(64.0, -2.4, 2.8), 70, hour=22.5, night=1.0)
+    M.view('abri4', at(105.0, 0.5, 2.0), at(92.0, 0.5, 3.4), 72, hour=9.0, cloud=0.25)
     M.host('hill_dragon')
     M.person('militia', -7.5, 77.0, 234, 1)
     M.person('militia', *map(float, M.path(97.0, 1.0)), float(np.degrees(np.arctan2(*-np.asarray(M.down(97.0))))), 4, y=float(M.path_y(97.0)) + 0.05)

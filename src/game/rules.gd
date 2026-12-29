@@ -641,6 +641,24 @@ static func bag_room(supplies: Dictionary, kind: String) -> int:
 			BAG_SIZE - bag_count(supplies)), 0)
 
 
+## Un bot ne prend pas en passant un soin à moins de ça d'un coéquipier humain.
+const GATHER_LEAVE := 6.0
+
+
+## Le soin moins bon qu'on lâche pour faire place à « kind » quand le sac est plein : celui
+## qui rend le moins de PV ; "" s'il n'y en a pas de moins bon (ou si « kind » est au maximum).
+static func swap_out(supplies: Dictionary, kind: String) -> String:
+	if bag_count(supplies) < BAG_SIZE or int(supplies.get(kind, 0)) >= int(CONSUMABLES[kind].stack):
+		return ""
+	var found := ""
+	var worst: float = CONSUMABLES[kind].heal
+	for other: String in CONSUMABLES:
+		if int(supplies.get(other, 0)) > 0 and float(CONSUMABLES[other].heal) < worst:
+			found = other
+			worst = CONSUMABLES[other].heal
+	return found
+
+
 ## Soin choisi sans préciser (touche H, bots) : le plus petit qui comble les PV
 ## manquants, à défaut le plus fort ; "" si le sac est vide.
 static func best_supply(supplies: Dictionary, missing: float) -> String:
@@ -661,7 +679,7 @@ static func best_supply(supplies: Dictionary, missing: float) -> String:
 static func wants(item: Dictionary, armor: int, supplies: Dictionary, arrows: int,
 		shield := 0, boots := 0) -> bool:
 	if CONSUMABLES.has(item.kind):
-		return bag_room(supplies, item.kind) > 0
+		return bag_room(supplies, item.kind) > 0 or swap_out(supplies, item.kind) != ""
 	match item.kind:
 		"armor":
 			return item.amount > armor

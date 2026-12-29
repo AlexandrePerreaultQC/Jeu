@@ -67,6 +67,8 @@ const PROPS := {
 	"deadtree": {"shape": "deadtree", "size": Vector3(1.0, 5.0, 1.0), "wall": true, "map_color": Color(0.30, 0.24, 0.18)},
 	# Villages côtiers (coast_layouts.gd) : ce que leur modèle dessine déjà et qui arrête ; ici, rien à dessiner.
 	"coast_wood": {"shape": "", "size": Vector3(1.0, 1.0, 1.0), "wall": true, "map_color": Color(0.36, 0.26, 0.17)},
+	# La montagne du dragon, dessinée par son modèle (dragon_layouts.gd).
+	"peak_stone": {"shape": "", "size": Vector3(1.0, 1.0, 1.0), "wall": true, "map_color": Color(0.36, 0.34, 0.33)},
 	"coast_bone": {"shape": "", "size": Vector3(1.0, 2.6, 1.0), "wall": true, "map_color": Color(0.82, 0.80, 0.72)},
 }
 

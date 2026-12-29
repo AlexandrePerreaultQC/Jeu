@@ -14,6 +14,7 @@ const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const Footing := preload("res://src/view/footing.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
+const Sounds := preload("res://src/audio/sound_catalog.gd")
 
 ## Vue d'une créature dont le catalogue nomme la sienne (« view »).
 const VIEWS := {"dragon": DragonView}
@@ -43,6 +44,9 @@ func setup(client: MatchClient, data: IslandData = null) -> void:
 		_tell(id, "play_warn", [move, zones, seconds]))
 	client.boss_rested.connect(func(id: int, seconds: float, spent: bool) -> void:
 		_tell(id, "play_rest", [seconds, spent]))
+	client.dragon_news.connect(func(what: String, _info: Dictionary) -> void:
+		if Sounds.VOICE_NEWS.has(what):
+			_tell(client.dragon.get("c", {}).get("id", 0), "say", [Sounds.VOICE_NEWS[what]]))
 
 
 ## Montée, une bête porte la robe choisie par son cavalier.

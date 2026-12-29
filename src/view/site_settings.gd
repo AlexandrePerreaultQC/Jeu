@@ -13,5 +13,9 @@ const LAMPS_EVERY := 0.3   ## secondes entre deux choix des lumières les plus p
 ## Halos et lueurs au sol, dessinés par lights_view.gd (sortes « site » de light_settings.gd).
 const POOL := {"lift": 0.10, "high": 9.0, "spill": 1.25} ## au-dessus du sol ; trop haut pour l'éclairer ; débord d'un plancher
 
+## Des halos serrés s'additionnent : chacun baisse d'autant pour chaque voisin que son rayon atteint. Sans cela,
+## une veine de cristaux ne serait plus qu'une tache blanche.
+const HALO_CROWD := 0.4
+
 const FLAME := {"high": 2.6, "reach": 160.0}   ## hauteur du pan pour une taille de 1 ; vu jusque-là
 const MIRROR := {"reach": 170.0, "steps": 15}  ## reflets des lanternes dans l'eau

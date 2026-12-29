@@ -37,6 +37,8 @@ var _hp := 0.0
 var _interrupted := false
 var _live := true   ## la partie avance : sinon plus un pas, plus une bête
 var _later: Array[Dictionary] = [] ## attaques annoncées : {at, sound, id}
+var _voice := 0.0   ## heure où le dragon aura fini de crier
+var _said := ""     ## ce qu'il crie
 var _time := -1.0   ## heure du dernier instantané
 var _stale := 0.0   ## secondes sans instantané nouveau
 
@@ -89,10 +91,10 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	client.boss_din.connect(func(_id: int, pos: Vector3, kind: String) -> void:
 		_sounds.play(Catalog.BOSS_SOUNDS.get(kind, ""), pos))
 	client.dragon_news.connect(_on_dragon_news)
-	client.meteor_called.connect(func(_pos: Vector3, _seconds: float, _hunter: int) -> void:
-		_sounds.play_own("meteor_fall"))
+	client.meteor_called.connect(func(pos: Vector3, _seconds: float, _hunter: int) -> void:
+		_sounds.play("meteor_fall", pos))
 	client.meteor_hit.connect(func(pos: Vector3) -> void:
-		_sounds.play_own("meteor_impact")
+		_sounds.play("meteor_impact", pos)
 		_sounds.play("golem_roar", pos))
 	client.boss_warned.connect(_on_warned)
 	client.boss_rested.connect(_on_rested)
@@ -201,8 +203,13 @@ func _follow(id: int, info: Dictionary, kind: String, delta: float) -> void:
 		return
 	if animal and not Creatures.KINDS[kind].get("boss", false):
 		_watch_run(state, kind, pos, speed)
-	if Catalog.WINGBEATS.has(kind) and info.get("aloft", false):
-		_flap(state, Catalog.WINGBEATS[kind], pos, delta)
+	if Catalog.WINGBEATS.has(kind):
+		var aloft: bool = info.get("aloft", false)
+		if aloft and not state.get("aloft", true):
+			_shout(kind, "roar", pos)
+		state.aloft = aloft
+		if aloft:
+			_flap(state, Catalog.WINGBEATS[kind], pos, delta)
 	if pos.distance_squared_to(_sounds.listener) > HEAR * HEAR:
 		return
 	var mount: String = info.get("mount", "")
@@ -224,6 +231,25 @@ func _on_warned(id: int, move: String, _zones: Array, seconds: float) -> void:
 	var found: Dictionary = Catalog.MOVE_SOUNDS.get(move, {})
 	if not found.is_empty():
 		_later.append({"at": _clock + maxf(seconds - float(found.lead), 0.0), "sound": found.sound, "id": id})
+	var info: Dictionary = _client.creatures.get(id, {})
+	if found.has("shout") and not info.is_empty():
+		_shout(info.kind, found.shout, info.pos)
+
+
+## Un dragon crie (DRAGON_VOICES), une chose à la fois : il ne rugit pas par-dessus ce qu'il est en train de dire, et un
+## mot coupe son rugissement.
+func _shout(kind: String, what: String, pos: Vector3) -> void:
+	var sound: String = Catalog.DRAGON_VOICES.get(kind, {}).get(what, [""])[0]
+	if sound == "" or (what == "roar" and _clock < _voice):
+		return
+	if _clock < _voice and _said != sound:
+		_sounds.hush(_said)
+	_said = sound
+	_voice = _clock + float(Catalog.SOUNDS[sound].len)
+	if float(Catalog.SOUNDS[sound].range) <= 0.0:
+		_sounds.play_own(sound)
+	else:
+		_sounds.play(sound, pos)
 
 
 ## Un boss reprend son souffle : on l'entend haleter jusqu'au bout.
@@ -539,6 +565,9 @@ func _on_traded() -> void:
 
 ## L'énigme, la porte, l'œuf et les cris du Dragon de brume. Un écho faux ne chante pas.
 func _on_dragon_news(what: String, info: Dictionary) -> void:
+	if Catalog.VOICE_NEWS.has(what):
+		_shout(_client.data.dragon.get("kind", ""), Catalog.VOICE_NEWS[what], info.pos)
+		return
 	var sound: String = Catalog.DRAGON_SOUNDS.get(what, "")
 	if what == "echo" and not info.ok:
 		return

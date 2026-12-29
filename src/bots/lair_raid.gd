@@ -10,6 +10,7 @@ extends RefCounted
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
+const BossStrength := preload("res://src/creatures/boss_strength.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 
 # --- Réglages (vie, mètres et secondes) ---
@@ -30,6 +31,9 @@ const PATIENCE := 160.0       ## trajet et combat ; ensuite on renonce
 const RALLY_DIST := 29.0      ## attente à cette distance du milieu du repaire
 const RALLY_NEAR := 40.0      ## compté présent à cette distance
 const RALLY_SIZE := 2         ## assez pour attaquer
+## En équipe le boss est bien plus fort (boss_strength.gd) : on y va plus nombreux et plus
+## longtemps.
+const PATIENCE_PER := 0.4     ## par place d'équipe en plus
 const RALLY_SECONDS := 25.0   ## seul depuis si longtemps : on y va quand même
 const TRUCE_NEAR := 100.0       ## la trêve entre compagnons vaut jusqu'à cette distance
 const HEAL_UNDER := 75.0      ## entre deux assauts, on se soigne sous cette vie
@@ -75,7 +79,7 @@ func update(sim: MatchSim, f: Fighter, skill: float, fit: bool, safe: float, bus
 		if not boss.alive or _given_up.has(boss.id) or home.length() > safe or gap >= REACH:
 			continue
 		var size := _size(sim, boss.id)
-		if size >= PARTY:
+		if size >= PARTY + _extra(sim):
 			continue
 		# Une troupe déjà formée attire davantage.
 		var score := gap / (1.0 + size)
@@ -101,8 +105,11 @@ func _check(sim: MatchSim, f: Fighter, safe: float, busy: bool) -> void:
 			_fell = sim.time
 		if sim.time - _fell > LOOT_SECONDS or sim.gate_time >= 0.0:
 			_leave(f)
+	elif (sim.team_size > 1 and _arrived >= 0.0 and sim.time - _arrived > RALLY_SECONDS
+			and int(_boss.get("foe")) == 0 and _gathered(sim) < _needed(sim)):
+		_leave(f) # trop peu pour un boss taillé pour une équipe
 	elif sim.gate_time >= 0.0 or sim.alive_count < STAY_ALIVE or home.length() > safe \
-			or sim.time - _since > PATIENCE or f.armor < ARMOR \
+			or sim.time - _since > PATIENCE * (1.0 + PATIENCE_PER * _extra(sim)) or f.armor < ARMOR \
 			or (f.hp < RETREAT_HP and Rules.bag_count(f.supplies) == 0):
 		_leave(f)
 
@@ -113,12 +120,20 @@ func _leave(f: Fighter) -> void:
 	_boss = null
 
 
-## Membres encore debout.
-func _size(sim: MatchSim, boss: int) -> int:
-	var count := 0
+## Places d'équipe en plus de la première, à concurrence de ce qui renforce le boss.
+func _extra(sim: MatchSim) -> int:
+	return clampi(sim.team_size, 1, BossStrength.CREW_MAX) - 1
+
+
+## Debout dans cette troupe, coéquipiers des membres compris ; à moins de « near » de « at ».
+func _size(sim: MatchSim, boss: int, at := Vector2.ZERO, near := INF) -> int:
+	var found := {}
 	for id: int in parties.get(boss, {}):
-		count += int(sim.being(id).alive)
-	return count
+		for mate: int in sim.team_ids(sim.being(id)):
+			var f := sim.being(mate)
+			if f.alive and Vector2(f.pos.x, f.pos.z).distance_to(at) <= near:
+				found[mate] = true
+	return found.size()
 
 
 ## Le boss à attaquer maintenant : la troupe est là, ou il se bat déjà.
@@ -140,13 +155,20 @@ func _ready_for(sim: MatchSim, f: Fighter) -> Fighter:
 		return null
 	if _arrived < 0.0:
 		_arrived = sim.time
-	if int(_boss.get("foe")) != 0 or sim.time - _arrived > RALLY_SECONDS:
+	# En équipe on n'y va jamais trop peu (voir « _check ») : le boss est taillé pour une équipe.
+	if int(_boss.get("foe")) != 0 or (sim.team_size == 1 and sim.time - _arrived > RALLY_SECONDS):
 		return _boss
-	var present := 0
-	for id: int in parties[_boss.id]:
-		var mate := sim.being(id)
-		present += int(mate.alive and Vector2(mate.pos.x, mate.pos.z).distance_to(home) <= RALLY_NEAR)
-	return _boss if present >= RALLY_SIZE else null
+	return _boss if _gathered(sim) >= _needed(sim) else null
+
+
+## Présents devant le repaire : les membres de la troupe et leurs coéquipiers.
+func _gathered(sim: MatchSim) -> int:
+	return _size(sim, _boss.id, _boss.get("home"), RALLY_NEAR)
+
+
+## Présents qu'il faut pour attaquer.
+func _needed(sim: MatchSim) -> int:
+	return maxi(RALLY_SIZE, _extra(sim) + 1)
 
 
 ## Sous cette vie, on fuit ce mini-boss.

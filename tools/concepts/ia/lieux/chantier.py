@@ -4,6 +4,7 @@ Tout est en mètres, y vers le haut. Un Bag (sac) range les triangles par matiè
 (lieu) connaît le vrai terrain de l'île (releve.gd), y pose les sacs, calcule l'ombre des recoins et écrit
 la pièce .glb et le plan que lieux.gd photographie. Aucun hasard global : chaque pièce reçoit son tirage.
 """
+import gzip
 import json
 import math
 import os
@@ -1106,7 +1107,7 @@ class Place:
     ISLAND_N, ISLAND_CELL = 513, 4.0                                                     # island_data.gd
 
     def __init__(self, survey, name):
-        with open(survey, encoding='utf-8') as f:
+        with (gzip.open if survey.endswith('.gz') else open)(survey, 'rt', encoding='utf-8') as f:
             self.t = json.load(f)
         self.name = name
         self.i = np.array(self.t['i'], int)

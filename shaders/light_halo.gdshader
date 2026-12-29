@@ -7,12 +7,14 @@ uniform float hour = 12.0; // heure « du soir » (light_plan.gd)
 uniform float fade = 0.25;
 uniform float fog = 0.0;
 
+#include "res://shaders/site_wake.gdshaderinc"
 varying float power;
 
 void vertex() {
 	vec4 c = INSTANCE_CUSTOM;
 	power = smoothstep(c.x, c.x + fade, hour) * (1.0 - smoothstep(c.y, c.y + fade, hour));
 	power *= 1.0 + c.w * (0.6 * sin(TIME * 9.0 + c.z) + 0.4 * sin(TIME * 23.0 + c.z * 2.3));
+	power *= max(woken(MODEL_MATRIX[3].xyz), 0.0);
 	float radius = length(MODEL_MATRIX[0].xyz);
 	vec3 centre = (VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	vec3 at = centre + vec3(VERTEX.xy * radius, 0.0);

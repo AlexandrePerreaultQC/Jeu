@@ -27,6 +27,17 @@ const DIRECTIONS := 240     ## directions où l'on mesure la côte
 const SMOOTH := 7           ## directions voisines réunies : il coupe devant les baies
 const START := 0.12         ## part du tour où il est quand on arrive à bord
 
+# --- En début de partie : le navire d'où vient ma barque (offing.gd) ---
+const ALONGSIDE := Vector3(5.6, 0.0, 1.0) ## où la barque accoste, à tribord, côté île
+const ROW_SPEED := 3.2      ## m/s : la barque repart vers lui
+const ROW_TURN := 0.55      ## rad/s
+const PUSH_OFF := {"wait": 5.0, "back": 9.0, "speed": 1.3} ## reste échouée (s), puis recule (m, m/s)
+const ARRIVED := 3.0        ## la barque est rendue à moins de cela (m)
+const ROW_LIMIT := 150.0    ## s : la barque disparaît quoi qu'il arrive
+const HOIST := 6.0          ## s entre le retour de la barque et le départ
+const GATHER := 14.0        ## s pour prendre sa vitesse
+const AWAY := 240.0         ## s de route avant de disparaître au loin
+
 # --- L'équipage ---
 ## Les rangs, de l'avant-plan au fond : [travers (m), places]. Le premier arrivé est au milieu.
 const ROWS: Array[Array] = [[-0.9, 5], [0.5, 6], [1.9, 5]]

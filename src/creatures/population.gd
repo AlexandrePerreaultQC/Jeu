@@ -678,6 +678,10 @@ func kill(c: Creature, by: int) -> void:
 	c.guard = false
 	remove(c)
 	sim.events.append({"t": "slain", "id": c.id, "by": by, "kind": c.kind})
+	# Un boss abattu compte pour toute l'équipe de qui porte le dernier coup (challenges.gd).
+	if c.stats.get("boss", false) and by >= 1 and by <= sim.fighters.size():
+		for mate: Fighter in sim.members(sim.fighters[by - 1].team):
+			sim.events.append({"t": "boss_beaten", "id": mate.id, "kind": c.kind})
 	for drop: Array in c.stats.drops:
 		if rng.randf() < float(drop[3]):
 			sim._drop(c.pos, drop[0], drop[1], drop[2])

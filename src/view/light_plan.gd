@@ -11,6 +11,7 @@ const Settings := preload("res://src/view/light_settings.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const CoastPlan := preload("res://src/world/coast_plan.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
 const SiteSettings := preload("res://src/view/site_settings.gd")
 const Styles := preload("res://src/world/island_styles.gd")
@@ -34,7 +35,8 @@ static func power(at: Vector2, late: float) -> float:
 
 
 ## {panes: [{pos, out: Vector3, size: Vector2, at: Vector2, color, home}],
-##  halos: [{kind, pos, at, phase}], pools: [{kind, pos, at, phase}] (et radius, color, normal s'ils sont à eux),
+##  halos: [{kind, pos, at, phase}], pools: [{kind, pos, at, phase}] (et radius, color s'ils sont à eux ; up : vers où
+##  regarde le sol, s'il penche),
 ##  torches: [{model, xf, pos (flamme), size, at, phase}], fires: [{pos (au sol), at, phase}] (les repaires),
 ##  lamps: [{model, xf}] (réverbères), spots: [{pos, at, phase, color}] (où une vraie lumière peut s'allumer)}
 static func make(data: IslandData) -> Dictionary:
@@ -64,6 +66,8 @@ static func make(data: IslandData) -> Dictionary:
 	for v: Dictionary in data.villages:
 		if v.has("coast"):
 			_site(out, rng, data, SiteModel.fires(v.coast), CoastPlan.frame(v))
+	if not data.dragon.is_empty():
+		_site(out, rng, data, SiteModel.fires(data.dragon.layout), DragonPlan.frame(data.dragon))
 	_street_lamps(out, rng, data)
 	for lair: Dictionary in data.lairs:
 		if LairCatalog.LAIRS[lair.kind].has("fires"):
@@ -148,31 +152,37 @@ static func _lantern(out: Dictionary, rng: RandomNumberGenerator, data: IslandDa
 
 ## Les lanternes d'un lieu d'un seul tenant ou d'un objet : leurs halos, et la lueur au sol de celles qui en sont près.
 static func _site(out: Dictionary, rng: RandomNumberGenerator, data: IslandData, fires: Dictionary, xf: Transform3D) -> void:
-	for h: Array in fires.get("halos", []):
-		out.halos.append({"kind": "site", "pos": xf * Vector3(h[0], h[1], h[2]), "at": _nightfire(rng), "phase": rng.randf() * TAU,
-				"radius": float(h[4]) * xf.basis.y.length(), "color": Color(Color(String(h[3])), Settings.HALOS.site.color.a)})
+	var halos: Array = fires.get("halos", [])
+	for h: Array in halos:
+		var spot := Vector3(h[0], h[1], h[2])
+		var crowd := -1 # lui-même
+		for other: Array in halos:
+			crowd += int(spot.distance_squared_to(Vector3(other[0], other[1], other[2])) < float(h[4]) * float(h[4]))
+		out.halos.append({"kind": "site", "pos": xf * spot, "at": _nightfire(rng), "phase": rng.randf() * TAU,
+				"radius": float(h[4]) * xf.basis.y.length(),
+				"color": Color(Color(String(h[3])), Settings.HALOS.site.color.a / (1.0 + SiteSettings.HALO_CROWD * crowd))})
 	for p: Array in fires.get("pools", []): # [x, y, z, couleur, rayon, force], puis le plancher : [hauteur, x0, x1, z0, z1]
 		var at := xf * Vector3(p[0], p[1], p[2])
 		var high := at.y
 		var radius: float = p[4]
-		var ground := data.height_at(at.x, at.z)
-		var normal := _normal(data, at, radius * 0.5)
+		var ground := data.surface_at(at.x, at.z)
+		var up := _slope(data, at, radius * 0.5)
 		if p.size() > 7:
-			normal = Vector3.UP
+			up = Vector3.UP
 			radius = minf(radius, minf(p[8] - p[7], p[10] - p[9]) * 0.5 * float(SiteSettings.POOL.spill))
-			ground = p[6]
+			ground = p[6] + xf.origin.y
 			at = xf * Vector3(_inside(p[0], p[7], p[8], radius), 0, _inside(p[2], p[9], p[10], radius))
 		if ground < 0.0 or high - ground > float(SiteSettings.POOL.high):
 			continue
 		at.y = ground + float(SiteSettings.POOL.lift)
-		out.pools.append({"kind": "site", "pos": at, "normal": normal, "at": _nightfire(rng), "phase": rng.randf() * TAU,
-				"radius": radius, "color": Color(Color(String(p[3])), p[5])})
+		out.pools.append({"kind": "site", "pos": at, "at": _nightfire(rng), "phase": rng.randf() * TAU,
+				"radius": radius, "color": Color(Color(String(p[3])), p[5]), "up": up})
 
 
-## La pente du sol autour d'un point : une lueur s'y couche.
-static func _normal(data: IslandData, at: Vector3, reach: float) -> Vector3:
-	return Vector3(data.height_at(at.x - reach, at.z) - data.height_at(at.x + reach, at.z), reach * 2.0,
-			data.height_at(at.x, at.z - reach) - data.height_at(at.x, at.z + reach)).normalized()
+## Vers où regarde le sol autour d'un point : une lueur s'y couche.
+static func _slope(data: IslandData, at: Vector3, reach: float) -> Vector3:
+	return Vector3(data.surface_at(at.x - reach, at.z) - data.surface_at(at.x + reach, at.z), reach * 2.0,
+			data.surface_at(at.x, at.z - reach) - data.surface_at(at.x, at.z + reach)).normalized()
 
 
 ## x, assez loin des bords pour qu'un rond de ce rayon n'en déborde pas ; le milieu s'il est trop grand.

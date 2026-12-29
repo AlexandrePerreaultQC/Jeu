@@ -22,6 +22,7 @@ const Tracks := preload("res://src/game/tracks.gd")
 const Crown := preload("res://src/game/crown.gd")
 const Pings := preload("res://src/game/pings.gd")
 const BossMoves := preload("res://src/creatures/boss_moves.gd")
+const BossStrength := preload("res://src/creatures/boss_strength.gd")
 const Stats := preload("res://src/game/stats.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Revival := preload("res://src/game/revival.gd")
@@ -51,6 +52,10 @@ const CLAIM_TRAIL := 80      ## positions gardées entre deux tics
 const CLAIM_TURN := 3.0       ## mètres pardonnés à une vraie volte-face pendant une rafale
 const CLAIM_TURN_REGEN := 0.25 ## mètres de ce pardon rendus par seconde
 const CLAIM_STANDING := 0.5  ## écart au sol en deçà duquel un humain est posé
+const CLAIM_UNDER := 2.0     ## plus bas que cela sous le sol, il serait sous terre
+const CLAIM_HOVER := 15.0    ## plus haut que cela au-dessus du sol, ce ne peut être qu'une chute (_fall_from)
+const CLAIM_LATE := 0.8      ## secondes de retard admis, au plus, d'une position sur cette chute
+const CLAIM_HUNG := 1.5      ## secondes de refus d'affilée, en l'air, avant de reposer un joueur (_unhang)
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const WADE_LOOK := 1.5       ## alentours regardés pour l'eau d'un humain (m)
 const PERCH_MARGIN := 2.5    ## un toit déborde d'autant de son bâtiment (m)
@@ -110,6 +115,9 @@ var _budget := {}            ## id humain -> mètres qu'il peut encore parcourir
 var _jumped := {}  ## humain -> a sauté et n'a pas retouché le sol connu
 var _structures := PackedByteArray() ## cases couvertes par un bâtiment ou un décor (à la demande)
 var _footing := {}           ## id humain -> hauteur du dernier appui
+var _stood := {}             ## id humain -> où il s'est appuyé en dernier
+var _fall := {}              ## id humain -> (hauteur, heure) de la dernière place d'où il ait pu tomber
+var _hung := {}              ## id humain -> heure du premier refus, en l'air, depuis sa dernière position admise
 var _grace := {}             ## id humain -> mètres rendus après un gel du serveur
 var _grace_until := 0        ## dernier tic où ils servent
 var _damage: Array[Dictionary] = []
@@ -152,6 +160,9 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_budget.clear()
 	_turn.clear()
 	_footing.clear()
+	_stood.clear()
+	_fall.clear()
+	_hung.clear()
 	_jumped.clear()
 	_structures.clear()
 	_grace.clear()
@@ -526,6 +537,7 @@ func _act(f: Fighter, dt: float) -> void:
 	if i.pickup >= 0:
 		take(f, i.pickup)
 		i.pickup = -1
+	_gather(f)
 	if i.heal:
 		var kind := i.heal_item if i.heal_item != "" \
 				else Rules.best_supply(f.supplies, Rules.MAX_HP - f.hp)
@@ -883,7 +895,7 @@ func _move(f: Fighter, dt: float) -> void:
 			f.pos.y += maxf(Rules.jump_up() * t - 0.5 * float(Rules.JUMP.gravity) * t * t, 0.0)
 			if f.leap_left - dt < 0.001:
 				f.pos.y = f.leap_base
-		dragon.carry(self, f, dt)
+		dragon.carry(self, f, before, dt)
 	var moved := Vector2(f.pos.x - before.x, f.pos.z - before.z)
 	f.speed = moved.length() / dt
 	if fighter:
@@ -1111,12 +1123,17 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	var grace: float = _grace.get(f.id, 0.0) if tick <= _grace_until else 0.0
 	var ok := claim.is_finite() and dist <= budget + grace + 0.001 \
 			and absf(claim.x) <= limit and absf(claim.z) <= limit
+	var low := false # près du sol, ou contre une paroi : une chute peut repartir d'ici
 	if ok:
+		if not _footing.has(f.id):
+			_stand(f, f.pos)
 		var floor_y := maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y)
-		var low_y := floor_y
-		if claim.y < low_y - 2.0 and ground.on_bridge(claim.x, claim.z): # sous un pont, c'est le relief qui porte
-			low_y = maxf(data.height_at(claim.x, claim.z), SWIM_Y)
-		ok = claim.y >= low_y - 2.0 - dragon.floor_slack(self, claim) and claim.y <= floor_y + 15.0
+		low = claim.y <= floor_y + CLAIM_HOVER or ground.brushes(claim)
+		# Sur une pente raide, le relief qu'on voit passe parfois bien plus bas que celui du serveur : qui s'y tient
+		# n'est pas sous terre.
+		var buried := claim.y < floor_y - CLAIM_UNDER \
+				and claim.y < maxf(data.surface_at(claim.x, claim.z), SWIM_Y) - CLAIM_STANDING
+		ok = not buried and (low or claim.y <= _fall_from(f))
 		# Un grand saut accordé monte plus haut que la marge, jamais plus que sa hauteur.
 		# Après un saut, on peut tenir et marcher sur un toit, un rocher ou des caisses que
 		# seul le client connaît au détail : la même hauteur reste permise au-dessus d'eux.
@@ -1126,8 +1143,6 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		var under := maxf(ground.support_y(claim.x, claim.z, f.pos.y), SWIM_Y)
 		# Loin au-dessus du sol : un saut depuis le dernier appui, ou une chute (on ne
 		# remonte pas). Sans ce repère, de petits pas vers le haut répétés feraient voler.
-		if not _footing.has(f.id):
-			_footing[f.id] = f.pos.y
 		if claim.y > under + CLAIM_AIR + lift \
 				and claim.y > maxf(_footing[f.id] + CLAIM_AIR + lift, f.pos.y):
 			ok = false
@@ -1142,9 +1157,12 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	if ok:
 		if claim.y - maxf(ground.support_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
 				or ground.homes.on_solid(claim, CLAIM_STANDING):
-			_footing[f.id] = claim.y
+			_stand(f, claim)
 			if f.leap_left <= 0.0:
 				_jumped.erase(f.id)
+		elif low:
+			_fall[f.id] = Vector2(claim.y, time)
+		_hung.erase(f.id)
 		f.pos = claim
 		_turn[f.id] = _turn.get(f.id, CLAIM_TURN) - forgiven
 		_slide[f.id] = _slide.get(f.id, CLAIM_SLIDE_BANK) - carried
@@ -1154,8 +1172,43 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 			_budget[f.id] = 0.0
 			_grace[f.id] = maxf(grace - (dist - budget), 0.0)
 	else:
+		_unhang(f)
 		refused.append(f.id)
 	return ok
+
+
+func _stand(f: Fighter, at: Vector3) -> void:
+	_footing[f.id] = at.y
+	_stood[f.id] = at
+	_fall[f.id] = Vector2(at.y, time)
+
+
+## Le plus haut où puisse être un joueur depuis la dernière place d'où il ait pu tomber : un grand saut, puis la
+## chute. Au bord d'une falaise, le sol est d'un coup bien plus bas : sans ce repère, qui en saute y serait ramené
+## sans fin.
+func _fall_from(f: Fighter) -> float:
+	var from: Vector2 = _fall.get(f.id, Vector2(f.pos.y, time))
+	var t := maxf(time - from.y - CLAIM_LATE, Rules.jump_seconds() * 0.5)
+	return from.x + CLAIM_AIR + Rules.jump_up() * t - 0.5 * float(Rules.JUMP.gravity) * t * t
+
+
+## Un refus de plus. Sans fin et en l'air, un joueur honnête y resterait suspendu : il est reposé. Sur son dernier
+## appui s'il l'aurait rejoint en courant pendant ce temps, sans remonter ; sinon au sol, sous lui : sa chute est finie.
+## Jamais plus loin : un jeu trafiqué se ferait refuser exprès, pour fuir d'un coup.
+func _unhang(f: Fighter) -> void:
+	var under := maxf(ground.support_y(f.pos.x, f.pos.z, f.pos.y), SWIM_Y)
+	if f.pos.y - under < CLAIM_STANDING or time - float(_hung.get_or_add(f.id, time)) < CLAIM_HUNG:
+		return
+	_hung.erase(f.id)
+	var back: Vector3 = _stood.get(f.id, f.pos)
+	var far := Vector2(back.x - f.pos.x, back.z - f.pos.z).length()
+	if far > CLAIM_HUNG * Rules.RUN_SPEED or back.y > f.pos.y:
+		# Sur le relief qu'il touche : celui du serveur, lissé, passe parfois bien dessous, et il serait pris dans la roche.
+		back = Vector3(f.pos.x, maxf(under, minf(data.surface_at(f.pos.x, f.pos.z), f.pos.y)), f.pos.z)
+	if not dragon.claim_ok(self, f, back): # la porte close ne se passe pas ainsi non plus
+		return
+	f.pos = back
+	_stand(f, back)
 
 
 ## Dans l'enceinte ? Devant une porte, la limite passe par les battants, au fond de
@@ -1483,6 +1536,8 @@ func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
 		if ward < 1.0:
 			damage *= ward
 			events.append({"t": "warded", "id": by, "target": target.id})
+		if target.stats.get("boss", false): # en équipe, chaque coup compte moins
+			damage *= BossStrength.toughness(target)
 	_hits.append({"to": target, "by": by, "damage": damage, "cause": cause, "from": from,
 			"head": head, "tech": technique})
 
@@ -1600,7 +1655,7 @@ func _discard(f: Fighter, slot: int) -> void:
 	f.supplies[kind] -= 1
 	if f.supplies[kind] <= 0 and f.heal_item == kind:
 		f.heal_left = 0.0
-	_drop(f.pos, kind, "", 1)
+	f.left_behind[_drop(f.pos, kind, "", 1)] = true
 
 
 ## Vacillement : le coup lancé, la garde et le soin sont perdus.
@@ -1811,7 +1866,7 @@ func remove_loot(id: int) -> void:
 
 
 ## Pose un objet à côté d'un point, sur une case libre.
-func _drop(around: Vector3, kind: String, item: String, amount: int) -> void:
+func _drop(around: Vector3, kind: String, item: String, amount: int) -> int:
 	var at := around
 	for attempt in 6:
 		var offset := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.5, 1.2)
@@ -1822,7 +1877,26 @@ func _drop(around: Vector3, kind: String, item: String, amount: int) -> void:
 			at = around + Vector3(offset.x, 0.0, offset.y)
 			break
 	at.y = ground.ground_y(at.x, at.z, around.y)
-	add_loot(kind, item, amount, at)
+	return add_loot(kind, item, amount, at)
+
+
+## Ce qui se ramasse en passant, sans touche : les âmes (en équipe) et les soins. Jamais ce
+## qui est à quelqu'un (ce serait un vol), ni ce qu'on a lâché soi-même, ni pendant un soin.
+func _gather(f: Fighter) -> void:
+	for item: Dictionary in loot_near(f.pos, Rules.PICKUP_RANGE):
+		if item.kind == "soul":
+			if team_size > 1 and Vector2(item.pos.x - f.pos.x, item.pos.z - f.pos.z).length() <= ReviveRules.SOUL_PULL:
+				take(f, item.id)
+		elif Rules.CONSUMABLES.has(item.kind) and int(item.owner) < 0 and f.heal_left <= 0.0 \
+				and not f.left_behind.has(item.id) and not _left_to_mate(f, item.pos):
+			take(f, item.id)
+
+
+## Un bot laisse à son coéquipier humain les soins posés près de lui.
+func _left_to_mate(f: Fighter, at: Vector3) -> bool:
+	return team_size > 1 and not f.human and fighters.any(func(m: Fighter) -> bool:
+		return m != f and m.human and m.alive and Fighter.allied(f, m) \
+				and Vector2(at.x - m.pos.x, at.z - m.pos.z).length() < Rules.GATHER_LEAVE)
 
 
 func take(f: Fighter, id: int) -> void:
@@ -1871,9 +1945,25 @@ func take(f: Fighter, id: int) -> void:
 			f.arrows += taken
 			_take(item, taken)
 		_: # objet du sac
-			var taken := mini(item.amount, Rules.bag_room(f.supplies, item.kind))
-			f.supplies[item.kind] = int(f.supplies.get(item.kind, 0)) + taken
+			# Sac plein : un soin moins bon est lâché pour chaque meilleur pris.
+			var taken := 0
+			var swapped := {}
+			while taken < int(item.amount):
+				var more := mini(int(item.amount) - taken, Rules.bag_room(f.supplies, item.kind))
+				if more > 0:
+					f.supplies[item.kind] = int(f.supplies.get(item.kind, 0)) + more
+					taken += more
+					continue
+				var out := Rules.swap_out(f.supplies, item.kind)
+				if out == "":
+					break
+				f.supplies[out] -= 1
+				swapped[out] = int(swapped.get(out, 0)) + 1
+				if f.supplies[out] <= 0 and f.heal_item == out:
+					f.heal_left = 0.0
 			_take(item, taken)
+			for kind: String in swapped:
+				f.left_behind[_drop(f.pos, kind, "", swapped[kind])] = true
 
 
 ## Retire d'un tas ce qui a été pris.

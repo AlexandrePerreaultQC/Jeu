@@ -50,6 +50,7 @@ var weapons: Array[String] = ["", ""]
 var active_slot := 0
 var arrows := 0
 var supplies := {}                 ## sac : sorte de Rules.CONSUMABLES -> quantité
+var left_behind := {}              ## numéros des soins qu'il a lâchés : pas repris tout seul
 var bandages: int:
 	get:
 		return supplies.get("bandage", 0)

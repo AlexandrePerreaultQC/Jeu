@@ -7,6 +7,7 @@ extends Node3D
 const IslandData := preload("res://src/world/island_data.gd")
 const Style := preload("res://src/world/ground_style.gd")
 const Styles := preload("res://src/world/island_styles.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const Decor := preload("res://src/view/decor.gd")
 const NatureLooks := preload("res://src/view/nature_looks.gd")
 const NatureModel := preload("res://src/view/nature_model.gd")
@@ -125,7 +126,7 @@ func _compute(key: Vector2i) -> void:
 	var side := Style.DETAIL_CHUNK
 	var corner := Vector2(key) * side
 	var middle := _centre(key)
-	var origin := Vector3(middle.x, _data.height_at(middle.x, middle.y), middle.y)
+	var origin := Vector3(middle.x, _data.surface_at(middle.x, middle.y), middle.y)
 	_floors = _floors_near(middle, side)
 	_rounds = bare.filter(func(c: Vector3) -> bool:
 			return middle.distance_to(Vector2(c.x, c.y)) < side * 0.71 + c.z * (BARE_EDGE[0] + BARE_EDGE[1]))
@@ -164,11 +165,11 @@ func _place(things: Dictionary, entry: Dictionary, p: Vector2, rng: RandomNumber
 	var ground: Color = _ground_at.call(i)
 	if _data.blocked[i] != 0 or ground.a != float(entry.on) or _covered(p):
 		return
-	if entry.on == Style.KIND_GRASS and _data.slope_at(p.x, p.y) > Style.LAWN_SLOPE:
+	if _data.slope_at(p.x, p.y) > (Style.LAWN_SLOPE if entry.on == Style.KIND_GRASS else NatureLooks.STEEP):
 		return
 	if entry.has("shore") and (Styles.at(_data, p.x, p.y) == Styles.SEA) != entry.shore:
 		return
-	plant.pos = Vector3(p.x, _data.height_at(p.x, p.y), p.y)
+	plant.pos = Vector3(p.x, _data.surface_at(p.x, p.y), p.y)
 	if plant.pos.y < DRY:
 		return
 	var tint: Color = entry.get("tint", Color.WHITE)
@@ -199,8 +200,10 @@ func _floors_near(middle: Vector2, side: float) -> Array[Dictionary]:
 					< side * 0.71 + Vector2(b.size.x, b.size.z).length() * 0.5)
 
 
-## Sous un plancher, ou dans un rond nu ?
+## Sous un plancher, dans un rond nu ou sur la montagne du dragon, que son modèle habille ?
 func _covered(p: Vector2) -> bool:
+	if _data.peak_box.has_point(p) and DragonPlan.covers(_data, p):
+		return true
 	for c in _rounds:
 		if p.distance_to(Vector2(c.x, c.y)) < c.z * (BARE_EDGE[0] + BARE_EDGE[1] * fposmod(p.x * 7.13 + p.y * 3.71, 1.0)):
 			return true
@@ -233,7 +236,7 @@ func _sow(corner: Vector2, origin: Vector3, rng: RandomNumberGenerator) -> Packe
 			if ground.a != Style.KIND_GRASS or _covered(p) or _data.slope_at(p.x, p.y) > Style.LAWN_SLOPE:
 				continue
 			var b := Basis(Vector3.UP, turn).scaled(Vector3.ONE * size)
-			var at := Vector3(p.x, _data.height_at(p.x, p.y), p.y) - origin
+			var at := Vector3(p.x, _data.surface_at(p.x, p.y), p.y) - origin
 			out.append_array([b.x.x, b.y.x, b.z.x, at.x, b.x.y, b.y.y, b.z.y, at.y,
 					b.x.z, b.y.z, b.z.z, at.z, ground.r, ground.g, ground.b, 1.0])
 	return out

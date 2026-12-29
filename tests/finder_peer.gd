@@ -77,6 +77,7 @@ func _run() -> void:
 	await process_frame
 	_main.find_game()
 	var screen: Node = _main.lobby
+	screen.show_custom()
 	screen._name_field.text = "Pair " + _role
 	screen._server_field.text = "127.0.0.1:%d" % _port
 	screen.connect_to_server()

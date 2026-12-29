@@ -7,7 +7,13 @@
 - Écran de départ et écran de fin : bouton « J · Défis » ou touche J ; J ou Échap pour fermer. Ouverte, la liste garde les touches pour elle (ni nouvelle partie ni choix de mode).
 - Chaque défi montre son avancement : total cumulé, meilleure partie, meilleur rang, ou « Accompli ».
 - L'écran de fin annonce « Défi accompli : … » (deux noms au plus, les autres sont comptés).
-- Comme les records, une partie compte quand le sort de l'équipe est joué. Abandonnée avant (R de son vivant), elle ne compte pas, même si le but était atteint. Les parties en réseau ne comptent pas encore.
+- Comme les records, une partie compte quand le sort de l'équipe est joué. Abandonnée avant (R de son vivant), elle ne compte pas, même si le but était atteint. Les parties en réseau ne comptent pas encore, sauf pour les boss.
+
+## Succès des boss
+
+Un par boss (chaque version compte), plus « Fléau des géants » quand tous sont tombés, d'une partie à l'autre. Le dernier coup vaut pour toute l'équipe. Contrairement aux autres défis, il est acquis dès que le boss tombe, en ligne comme hors ligne, et annoncé sur-le-champ.
+
+Un nouveau boss (`boss: true` dans `creature_catalog.gd`) demande sa ligne dans `LIST` et le but de `all_bosses` augmenté d'un : `tests/challenges_test.gd` le vérifie.
 
 ## Ajouter un défi
 

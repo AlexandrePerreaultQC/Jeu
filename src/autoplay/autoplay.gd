@@ -8,6 +8,8 @@ const AutoRules := preload("res://src/autoplay/auto_rules.gd")
 const AutoBrain := preload("res://src/autoplay/auto_brain.gd")
 const FinderClient := preload("res://src/net/finder_client.gd")
 const FinderScreen := preload("res://src/ui/finder_screen.gd")
+const ServerSearch := preload("res://src/net/server_search.gd")
+const ServerList := preload("res://src/net/server_list.gd")
 const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
@@ -60,6 +62,8 @@ var peak := 0        ## joueurs connectés en même temps, au plus
 var why := ""        ## dernière raison d'échec
 var _address := ""
 var _target: Array = []
+var _print := PackedByteArray() ## empreinte annoncée par la liste
+var _choosing: ServerSearch    ## sans « --adresse » : le même choix que le jeu
 var _mode := Rules.DEFAULT_MODE
 var _parties := 0
 var _seconds := 0.0
@@ -107,8 +111,6 @@ func _ready() -> void:
 		print("Au plus %d joueurs automatiques" % AutoRules.MAX_PLAYERS)
 	count = clampi(count if count > 0 else AutoRules.DEFAULT_PLAYERS, 1, AutoRules.MAX_PLAYERS)
 	_address = str(options.get("adresse", ""))
-	if _address == "":
-		_address = FinderScreen.server_address()
 	_target = LobbyScreen.parse_address(_address)
 	_mode = str(options.get("mode", _mode))
 	if not Rules.MODES.has(_mode):
@@ -128,6 +130,12 @@ func _ready() -> void:
 		var seat := Seat.new()
 		seat.name = "Auto %d-%d" % [tag, k + 1]
 		seats.append(seat)
+	if _address == "":
+		_choosing = ServerSearch.new()
+		add_child(_choosing)
+		_choosing.start("", "", false, ServerList.url(), FinderScreen.server_address(),
+				FinderScreen.saved_choice())
+		return
 	if _target.is_empty():
 		why = "aucune adresse de serveur : ajoutez --adresse=…"
 		_finish.call_deferred()
@@ -138,6 +146,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if _done:
+		return
+	if _choosing != null:
+		_pick()
 		return
 	_clock += delta
 	_frames += 1
@@ -158,12 +169,33 @@ func _process(delta: float) -> void:
 		_finish()
 
 
+## Attend le choix automatique du serveur ; son nom remplace l'adresse au bilan.
+func _pick() -> void:
+	var best := _choosing.winner()
+	if best < 0 and not _choosing.done():
+		return
+	if best >= 0:
+		var found: Dictionary = _choosing.candidates[best]
+		_target = [found.address, found.port]
+		_print = found.print
+		_address = found.name
+		print("%d joueurs automatiques vers %s. Bilan : %s" % [seats.size(), _address,
+				ProjectSettings.globalize_path(_report)])
+	else:
+		why = _choosing.reason()
+	_choosing.close()
+	_choosing.queue_free()
+	_choosing = null
+	if best < 0:
+		_finish()
+
+
 func _step(seat: Seat, delta: float) -> void:
 	if seat.session == null:
 		if _clock < seat.retry_at or _clock < _connect_at:
 			return
 		_connect_at = _clock + AutoRules.CONNECT_EVERY_S
-		seat.session = FinderClient.open(_target[0], _target[1], seat.name, "", false)
+		seat.session = FinderClient.open(_target[0], _target[1], seat.name, "", false, _print)
 		if seat.session == null:
 			why = "adresse invalide"
 			failures += 1

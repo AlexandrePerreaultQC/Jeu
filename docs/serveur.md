@@ -1,6 +1,6 @@
 # Serveur de recherche de partie
 
-Un seul fichier à exécuter. Les joueurs choisissent **Jouer avec des amis → Trouver une partie**, saisissent l'adresse du serveur (une fois), puis lancent une recherche. Le serveur ouvre les salles, les complète, enchaîne les parties sans fin.
+Un seul fichier à exécuter. Les joueurs choisissent **Jouer avec des amis → Trouver une partie** : sans rien saisir, le jeu rejoint un serveur ouvert, puis ils lancent une recherche. Le serveur ouvre les salles, les complète, enchaîne les parties sans fin.
 
 ## Fabriquer les deux fichiers
 
@@ -34,7 +34,20 @@ Toutes les 2 minutes, le serveur lit la même annonce signée que le jeu ([mise-
 
 Un serveur d'avant cette fonction doit être remplacé à la main une fois.
 
-Pour proposer l'adresse d'avance aux joueurs : un fichier `adresse_serveur.txt` (une ligne) à côté du jeu, ou `DEFAULT_SERVER` dans `src/net/finder_rules.gd`.
+## Publier la liste des serveurs
+
+Le jeu lit `serveurs.json` à côté de l'annonce de mise à jour (`FEED_URL`, `src/update/update_rules.gd` : aujourd'hui `https://brume-nordique.github.io/serveurs.json`). Modèle : [serveurs.exemple.json](serveurs.exemple.json). Le remplir, le nommer `serveurs.json`, le déposer à la racine du site ; aucune nouvelle version du jeu n'est nécessaire.
+
+- `format` : 1. `serveurs` : 16 entrées au plus, 4096 octets au plus pour le fichier.
+- `nom` : 1 à 32 lettres, chiffres, espaces, `' ( ) -` (pas de point). C'est tout ce que le joueur voit. Traduction anglaise : ajouter le nom dans `src/text/en/reseau.gd` (sinon montré tel quel).
+- `adresse` : adresse publique ou nom de domaine, IPv4 seulement ; vide : entrée ignorée. `port` : 7777 en principe.
+- `empreinte` : facultative, les 16 signes affichés par le serveur (« Empreinte : … »). Elle épingle la première connexion. Si le serveur change d'identité, la mettre à jour.
+
+Un champ mauvais fait refuser tout le fichier. Le jeu garde la dernière bonne lecture (`user://liste_serveurs.json`), sinon la copie livrée (`src/net/serveurs_defaut.json`). Pas de redirection suivie. La liste n'est pas signée (HTTPS seulement) : qui contrôle le site choisit où les joueurs vont. Ne jamais commiter une vraie adresse : le dépôt est public (mais le fichier publié, lui, l'est aussi).
+
+Ordre d'essai : un serveur sur le même PC (127.0.0.1, car une box peut refuser sa propre adresse publique), l'adresse saisie à la main, le dernier serveur choisi, puis la liste. **Changer de serveur** montre les serveurs ouverts et, en dernier, **Adresse personnalisée**.
+
+Pour proposer une adresse sans liste : un fichier `adresse_serveur.txt` (une ligne) à côté du jeu, ou `DEFAULT_SERVER` dans `src/net/finder_rules.gd`.
 
 ## Salles, groupes
 

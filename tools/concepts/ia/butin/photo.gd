@@ -47,7 +47,7 @@ func _run() -> void:
 	cam.fov = FOV
 	vp.add_child(cam)
 	cam.current = true
-	var paint: ShaderMaterial = Body.weapon_paint().duplicate()
+	var paint: ShaderMaterial = Body.own_paint({}, "butin").duplicate()
 	var image := Image.load_from_file(args.png)
 	image.generate_mipmaps()
 	paint.set_shader_parameter("skin", ImageTexture.create_from_image(image))

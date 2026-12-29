@@ -78,6 +78,7 @@ func _run() -> void:
 	await _test_output()
 	_test_signals()
 	_test_powers()
+	_test_dragon_voice()
 	_test_silences()
 	_test_movement()
 	_test_frozen()
@@ -793,6 +794,24 @@ func _test_powers() -> void:
 	_check(is_equal_approx(Catalog.SOUNDS[Catalog.EVENTS.fire].len, PowerRules.POWERS.fire.cast), "durée de l'incantation")
 	_game.altars = []
 	_client.fighters.clear()
+
+
+## Un dragon crie une chose à la fois : un mot coupe son rugissement, et il ne rugit pas par-dessus un mot.
+func _test_dragon_voice() -> void:
+	var kind: String = _data.dragon.kind
+	var word: String = Catalog.DRAGON_VOICES[kind].word[0]
+	var roar: String = Catalog.DRAGON_VOICES[kind].roar[0]
+	_client.creatures[900] = {"id": 900, "kind": kind, "pos": _near(20.0), "speed": 0.0}
+	_names()
+	_client.dragon_news.emit("dragon_roar", {"pos": _near(20.0)})
+	_check(_sounds.busy(roar) == 1, "le dragon ne rugit pas")
+	_client.boss_warned.emit(900, "dragon_breath", [], 2.0)
+	_check(_sounds.busy(word) == 1 and _sounds.busy(roar) == 0, "un mot ne coupe pas son rugissement")
+	_client.dragon_news.emit("dragon_roar", {"pos": _near(20.0)})
+	_check(_sounds.busy(word) == 1 and _sounds.busy(roar) == 0, "il rugit par-dessus un mot")
+	_names()
+	_game._later.clear()
+	_client.creatures.clear()
 
 
 func _test_silences() -> void:

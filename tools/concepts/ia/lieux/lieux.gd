@@ -466,7 +466,7 @@ func _people() -> void:
 		who.setup(info)
 		who.apply(info)
 		if p.size() > 5 and p[5] != "":
-			who.work(p[5], info.heading, 0.35 * int(p[4]), info.pos + Basis(Vector3.UP, info.heading) * Vector3(0, 0.0, -0.75))
+			who.work(p[5], info.heading, 0.35 * int(p[4]), at)
 		for label: Node in who.find_children("*", "Label3D", true, false):
 			label.visible = false
 

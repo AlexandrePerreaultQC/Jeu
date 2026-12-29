@@ -16,6 +16,7 @@ const CropPlan := preload("res://src/world/crop_plan.gd")
 ## loin, avant la silhouette ; « end » : la clé de display_settings.gd qui dit où elle disparaît (sinon jamais). « sway » : son vent
 ## (surface_settings.gd), pris entre les hauteurs « rise » (m), ou par mètre de hauteur s'il n'y en a pas. « foot » : le rayon (m) de ce qui
 ## touche le sol ; la plante en suit la pente jusqu'à la hauteur « settle » (m), aucune racine ne reste en l'air du côté qui descend.
+## « deep » : enfoncée d'autant (m), pour que le bout coupé de ses tiges ne se voie pas.
 ## « clears » : s'efface entre la caméra et le joueur ; « opens » : s'ouvre autour du joueur caché dedans ; « shadow » : porte une ombre.
 const SORTS := {
 	"tree": {"reach": [34.0, 75.0, 150.0], "foot": 1.0, "settle": 1.4, "sway": "trees", "rise": Vector2(1.5, 6.0), "clears": true, "shadow": true},
@@ -24,7 +25,7 @@ const SORTS := {
 	"rock": {"reach": [45.0, 120.0], "foot": 1.6, "settle": 1.2, "shadow": true},
 	"bush": {"reach": [30.0, 80.0], "end": "bush_range", "foot": 1.5, "settle": 1.6, "sway": "bush", "opens": true, "shadow": true},
 	"grass": {"reach": [26.0, 70.0], "end": "grass_range", "foot": IslandData.GRASS_RADIUS, "settle": ALL_OVER, "sway": "grass", "opens": true},
-	"crop": {"reach": [22.0, 60.0], "foot": IslandData.CROP_RADIUS, "settle": ALL_OVER, "sway": "crops", "opens": true},
+	"crop": {"reach": [22.0, 60.0], "foot": IslandData.CROP_RADIUS, "deep": 0.1, "settle": ALL_OVER, "sway": "crops", "opens": true},
 	"sprout": {"reach": [36.0], "foot": 0.3, "settle": ALL_OVER, "sway": "tufts"},
 	"trinket": {"reach": [36.0], "foot": 0.45, "settle": ALL_OVER},
 }
@@ -33,7 +34,7 @@ const ALL_OVER := 1000.0     ## m : une touffe se couche tout entière le long d
 const STEEP := 0.8           ## la pente la plus raide que suit une plante (nature_common.gdshaderinc)
 ## Où l'on cherche le jour sous une plante : des cercles, en parts du rayon de son pied -> combien de points ; ce qu'on en laisse (m),
 ## que cachent ses racines.
-const RINGS := {1.0: 12, 0.6: 6}
+const RINGS := {1.0: 12, 0.7: 10, 0.4: 6, 0.0: 1}
 const SEAT := 0.05
 ## Jusqu'où (m) l'ombre est celle de la forme à mi-distance (de près, elle a la même silhouette pour bien moins de faces), puis celle
 ## de la forme de loin, au plus jusqu'à la portée des ombres (display_settings.gd).
@@ -59,8 +60,8 @@ const TREES := {"oak": ["chene_1", "chene_2"], "pine": ["sapin_1", "sapin_2"], "
 		"standing_stone": ["pierre_1", "pierre_2"], "crystal": ["cristal"]}
 const PALMS := ["palmier_1", "palmier_2", "palmier_3"]
 const PALM_GAP := 50.0       ## m : des palmiers plus proches que ça sont de la même plage
-const SHORE_ROCK := "rocher_3" ## à quelques endroits du rivage :
-const SHORE_ROCKS := 0.4     ## la part des rochers qui l'ont, là où l'on touche la plage
+const SHORE_ROCK := "rocher_3" ## à quelques endroits de chaque île :
+const SHORE_ROCKS := 18      ## les rochers les plus près du rivage
 ## Les buissons sans fleurs suivent les arbres qui les entourent ; un sur RARE est l'un des deux autres.
 const BUSHES := {"oak": ["buisson_4", "buisson_5"], "pine": ["buisson_6"]}
 const RARE_BUSHES := ["buisson_1", "buisson_2"]
@@ -99,14 +100,17 @@ static func _points() -> PackedVector2Array:
 static func of_trees(data: IslandData, trees: Array[Dictionary]) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var palms: Array[Dictionary] = []
+	var rocks := trees.filter(func(t: Dictionary) -> bool: return t.kind == "rock")
+	var inland := func(t: Dictionary) -> float: return data.inland[data.index_at(t.pos.x, t.pos.z)]
+	rocks.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return inland.call(a) < inland.call(b))
+	var shore := {}
+	for t: Dictionary in rocks.slice(0, SHORE_ROCKS):
+		shore[t.pos] = true
 	for t in trees:
 		if t.kind == "palm":
 			palms.append(t)
 		elif TREES.has(t.kind):
-			var model := _pick(TREES[t.kind], t.pos)
-			if t.kind == "rock" and _chance(t.pos, 5) < SHORE_ROCKS and Styles.at(data, t.pos.x, t.pos.z) == Styles.SEA:
-				model = SHORE_ROCK
-			out.append(_tree(data, model, t))
+			out.append(_tree(data, SHORE_ROCK if shore.has(t.pos) else _pick(TREES[t.kind], t.pos), t))
 	for beach in _beaches(palms):
 		var model := _pick(PALMS, beach[0].pos)
 		for t: Dictionary in beach:
@@ -147,13 +151,17 @@ static func of_crops(data: IslandData) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var gap := CropPlan.GAP
 	var taken := {} # case -> les touffes qui y poussent
+	var styles := {} # champ -> son style, le même d'un bord à l'autre
 	for patch in data.crops:
+		if not styles.has(patch.field):
+			var middle: Vector3 = data.buildings[patch.field].pos
+			styles[patch.field] = CROP_STYLES[Styles.at(data, middle.x, middle.z) == Styles.SEA]
 		var key := _cell(patch.pos, gap)
 		if not taken.has(key):
 			taken[key] = []
 		taken[key].append(patch.pos)
 	for patch in data.crops:
-		var style: String = CROP_STYLES[Styles.at(data, patch.pos.x, patch.pos.z) == Styles.SEA]
+		var style: String = styles[patch.field]
 		out.append(planted(data, CROPS[patch.kind] + style, patch))
 		for side in 4:
 			var turn := Basis(Vector3.UP, patch.rot + side * PI * 0.5)
@@ -165,7 +173,7 @@ static func of_crops(data: IslandData) -> Array[Dictionary]:
 						bare = bare and Vector2(other.x - next.x, other.z - next.z).length() > gap * 0.5
 			if bare:
 				var edge: Vector3 = patch.pos + turn.z * EDGE_OUT
-				edge.y = data.height_at(edge.x, edge.z)
+				edge.y = data.surface_at(edge.x, edge.z)
 				out.append(planted(data, CROP_EDGE + style, {"pos": edge, "rot": patch.rot + side * PI * 0.5, "scale": 1.0}))
 	return out
 
@@ -184,13 +192,14 @@ static func _tree(data: IslandData, model: String, t: Dictionary) -> Dictionary:
 ## plant : {pos, rot, scale}. Au bord d'une paroi, que la pente ne suffit pas à suivre, elle s'enfonce : rien ne reste en l'air.
 static func planted(data: IslandData, model: String, plant: Dictionary, tint := Color.WHITE) -> Dictionary:
 	var p: Vector3 = plant.pos
-	var foot: float = SORTS[MODELS[model]].foot * plant.scale
-	var slope := Vector2(data.height_at(p.x + foot, p.z) - data.height_at(p.x - foot, p.z), data.height_at(p.x, p.z + foot) - data.height_at(p.x, p.z - foot)) / (2.0 * foot)
+	var sort: Dictionary = SORTS[MODELS[model]]
+	var foot: float = sort.foot * plant.scale
+	var slope := Vector2(data.surface_at(p.x + foot, p.z) - data.surface_at(p.x - foot, p.z), data.surface_at(p.x, p.z + foot) - data.surface_at(p.x, p.z - foot)) / (2.0 * foot)
 	slope = slope.clampf(-STEEP, STEEP)
 	var air := 0.0
 	for side in _rim:
-		air = maxf(air, p.y + slope.dot(side) * foot - data.height_at(p.x + side.x * foot, p.z + side.y * foot))
-	p.y -= maxf(air - SEAT, 0.0)
+		air = maxf(air, p.y + slope.dot(side) * foot - data.surface_at(p.x + side.x * foot, p.z + side.y * foot))
+	p.y -= maxf(air - SEAT, 0.0) + sort.get("deep", 0.0)
 	var shade := lerpf(SHADES.x, SHADES.y, fposmod(plant.rot * 7.31, 1.0))
 	return {"model": model, "at": Transform3D(Basis(Vector3.UP, plant.rot).scaled(Vector3.ONE * plant.scale), p),
 			"tint": Color(tint.r * shade, tint.g * shade, tint.b * shade), "slope": slope}

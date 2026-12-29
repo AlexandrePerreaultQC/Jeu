@@ -1,15 +1,17 @@
 extends RefCounted
 ## Le Dragon de brume dans la partie : l'énigme des trois échos, la porte du sentier, le
-## verglas, l'œuf, puis le dragon lui-même, son arrivée du ciel et ses envols. Le reste de
+## vent de la montée, l'œuf, puis le dragon lui-même, son arrivée du ciel et ses envols. Le reste de
 ## son combat est celui d'un boss (creatures/boss_brain.gd, boss_moves.gd). Réglages :
 ## world/dragon_catalog.gd. Aucun nœud de scène.
 ##
 ## Interface : setup, step et hold (une fois par tic), struck (un coup de mêlée vient de partir),
-## claim_ok et run_bonus (positions des joueurs), carry (verglas des bots et des bêtes),
+## claim_ok et run_bonus (positions des joueurs), carry (le vent sur les bots et les bêtes),
 ## mark (ce qu'un joueur en reçoit), et pour les essais : open, hatch.
 
 const Catalog := preload("res://src/world/dragon_catalog.gd")
 const DragonPlan := preload("res://src/world/dragon_plan.gd")
+const DragonWind := preload("res://src/world/dragon_wind.gd")
+const DragonFlight := preload("res://src/world/dragon_flight.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Creature := preload("res://src/creatures/creature.gd")
@@ -31,10 +33,10 @@ var _wakes := 0               ## réveils déjà faits (Catalog.WAKE_MAX)
 var _woken: Array = []        ## les derniers réveillés
 var _roared_at := -1000.0
 var _flights := 0            ## envols déjà faits depuis qu'il a toute sa vie
-var _flight := {}            ## vol en cours : {since, seconds, from (angle), arrive}
+var _flight := {}            ## vol en cours (dragon_flight.gd), et « since », l'heure où il a commencé
 var _rain_at := 0.0
-var _ice_reach := 0.0         ## carré du rayon autour de la montagne qui contient tout le verglas
-var _drift := {}             ## id humain -> mètres remontés debout sur le verglas
+var _drift := {}             ## id humain -> mètres remontés contre la rafale
+var _topped := {}            ## id humain -> heure où il était au sommet
 
 
 func setup(sim: RefCounted) -> void:
@@ -50,9 +52,7 @@ func setup(sim: RefCounted) -> void:
 	_flights = 0
 	_flight = {}
 	_drift.clear()
-	_ice_reach = 0.0
-	for patch: Dictionary in _site.get("ice", []):
-		_ice_reach = maxf(_ice_reach, pow((_site.pos as Vector2).distance_to(patch.pos) + float(patch.radius), 2.0))
+	_topped.clear()
 	# L'ordre change à chaque partie ; son propre hasard : rien d'autre n'en dépend.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = sim.seed_for("echoes")
@@ -148,7 +148,7 @@ func hatch(sim: RefCounted) -> void:
 	beast.steady_until = INF # rien ne le fait vaciller : ses coups vont au bout
 	sim.population.casters.append(beast)
 	_flights = 0
-	_take_off(sim, Catalog.ARRIVE_SECONDS, true)
+	_take_off(sim, DragonFlight.arrival())
 	sim.events.append({"t": "dragon_cry", "pos": beast.pos})
 
 
@@ -170,44 +170,20 @@ func step(sim: RefCounted) -> void:
 		if _flights < Catalog.TAKEOFF_AT.size() and beast.hp <= full * float(Catalog.TAKEOFF_AT[_flights]) \
 				and not m.has("cast") and sim.time >= float(m.get("busy_until", 0.0)):
 			_flights += 1
-			_take_off(sim, Catalog.FLIGHT_SECONDS, false)
+			var spot := Vector2(beast.pos.x - _site.pos.x, beast.pos.z - _site.pos.y)
+			_take_off(sim, DragonFlight.outing(_site, spot, beast.heading))
 	if beast.foe != 0 and sim.time - _roared_at >= Catalog.ROAR_EVERY:
 		_roared_at = sim.time
 		sim.events.append({"t": "dragon_roar", "pos": beast.pos, "reach": Catalog.ROAR_HEAR})
 
 
-func _take_off(sim: RefCounted, seconds: float, arrive: bool) -> void:
+func _take_off(sim: RefCounted, flight: Dictionary) -> void:
 	var m := beast.boss
 	m.aloft = true
 	m.want = ""
-	var from := Vector2(beast.pos.x - _site.pos.x, beast.pos.z - _site.pos.y)
-	_flight = {"since": sim.time, "seconds": seconds, "arrive": arrive,
-			"from": from.angle() if from.length() > 0.5 else float(_site.turn0) + PI}
-	_rain_at = sim.time + Catalog.FLIGHT_RISE
+	_flight = flight.merged({"since": sim.time})
+	_rain_at = 0.0
 	_fly(sim)
-
-
-## Où il est en vol à cet instant : [position, cap]. Son arrivée : une descente en spirale
-## depuis le lointain ; ses envols : des cercles au-dessus du plateau.
-func _aloft(time: float) -> Array:
-	var t: float = time - float(_flight.since)
-	var seconds: float = _flight.seconds
-	var centre := Vector3(_site.pos.x, _site.y, _site.pos.y)
-	var a: float = _flight.from
-	var radius: float
-	var height: float
-	if _flight.arrive:
-		var left := clampf(1.0 - t / seconds, 0.0, 1.0)
-		radius = Catalog.ARRIVE_FAR * pow(left, 1.3)
-		height = Catalog.ARRIVE_HEIGHT * left * left
-		a += Catalog.ARRIVE_TURNS * TAU * (1.0 - left)
-	else:
-		var k := smoothstep(0.0, 1.0, clampf(minf(t, seconds - t) / Catalog.FLIGHT_RISE, 0.0, 1.0))
-		radius = Catalog.FLIGHT_CIRCLE * k
-		height = Catalog.FLIGHT_HEIGHT * k
-		a += Catalog.FLIGHT_SPIN * t
-	var pos := centre + Vector3(cos(a) * radius, height, sin(a) * radius)
-	return [pos, a]
 
 
 func _fly(sim: RefCounted) -> void:
@@ -221,16 +197,14 @@ func _fly(sim: RefCounted) -> void:
 		sim.population.moved(beast)
 		_cast(sim, Catalog.LANDING)
 		return
-	var now := _aloft(sim.time)
+	var now := DragonFlight.at(_site, _flight, t)
 	var before: Vector3 = beast.pos
 	beast.pos = now[0]
-	var moved := beast.pos - before
-	beast.speed = Vector2(moved.x, moved.z).length() / Rules.TICK
-	if Vector2(moved.x, moved.z).length() > 0.01:
-		beast.heading = atan2(-moved.x, -moved.z)
+	beast.heading = now[1]
+	beast.speed = Vector2(beast.pos.x - before.x, beast.pos.z - before.z).length() / Rules.TICK
 	sim.population.moved(beast)
-	if not _flight.arrive and sim.time >= _rain_at and not m.has("cast") \
-			and t < float(_flight.seconds) - Catalog.FLIGHT_RISE:
+	if not _flight.rain.is_empty() and t >= float(_flight.rain[0]) and t < float(_flight.rain[1]) \
+			and sim.time >= _rain_at and not m.has("cast"):
 		_rain_at = sim.time + Catalog.RAIN_EVERY
 		_cast(sim, Catalog.RAIN)
 
@@ -252,9 +226,10 @@ func hold(sim: RefCounted) -> void:
 	if state != AWAKE or not beast.alive or beast.boss.get("aloft", false):
 		return
 	var off := Vector2(beast.pos.x, beast.pos.z) - (_site.pos as Vector2)
-	var at: Vector2 = (_site.pos as Vector2) + off.limit_length(Catalog.HOLD_RADIUS)
+	var most: float = beast.stats.arena
+	var at: Vector2 = (_site.pos as Vector2) + off.limit_length(most)
 	var held := Vector3(at.x, _site.y, at.y)
-	if off.length() > Catalog.HOLD_RADIUS or absf(beast.pos.y - held.y) > 0.5:
+	if off.length() > most or absf(beast.pos.y - held.y) > 0.5:
 		beast.pos = held
 		sim.population.moved(beast)
 
@@ -262,56 +237,61 @@ func hold(sim: RefCounted) -> void:
 # --- Les joueurs et le sentier -------------------------------------------------
 
 ## La position qu'annonce un joueur est-elle permise ? Refusées : franchir la porte close,
-## une fois ouverte gagner le sommet par la falaise, et remonter debout sur le verglas (un jeu
-## honnête y est emporté vers le bas).
+## une fois ouverte gagner le sommet par la falaise (sauf si l'on vient d'en tomber), et remonter contre la rafale loin de tout abri
+## (un jeu honnête y est emporté vers le bas).
 func claim_ok(sim: RefCounted, f: Fighter, claim: Vector3) -> bool:
 	if not active:
 		return true
 	if state == SEALED and DragonPlan.beyond_gate(_site, claim) != DragonPlan.beyond_gate(_site, f.pos):
 		return false
-	if state != SEALED and DragonPlan.at_top(_site, claim) and not DragonPlan.at_top(_site, f.pos) \
-			and not DragonPlan.beyond_gate(_site, f.pos):
-		return false
-	var push := DragonPlan.slide(sim.data, f.pos, f.crouched)
-	if push == Vector3.ZERO:
+	if state != SEALED and DragonPlan.at_top(_site, claim):
+		var fresh: bool = sim.time - float(_topped.get(f.id, -INF)) <= Catalog.TOP_AGAIN
+		var over := _over_top(sim, claim)
+		if over and not fresh and not _over_top(sim, f.pos) and not DragonPlan.beyond_gate(_site, f.pos):
+			return false
+		if over or fresh:
+			_topped[f.id] = sim.time
+	# Son jeu apprend l'heure un peu tard : la rafale ne compte qu'une fois bien levée ici.
+	var push := DragonWind.push(_site, f.pos, sim.time)
+	if push == Vector3.ZERO or DragonWind.push(_site, f.pos, sim.time - float(DragonWind.WIND.late)) == Vector3.ZERO:
 		_drift.erase(f.id)
 		return true
 	var up := -(claim - f.pos).dot(push.normalized())
 	var drift: float = maxf(float(_drift.get(f.id, 0.0)) + up, 0.0)
-	if drift > Catalog.ICE_SLACK:
+	if drift > float(DragonWind.WIND.slack):
 		return false
 	_drift[f.id] = drift
 	return true
 
 
-## Au pied de la paroi, la corniche affichée passe plus bas que le sol calculé (deux façons de
-## relier les points du relief, très raide ici) : de combien l'accorder à cette position.
-func floor_slack(sim: RefCounted, claim: Vector3) -> float:
-	if not active or not DragonPlan.beyond_gate(_site, claim) or DragonPlan.on_plateau(_site, claim):
-		return 0.0
-	var s := DragonPlan.locate(_site, Vector2(claim.x, claim.z)).x
-	return maxf(sim.data.height_at(claim.x, claim.z) - DragonPlan.ramp_y(_site, s), 0.0)
+## Au-dessus du sol du sommet ? Au pied de sa falaise, un saut monte à sa hauteur : il retombe, sans qu'on l'y retienne.
+func _over_top(sim: RefCounted, p: Vector3) -> bool:
+	return DragonPlan.at_top(_site, p) and sim.data.surface_at(p.x, p.z) > float(_site.y) - DragonPlan.TOP_DROP
 
 
-## Vitesse de plus (m/s) accordée à un joueur que le verglas emporte.
+## Vitesse de plus (m/s) accordée à un joueur que la rafale emporte, ou vient d'emporter.
 func run_bonus(sim: RefCounted, f: Fighter) -> float:
-	if not active or DragonPlan.slide(sim.data, f.pos, f.crouched) == Vector3.ZERO:
+	if not active or (DragonWind.push(_site, f.pos, sim.time) == Vector3.ZERO
+			and DragonWind.push(_site, f.pos, sim.time - float(DragonWind.WIND.late)) == Vector3.ZERO):
 		return 0.0
-	return Catalog.SLIDE_SPEED
+	return DragonWind.WIND.push
 
 
-## Le verglas emporte un bot ou une bête qui s'y tient debout.
-func carry(sim: RefCounted, f: Fighter, dt: float) -> void:
+## La rafale emporte un bot ou une bête : son pas de ce tic, parti de « before », ne la remonte pas.
+func carry(sim: RefCounted, f: Fighter, before: Vector3, dt: float) -> void:
 	# Demandé pour chaque être à chaque tic : presque tous sont loin de la montagne.
-	if not active or Vector2(f.pos.x, f.pos.z).distance_squared_to(_site.pos) > _ice_reach:
+	if not active:
 		return
-	var push := DragonPlan.slide(sim.data, f.pos, f.crouched)
+	var push := DragonWind.push(_site, before, sim.time)
 	if push == Vector3.ZERO:
 		return
-	var to := f.pos + push * dt
-	if sim.ground.can_move(f.pos, to):
-		to.y = sim.ground.walk_y(f.pos, to)
+	var pace := DragonWind.blown(push, Vector2(f.pos.x - before.x, f.pos.z - before.z) / dt)
+	var to := before + Vector3(pace.x, 0.0, pace.y) * dt
+	if sim.ground.can_move(before, to):
+		to.y = sim.ground.walk_y(before, to)
 		f.pos = to
+	else: # contre une colonne ou un rocher : elle l'y plaque
+		f.pos = before
 
 
 ## Ce qu'un joueur qui regarde de « eye » reçoit. L'avancement de l'énigme ne part qu'à qui peut

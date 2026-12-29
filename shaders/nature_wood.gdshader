@@ -34,7 +34,7 @@ void fragment() {
 		color *= texel.rgb;
 	}
 	if (m.w > 0.0) {
-		NORMAL = relief(normalize(NORMAL), VERTEX, uv, texture(reliefs, vec3(uv, float(skin))).xyz, m.w);
+		NORMAL = relief(normalize(NORMAL), VERTEX, dFdx(uv), dFdy(uv), texture(reliefs, vec3(uv, float(skin))).xyz, m.w);
 	}
 	if (s.y > 0.0) {
 		float light = dot(color, vec3(0.3, 0.6, 0.1));

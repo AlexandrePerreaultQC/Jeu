@@ -7,6 +7,7 @@ uniform sampler2DArray reliefs : filter_linear_mipmap_anisotropic, repeat_enable
 uniform vec4 matter[64]; // rugosité, métal, reflet, relief
 uniform vec4 shine[64];  // éclat de jour, éclat de nuit, froideur de jour, liseré
 uniform vec4 weave[64];  // tuiles par mètre (en long, en travers), seuil de découpe, lumière au travers
+uniform int laid[64];    // 1 : l'image se pose d'après l'endroit (laid_at), pas d'après le point d'image du sommet
 uniform float night = 0.0;
 varying flat int layer;
 const vec2 FADE = vec2(6.0, 13.0); // m : du ton de près au ton de loin ; la première forme lointaine commence à 13 m
@@ -23,4 +24,11 @@ float tone_at(float near, float away, vec3 view) {
 // compriment mieux : voir dyed() d'alleger_lieu.py.
 vec3 tint_of(vec3 stored) {
 	return stored.r * 3.0 * vec3(stored.g, stored.b, max(1.0 - stored.g - stored.b, 0.0));
+}
+
+// Roche et neige : l'image vue de celui des trois côtés que regarde le plus la face, en mètres. Un sol en pente
+// reste vu de dessus. place : l'endroit, ou ce qui en dérive (ses pas d'un point de l'écran à l'autre).
+vec2 laid_at(vec3 place, vec3 side) {
+	side = abs(side);
+	return side.y > 0.8 * max(side.x, side.z) ? place.xz : side.x > side.z ? place.zy : place.xy;
 }

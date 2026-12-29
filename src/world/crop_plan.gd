@@ -40,5 +40,5 @@ static func place(d: IslandData) -> void:
 				var i := d.index_at(p.x, p.y)
 				if d.blocked[i] != 0 or d.rock_cells.has(i):
 					continue
-				d.crops.append({"kind": sort, "pos": Vector3(p.x, d.height_at(p.x, p.y), p.y),
+				d.crops.append({"kind": sort, "field": index, "pos": Vector3(p.x, d.height_at(p.x, p.y), p.y),
 						"rot": b.rot + floorf(roll * 4.0) * PI * 0.5, "scale": 0.94 + 0.12 * roll})

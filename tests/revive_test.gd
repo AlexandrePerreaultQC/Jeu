@@ -110,6 +110,15 @@ func _test_souls_and_ritual() -> void:
 	_press_e(all[0])
 	_check(sim.revival.active.is_empty(), "rituel sans jetons")
 	sim.take(all[0], souls[0].id) if Rules.in_reach(all[0].pos, souls[0].pos) else null
+	# Il suffit de passer près d'un jeton, sans toucher à rien ; de plus loin, il reste là.
+	all[0].souls = 0
+	sim._drop(all[0].pos, "soul", "", 2)
+	_step(0.2)
+	_check(all[0].souls >= 2, "jeton proche non ramassé : %d" % all[0].souls)
+	all[0].souls = 0
+	sim._drop(all[0].pos + Vector3(ReviveRules.SOUL_PULL + 3.0, 0, 0), "soul", "", 1)
+	_step(0.2)
+	_check(all[0].souls == 0, "jeton ramassé de trop loin : %d" % all[0].souls)
 	all[0].souls = 2
 	all[2].souls = 2 # mis en commun
 	_check(sim.revival.state(sim, all[0]) == "ready", "prêt : %s" % sim.revival.state(sim, all[0]))

@@ -1,10 +1,9 @@
 // Le relief d'une image, pour une maille sans tangentes : dans le repère que donnent les bords du point à l'écran.
-vec3 relief(vec3 normal, vec3 at, vec2 uv, vec3 texel, float force) {
+// ux, uy : de combien le point d'image change d'un point de l'écran à l'autre.
+vec3 relief(vec3 normal, vec3 at, vec2 ux, vec2 uy, vec3 texel, float force) {
 	vec3 n = texel * 2.0 - 1.0;
 	vec3 dx = dFdx(at);
 	vec3 dy = dFdy(at);
-	vec2 ux = dFdx(uv);
-	vec2 uy = dFdy(uv);
 	vec3 a = cross(dy, normal);
 	vec3 b = cross(normal, dx);
 	vec3 t = a * ux.x + b * uy.x;

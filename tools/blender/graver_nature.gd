@@ -44,7 +44,7 @@ static func _engrave(source: String) -> void:
 		file.set_meta("forme", int(piece.form))
 		pieces.append(file)
 	var out := Resource.new()
-	out.set_meta("pieces", pieces)
+	out.set_meta("cases", pieces)
 	out.set_meta("cadre", plan.frame)
 	_save(out, NatureModel.FOLDER % source.get_file())
 

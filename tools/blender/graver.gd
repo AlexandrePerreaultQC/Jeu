@@ -19,7 +19,7 @@ const LARGE := 1024 ## côté à partir duquel une image est compressée (points
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
 ## « betes » n'est qu'une bête à l'essai, le temps d'une photo (tools/concepts/ia/betes/photos.sh).
-const DRESSED := ["betes", "monstres", "gobelins", "sommet", "perso", "barque", "navire", "autels",
+const DRESSED := ["betes", "monstres", "gobelins", "perso", "barque", "navire", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers",
 		# Les boss 22 à 25 (tools/concepts/ia/integrer_boss.py) et les épées des trois chevaliers.
@@ -153,15 +153,16 @@ func _texture(name: String) -> void:
 		var quality := BOSS_QUALITY if BOSSES.has(name) else FINE_QUALITY
 		print(name, " ", image.get_size(), " ", error_string(Decor.pack_picture(image, quality, PICTURES + name + ".res")))
 		return
-	image.generate_mipmaps()
-	var texture := PortableCompressedTexture2D.new()
-	texture.keep_compressed_buffer = true # sans quoi rien n'est écrit dans le fichier
 	# Les grandes images, photos ou peintes, restent compressées dans la carte graphique : six
 	# fois moins de mémoire, sans différence visible. Les petites gardent chaque pixel.
-	var large := image.get_width() >= LARGE
-	texture.create_from_image(image, PortableCompressedTexture2D.COMPRESSION_MODE_S3TC if large \
-			else PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
-	print(name, " ", image.get_size(), " ", error_string(ResourceSaver.save(texture, PICTURES + name + ".res", ResourceSaver.FLAG_COMPRESS)))
+	var error := OK
+	if image.get_width() >= LARGE:
+		image.generate_mipmaps()
+		image.compress(Image.COMPRESS_S3TC)
+		error = Decor.pack_blocks(image, PICTURES + name + ".res")
+	else:
+		error = Decor.pack_picture(image, Decor.EXACT, PICTURES + name + ".res")
+	print(name, " ", image.get_size(), " ", error_string(error))
 
 
 ## Un fichier par objet ; le nom de chaque surface est celui de sa matière (decor.gd).

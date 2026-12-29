@@ -1,7 +1,7 @@
 """Prépare un lieu (village, montagne) pour le jeu : ses pièces recoupées par cases, leurs formes lointaines et ses
 matières rangées en couches.
 
-  python3 alleger_lieu.py <famille de SETS> <lieu.glb> <lieu.json> <sortie> [z du centre du lieu]
+  python3 alleger_lieu.py <famille de SITES> <lieu.glb> <lieu.json> <sortie> [z du centre du lieu]
 
 Écrit <sortie>.json (cases, matières, lumières) et <sortie>.bin (nombres), que tools/blender/graver_lieu.gd range
 dans assets/decor/lieux. Une case réunit tout ce qui s'y trouve : un ou deux appels de dessin au lieu de cent, et ses
@@ -14,12 +14,17 @@ dans un mur, pieds enterrés. Une forme lointaine perd en plus celles qu'on ne v
 et n'écrase pas une planche dans son épaisseur (slack) ; le dedans d'une maison reste entier, on le voit par sa porte
 (rooms). L'ombre peinte des joints, trop fine de loin, s'y fond dans le ton moyen de la pièce (away). weigh() arrête
 tout si une forme perd sa surface ou sa clarté, pierced() si l'on voit au travers d'une maison.
+
+Si le plan a des « parts » (<lieu>.parts.glb : porte, statues, œuf...), chacune passe par les mêmes étapes, seule et
+dans son propre repère : le jeu les bouge.
 Outils : pip install meshoptimizer embreex.
 """
 import json
 import multiprocessing
+import os
 import struct
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 from embreex import rtcore_scene
@@ -40,38 +45,63 @@ WIDTHS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 THIN = ('toile', 'cuir', 'poisson', 'herbe')                         # vus des deux côtés
 NET = ('filet',)                                                    # et à travers
 SORTS = ('plein', 'mince', 'filet')
-# Les matières de chaque famille de lieux, dans l'ordre des couches de son image : une famille, une image.
-SETS = {'cote': ('bois', 'goudron', 'rouge', 'ocre', 'blanc', 'bleu', 'roc', 'ardoise', 'gazon', 'herbe', 'toile', 'corde', 'filet', 'os',
-                 'fer', 'poisson', 'vitre', 'lueur', 'verre', 'terre')}
+# Une famille de lieux, une image. paints : ses matières, dans l'ordre des couches ; cell : côté d'une case (m) ;
+# near : (distance à ce où l'on marche, écart permis de tout près) : arêtes et courbes à peine changées, puis, à partir du
+# deuxième, une forme déjà lointaine : personne n'y va ; far : (distance où la forme prend la place, écart permis) ; kept : jamais simplifié ni fondu (touffes, rayures peintes), la part gardée
+# à chaque distance ; loose : minces de partout, de loin ils peuvent s'effacer ; voxel : cubes où l'on cherche la place
+# d'une caméra, à plus que ça de toute face ; grain : un point essayé tous les tant de mètres d'une face ; lowest : rien
+# ne se voit de plus bas ; core : où le relief est celui du plan (CORE de coast_catalog.gd), sinon celui de sa grille ;
+# loss : ce qu'une forme lointaine peut perdre d'une matière, à partir de chaque distance ; firm : écart le plus grand des morceaux où il y a cette matière ;
+# top : de loin, le ton du dessus d'une pièce compte plus que celui de ses côtés (0 : autant) ;
+# split : un morceau plus large que tant de cases se partage entre elles ;
+# rock : roches et neiges : le shader pose leur image d'après l'endroit (rien à ranger), leurs arêtes à moins de BLUNT
+# s'arrondissent à l'œil, et l'écart permis y est « loose_rock » fois plus grand : personne ne connaît leur vraie forme.
+SITES = {
+    'cote': SimpleNamespace(
+        paints=('bois', 'goudron', 'rouge', 'ocre', 'blanc', 'bleu', 'roc', 'ardoise', 'gazon', 'herbe', 'toile', 'corde', 'filet', 'os',
+                'fer', 'poisson', 'vitre', 'lueur', 'verre', 'terre'),
+        cell=12.0, near=((np.inf, 0.0035),), far=((13.0, 0.016), (30.0, 0.042), (70.0, 0.10)),
+        kept={'herbe': (1.0, 0.5, 0.0), 'toile': (1.0, 1.0, 1.0)}, loose=('corde', 'filet', 'poisson', 'fer', 'verre'),
+        voxel=0.10, grain=0.08, lowest=-1.0, core=(-46, -52, 46, 68), top=2, loss=((0.0, 0.12),), firm={}, split=np.inf, small=0,
+        rock=(), loose_rock=1),
+    'montagne': SimpleNamespace(
+        paints=('acier', 'basalte', 'bois', 'cristal', 'cuir', 'ecorce', 'falaise', 'fer', 'fossile', 'givre', 'glace', 'lueur', 'neige', 'roc', 'voile'),
+        cell=24.0, near=((5.0, 0.008), (15.0, 0.018), (40.0, 0.045), (np.inf, 0.10)),
+        far=((15.0, 0.022), (35.0, 0.055), (80.0, 0.13), (170.0, 0.30), (340.0, 0.70)),
+        kept={}, loose=('acier', 'fer', 'cuir', 'lueur', 'bois', 'ecorce'), voxel=0.25, grain=0.25, lowest=-np.inf, core=None, top=0,
+        loss=((0.0, 0.18), (150.0, 0.32)), firm={}, split=1.4, small=0,
+        rock=('basalte', 'falaise', 'fossile', 'givre', 'glace', 'neige', 'roc'), loose_rock=2)}
+PART = dict(cell=np.inf, near=((np.inf, 0.0045),), far=((15.0, 0.022), (35.0, 0.055), (80.0, 0.13), (170.0, 0.30)), voxel=0.10, grain=0.10,
+            firm={'neige': 0.055}, split=np.inf, small=300, loose_rock=1)              # ce qui change pour une pièce à part ; small : avec moins de faces, une seule forme
+ROUGH = {'flotte': 0.03, 'signe': 0.012}                             # leur écart permis de près, pour celles qu'on ne voit jamais du nez
+S = SITES['cote']                                                    # la famille en cours
 FIRES = ('lights', 'halos', 'pools', 'flames', 'smokes', 'mirrors')  # du plan, gardés tels quels
-CELL = 12.0                                                         # côté d'une case (m)
+BLUNT = 0.87                                                        # cosinus
+FINEST = 0.006                                                       # cran d'une position dans le jeu (FINEST de graver_lieu.gd) : deux sommets au même cran n'en font qu'un
 ROUND, WIDER = 0.45, 2.0                                             # chanfrein : tourné d'au plus autant (cosinus) de sa voisine, tant de fois plus grande
-NEAR = 0.0035                                                       # écart permis de tout près (m) : arêtes et courbes à peine changées
-FAR = ((13.0, 0.016), (30.0, 0.042), (70.0, 0.10))                    # (distance où la forme prend la place, écart permis), mètres
-KEPT = {'herbe': (1.0, 0.5, 0.0), 'toile': (1.0, 1.0, 1.0)}          # jamais simplifiés ni fondus (touffes, rayures peintes) : la part gardée de loin
-LOOSE = ('corde', 'filet', 'poisson', 'fer', 'verre')                # minces de partout : de loin, ils peuvent s'effacer
 FIT = 0.35                                                          # de loin, un coin prend la teinte la plus proche des deux autres, à cet écart de normale près
 TINT, FACING = 0.35, 0.35                                           # poids de l'ombre peinte et des normales, de près
-VOXEL = 0.10                                                        # cubes où l'on cherche la place d'une caméra (m) : elle est à plus que ça de toute face
-REACHES = (0.2, 0.45, 0.9, 1.6)                                      # un regard cherche cette place à ces distances (m)
+REACHES = (2.0, 4.5, 9.0, 16.0)                                      # un regard cherche la place d'une caméra à ces distances (cubes)
 LOOKS, LOWEST = 160, 0.03                                            # regards essayés depuis une face, et le plus rasant (cosinus)
-GRAIN, MOST = 0.08, 60                                              # un point essayé tous les tant de mètres d'une face, au plus tant
+MOST = 60                                                           # points essayés sur une face, au plus
 WIDE = 0.02                                                         # une face plus grande (m²) reste toujours : une fente suffit pour la voir
 FROM = 0.5                                                          # une forme garde ce qui se voit d'au moins cette part de sa distance
 GLANCES = 48                                                        # regards essayés pour savoir de combien loin une face se voit
 PLATE, SLICE = 0.10, (0.33, 0.16)                                    # une pièce plus large (m) ne s'écarte pas de plus que ces parts de son épaisseur et de sa largeur
 AROUND, SPECK = 0.5, 0.04                                            # ton de loin : moyenne de la pièce à la ronde (m), un point tous les tant de m²
 TURNED = 0.5                                                        # un coin lointain dont la normale s'écarte de plus (cosinus) de celle de sa face est refait
+COAT = 0.12                                                         # épaisseur (m) de ce qui recouvre une pierre : neige, givre
 GAIN = 0.85                                                         # une forme lointaine a au plus cette part des faces de la précédente
 GRADES = 63.75                                                      # crans d'un ton, un sur quatre des 255 du fichier : il en pèse moins
-LOSS, ENOUGH = 0.12, 60.0                                            # perte permise à une forme (surface, clarté) d'une matière d'au moins tant de m²
+SLIM_FROM = 150.0                                                    # m : au-delà, les roches n'ont plus droit à un écart plus grand
+ENOUGH = 60.0                                                       # une matière d'au moins tant de m² ne perd pas plus que S.loss (surface, clarté)
 HOLES, BEHIND = 0.02, 1.0                                             # part des regards qui peuvent ressortir d'une maison, et de combien (m)
 CORES = 4
-CORE = (-46, -52, 46, 68)                                            # où le relief est celui du plan : CORE de coast_catalog.gd
 
 
-def read_glb(path, names):
-    """Toutes les faces du modèle : places, normales, points d'image en mètres, teintes, matières."""
+def read_glb(path, names, only=None):
+    """Toutes les faces du modèle, ou celles d'une de ses pièces : places, normales, points d'image en mètres, teintes,
+    matières."""
     data = open(path, 'rb').read()
     length = struct.unpack_from('<I', data, 12)[0]
     doc, body = json.loads(data[20:20 + length]), data[28 + length:]
@@ -84,7 +114,7 @@ def read_glb(path, names):
         return out / float(np.iinfo(kind).max) if a.get('normalized') else out
     at, normal, uv, tint, layer, index, total = [], [], [], [], [], [], 0
     for node in doc['nodes']:
-        if 'mesh' not in node:
+        if 'mesh' not in node or only not in (None, node['name']):
             continue
         for p in doc['meshes'][node['mesh']]['primitives']:
             name, got = doc['materials'][p['material']]['name'], p['attributes']
@@ -110,16 +140,17 @@ def righted(at, normal, tris):
 
 
 class Space:
-    """Où une caméra peut se trouver : les cubes de VOXEL m loin de toute face, au-dessus du sol et reliés au ciel."""
+    """Où une caméra peut se trouver : les cubes loin de toute face, au-dessus du sol et reliés au ciel."""
 
     def __init__(self, at, tris, soil):
-        v = at[tris]
-        self.low = np.floor(v.min((0, 1)) / VOXEL) * VOXEL - 1.0
-        self.low[1] = max(self.low[1], -1.0)                              # sous la mer : personne
-        size = np.ceil((v.max((0, 1)) + 1.0 - self.low) / VOXEL / 2).astype(int) * 2
+        v, side = at[tris], S.voxel
+        self.side = side
+        self.low = np.floor(v.min((0, 1)) / side) * side - 1.0
+        self.low[1] = max(self.low[1], S.lowest)                          # sous la mer : personne
+        size = np.ceil((v.max((0, 1)) + 1.0 - self.low) / side / 2).astype(int) * 2
         self.open = np.ones(size, bool)
         longest = np.max([np.linalg.norm(v[:, k] - v[:, (k + 1) % 3], axis=1) for k in range(3)], 0)
-        steps = np.ceil(longest / (VOXEL * 0.7)).astype(int)
+        steps = np.ceil(longest / (side * 0.7)).astype(int)
         around = np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1)])
         for m in np.unique(steps):                                      # chaque face, parsemée de points
             w = np.array([(i, k, m - i - k) for i in range(m + 1) for k in range(m + 1 - i)], np.float32) / max(m, 1)
@@ -128,9 +159,9 @@ class Space:
                 c = cells + a
                 c = c[((c >= 0) & (c < size)).all(1)]
                 self.open[c[:, 0], c[:, 1], c[:, 2]] = False
-        x, z = (self.low[k] + (np.arange(size[k]) + 0.5) * VOXEL for k in (0, 2))
+        x, z = (self.low[k] + (np.arange(size[k]) + 0.5) * side for k in (0, 2))
         ground = soil(np.repeat(x, len(z)), np.tile(z, len(x))).reshape(len(x), 1, len(z))
-        self.open &= self.low[1] + (np.arange(size[1])[None, :, None] + 0.5) * VOXEL > ground
+        self.open &= self.low[1] + (np.arange(size[1])[None, :, None] + 0.5) * side > ground
         o = self.open
         half = o[::2, ::2, ::2] & o[1::2, ::2, ::2] & o[::2, 1::2, ::2] & o[1::2, 1::2, ::2] & o[::2, ::2, 1::2] & o[1::2, ::2, 1::2] & o[::2, 1::2, 1::2] & o[1::2, 1::2, 1::2]
         part = ndimage.label(half)[0]
@@ -138,7 +169,7 @@ class Space:
         self.open &= np.repeat(np.repeat(np.repeat(ndimage.binary_dilation(reached), 2, 0), 2, 1), 2, 2)
 
     def _cell(self, p):
-        return np.floor((p - self.low) / VOXEL).astype(np.int32)
+        return np.floor((p - self.low) / self.side).astype(np.int32)
 
     def __call__(self, p):
         """Une caméra tient-elle en ces points ? Hors de la boîte du lieu, oui."""
@@ -181,7 +212,7 @@ def _seen(mine):
     scene = rtcore_scene.EmbreeScene()
     TriangleMesh(scene, whole[stops[0]] if stops else whole)
     longest = np.max([np.linalg.norm(v[:, k] - v[:, (k + 1) % 3], axis=1) for k in range(3)], 0)
-    steps = np.clip(np.ceil(longest / GRAIN), 2, 16).astype(int)      # points rangés en triangle, un peu en deçà des bords
+    steps = np.clip(np.ceil(longest / S.grain), 2, 16).astype(int)    # points rangés en triangle, un peu en deçà des bords
     k = np.arange(LOOKS)
     up = LOWEST + (1 - LOWEST) * (1 - (k + 0.5) / LOOKS)               # de tout droit à rasant
     turn = k * np.pi * (3 - np.sqrt(5))
@@ -199,7 +230,7 @@ def _seen(mine):
                 p = (v[todo] * g[:, None]).sum(1) + n[todo] * 0.002
                 way = u[todo] * look[0] + w[todo] * look[1] + n[todo] * look[2]
                 free = scene.run(p.astype(np.float32), way.astype(np.float32), query='DISTANCE')
-                for reach in REACHES:
+                for reach in np.array(REACHES) * space.side:
                     far = free > reach
                     todo, p, way, free = todo[far], p[far], way[far], free[far]
                     good = space(p + way * reach)
@@ -216,20 +247,34 @@ class Soil:
         h = np.array(g['h']).reshape(g['deep'], g['wide'])
         self.h, self.low = h, np.minimum(np.minimum(h[:-1, :-1], h[1:, :-1]), np.minimum(h[:-1, 1:], h[1:, 1:]))
         self.x0, self.z0 = g['x0'] - cx, g['z0'] - back
+        core = np.array(plan.get('core', [1] * h.size)).reshape(h.shape) > 0
+        self.known = core[:-1, :-1] & core[1:, :-1] & core[:-1, 1:] & core[1:, 1:]
         assert cz == back
 
     def __call__(self, x, z):
         i, k = np.floor((z - self.z0) / 4).astype(int), np.floor((x - self.x0) / 4).astype(int)
-        inside = (x > CORE[0]) & (x < CORE[2]) & (z > CORE[1]) & (z < CORE[3])
-        return np.where(inside, self.low[np.clip(i, 0, self.low.shape[0] - 1), np.clip(k, 0, self.low.shape[1] - 1)], -1e9)
-
+        inside = (i >= 0) & (k >= 0) & (i < self.low.shape[0]) & (k < self.low.shape[1])
+        if S.core:
+            inside = (x > S.core[0]) & (x < S.core[2]) & (z > S.core[1]) & (z < S.core[3])
+        i, k = np.clip(i, 0, self.low.shape[0] - 1), np.clip(k, 0, self.low.shape[1] - 1)
+        return np.where(inside & self.known[i, k], self.low[i, k], -1e9)
 
     def mesh(self):
         """Le terrain en triangles, un peu plus bas que le vrai : il cache ce qui est derrière une butte."""
         x, z = np.meshgrid(self.x0 + 4.0 * np.arange(self.h.shape[1]), self.z0 + 4.0 * np.arange(self.h.shape[0]))
         p = np.stack([x, self.h - 0.3, z], -1)
-        a, b, c, d = p[:-1, :-1], p[:-1, 1:], p[1:, 1:], p[1:, :-1]
-        return np.concatenate([np.stack(t, 2).reshape(-1, 3, 3) for t in ((a, d, b), (b, d, c))]).astype(np.float32)
+        a, b, c, d = (q[self.known] for q in (p[:-1, :-1], p[:-1, 1:], p[1:, 1:], p[1:, :-1]))
+        return np.concatenate([np.stack(t, 1) for t in ((a, d, b), (b, d, c))]).astype(np.float32)
+
+
+class Nowhere:
+    """Le sol d'une pièce à part : aucun."""
+
+    def __call__(self, x, z):
+        return np.full(len(x), -1e9)
+
+    def mesh(self):
+        return np.zeros((0, 3, 3), np.float32)
 
 
 def normals_of(v):
@@ -239,7 +284,7 @@ def normals_of(v):
 
 
 def visible_from(at, tris, both, spot, soil):
-    """De combien loin chaque face se voit (m, au plus FROM fois la dernière distance de FAR). both : des deux côtés."""
+    """De combien loin chaque face se voit (m, au plus FROM fois la dernière distance de S.far). both : des deux côtés."""
     parts = [np.arange(k, len(tris), CORES) for k in range(CORES)]
     with multiprocessing.get_context('fork').Pool(CORES, _share, (at, tris, both, soil.mesh())) as pool:
         found = pool.map(_visible_from, parts)
@@ -263,7 +308,7 @@ def visible_from(at, tris, both, spot, soil):
 
 def _visible_from(mine):
     at, tris, both, ground, *stops = _shared
-    whole, limit = at[tris].astype(np.float32), FROM * FAR[-1][0]
+    whole, limit = at[tris].astype(np.float32), FROM * S.far[-1][0]
     scene = rtcore_scene.EmbreeScene()
     TriangleMesh(scene, np.concatenate([whole[stops[0]] if stops else whole, ground]))
     v, both = whole[mine].astype(np.float64), both[mine]
@@ -337,7 +382,7 @@ def pierced(at, both, homes, back, close, shapes):
     start, way, who, stop = map(np.concatenate, (start, way, who, stop))
     near_, bad = first(at, close, both[close[:, 0]], start, way), []
     entered = (near_ > stop[:, 0]) & (near_ < stop[:, 1])
-    for (begin, _), far in zip(FAR, shapes):
+    for (begin, _), far in zip(S.far, shapes):
         lost = entered & (first(at, far, both[far[:, 0]], start, way) > stop[:, 1] + BEHIND)
         share = np.bincount(who, lost, len(homes)) / np.maximum(np.bincount(who, entered, len(homes)), 1)
         worst = int(share.argmax())
@@ -389,7 +434,7 @@ def away(at, layer, tone, tris, piece):
     s'y voir, s'y fond, et une face lointaine qui enjambe une arête garde un seul ton."""
     n, area = normals_of(at[tris].astype(np.float64))
     many = np.clip(np.ceil(area / SPECK), 1, 60).astype(int)
-    area = area * (1 + np.clip(n[:, 1], 0, 1)) ** 2                        # le dessus compte plus : on le voit mieux que les côtés
+    area = area * (1 + np.clip(n[:, 1], 0, 1)) ** S.top
     who = np.repeat(np.arange(len(tris)), many)
     rng = np.random.default_rng(3)
     a, b = np.sqrt(rng.random(len(who))), rng.random(len(who))
@@ -400,7 +445,7 @@ def away(at, layer, tone, tris, piece):
     kind = piece.astype(np.int64) * 64 + layer
     kinds, used = kind[tris[who, 0]], np.unique(tris)
     out = tone[used].copy()
-    for part in np.array_split(np.arange(len(used)), max(1, len(used) // 8000)):
+    for part in np.array_split(np.arange(len(used)), max(1, len(used) // 8000)) if len(used) else ():
         found = tree.query_ball_point(at[used[part]], AROUND, workers=CORES, return_sorted=False)
         mine = np.repeat(np.arange(len(part)), np.fromiter(map(len, found), int, len(found)))
         k = np.concatenate(found).astype(int)
@@ -429,7 +474,8 @@ def weigh(names, at, layer, tone, wanted, shapes):
     """Chaque forme lointaine à côté de ce qui se voyait de près, matière par matière : la surface tournée vers chacun
     des côtés d'où la matière se voit surtout, et la clarté."""
     bad = []
-    for (start, _), near_, far in zip(FAR, wanted, shapes):
+    for (start, _), near_, far in zip(S.far, wanted, shapes):
+        loss = [most for far_, most in S.loss if start >= far_][-1]
         for n, name in enumerate(names):
             got = []
             for t in (near_[layer[near_[:, 0]] == n], far[layer[far[:, 0]] == n]):
@@ -440,7 +486,7 @@ def weigh(names, at, layer, tone, wanted, shapes):
             main = a > 0.5 * a.max()
             if a.max() > ENOUGH:
                 size = (b[main] / a[main]).min()
-                lost = name not in KEPT and name not in LOOSE and (size < 1 - LOSS or abs(d / c - 1) > LOSS)
+                lost = name not in S.kept and name not in S.loose and (size < 1 - loss or abs(d / c - 1) > loss)
                 line = '  à %d m, %s : %.0f m², surface %.0f %%, clarté %.0f %%%s' % (start, name, a.max(), 100 * size, 100 * d / c, ' <<<' if lost else '')
                 print(line)
                 if lost:
@@ -460,9 +506,10 @@ def spots(at):
     return np.unique(np.round(at * 1e4).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
 
 
-def soften(at, normal, layer, spot, tris):
+def soften(at, normal, layer, spot, tris, rock):
     """Le chanfrein d'une planche ou d'une pierre prend ses coins à la face voisine, bien plus grande : l'arête
-    s'arrondit à l'œil, et il faut deux fois moins de sommets. Les facettes d'un rocher, toutes pareilles, restent."""
+    s'arrondit à l'œil, et il faut deux fois moins de sommets. Les facettes d'un rocher, toutes pareilles, restent, sauf
+    entre celles de la matière « rock » qui se tournent à peine le dos (BLUNT)."""
     area = np.linalg.norm(np.cross(at[tris[:, 1]] - at[tris[:, 0]], at[tris[:, 2]] - at[tris[:, 0]]), axis=1)
     wide = np.zeros(len(at))
     for k in range(3):
@@ -474,59 +521,162 @@ def soften(at, normal, layer, spot, tris):
     for a, b in zip(first, np.r_[first[1:], len(used)]):
         if b - a > 1:
             mine = used[a:b]
-            fit = (normal[mine] @ normal[mine].T > ROUND) & (wide[mine][None] > WIDER * wide[mine][:, None])
+            turn = normal[mine] @ normal[mine].T
+            fit = (turn > ROUND) & (wide[mine][None] > WIDER * wide[mine][:, None])
+            if rock[layer[mine[0]]]:
+                fit |= np.tril(turn > BLUNT, -1)                         # la plus grande est rangée la première
             found = fit.any(1)
             to[mine[found]] = to[mine[fit[found].argmax(1)]]            # la plus grande est déjà rangée
     return to[tris]
 
 
-def near(at, normal, tint, index):
-    """La maille de près : ce qui ne se voit pas en moins (faces plates coupées pour rien, arrondis trop fins)."""
+def near(at, normal, tint, index, most, held=None):
+    """La maille de près : ce qui ne se voit pas en moins (faces plates coupées pour rien, arrondis trop fins).
+    held : les sommets qui ne bougent pas."""
     extra = np.concatenate([normal, tint], 1).astype(np.float32)
     out = np.zeros(len(index), np.uint32)
-    count = mo.simplify_with_attributes(out, index.astype(np.uint32), at, extra, np.array([FACING * NEAR * 4] * 3 + [TINT * NEAR * 4] * 3, np.float32),
-                                        target_index_count=3, target_error=NEAR, options=mo.SIMPLIFY_SPARSE | mo.SIMPLIFY_ERROR_ABSOLUTE)
+    count = mo.simplify_with_attributes(out, index.astype(np.uint32), at, extra, np.array([FACING * most * 4] * 3 + [TINT * most * 4] * 3, np.float32),
+                                        vertex_lock=held, target_index_count=3, target_error=most, options=mo.SIMPLIFY_SPARSE | mo.SIMPLIFY_ERROR_ABSOLUTE)
     return out[:count].astype(np.int64)
 
 
-def distant(at, normal, layer, tint, spot, index, most):
-    """Une forme lointaine de « index » (écart d'au plus « most ») : mêmes sommets, sans se soucier des coutures."""
+def arranged(at, layer, tris, names):
+    """Les morceaux et leurs cases : l'endroit et le morceau de chaque sommet, les cases (sorte, x, z), celle de chaque face
+    et les sommets qui ne bougent pas."""
+    spot = spots(at)
+    # Un morceau se tient d'un seul tenant et ne change pas de sorte : il va dans la case de son milieu.
+    sort_of = np.array([2 if n in NET else 1 if n in THIN else 0 for n in names])[layer]
+    keys = np.unique(spot.astype(np.int64) * 4 + sort_of, return_inverse=True)[1].ravel()
+    piece = groups(keys.max() + 1, keys[tris])[keys]
+    low, high = np.full((piece.max() + 1, 3), 1e9), np.full((piece.max() + 1, 3), -1e9)
+    np.minimum.at(low, piece, at)
+    np.maximum.at(high, piece, at)
+    of = piece[tris[:, 0]]
+    middle = ((low + high) / 2)[of][:, [0, 2]]
+    shared = (high - low)[:, [0, 2]].max(1)[of] > S.split * S.cell           # trop large : chaque face va dans sa case
+    middle[shared] = at[tris[shared]].mean(1)[:, [0, 2]]
+    spots_ = np.floor(middle / S.cell).astype(int)
+    cells, mine = np.unique(np.stack([sort_of[tris[:, 0]], spots_[:, 0], spots_[:, 1]], 1), axis=0, return_inverse=True)
+    mine = mine.ravel()
+    # Là où deux cases se partagent un morceau, rien ne bouge : chacune change de forme à sa propre distance, sans fente.
+    held = None
+    if shared.any():
+        pairs = np.unique(np.stack([spot[tris[shared]].ravel(), np.repeat(mine[shared], 3)], 1), axis=0)
+        held = (np.bincount(pairs[:, 0], minlength=spot.max() + 1) > 1)[spot].astype(np.uint8)
+    return spot, piece, cells, mine, held
+
+
+def thinned(names, at, normal, uv, tint, layer, tris, walk):
+    """Là où personne ne va, la forme de près est déjà lointaine : l'écart permis (S.near) suit la distance de chaque
+    morceau à ce où l'on marche."""
+    _, piece, _, mine, held = arranged(at, layer, tris, names)
+    lot = np.unique(np.stack([mine, piece[tris[:, 0]]], 1), axis=0, return_inverse=True)[1].ravel()
+    low = np.full(lot.max() + 1, np.inf)
+    np.minimum.at(low, lot, cKDTree(walk).query(at, workers=CORES)[0][tris].min(1))
+    rank = np.searchsorted([d for d, _ in S.near], low)[lot]
+    most = np.array([m for _, m in S.near])[rank] * np.where(np.isin(names, S.rock)[layer[tris[:, 0]]], S.loose_rock, 1)
+    grade = np.clip(np.ceil(np.log2(most / np.minimum(slack(at, tris, piece), most)) - 1e-6), 0, 5).astype(int)
+    far = rank > 0
+    who = np.unique(np.stack([mine, grade, most * 1e4], 1).astype(int), axis=0, return_inverse=True)[1].ravel()
+    jobs = [np.flatnonzero(far & (who == key)) for key in np.unique(who[far])]
+    parts, more = [tris[~far]], []
+    for shape, new in shaped(at, normal, uv, layer, np.clip(tint, 0, 1), held, [(tris[j].ravel(), most[j[0]] / 2 ** grade[j[0]]) for j in jobs]):
+        parts.append(np.where(shape < 0, len(at) + len(more) - 1 - shape, shape))
+        more += new
+    at, normal, uv, layer, tint = grown(more, at, normal, uv, layer, tint)
+    tris = np.concatenate(parts)
+    v, way, tris = turned(at, normal, tris)
+    return np.concatenate([at, at[v]]), np.concatenate([normal, way]), np.concatenate([uv, uv[v]]), np.concatenate([tint, tint[v]]), np.concatenate([layer, layer[v]]), tris
+
+
+def grown(more, at, normal, uv, layer, *shades):
+    """Les sommets, avec ceux que distant() ajoute."""
+    if not more:
+        return (at, normal, uv, layer, *shades)
+    v, like, u, w, kind = (np.array(q) for q in zip(*more))
+    return (np.concatenate([at, at[v]]), np.concatenate([normal, 0 * normal[v]]), np.concatenate([uv, np.stack([u, w], 1).astype(np.float32)]),
+            np.concatenate([layer, kind]), *(np.concatenate([q, q[like]]) for q in shades))
+
+
+def source_of(at, layer, near_, t, face, most):
+    """La face de près dont vient chaque face lointaine, d'après quelques points de l'une et de l'autre : parmi celles
+    tournées du même côté, la plus proche ; à moins de COAT, celle de dessus (la neige, pas la pierre dessous)."""
+    v = at[near_].astype(np.float64)
+    n, area = normals_of(v)
+    many = np.clip(np.ceil(area / max(area.sum() / 40000, 1e-9)), 1, 300).astype(int)
+    who = np.repeat(np.arange(len(v)), many)
+    rng = np.random.default_rng(5)
+    a, b = np.sqrt(rng.random(len(who))), rng.random(len(who))
+    sown = v[who, 0] * (1 - a)[:, None] + v[who, 1] * (a * (1 - b))[:, None] + v[who, 2] * (a * b)[:, None]
+    tree, votes = cKDTree(sown), []
+    for g in np.array(((1, 1, 1), (4, 1, 1), (1, 4, 1), (1, 1, 4))) / np.array((3, 6, 6, 6))[:, None]:
+        p = (at[t] * g[None, :, None]).sum(1).astype(np.float64)
+        off, k = (q.reshape(len(t), -1) for q in tree.query(p, k=min(16, len(who))))
+        off = off + 1e3 * (np.einsum('tkc,tc->tk', n[who[k]], face) < TURNED)
+        over = np.einsum('tkc,tc->tk', sown[k] - p[:, None], face)
+        close = off <= np.maximum(off.min(1), min(most, COAT))[:, None]
+        pick = np.where(close.sum(1) > 1, np.where(close, over, -1e9).argmax(1), off.argmin(1))
+        votes.append(who[k[np.arange(len(t)), pick]])
+    votes = np.stack(votes, 1)
+    kinds = layer[near_[votes, 0]]
+    best = (kinds[:, :, None] == kinds[:, None]).sum(2).argmax(1)       # la matière de la plupart ; à égalité, celle du milieu
+    return votes[np.arange(len(t)), best]
+
+
+def distant(at, normal, uv, layer, tint, spot, index, most, held=None):
+    """Une forme lointaine de « index » (écart d'au plus « most ») : mêmes sommets, sans se soucier des coutures.
+    held : les sommets qui ne bougent pas. Rend ses faces et les sommets à ajouter (place, modèle de teinte, point
+    d'image, matière) là où celle d'une face n'a pas de coin ; ces sommets sont numérotés après les autres."""
     first = np.unique(spot, return_index=True)[1]                    # un sommet par endroit
-    welded = first[spot[index]].astype(np.uint32)
-    t = welded.reshape(-1, 3)
-    whole = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])
-    welded, kind = t[whole].ravel(), layer[index.reshape(-1, 3)[whole][:, 0]]
-    out = np.zeros(len(welded), np.uint32)
-    count = mo.simplify(out, np.ascontiguousarray(welded), at, target_index_count=3, target_error=most,
-                        options=mo.SIMPLIFY_SPARSE | mo.SIMPLIFY_ERROR_ABSOLUTE | mo.SIMPLIFY_PRUNE)
+    t = first[spot[index]].astype(np.uint32).reshape(-1, 3)
+    welded = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])].ravel()
+    out, more = np.zeros(len(welded), np.uint32), []
+    options = mo.SIMPLIFY_SPARSE | mo.SIMPLIFY_ERROR_ABSOLUTE | mo.SIMPLIFY_PRUNE
+    if held is None:
+        count = mo.simplify(out, np.ascontiguousarray(welded), at, target_index_count=3, target_error=most, options=options)
+    else:
+        count = mo.simplify_with_attributes(out, np.ascontiguousarray(welded), at, np.zeros((len(at), 1), np.float32), np.zeros(1, np.float32),
+                                            vertex_lock=held, target_index_count=3, target_error=most, options=options)
     t = out[:count].reshape(-1, 3).astype(np.int64)
     if len(t) == 0:
-        return np.zeros(0, np.int64)
+        return np.zeros((0, 3), np.int64), more
     a, b, c = (at[t[:, k]] for k in range(3))
     face = np.cross(b - a, c - a)
     face /= np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-12)
+    near_ = index.reshape(-1, 3)
+    source = source_of(at, layer, near_, t, face, most)
     used = np.unique(index)                                          # les sommets de la forme de près, rangés par endroit
     order = used[np.argsort(spot[used], kind='stable')]
     begin = np.searchsorted(spot[order], np.arange(spot.max() + 2))
-    out = np.zeros_like(t)
+    out, made = np.zeros_like(t), {}
+
+    def adopted(v, k):
+        """Un sommet de plus à l'endroit de v, dans la matière et le plan de la face de près k."""
+        if (v, k) not in made:
+            made[v, k] = len(at) + len(more)
+            p = at[near_[k]].astype(np.float64)
+            e = np.stack([p[1] - p[0], p[2] - p[0]], 1)
+            u = np.linalg.lstsq(e, at[v].astype(np.float64) - p[0], rcond=None)[0]
+            q = uv[near_[k]]
+            more.append((v, near_[k][np.linalg.norm(p - at[v], axis=1).argmin()], *(q[0] + u[0] * (q[1] - q[0]) + u[1] * (q[2] - q[0])), layer[near_[k][0]]))
+        return made[v, k]
     for i, tri in enumerate(t):
-        choices = [order[begin[spot[v]]:begin[spot[v] + 1]] for v in tri]
-        fit = [normal[c] @ face[i] for c in choices]
-        # Les trois coins de la même matière, celle du coin qui va le mieux, et de teintes voisines : une planche
-        # sombre et une claire réunies feraient une traînée.
-        best = max(range(3), key=lambda k: fit[k].max())
-        mine = layer[choices[best][int(fit[best].argmax())]]
-        score = [f - 4.0 * (layer[c] != mine) for f, c in zip(fit, choices)]
-        good = [c[s > s.max() - FIT] for s, c in zip(score, choices)]
+        # Les trois coins de la matière de la face d'où elle vient, et de teintes voisines : une planche sombre et une
+        # claire réunies feraient une traînée.
+        good = []
+        for v in tri:
+            c = order[begin[spot[v]]:begin[spot[v] + 1]]
+            c = c[layer[c] == layer[near_[source[i], 0]]]
+            f = normal[c] @ face[i]
+            good.append(c[f > f.max() - FIT] if len(c) else np.array([adopted(v, source[i])]))
         if max(map(len, good)) > 1:
-            a, b, c = (tint[g] for g in good)
+            a, b, c = (tint[np.where(g < len(at), g, 0)] if g[0] < len(at) else tint[[more[g[0] - len(at)][1]]] for g in good)
             ab, bc, ca = (((p[:, None] - q[None]) ** 2).sum(2) for p, q in ((a, b), (b, c), (c, a)))
             far = ab[:, :, None] + bc[None] + ca.T[:, None]
             out[i] = [g[k] for g, k in zip(good, np.unravel_index(far.argmin(), far.shape))]
         else:
             out[i] = [g[0] for g in good]
-    same = (layer[out[:, 0]] == layer[out[:, 1]]) & (layer[out[:, 1]] == layer[out[:, 2]])
-    return out[same].ravel()
+    return out, more
 
 
 def rounded(tone):
@@ -545,6 +695,22 @@ def dyed(tint, layer):
     return out
 
 
+def alike(at, normal, uv, colors):
+    """Pour chaque sommet, le premier que le fichier du jeu (packed_mesh.gd) écrirait pareil."""
+    size = lambda a, most: np.clip(np.ptp(a, 0) / 4095, 1e-7, most)
+    n = normal / np.maximum(np.abs(normal).sum(1, keepdims=True), 1e-9)      # Vector3.octahedron_encode
+    side = np.where(n[:, 2:] < 0, (1 - np.abs(n[:, 1::-1])) * np.where(n[:, :2] >= 0, 1, -1), n[:, :2])
+    key = np.column_stack([(at - at.min(0)) / size(at, FINEST), (side * 0.5 + 0.5) * 127, (uv - uv.min(0)) / size(uv, np.inf), colors * 255])
+    _, first, which = np.unique(np.round(key).astype(np.int32), axis=0, return_index=True, return_inverse=True)
+    return first[which.ravel()]
+
+
+def slim(index):
+    """Sans les faces dont deux coins n'en font plus qu'un."""
+    t = index.reshape(-1, 3)
+    return t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])].ravel()
+
+
 def faced(index):
     """Godot voit l'avant d'une face dans l'autre sens que le format .glb."""
     return np.ascontiguousarray(index.reshape(-1, 3)[:, (0, 2, 1)]).ravel().astype(np.int32)
@@ -557,94 +723,102 @@ def lined(index):
     return np.ascontiguousarray(t[np.lexsort((t[:, 2], t[:, 1], t[:, 0]))]).ravel()
 
 
-def build(family, glb, plan, out, back=0.0):
-    names, cell = SETS[family], CELL
-    at, normal, uv, tint, layer, tris = read_glb(glb, names)
+def lighten(names, glb, plan, soil, back, blob, only=None):
+    """Les cases d'un lieu, ou celle d'une de ses pièces à part ; leurs nombres s'ajoutent à blob. Rend les cases, ce qui
+    se perd trop et une ligne de compte."""
+    at, normal, uv, tint, layer, tris = read_glb(glb, names, only)
     at[:, 2] -= back
-    plan = json.load(open(plan))
-    soil = Soil(plan, back)
     all_ = len(tris)
     tris = righted(at, normal, tris)
     two_sided = np.isin(layer, [names.index(n) for n in THIN + NET if n in names])
     tris = tris[seen(at, tris, two_sided[tris[:, 0]], soil)]
     seen_ = len(tris)
-    spot = spots(at)
-    tris = soften(at, normal, layer, spot, tris)
-    # Un morceau se tient d'un seul tenant et ne change pas de sorte : il va dans la case de son milieu.
-    sort_of = np.array([2 if n in NET else 1 if n in THIN else 0 for n in names])[layer]
-    keys = np.unique(spot.astype(np.int64) * 4 + sort_of, return_inverse=True)[1].ravel()
-    piece = groups(keys.max() + 1, keys[tris])[keys]
-    low, high = np.full((piece.max() + 1, 3), 1e9), np.full((piece.max() + 1, 3), -1e9)
-    np.minimum.at(low, piece, at)
-    np.maximum.at(high, piece, at)
-    centre = (low + high) / 2
+    rock = np.isin(names, S.rock)
+    uv = np.where(rock[layer][:, None], 0, uv).astype(np.float32)
+    tris = soften(at, normal, layer, spots(at), tris, rock)
+    if len(S.near) > 1:
+        at, normal, uv, tint, layer, tris = thinned(names, at, normal, uv, tint, layer, tris, np.array(plan['walk']))
+        two_sided = np.isin(layer, [names.index(n) for n in THIN + NET if n in names])
+    spot, piece, cells, mine, held = arranged(at, layer, tris, names)
     # Le point d'image de chaque plaque est ramené près de zéro, de tuiles entières : il s'arrondit mieux.
     patch = groups(len(at), tris)
     corner = np.full((patch.max() + 1, 2), 1e9, np.float64)
     np.minimum.at(corner, patch, uv.astype(np.float64))
     tile = np.array([TILE[n] for n in names])[layer]
     uv = (uv - np.floor(corner[patch] / tile) * tile).astype(np.float32)
-    spots_ = np.floor(centre[:, [0, 2]] / cell).astype(int)
-    key = np.stack([sort_of[tris[:, 0]], spots_[piece[tris[:, 0]], 0], spots_[piece[tris[:, 0]], 1]], 1)
-    cells, mine = np.unique(key, axis=0, return_inverse=True)
-    mine = mine.ravel()
     # Les formes de près de toutes les cases, puis ce qui se mesure sur le lieu entier.
     close = []
     for k in range(len(cells)):
-        used, local = np.unique(tris[mine == k].ravel(), return_inverse=True)
-        close.append(used[near(np.ascontiguousarray(at[used]), normal[used], tint[used], local.ravel())].reshape(-1, 3))
+        both = []
+        for hard, most in ((False, S.near[0][1]), (True, S.near[0][1] * S.loose_rock)):
+            used, local = np.unique(tris[(mine == k) & (rock[layer[tris[:, 0]]] == hard)].ravel(), return_inverse=True)
+            if len(used):
+                both.append(used[near(np.ascontiguousarray(at[used]), normal[used], tint[used], local.ravel(), most, None if held is None else held[used])].reshape(-1, 3))
+        close.append(np.concatenate(both))
     whole = np.concatenate(close)
     owner = np.repeat(np.arange(len(cells)), [len(c) for c in close])
-    tone, kept = np.clip(tint, 0, 1).mean(1), np.isin(names, list(KEPT))
+    tone, kept = np.clip(tint, 0, 1).mean(1), np.isin(names, list(S.kept))
     far_off = visible_from(at, whole, two_sided[whole[:, 0]], spot, soil)
-    far_off[rooms(at[whole], plan['homes'], back)] = FAR[-1][0]
-    shown = far_off >= FROM * FAR[0][0] * 0.999
+    far_off[rooms(at[whole], plan['homes'], back)] = S.far[-1][0]
+    shown = far_off >= FROM * S.far[0][0] * 0.999
     after = tone.copy()
     for faces in (whole[~shown], whole[shown]):                           # l'intérieur ne déteint pas sur la façade
         used, far_tone = away(at, layer, tone, faces[~kept[layer[faces[:, 0]]]], piece)
         after[used] = far_tone
     dye = np.clip(tint, 0, 1) * (after / np.maximum(tone, 1e-6))[:, None]
-    loose = np.isin(names, LOOSE)
+    loose = np.isin(names, S.loose)
     lot = patch[whole[:, 0]] % 10 / 10                                    # une touffe part ou reste entière
-    wanted, shapes = [], []
-    for step, (start, most) in enumerate(FAR):
+    wanted, shapes, more = [], [], []
+    for step, (start, most) in enumerate(S.far):
         part = np.full(len(whole), -1.0)
-        for name in KEPT:
+        for name in S.kept:
             if name in names:
-                part[layer[whole[:, 0]] == names.index(name)] = KEPT[name][step]
+                part[layer[whole[:, 0]] == names.index(name)] = S.kept[name][step]
         plain = (part < 0) & (far_off >= FROM * start * 0.999)
         faces = whole[plain]
-        room = np.where(loose[layer[faces[:, 0]]], most, np.minimum(slack(at, faces, piece), most))
-        grade = np.clip(np.ceil(np.log2(most / np.maximum(room, 1e-6)) - 1e-6), 0, 5).astype(int)
+        firm = np.full(piece.max() + 1, np.inf)
+        for name, limit in S.firm.items():
+            firm[piece[faces[layer[faces[:, 0]] == names.index(name), 0]]] = limit
+        looser = S.loose_rock if start < SLIM_FROM else 1                  # plus loin, l'écart permis vaut déjà un tuyau de basalte
+        wide = most * np.where(rock[layer[faces[:, 0]]], looser, 1)
+        room = np.where(loose[layer[faces[:, 0]]], most, np.minimum(np.minimum(slack(at, faces, piece), firm[piece[faces[:, 0]]]), wide))
+        most = most * looser
+        grade = np.clip(np.ceil(np.log2(most / np.maximum(room, 1e-6)) - 1e-6), 0, 6).astype(int)
         made = [[whole[(owner == k) & (lot < part)]] for k in range(len(cells))]
         where = owner[plain] * 8 + grade
         order = np.argsort(where, kind='stable')
-        for group in np.split(order, np.flatnonzero(np.diff(where[order])) + 1):
-            if len(group):
-                used, local = np.unique(faces[group].ravel(), return_inverse=True)
-                shape = distant(np.ascontiguousarray(at[used]), normal[used], layer[used], dye[used], spots(at[used]), local.ravel(), most / 2 ** grade[group[0]])
-                made[where[group[0]] // 8].append(used[shape].reshape(-1, 3))
+        jobs = [group for group in np.split(order, np.flatnonzero(np.diff(where[order])) + 1) if len(group)]
+        for group, (shape, new) in zip(jobs, shaped(at, normal, uv, layer, dye, held, [(faces[g].ravel(), most / 2 ** grade[g[0]]) for g in jobs])):
+            made[where[group[0]] // 8].append(np.where(shape < 0, len(at) + len(more) - 1 - shape, shape))
+            more += new
         shapes.append([np.concatenate(m) for m in made])
         wanted.append(np.concatenate([faces, whole[lot < part]]))
     # Les coins refaits deviennent des sommets de plus, les mêmes pour toutes les formes.
     sizes = np.cumsum([len(part) for parts in shapes for part in parts])[:-1]
+    at, normal, uv, layer, tint, after = grown(more, at, normal, uv, layer, tint, after)
     v, way, fixed = turned(at, normal, np.concatenate([part for parts in shapes for part in parts]))
     fixed = np.split(fixed, sizes)
-    shapes = [fixed[k * len(cells):(k + 1) * len(cells)] for k in range(len(FAR))]
+    shapes = [fixed[k * len(cells):(k + 1) * len(cells)] for k in range(len(S.far))]
     normal = np.concatenate([normal, way])
     at, uv, layer, tint, after = (np.concatenate([a, a[v]]) for a in (at, uv, layer, tint, after))
     two_sided = np.isin(layer, np.flatnonzero(np.isin(names, THIN + NET)))
-    bad = weigh(names, at, layer, after, wanted, [np.concatenate(s) for s in shapes]) + pierced(at, two_sided, plan['homes'], back, whole, [np.concatenate(s) for s in shapes])
-    blob, pieces, tally = bytearray(), [], np.zeros(1 + len(FAR), int)
+    bad = weigh(names, at, layer, after, wanted, [np.concatenate(s) for s in shapes])
+    if plan['homes']:
+        bad += pierced(at, two_sided, plan['homes'], back, whole, [np.concatenate(s) for s in shapes])
+    pieces, tally = [], np.zeros(1 + len(S.far), int)
 
     def store(array):
         blob.extend(array.tobytes())
         return [len(blob) - array.nbytes, array.nbytes]
     for k, (sort, cx, cz) in enumerate(cells):
         index, steps = close[k].ravel(), []
-        for (start, _), parts in zip(FAR, shapes):                        # une forme trop peu gagnée attend la suivante
-            if 0 < parts[k].size <= GAIN * (steps[-1][1] if steps else index).size:
+        for (start, _), parts in zip(S.far, shapes):                        # une forme trop peu gagnée attend la suivante
+            if len(index) >= 3 * S.small and 0 < parts[k].size <= GAIN * (steps[-1][1] if steps else index).size:
                 steps.append((start, parts[k].ravel()))
+        used = np.unique(np.concatenate([index] + [shape for _, shape in steps]))
+        twin = used[alike(at[used], normal[used], uv[used], np.column_stack([dyed(np.clip(tint[used], 0, 1), layer[used]), rounded(after[used])]))]
+        index, *rest = (slim(twin[np.searchsorted(used, t)]) for t in [index] + [shape for _, shape in steps])
+        steps = [(start, shape) for (start, _), shape in zip(steps, rest)]
         tally += [len(index) // 3] + [parts[k].size // 3 for parts in shapes]
         # Sommets rangés dans l'ordre où la forme de près s'en sert, puis ceux que seules les autres gardent.
         used, local = np.unique(np.concatenate([index] + [shape for _, shape in steps]), return_inverse=True)
@@ -661,18 +835,52 @@ def build(family, glb, plan, out, back=0.0):
             at=store(at[order].astype(np.float32)), normal=store(normal[order].astype(np.float32)), uv=store(uv[order].astype(np.float32)),
             color=store(dyed(np.clip(tint[order], 0, 1), layer[order])), away=store(np.stack([rounded(after[order]), 0 * after[order]], 1).astype(np.float32)),
             index=store(faced(turn[ordered])), far=[[start, *store(lined(faced(turn[shape])))] for (start, _), shape in zip(steps, local[1:])],
-            gone=[start for (start, _), parts in zip(FAR, shapes) if parts[k].size == 0][:1]))
+            gone=[start for (start, _), parts in zip(S.far, shapes) if parts[k].size == 0][:1]))
+    return pieces, bad, '%d cases, triangles %d, visibles %d, de près %d, puis %s ; %d sommets' % (
+        len(pieces), all_, seen_, tally[0], ' '.join(map(str, tally[1:])), sum(p['count'] for p in pieces))
+
+
+def shaped(at, normal, uv, layer, dye, held, jobs):
+    """Les formes lointaines de plusieurs lots de faces, sur tous les cœurs : [(faces, écart)]. Les sommets ajoutés y ont
+    un numéro négatif : -1 pour le premier du lot."""
+    with multiprocessing.get_context('fork').Pool(CORES, _share, (at, normal, uv, layer, dye, held)) as pool:
+        return pool.map(_shaped, jobs, chunksize=1)
+
+
+def _shaped(job):
+    at, normal, uv, layer, dye, held = _shared
+    used, local = np.unique(job[0], return_inverse=True)
+    here = np.ascontiguousarray(at[used])
+    out, more = distant(here, normal[used], uv[used], layer[used], dye[used], spots(here), local.ravel(), job[1], None if held is None else held[used])
+    return np.where(out < len(used), used[np.minimum(out, len(used) - 1)], len(used) - 1 - out), [(used[v], used[like], *q) for v, like, *q in more]
+
+
+def build(family, glb, plan, out, back=0.0):
+    global S
+    S = SITES[family]
+    names, plan, name = S.paints, json.load(open(plan)), os.path.basename(out)
+    blob, tell = bytearray(), lambda who, line: print('%s : %s, %.1f Mo bruts' % (who, line, len(blob) / 1e6), flush=True)
+    pieces, bad, line = lighten(names, glb, plan, Soil(plan, back), back, blob)
+    tell(name, line)
+    fires = lambda p: {k: [[*q[:2], round(q[2] - back, 3), *q[3:]] for q in p[k]] for k in FIRES}
+    parts, whole = {}, S
+    for part, spec in plan.get('parts', {}).items():
+        kind = part.split('_')[0]
+        S = SimpleNamespace(**{**vars(whole), **PART, **({'near': ((np.inf, ROUGH[kind]),)} if kind in ROUGH else {})})
+        made, lost, line = lighten(names, glb[:-len('.glb')] + '.parts.glb', dict(homes=[]), Nowhere(), 0.0, blob, part)
+        parts[part] = dict(pieces=made, at=spec['at'], yaw=spec['yaw'], fires=fires(spec))
+        bad += lost
+        tell('  ' + part, line)
+    S = whole
     paints = []
     for n in names:
         p = PAINTS[n]
         paints.append(dict(name=n, tile=list(TILE[n]), rough=p.get('rough', 0.9), metal=p.get('metal', 0.0), spec=p.get('spec', 0.35), bump=p.get('bump', 0.0),
-                           glow=p.get('glow', [0.0, 0.0]), cold=p.get('cold', 0.0), rim=p.get('rim', 0.0), through=p.get('through', 0.0), cut=p.get('cut', 0.0)))
-    fires = {k: [[*p[:2], round(p[2] - back, 3), *p[3:]] for p in plan[k]] for k in FIRES}
-    json.dump(dict(family=family, pieces=pieces, paints=paints, fires=fires), open(out + '.json', 'w'))
+                           glow=p.get('glow', [0.0, 0.0]), cold=p.get('cold', 0.0), rim=p.get('rim', 0.0), through=p.get('through', 0.0), cut=p.get('cut', 0.0), laid=n in S.rock))
+    json.dump(dict(family=family, pieces=pieces, paints=paints, fires=fires(plan), parts=parts, slots=plan.get('slots', [])), open(out + '.json', 'w'))
     open(out + '.bin', 'wb').write(blob)
-    print('%s : %d cases, triangles %d, visibles %d, de près %d, puis %s ; %d sommets, %.1f Mo bruts' % (out.split('/')[-1], len(pieces), all_, seen_, tally[0], ' '.join(map(str, tally[1:])), sum(p['count'] for p in pieces), len(blob) / 1e6))
     if bad:
-        sys.exit('Une forme lointaine perd trop : lignes « <<< » ci-dessus (LOSS, HOLES).')
+        sys.exit('Une forme lointaine perd trop : lignes « <<< » ci-dessus (loss, HOLES).')
 
 
 if __name__ == '__main__':

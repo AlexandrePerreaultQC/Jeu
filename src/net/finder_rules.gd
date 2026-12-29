@@ -45,6 +45,23 @@ const ADDRESS_FILE := "adresse_serveur.txt" ## à côté du jeu : remplace DEFAU
 const PINS := "user://serveurs.json" ## empreinte retenue par serveur
 const PINS_KEPT := 20
 
+## Liste des serveurs officiels (docs/serveur.md), publiée à côté de l'annonce de mise à jour.
+const LIST_FILE := "serveurs.json"
+const LIST_FORMAT := 1
+const LIST_MAX_BYTES := 4096
+const LIST_MAX_SERVERS := 16
+const LIST_NAME := "^[\\p{L}\\p{N} '()\\-]{1,32}\\z"  ## pas de point : aucune IP à l'écran
+const LIST_PRINT := "^[0-9a-fA-F]{16}\\z"      ## NetRules.PRINT_BYTES, sans signe
+const LIST_ADDRESS := "^[A-Za-z0-9]([A-Za-z0-9.\\-]{0,98}[A-Za-z0-9])?\\z"
+const LIST_TIMEOUT := 5.0     ## secondes
+const LIST_CACHE := "user://liste_serveurs.json"
+const LIST_EMBEDDED := "res://src/net/serveurs_defaut.json"
+const LOCAL_ADDRESS := "127.0.0.1" ## essayé d'abord : une box peut refuser sa propre adresse
+const PROBE_MS := 10000       ## sans réponse passé ce délai : fermé
+const PROBE_GRACE_MS := 1500  ## après la première réponse, attente des mieux classés
+const LOCAL_NAME := "Serveur sur ce PC"
+const CUSTOM_NAME := "Adresse personnalisée"
+
 ## Messages non bloquants du serveur.
 const NOTES := {
 	"no_group": "Ce code de groupe n'existe pas",

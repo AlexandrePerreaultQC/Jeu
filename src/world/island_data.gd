@@ -5,6 +5,7 @@ extends RefCounted
 const Language := preload("res://src/text/language.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
+const PeakGround := preload("res://src/world/peak_ground.gd")
 
 const N := 513            ## points par côté de la grille
 const CELL := 4.0         ## mètres entre deux points
@@ -63,13 +64,16 @@ var stables: Array[Dictionary] = [] ## écuries (stable_plan.gd) : {pos, rot, bu
 var rock_cells := {}                 ## case -> la montagne qui en peint le sol
 var caps := {}                       ## case creusée -> altitude de la montagne au-dessus (carte, versants)
 var dragon := {}                     ## la montagne du Dragon de brume (dragon_plan.gd), {} sans elle
+var peak: PeakGround = null          ## son sol exact, là où la grille de 4 m est trop grossière
+var peak_box := Rect2()              ## où l'on y regarde
+var sunk := {}                       ## case -> de combien le terrain dessiné y passe sous le sol (m) : marches, dalles
 var bridges: Array[Dictionary] = []    ## {pos: Vector3, rot, length}
 var trees: Array[Dictionary] = []      ## {kind, pos: Vector3, rot, scale}
 var groves: Array[Dictionary] = []     ## bosquets {kind, pos: Vector2, radius, y, water (marais)} (countryside.gd)
 var details: Array[Dictionary] = []    ## décor sans collision : clôtures {kind, points}, planches {kind, pos, rot}
 var bushes: Array[Dictionary] = []     ## {pos: Vector3, rot, scale} ; on s'y cache, sans collision
 var grass: Array[Dictionary] = []      ## hautes herbes {pos, rot, scale} ; on s'y cache accroupi
-var crops: Array[Dictionary] = []      ## cultures des champs {kind, pos, rot, scale} ; on s'y cache debout (crop_plan.gd)
+var crops: Array[Dictionary] = []      ## cultures des champs {kind, field (son champ dans buildings), pos, rot, scale} ; on s'y cache debout (crop_plan.gd)
 var spawns := PackedVector3Array()
 var churches: Array[Dictionary] = [] ## {pos, y, rot, altar: Vector2 (parvis), village} (church_plan.gd)
 
@@ -91,6 +95,10 @@ func cell_pos(i: int) -> Vector2:
 
 
 func height_at(x: float, z: float) -> float:
+	if peak_box.has_point(Vector2(x, z)):
+		var fine := peak.height_at(x, z)
+		if fine > PeakGround.NONE:
+			return fine
 	var fx := clampf((x + HALF) / CELL, 0.0, N - 1.001)
 	var fz := clampf((z + HALF) / CELL, 0.0, N - 1.001)
 	var i := int(fz) * N + int(fx)
@@ -141,6 +149,10 @@ func water_depth(pos: Vector3) -> float:
 ## Hauteur du relief tel que la physique le voit (HeightMapShape3D : deux triangles par case).
 ## Sur une case tordue, height_at, lissée, peut passer plusieurs mètres dessous.
 func surface_at(x: float, z: float) -> float:
+	if peak_box.has_point(Vector2(x, z)):
+		var fine := peak.surface_at(x, z)
+		if fine > PeakGround.NONE:
+			return fine
 	var fx := clampf((x + HALF) / CELL, 0.0, N - 1.001)
 	var fz := clampf((z + HALF) / CELL, 0.0, N - 1.001)
 	var i := int(fz) * N + int(fx)
@@ -150,6 +162,27 @@ func surface_at(x: float, z: float) -> float:
 		return heights[i] + (heights[i + 1] - heights[i]) * tx + (heights[i + N] - heights[i]) * tz
 	return heights[i + N + 1] + (heights[i + N] - heights[i + N + 1]) * (1.0 - tx) \
 			+ (heights[i + 1] - heights[i + N + 1]) * (1.0 - tz)
+
+
+## Le relief à dessiner : celui où l'on marche, plus bas sous les marches et les dalles d'un modèle.
+func drawn_heights() -> PackedFloat32Array:
+	if sunk.is_empty():
+		return heights
+	var out := heights.duplicate()
+	for i: int in sunk:
+		out[i] -= sunk[i]
+	return out
+
+
+## Le relief qui arrête, percé (NAN) là où le sol exact le remplace.
+func solid_heights() -> PackedFloat32Array:
+	var out := heights.duplicate()
+	if peak != null:
+		for iz in range(ceili((peak_box.position.y + HALF) / CELL), floori((peak_box.end.y + HALF) / CELL) + 1):
+			for ix in range(ceili((peak_box.position.x + HALF) / CELL), floori((peak_box.end.x + HALF) / CELL) + 1):
+				if peak.within(ix * CELL - HALF, iz * CELL - HALF):
+					out[iz * N + ix] = NAN
+	return out
 
 
 ## Le sol le plus bas sous une assise ronde : ce qui est posé là ne laisse aucun vide dessous.

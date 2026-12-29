@@ -53,12 +53,13 @@ def skin(z, v, off=0.0):
 
 def inner(z, y):
     """Demi-largeur intérieure à cette hauteur."""
-    best = 0.0
-    for k in range(101):
+    best, below = skin(z, 0.0)
+    for k in range(1, 101):
         x, h = skin(z, k / 100)
         if h > y:
+            best += (x - best) * max(y - below, 0.0) / (h - below)
             break
-        best = x
+        best, below = x, h
     return max(best - 0.07, 0.0)
 
 
@@ -103,21 +104,43 @@ def strake(side, i):
 
 
 def floor(z0, z1, y, wide=0.30):
-    """Un pont : ses planches, coupées au bordé, sur un fond sombre."""
-    line = [z0 + (z1 - z0) * k / 16 for k in range(17)]
-    verts = [(s * inner(z, y), y - 0.05, z) for z in line for s in (-1, 1)]
-    put(mesh('fond', verts, [(2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2) for k in range(16)]), dark)
+    """Un pont : des planches d'un seul tenant, taillées selon la courbe du bordé, sur un fond sombre.
+    Une fourrure le long du bord couvre leurs bouts."""
+    line = [z0 + (z1 - z0) * k / 40 for k in range(41)]
+    reach = [inner(z, y) + 0.04 for z in line] # un peu dans le bordé : aucun jour
+    verts = [(s * r, y - 0.06, z) for z, r in zip(line, reach) for s in (-1, 1)]
+    put(mesh('fond', verts, [(2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2) for k in range(40)]), dark)
     count = int(BEAM / wide) + 1
-    for k in range(-count, count + 1):
-        x = k * wide
-        ok = [z for z in [z0 + (z1 - z0) * j / 80 for j in range(81)] if inner(z, y) > abs(x) + wide * 0.35]
-        if len(ok) < 4:
+    for n in range(-count, count + 1):
+        lo, hi = n * wide - wide / 2 + 0.012, n * wide + wide / 2 - 0.012
+        rows = [(z, max(lo, -r), min(hi, r)) for z, r in zip(line, reach)]
+        rows = [row for row in rows if row[2] - row[1] > 0.004]
+        if len(rows) < 2:
             continue
-        a, b = ok[0], ok[-1]
-        # Deux ou trois longueurs mises bout à bout, décalées d'un rang à l'autre.
-        cut = a + (b - a) * (0.36 if k % 2 else 0.63)
-        for p, q in ((a, cut - 0.012), (cut + 0.012, b)):
-            put(box((x, y - 0.025, (p + q) / 2), (wide / 2 - 0.012, 0.028, (q - p) / 2), 0.008), deck)
+        verts, faces = [], []
+        for z, left, right in rows:
+            verts += [(left, y - 0.05, z), (left, y, z), (right, y, z), (right, y - 0.05, z)]
+        for k in range(len(rows) - 1):
+            faces += [(4 * k + j, 4 * k + (j + 1) % 4, 4 * k + 4 + (j + 1) % 4, 4 * k + 4 + j) for j in range(4)]
+        last = 4 * (len(rows) - 1)
+        faces += [(0, 1, 2, 3), (last, last + 1, last + 2, last + 3)]
+        put(mesh('planche', verts, faces), deck)
+    for s in (-1, 1):
+        beam([(s * max(r - 0.05, 0.0), y + 0.02, z) for z, r in zip(line, reach)][::2], 0.07, dark, 6)
+
+
+def transom():
+    """Le tableau : il ferme la poupe entre les deux flancs, de la quille à la lisse."""
+    for i in range(STRAKES):
+        rows = [skin(STERN, i / STRAKES), skin(STERN, (i + 0.5) / STRAKES), skin(STERN, (i + 1) / STRAKES)]
+        verts = [(s * (x + 0.03), y, STERN + back) for back in (-0.07, 0.05) for x, y in rows for s in (-1, 1)]
+        n = len(rows) * 2
+        ring = [0, 2, 4, 5, 3, 1]
+        faces = [tuple(ring), tuple(n + j for j in ring)]
+        faces += [(a, b, n + b, n + a) for a, b in zip(ring, ring[1:] + ring[:1])]
+        put(mesh('tableau', verts, faces), plank)
+    half, top, _ = section(STERN)
+    beam([(-half, top + 0.04, STERN), (half, top + 0.04, STERN)], 0.115, dark, 7)
 
 
 def railing(points, height=0.86):
@@ -165,6 +188,7 @@ def coil(x, y, z, r=0.34):
 for s in (-1, 1):
     for i in range(STRAKES):
         strake(s, i)
+transom()
 line = [BOW + (STERN - BOW) * k / 26 for k in range(27)]
 for s in (-1, 1):
     beam([(s * section(z)[0], section(z)[1] + 0.04, z) for z in line], 0.115, dark, 7)        # lisse
@@ -191,6 +215,7 @@ for k in range(15): # la crosse, en spirale
     size.append(0.18 - k * 0.008)
 beam(curl, size, dark, 8, False)
 beam([(0, 5.55, BOW - 0.6), (0, 5.2, BOW + 0.25), (0, 5.35, BOW + 0.95)], [0.07, 0.055, 0.04], iron, 6, False)
+beam([(0, section(BOW)[2], BOW + 0.06), (0, 2.5, BOW + 0.05), (0, section(BOW)[1] + 0.04, BOW + 0.02)], 0.17, dark, 8) # ferme la proue
 lantern(0, 4.95, BOW + 0.95, 1.5)
 beam([(0, -0.7, STERN - 0.35), (0, 1.5, STERN + 0.05), (0, 4.0, STERN + 0.25), (0, 5.8, STERN + 0.55), (0, 6.6, STERN + 1.1), (0, 6.75, STERN + 1.6)], [0.22, 0.22, 0.20, 0.17, 0.13, 0.08], dark, 8, False)
 lantern(0, 6.15, STERN + 1.55, 1.5)
@@ -200,8 +225,8 @@ beam([(0, 4.28, STERN + 0.2), (0, 4.38, STERN - 0.7), (0, 4.42, STERN - 1.75)], 
 
 # --- Les ponts ---
 floor(FORE[0] - 0.05, AFT[0] + 0.05, DECK)
-floor(AFT[0], STERN - 0.35, AFT[1])
-floor(BOW + 1.0, FORE[0], FORE[1])
+floor(AFT[0], STERN - 0.03, AFT[1])
+floor(BOW + 0.2, FORE[0], FORE[1])
 for z, y, s in ((AFT[0], AFT[1], 1), (FORE[0], FORE[1], -1)): # cloisons des gaillards
     half = inner(z, y)
     count = int(half * 2 / 0.34)
@@ -264,7 +289,7 @@ crate(1.5, DECK, -5.9, 0.42, 0.2)
 crate(1.6, DECK + 0.84, -5.85, 0.29, 0.55)
 crate(-1.9, DECK, -6.2, 0.38, -0.25)
 coil(-1.35, DECK, -4.9)
-coil(2.75, DECK, 5.55, 0.36)
+coil(inner(5.91, DECK) - 0.42, DECK, 5.2, 0.34)
 barrel(2.35, DECK, 5.95, 0.29, 0.76)
 crate(-1.2, FORE[1], -9.6, 0.32, 0.4)
 coil(0.9, FORE[1], -9.7)

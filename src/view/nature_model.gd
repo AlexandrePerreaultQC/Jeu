@@ -40,7 +40,7 @@ static func prepare(names: Array) -> void:
 		var file: Resource = load(FOLDER % name)
 		_frames[name] = file.get_meta("cadre")
 		_forms[name] = []
-		for piece: Resource in file.get_meta("pieces"):
+		for piece: Resource in file.get_meta("cases"):
 			packed.append(piece)
 			owners.append(name)
 	if packed.is_empty():

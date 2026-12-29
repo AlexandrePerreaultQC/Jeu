@@ -6,6 +6,8 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const Data := preload("res://src/game/meteor_rules.gd")
+const MatchClient := preload("res://src/net/match_client.gd")
+const MeteorView := preload("res://src/view/meteor_view.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Creatures := preload("res://src/creatures/creature_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
@@ -21,6 +23,7 @@ func _initialize() -> void:
 	_data()
 	_event(1)
 	_event(7)
+	_view()
 	_errors += _script_errors.count
 	print("meteor_test : %s" % ("OK" if _errors == 0 else "%d échec(s)" % _errors))
 	quit(1 if _errors > 0 else 0)
@@ -43,6 +46,29 @@ func _data() -> void:
 		_check(Rules.ATTACKS.has(move.cause), "dégâts inconnus : " + String(move.cause))
 		_check(move.gesture == "" or Gestures.GESTURES.has(move.gesture), "geste inconnu : " + String(move.gesture))
 		_check(float(move.windup) >= 0.8, "annonce trop courte : " + key)
+
+
+## La roche avance à chaque image, même quand le serveur n'a rien dit depuis la précédente.
+func _view() -> void:
+	var client := MatchClient.new()
+	var view := MeteorView.new()
+	root.add_child(view)
+	view.setup(IslandGenerator.generate(1), client)
+	view.set_process(false)
+	client.meteor = {"pos": Vector3(100, 10, 100), "left": 5.0, "fall": Data.FALL_SECONDS, "radius": Data.RADIUS}
+	var heights: Array[float] = []
+	for k in 60: # 144 images par seconde, une nouvelle du serveur toutes les 14
+		if k % 14 == 13:
+			client.meteor.left -= 14.0 / 144.0
+		view._process(1.0 / 144.0)
+		heights.append(view._ball.position.y)
+	var steps := range(1, heights.size()).map(func(i: int) -> float: return heights[i - 1] - heights[i])
+	_check(steps.min() > 0.0 and steps.max() < steps.min() * 2.0,
+			"chute saccadée : pas de %.2f à %.2f m" % [steps.min(), steps.max()])
+	client.meteor.left = 0.0
+	view._process(1.0 / 144.0)
+	_check(view.cratered() and not view.falling(), "pas de cratère à l'arrivée")
+	view.queue_free()
 
 
 func _event(seed_value: int) -> void:

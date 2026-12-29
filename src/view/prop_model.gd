@@ -27,12 +27,12 @@ static func prepare(names: Array[String]) -> void:
 			files.append(load(FOLDER % name))
 	if missing.is_empty():
 		return
-	var unpacked := SiteModel.unpack(files)
+	var unpacked := SiteModel.unpack(files.map(func(file: Resource) -> Array: return file.get_meta("cases")))
 	for k in missing.size():
 		_fires[missing[k]] = files[k].get_meta("feux")
 		var pieces: Array[Dictionary] = []
 		var far := new_far()
-		for cell: Dictionary in unpacked[k].cells:
+		for cell: Dictionary in unpacked[k]:
 			pieces.append({"mesh": PackedMesh.build(cell.parts), "sort": cell.sort, "end": cell.end})
 			if cell.sort != CLEAR and cell.end == 0.0:
 				_farthest(cell.parts, far)

@@ -42,6 +42,7 @@ const Warmup := preload("res://src/view/warmup.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
 const WildlifeView := preload("res://src/view/wildlife_view.gd")
 const Weather := preload("res://src/world/weather.gd")
+const DragonWind := preload("res://src/world/dragon_wind.gd")
 const MainMenu := preload("res://src/ui/main_menu.gd")
 const Crown := preload("res://src/game/crown.gd")
 const Spectator := preload("res://src/player/spectator.gd")
@@ -110,6 +111,7 @@ var records := {}         ## records personnels (records.gd)
 var _recorded := false    ## la partie en cours y est déjà comptée
 var challenges := Challenges.empty() ## avancement des défis (challenges.gd)
 var _challenge_panel: ChallengePanel
+var _boss_news: Array[String] = [] ## succès de boss accomplis pendant cette partie
 var look := Cosmetics.default_look() ## ma tenue, mon blason, mon cheval
 var _wardrobe: Wardrobe
 var quality := DisplaySettings.DEFAULT ## clé de DisplaySettings.PRESETS
@@ -159,6 +161,8 @@ var _restarting := false
 var _frames := 0
 var _controls_panel: ControlsPanel
 var _pause: PauseMenu ## Échap en partie
+const CLOCK_JUMP := 0.5 ## s d'écart au serveur : au-delà, l'heure saute ; en deçà, elle le rejoint
+const CLOCK_PULL := 1.0 ## part de l'écart rattrapée par seconde
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
 var _loading_label: Label
@@ -574,6 +578,12 @@ func find_game() -> void:
 		_reuse_prepared()
 		session = client_link
 		session.lobby_changed.connect(_on_lobby_changed, CONNECT_DEFERRED))
+	screen.released.connect(func() -> void: # « Changer de serveur »
+		if session != null:
+			session.close()
+			session = null
+		_leave_voyage()
+		mode = Mode.OFFLINE)
 	lobby = screen
 	add_child(screen)
 	screen.show_form(false)
@@ -1099,8 +1109,7 @@ func _resume(state: Dictionary) -> void:
 		var server_key: Variant = state.get("server")
 		if typeof(server_key) != TYPE_STRING or server_key == "":
 			return
-		lobby._server_field.text = server_key
-		lobby.connect_to_server()
+		lobby.connect_to(server_key)
 		var group: Variant = state.get("group")
 		if session != null and typeof(group) == TYPE_STRING:
 			session.rejoin = group
@@ -1294,8 +1303,10 @@ func _update_ambience(delta: float) -> void:
 	if _ambience == null or player == null:
 		return
 	_clock += delta
-	if client != null and client.winner_id == 0 and absf(client.time - _clock) > 0.5:
-		_clock = client.time
+	if client != null and client.winner_id == 0: # l'écart se rattrape : le vent de la montagne se joue à la demi-seconde
+		var late: float = client.time - _clock
+		_clock += late * (1.0 if absf(late) > CLOCK_JUMP else minf(delta * CLOCK_PULL, 1.0))
+	player.clock = _clock
 	var camera := get_viewport().get_camera_3d()
 	var eye := camera.global_position if camera != null else player.global_position
 	_ambience.update(_clock, delta, player.global_position, eye)
@@ -1327,8 +1338,8 @@ func _physics_process(delta: float) -> void:
 			if player.global_position.distance_squared_to(at) < 9.0:
 				near.append(at)
 	player.blockers = near
-	if player.slipping:
-		_hud.tell_slip()
+	if player.controls_enabled and DragonWind.threatens(data.dragon, player.global_position, _clock):
+		_hud.tell_gust()
 	if _island_warning and player.controls_enabled: # pas sous l'écran d'arrivée, qui le masquerait
 		_island_warning = false
 		_hud.warn_island()
@@ -1411,6 +1422,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 		player.action_requested.connect(client.send_action)
 		player.ping_requested.connect(client.send_ping)
 		client.position_fixed.connect(_on_position_fixed)
+		_boss_news.clear()
+		if not training:
+			client.boss_beaten.connect(_on_boss_beaten)
 		client.gates_opened.connect(_on_gates_opened)
 		if client.gates_open:
 			_on_gates_opened()
@@ -1535,7 +1549,19 @@ func _record_challenges(rank: int) -> void:
 	challenges = update.state
 	if _keep_saves:
 		Challenges.save_state(challenges)
-	_hud.new_challenges = update.done
+	_hud.new_challenges = _boss_news + update.done
+
+
+## Un succès de boss est acquis sur-le-champ, en ligne aussi, même si la partie est
+## abandonnée ensuite.
+func _on_boss_beaten(kind: String) -> void:
+	var update := Challenges.beat_boss(challenges, kind)
+	challenges = update.state
+	if _keep_saves:
+		Challenges.save_state(challenges)
+	_boss_news.append_array(update.done)
+	_hud.new_challenges = _boss_news.duplicate()
+	_hud.announce_challenges(update.done)
 
 
 func _remember_winner(memory: String) -> void:

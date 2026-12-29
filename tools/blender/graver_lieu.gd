@@ -16,6 +16,7 @@ const SIDE := 512          ## côté d'une couche (points)
 const RELIEF := {"village": 256} ## côté du relief d'une famille, sinon le même : il se lit bien à la moitié, et pèse quatre fois moins à l'affichage
 const QUALITY := [0.80, 0.84] ## du WebP : couleur, relief
 const FLAT := Color(0.5, 0.5, 1.0) ## relief d'une matière qui n'en a pas
+const FINEST := 0.006      ## cran d'une position, au plus (m) : une case de montagne est haute de cent mètres
 
 
 func _initialize() -> void:
@@ -41,18 +42,34 @@ func _initialize() -> void:
 static func _engrave(source: String, folder: String) -> Dictionary:
 	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(source + ".json"))
 	var data := FileAccess.get_file_as_bytes(source + ".bin")
+	var out := Resource.new()
+	out.set_meta("cases", _cells(plan.pieces, data))
+	out.set_meta("feux", plan.fires)
+	out.set_meta("famille", plan.family)
+	var apart: Dictionary = plan.get("parts", {})
+	if not apart.is_empty():
+		var parts := {}
+		for name: String in apart:
+			var p: Dictionary = apart[name]
+			parts[name] = {"cases": _cells(p.pieces, data), "feux": p.fires, "pos": _point(p.at), "cap": float(p.yaw)}
+		out.set_meta("pieces", parts)
+		out.set_meta("places", PackedVector3Array(plan.slots.map(_point)))
+	_save(out, folder % source.get_file())
+	return plan
+
+
+static func _point(p: Array) -> Vector3:
+	return Vector3(p[0], p[1], p[2])
+
+
+static func _cells(pieces: Array, data: PackedByteArray) -> Array[Resource]:
 	var cells: Array[Resource] = []
-	for piece: Dictionary in plan.pieces:
-		var file: Resource = PackedMesh.pack(_mesh(piece, data))
+	for piece: Dictionary in pieces:
+		var file: Resource = PackedMesh.pack(_mesh(piece, data), FINEST)
 		file.set_meta("sorte", piece.sort)
 		file.set_meta("fin", piece.gone[0] if not piece.gone.is_empty() else 0.0)
 		cells.append(file)
-	var out := Resource.new()
-	out.set_meta("cases", cells)
-	out.set_meta("feux", plan.fires)
-	out.set_meta("famille", plan.family)
-	_save(out, folder % source.get_file())
-	return plan
+	return cells
 
 
 static func _save(file: Resource, path: String) -> void:

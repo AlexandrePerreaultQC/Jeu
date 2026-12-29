@@ -18,7 +18,6 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `gobelins.py` | les anciens gobelins, remplacés par les gens (plus bas ; `DROPPED` dans `graver.gd` ne les range plus) | |
 | `autels.py` | les trois autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
 | `navire.py` | le grand navire de la salle d'attente : coque, pont, voile, flamme (image `navire`) | `src/view/voyage/ship_view.gd` |
-| `sommet.py` | statues, stèle, porte de glace, nid, œuf (image `sommet`) ; sa lame de givre est refaite avec le butin des boss, plus bas | `dragon_site_view.gd` |
 
 ## Les trois trolls
 
@@ -242,11 +241,28 @@ La couleur d'un sommet est son ton (rouge) et ses parts de rouge et de vert (ver
 
 Une matière de plus : son image dans `matieres.py`, son nom à la fin de sa famille dans `SETS` (`alleger_lieu.py`), puis refaire tous les lieux de cette famille. Le modèle d'origine est un `.glb` ordinaire, avec des matières nommées : il s'ouvre aussi dans un autre moteur.
 
+### Les montagnes du dragon
+
+47.1 l'Escalier des géants (`escalier`), 47.2 le Glacier aux ossements (`glacier`) et 47.3 les Orgues de l'aurore (`orgues`) : même principe, mais le lieu se joue. Le sentier, ses dix colonnes, la placette et le plateau sont à la même place sur les trois ; le reste de chacune est à elle. Dossiers : `images` (`matieres.py`), `os` (`ossements.py`, `gardiens.py`) et `T`, un dossier de travail.
+
+1. `python jeu_montagne.py <escalier|glacier|orgues> terrain-47.json.gz <images> <os> T` : le modèle et ses pièces à part (gardiens, feux, porte, bêtes de la stèle, nid, œuf, cœur, roches qui flottent), une minute chacune. `terrain-47.json.gz` est le relief d'origine, relevé une fois pour toutes ; il ne se refait pas.
+2. `python jeu_montagne.py plan terrain-47.json.gz T <copie du jeu>/src/world/dragon_layouts.gd`, puis `godot --headless --path . -s tools/blender/graver_sol.gd -- --dossier=T` : le plan commun aux trois et le sol exact de chacune. À refaire dès qu'une montagne change.
+3. `python alleger_lieu.py montagne T/<nom>.glb T/<nom>.json <sortie>/<nom>`, puis `graver_lieu.gd` comme plus haut.
+4. `tests/peak_test.gd` et `tests/climb_test.gd`, puis `tools/capture_dragon.gd` pour comparer aux planches `designs/ia/47-montagne/`.
+
+Une pièce à part passe par les mêmes étapes, seule et dans son propre repère (`parts`) : `src/view/site_part.gd` l'éveille, la tourne, l'étire ou y fait courir un feu. Dans l'image d'un rocher ou de la neige, le motif se pose d'après l'endroit (`laid`), pas d'après la maille : elle s'allège sans que rien ne glisse. Vue du pied, une montagne compte 70 000 à 175 000 triangles et une centaine d'appels de dessin, soit moins que l'île autour d'elle.
+
 ## Le poids des pièces
 
-Le zip Mac approche la limite de GitHub (104,8 Mo). `graver.gd` range donc chaque pièce tassée (`src/view/packed_mesh.gd`) : deux fois moins lourde que la ressource ordinaire, à moins d'un millimètre près. Le jeu les déplie toutes derrière l'écran de chargement, sur tous les cœurs (`Body.prepare()`). Les images des races, des trolls et des boss sont en WebP (`Decor.pack_picture`).
+Le zip Mac approche la limite de GitHub (104,8 Mo). Les outils qui gravent rangent donc chaque pièce, et chaque case d'un lieu, tassée (`src/view/packed_mesh.gd`) : trois à quatre fois moins lourde que la ressource ordinaire, à moins d'un millimètre près. Le jeu les déplie toutes derrière l'écran de chargement, sur tous les cœurs (`Body.prepare()`, `SiteModel.prepare()`). Les images des races, des gens, des trolls et des boss sont en WebP (`Decor.pack_picture`) ; les grandes images du décor gardent leurs blocs S3TC (`Decor.pack_blocks`).
 
-Après avoir réuni une branche dont `graver.gd` range encore à l'ancienne : `godot --headless --path . -s tools/blender/tasser.gd`. Il ne touche pas aux pièces déjà tassées. Si git signale un conflit sur une pièce de `assets/decor/corps`, garder celle de la branche qui l'a refaite, puis lancer `tasser.gd`.
+**Après avoir gravé quoi que ce soit, ou réuni une branche qui l'a fait** : `godot --headless --path . -s tools/blender/tasser.gd` (moins de 30 s). Il range tout au format d'aujourd'hui, sans rien changer à l'image, et comprime au plus fort, ce que les outils qui gravent ne font pas : le moteur ne lit ce réglage qu'à son démarrage. Ce qui n'y gagne rien n'est pas touché ; le relancer ne coûte rien. Le format d'avant le 29 décembre 2026 se lit encore. Si git signale un conflit sur une pièce de `assets/decor/corps`, garder celle de la branche qui l'a refaite, puis lancer `tasser.gd`.
+
+| Le 29 décembre 2026 | Avant | Après |
+| --- | --- | --- |
+| Corps, tenues, armes, bêtes (844 pièces) | 19,9 Mo | 14,9 Mo |
+| Villages côtiers et montagnes du dragon | 24,6 Mo | 17,9 Mo |
+| Images du décor | 21,1 Mo | 17,7 Mo |
 
 ## Godot et Unreal
 

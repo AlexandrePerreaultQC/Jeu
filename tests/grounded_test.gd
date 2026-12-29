@@ -83,13 +83,13 @@ func _test_feet(data: IslandData, seed_value: int) -> void:
 		_check(worst[model][0] <= GAP, "île %d, %s : un côté flotte de %.2f m en %s" % [seed_value, model, worst[model][0], worst[model][1]])
 
 
-## Le plus grand jour sous le bord d'une plante, à ce rayon (m), une fois couchée le long de la pente comme le fait
-## nature_vertex.gdshaderinc.
+## Le plus grand jour entre le bord d'une plante, à ce rayon (m), et le sol qu'on voit, une fois couchée le long de la pente comme le
+## fait nature_vertex.gdshaderinc.
 func _side_air(data: IslandData, at: Vector3, slope: Vector2, radius: float) -> float:
-	var out := at.y - data.height_at(at.x, at.z)
+	var out := at.y - data.surface_at(at.x, at.z)
 	for k in 12:
 		var side := Vector2.from_angle(k * TAU / 12.0) * radius
-		out = maxf(out, at.y + slope.dot(side) - data.height_at(at.x + side.x, at.z + side.y))
+		out = maxf(out, at.y + slope.dot(side) - data.surface_at(at.x + side.x, at.z + side.y))
 	return out
 
 

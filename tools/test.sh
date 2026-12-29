@@ -22,6 +22,7 @@ declare -A CMD=(
 	[lobby]="-s tests/lobby_test.gd"
 	[lobbyfil]="-s tests/lobby_test.gd -- --fil --port=7864"
 	[finder]="-s tests/finder_test.gd"
+	[serveurs]="-s tests/server_list_test.gd"
 	[autoplay]="-s tests/autoplay_test.gd"
 	[invite]="-s tests/invite_test.gd"
 	[navire]="-s tests/voyage_test.gd"
@@ -45,6 +46,9 @@ declare -A CMD=(
 	[essai]="-s tests/boss_lab_test.gd"
 	[lairs]="-s tests/lairs_test.gd"
 	[dragon]="-s tests/dragon_test.gd"
+	[montagne]="-s tests/peak_test.gd"
+	[vols]="-s tests/flight_test.gd"
+	[montee]="--fixed-fps 60 -s tests/climb_test.gd"
 	[meteor]="-s tests/meteor_test.gd"
 	[caves]="-s tests/caves_test.gd"
 	[sol]="-s tests/grounded_test.gd"
@@ -97,7 +101,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol nature emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire lobby lobbyfil finder autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets)
+	want=(arrivee fluide chemins sol nature emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire lobby lobbyfil finder serveurs autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -112,7 +116,7 @@ elif [ "$MODE" = rapide ]; then
 	for f in $changed; do
 		# À part : ces fichiers tombent aussi dans les grands cas qui suivent.
 		case $f in
-			src/world/dragon_*|src/game/dragon_*|src/view/dragon_*|src/view/mist_puffs.gd) sel[dragon]=1 ;;
+			src/world/dragon_*|src/game/dragon_*|src/view/dragon_*|src/view/mist_puffs.gd|src/world/peak_ground.gd|src/view/site_part.gd|src/view/site_glows.gd|src/view/wind_*.gd|src/bots/dragon_hunt.gd|src/bots/nav_grid.gd) sel[dragon]=1; sel[montagne]=1; sel[vols]=1; sel[montee]=1 ;;
 			src/bots/lair_raid.gd|src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/world/massif.gd|src/world/cave_mesh.gd|src/view/boss_*) sel[lairs]=1 ;;
 			src/game/meteor*|src/creatures/boss_*|src/view/meteor_view.gd|src/bots/bot_brain.gd) sel[meteor]=1 ;;
 		esac
@@ -129,6 +133,9 @@ elif [ "$MODE" = rapide ]; then
 			src/game/rules.gd|src/game/match_sim.gd|src/world/island_data.gd|tests/move_test.gd) sel[allure]=1 ;;
 		esac
 		case $f in
+			src/game/match_sim.gd|src/player/player.gd|tests/climb_test.gd) sel[montee]=1 ;;
+		esac
+		case $f in
 			src/world/cave_*|src/world/massif.gd|src/world/lair_plan.gd|src/game/cave_loot.gd|src/view/cave_beast_view.gd|src/ui/map_marks.gd|src/creatures/creature_catalog.gd|tests/caves_test.gd) sel[caves]=1 ;;
 		esac
 		case $f in
@@ -136,6 +143,9 @@ elif [ "$MODE" = rapide ]; then
 		esac
 		case $f in
 			src/creatures/folk.gd|src/creatures/population.gd|src/creatures/creature_catalog.gd|src/view/folk_looks.gd|src/view/breed_looks.gd|src/view/packed_mesh.gd|src/view/fighter_view.gd|src/view/resident_view.gd|src/view/body_rig.gd|src/view/body_parts.gd|src/view/soft_joints.gd|src/view/loot_view.gd|src/view/decor.gd|src/view/display_settings.gd|src/view/warmup.gd|shaders/body*|assets/decor/corps/*|tests/folk_test.gd) sel[gens]=1 ;;
+		esac
+		case $f in
+			src/view/weave.gd|src/view/packed_mesh.gd|src/view/decor.gd|assets/decor/images/*|assets/decor/lieux/*) sel[races]=1; sel[places]=1; sel[fluide]=1 ;;
 		esac
 		case $f in
 			src/view/soft_joints.gd|src/view/body_parts.gd|tests/joints_test.gd) sel[plis]=1 ;;
@@ -153,7 +163,7 @@ elif [ "$MODE" = rapide ]; then
 			src/*.gd|tests/langue_test.gd) sel[langue]=1 ;;
 		esac
 		case $f in
-			src/view/voyage/*|src/view/boat_view.gd|src/ui/lobby_screen.gd|src/ui/finder_screen.gd|src/net/room*.gd|src/main.gd|tests/voyage_test.gd) sel[navire]=1 ;;
+			src/view/voyage/*|src/view/boat_view.gd|src/view/landing_view.gd|src/ui/lobby_screen.gd|src/ui/finder_screen.gd|src/net/room*.gd|src/main.gd|tests/voyage_test.gd) sel[navire]=1 ;;
 		esac
 		case $f in
 			src/view/powers/altar_view.gd|src/view/ground_details.gd|src/world/ground_style.gd) sel[pouvoirs]=1 ;;
@@ -171,6 +181,9 @@ elif [ "$MODE" = rapide ]; then
 			src/autoplay/*|src/net/*|src/main.gd|tests/autoplay_test.gd) sel[autoplay]=1 ;;
 		esac
 		case $f in
+			src/net/*|src/ui/finder_screen.gd|src/autoplay/*|docs/serveurs.exemple.json|tests/server_list_test.gd) sel[serveurs]=1 ;;
+		esac
+		case $f in
 			src/report/*|src/ui/bug_panel.gd|src/main.gd|tests/bug_test.gd) sel[bogue]=1 ;;
 		esac
 		case $f in
@@ -183,7 +196,7 @@ elif [ "$MODE" = rapide ]; then
 			src/game/landing*|src/game/beaches.gd|src/game/chests.gd|src/game/match_sim.gd|src/net/*|src/ui/landing_screen.gd|src/view/landing_view.gd|src/main.gd|tests/landing_test.gd) sel[arrivee]=1 ;;
 		esac
 		case $f in
-			*.md|*.uid|src/text/*|src/intro/*|tests/intro_test.gd|tools/film_intro.gd|shaders/ink.gdshader|shaders/cartoon.gdshader|tests/langue_test.gd|src/report/*|tests/bug_test.gd|src/boot/*|src/update/*|tests/update_test.gd|tools/sign_release.gd|boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|tools/Tester-boss.bat|tools/Jouer-bots.*|src/autoplay/*|tests/autoplay_test.gd) ;;
+			*.md|*.uid|src/text/*|src/intro/*|tests/intro_test.gd|tools/film_intro.gd|shaders/ink.gdshader|shaders/cartoon.gdshader|tests/langue_test.gd|src/report/*|tests/bug_test.gd|src/boot/*|src/update/*|tests/update_test.gd|tools/sign_release.gd|boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|tools/Tester-boss.bat|tools/Jouer-bots.*|src/autoplay/*|tests/autoplay_test.gd|tests/server_list_test.gd|docs/serveurs.exemple.json) ;;
 			src/dialogue/*|src/view/speech_view.gd|tests/dialogue_test.gd|tools/talk_walk.gd) sel[routines]=1; sel[dialogue]=1; sel[view]=1 ;;
 			src/world/*) sel[chemins]=1; sel[sol]=1; sel[emprises]=1; sel[obstacles]=1; sel[visibility]=1; sel[routines]=1; sel[water]=1; sel[lights]=1; sel[wildlife]=1; sel[vie]=1; sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[claims]=1; sel[training]=1; sel[stairs]=1; sel[stealth]=1; sel[places]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
 			src/creatures/*) sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stairs]=1; sel[stats]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1; sel[sound]=1; sel[dialogue]=1 ;;
@@ -220,7 +233,10 @@ elif [ "$MODE" = rapide ]; then
 			tests/routines_test.gd) sel[routines]=1 ;;
 			tests/boss_test.gd) sel[boss]=1 ;;
 			tests/lairs_test.gd) sel[lairs]=1 ;;
-			tests/dragon_test.gd) sel[dragon]=1 ;;
+			tests/dragon_test.gd) sel[dragon]=1; sel[montagne]=1 ;;
+			tests/peak_test.gd) sel[montagne]=1 ;;
+			tests/flight_test.gd) sel[vols]=1 ;;
+			tests/climb_test.gd) sel[montee]=1 ;;
 			tests/meteor_test.gd) sel[meteor]=1 ;;
 			tests/caves_test.gd) sel[caves]=1 ;;
 			tests/team_test.gd) sel[team]=1 ;;

@@ -16,6 +16,7 @@ const RUINS := ["ruin_tower", "ruin_chapel"]
 const SITES := ["ruin_tower", "ruin_chapel", "wreck", "bandit_camp", "wrecker_wreck"]
 
 
+const CAMP_SEEDS := [1, 2, 3, 4] ## combats seul contre chaque camp : à deux, le hasard l'emportait
 const CAMP_WATCH := 32.0 ## d'où un bot voit le camp sans être déjà poursuivi
 const CAMP_KEEP := 13.0  ## il peut passer à côté en voyage, pas franchir la palissade
 
@@ -676,7 +677,7 @@ func _test_camp_balance() -> void:
 	for place in _data.places:
 		if place.kind != "bandit_camp":
 			continue
-		for match_seed in [1, 2]:
+		for match_seed in CAMP_SEEDS:
 			count += 1
 			for profile: String in won:
 				var fight := CampFight.fight(_data, place, match_seed, CampFight.PROFILES[profile])

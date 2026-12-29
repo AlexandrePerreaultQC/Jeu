@@ -9,10 +9,11 @@ téléchargés depuis la page indiquée et décompressés. Il faut ffmpeg et num
 La durée de chaque son vient de son entrée « len » dans sound_catalog.gd, son niveau
 de levels.json (celui de la synthèse qu'il remplace). Voir docs/credits.md.
 """
-import argparse, glob, json, os, re, subprocess, wave
+import argparse, glob, importlib.util, json, os, re, subprocess, wave
 import numpy as np
 
 RATE = 22050
+TAU = 2.0 * np.pi
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "assets", "sounds")
 
@@ -72,7 +73,9 @@ SOURCES = {
     "film_boom": ("https://archive.org/details/SSE_Library_EXPLOSIONS", "USC Cinema, Sunset Editorial", "SSE Library: EXPLOSIONS"),
     "impacts": ("medieval-sound-effects-weapon-impacts", "StillNorthMedia / FreeFirearmsSFX", "Medieval Sound Effects: Weapon Impacts"),
     "gorilla": ("gorilla-sounds", "AntumDeluge", "Gorilla Sounds"),
+    "storm": ("storm-arwen-2022", "Tsorthan Grove", "Storm Arwen (2022)"),
     "camel": ("camel-groan", "craigsmith (extrait : AntumDeluge)", "Camel Groan"),
+    "trex": ("t-rex-calls", "CaveboyTup", "T-Rex calls"),
 }
 
 used = {}  # fichier de sortie -> sources
@@ -88,15 +91,15 @@ def path(key, pattern):
     return found[0]
 
 
-def load(key, pattern):
+def load(key, pattern, rate=RATE):
     f = path(key, pattern)
     _now.add((key, os.path.basename(f)))
-    if f not in _cache:
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-ac", "1", "-ar", str(RATE),
+    if (f, rate) not in _cache:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-ac", "1", "-ar", str(rate),
                               "-f", "f32le", "-"], capture_output=True, check=True).stdout
         x = np.frombuffer(raw, np.float32).astype(np.float64)
-        _cache[f] = x
-    return _cache[f]
+        _cache[f, rate] = x
+    return _cache[f, rate]
 
 
 def events(x, floor=0.08):
@@ -372,6 +375,29 @@ def build():
     for at in (0.5, 4.6):
         np.add.at(mist, (np.arange(len(sigh)) + int(at * RATE)) % size, sigh * 0.5)
     loop("mist", mist, 0.09)
+    climb(mix)
+
+
+def climb(_mix):
+    """Les rafales de la montée du dragon : une vraie tempête, puis ce qu'elle hurle entre les colonnes."""
+    storm = load("storm", "*.flac")[50 * RATE:59 * RATE]
+    f = np.fft.rfftfreq(len(storm), 1 / RATE)
+    spec = np.fft.rfft(storm)
+    # Son souffle : sans le grondement du micro, et plus clair, comme quand on est dedans.
+    body = spec / np.sqrt(1 + (90.0 / np.maximum(f, 1.0)) ** 6)
+    loop("gust", np.fft.irfft(body * (1.0 + 3.0 * np.exp(-(np.log2(np.maximum(f, 1.0) / 750.0) / 0.9) ** 2)), len(storm)), 0.15)
+    # Son hurlement : la même tempête dans des résonances, dont la hauteur monte et descend en 8 s.
+    storm = load("storm", "*.flac")[50 * RATE:59 * RATE]
+    t = np.arange(len(storm)) / RATE * TAU / CATALOG["howl"]["len"]
+    glide = 0.22 * np.sin(t) + 0.10 * np.sin(3 * t + 1.0)  # octaves autour de la note
+    out = np.zeros(len(storm))
+    for note, loud in ((540.0, 1.0), (810.0, 0.4)):
+        for step in np.arange(-0.4, 0.41, 0.1):
+            hz = note * 2.0 ** step
+            band = np.fft.irfft(spec / (1 + (18.0 * (f / hz - hz / np.maximum(f, 1.0))) ** 2), len(storm))
+            band /= np.sqrt(np.mean(band ** 2))
+            out += band * np.exp(-((glide - step) / 0.07) ** 2) * loud
+    loop("howl", out, 0.1)
 
 
 # Une syllabe par entrée : (source, fichier). Des cris et des grognements : aucun mot.
@@ -524,25 +550,34 @@ def bosses(mix):
                               thud(7 + k, pitch=0.35, gain=0.7),
                               S("sfx1", "explosion.ogg", pitch=0.45, lp=600, gain=0.4)])
         mix("boss_pant", k, [S("tired", "*.wav", start=[0.0, 1.3][k], dur=0.6, pitch=0.65, r=0.15)])
-        mix("dragon_roar", k, [deep(start=[0.0, 2.6][k], pitch=1.0, dur=1.8, r=0.35),
-                               camel(k + 1, pitch=0.7, gain=0.7),
-                               ape("roar", pitch=[0.7, 0.62][k], at=0.15, gain=0.8),
-                               troll(k, pitch=0.8, gain=0.4)])
-        mix("dragon_hurt", k, [ape(["roar", "snarl_01"][k], pitch=[0.8, 0.72][k]),
-                               camel(k + 1, pitch=0.8, gain=0.6)])
         mix("dragon_bite", k, [ape("snarl_0%d" % (3 + k), pitch=0.75, gain=0.8, dur=0.45),
                                bone(5 + k, pitch=0.8, at=0.12, gain=1.0, dur=0.3),
                                thud(3 + k, at=0.12, pitch=0.55, gain=0.8)])
-    mix("dragon_cry", 0, [camel(1, pitch=0.6, gain=0.8),
-                          S("creature2", "die_01.ogg", pitch=0.55, at=0.15, gain=0.4, lp=5000),
-                          ape("roar", pitch=0.6, at=0.5, gain=0.9),
-                          deep(pitch=1.1, at=0.6, gain=1.0),
-                          bear(1, pitch=0.7, at=0.9, gain=0.6)])
-    mix("dragon_death", 0, [deep(pitch=0.85, dur=2.6, r=0.6),
-                            camel(2, pitch=0.55, at=0.1, gain=0.8),
-                            ape("snarl_04", pitch=0.55, at=1.1, gain=0.6),
-                            thud(7, at=2.5, pitch=0.35), S("magic", "stones_03.ogg", at=2.55, pitch=0.5, gain=0.6),
-                            S("sfx1", "explosion.ogg", at=2.5, pitch=0.5, lp=400, gain=0.6)])
+    dragons(mix)
+
+
+LIPS_FILE = """extends RefCounted
+## La gueule des dragons pendant leurs cris : son -> [seconde, ouverture de 0 à 1]…, du début à la fin.
+## Fabriqué avec leurs voix par tools/sounds/build_sounds.py --only=dragons : ne pas l'écrire à la main.
+
+const LIPS := {
+%s}
+"""
+
+
+def dragons(mix):
+    """Les voix des trois dragons : dragon_tongue.py."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dragon_tongue.py")
+    spec = importlib.util.spec_from_file_location("dragon_tongue", path) # « python3 -I » n'importe pas un fichier voisin
+    tongue = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tongue)
+    for name, variants in tongue.WORDS.items():
+        for k in range(len(variants)):
+            mix(name, k, [(0, tongue.cry(load, S, name, k, CATALOG[name]["len"]))])
+    # Leur gueule suit le mot : la même mesure pour toutes les variantes d'un cri.
+    rows = ["\t\"%s\": %s,\n" % (name, json.dumps(tongue.lips(variants[0]["say"]))) for name, variants in tongue.WORDS.items()]
+    with open(os.path.join(ROOT, "src", "audio", "dragon_lips.gd"), "w", encoding="utf-8") as f:
+        f.write(LIPS_FILE % "".join(rows))
 
 
 # Hauteurs des deux métaux de l'autel, et la gamme ouverte où ils sonnent ensemble (Hz).
@@ -652,7 +687,8 @@ def read_catalog():
 
 
 # Ce que --only peut refaire seul.
-PARTS = {"tout": lambda: build(), "pouvoirs": lambda: powers(mix), "gouttes": lambda: drips(mix)}
+PARTS = {"tout": lambda: build(), "pouvoirs": lambda: powers(mix), "gouttes": lambda: drips(mix),
+         "montee": lambda: climb(mix), "dragons": lambda: dragons(mix)}
 
 if __name__ == "__main__":
     args = argparse.ArgumentParser()

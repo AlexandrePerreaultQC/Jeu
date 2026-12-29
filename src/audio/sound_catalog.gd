@@ -7,13 +7,20 @@ extends RefCounted
 ## grand passe d'abord quand tous les lecteurs sont pris ; limit : autant à la fois, au
 ## plus ; len : durée (s) ; peak ou rms : niveau dans le fichier.
 ## Ambiances (LOOPS) : loop, et « level » : nom de la mesure qui en dose le volume
-## (ambient_sounds.gd, levels()).
+## (ambient_sounds.gd, measure()) ; fade : secondes pour passer de rien à plein, si ce n'est pas AMBIENCE.fade.
 
 const VoiceRules := preload("res://src/dialogue/voice_rules.gd")
 
 const VOICES := 24   ## lecteurs 3D, réutilisés
 const UI_VOICES := 6 ## lecteurs sans position (boutons, annonces, ce qui m'arrive)
 const FULL_WITHIN := 0.2 ## plein volume (jamais plus) jusqu'à cette part de la portée
+const HUSH := {"seconds": 0.12, "volume": -50.0} ## un son qu'on fait taire s'efface en « seconds », jusqu'à « volume » (dB)
+
+## Ce qu'on entend d'un dragon sans son enregistrement : un grondement.
+const DRAGON_THROAT := [
+	{"src": "saw", "f": [82.0, 50.0], "vib": [6.0, 0.08], "bp": [[230.0, 3.0], [540.0, 4.0, 0.8], [1250.0, 5.0, 0.4]],
+			"a": 0.12, "r": 0.6, "am": [21.0, 0.6]},
+	{"lp": 700.0, "a": 0.2, "r": 0.6, "gain": 0.4}]
 
 const SOUNDS := {
 	# --- Pas ----------------------------------------------------------------------
@@ -326,14 +333,14 @@ const SOUNDS := {
 				{"src": "sine", "f": 1408.0, "times": 2, "every": 0.85, "len": 0.6, "d": 6.0, "gain": 0.5},
 				{"src": "sine", "f": 293.0, "times": 2, "every": 0.85, "len": 0.9, "d": 2.8, "gain": 0.7},
 				{"hp": 2500.0, "times": 2, "every": 0.85, "len": 0.03, "d": 120.0, "gain": 0.6}]},
-	# --- La météorite et le golem de magma : toute l'île les entend -----------------
+	# --- La météorite et le golem de magma : entendus de loin, pas de toute l'île -----
 	# Un sifflement grave qui monte pendant la chute.
-	"meteor_fall": {"volume": -4.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+	"meteor_fall": {"volume": -4.0, "range": 450.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
 			"len": 6.0, "peak": 0.8, "layers": [
 				{"lp": [300.0, 2600.0], "a": 4.5, "r": 0.8, "gain": 0.9},
 				{"src": "saw", "f": [52.0, 130.0], "vib": [7.0, 0.04], "lp": 500.0, "a": 4.0, "r": 0.8, "gain": 0.6},
 				{"src": "sine", "f": [1500.0, 420.0], "a": 3.5, "r": 1.0, "gain": 0.12}]},
-	"meteor_impact": {"volume": 0.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+	"meteor_impact": {"volume": 0.0, "range": 550.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
 			"len": 3.5, "peak": 0.9, "layers": [
 				{"src": "sine", "f": [70.0, 24.0], "d": 1.6},
 				{"lp": [3000.0, 120.0], "d": 2.2, "gain": 1.1},
@@ -363,29 +370,47 @@ const SOUNDS := {
 				{"src": "sine", "f": 233.0, "times": 2, "every": 0.7, "len": 0.9, "d": 4.0, "gain": 0.7},
 				{"src": "sine", "f": 523.0, "times": 2, "every": 0.7, "len": 0.6, "d": 6.0, "gain": 0.45},
 				{"src": "saw", "f": [70.0, 50.0], "lp": 400.0, "a": 0.2, "r": 0.5, "gain": 0.6}]},
-	# --- Le Dragon de brume (world/dragon_catalog.gd) ---------------------------------
-	# Son cri d'arrivée : un hurlement aigu qui tombe sur un grondement ; toute l'île l'entend.
-	"dragon_cry": {"volume": 0.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
-			"len": 3.2, "peak": 0.85, "layers": [
-				{"src": "saw", "f": [780.0, 290.0], "vib": [9.0, 0.05], "len": 2.4, "bp": [[900.0, 3.0], [1900.0, 4.0, 0.7],
-						[3100.0, 5.0, 0.3]], "a": 0.12, "r": 0.9, "am": [37.0, 0.45]},
-				{"src": "saw", "f": [96.0, 52.0], "vib": [5.0, 0.08], "at": 0.5, "len": 2.6, "bp": [[220.0, 3.0], [560.0, 4.0, 0.8]],
-						"a": 0.5, "r": 0.9, "am": [17.0, 0.6], "gain": 0.9},
-				{"hp": 1200.0, "lp": [6000.0, 2000.0], "len": 2.6, "a": 0.2, "r": 1.0, "gain": 0.25}]},
-	"dragon_roar": {"volume": 0.0, "range": 900.0, "pitch": 0.06, "variants": 2, "priority": 3, "limit": 2,
-			"len": 1.9, "peak": 0.85, "layers": [
-				{"src": "saw", "f": [82.0, 50.0], "vib": [6.0, 0.08], "bp": [[230.0, 3.0], [540.0, 4.0, 0.8],
-						[1250.0, 5.0, 0.4]], "a": 0.12, "r": 0.6, "am": [21.0, 0.6]},
-				{"src": "saw", "f": [460.0, 250.0], "len": 1.1, "bp": [[1000.0, 4.0], [2100.0, 5.0, 0.5]], "a": 0.08, "r": 0.5,
-						"am": [33.0, 0.5], "gain": 0.5},
-				{"lp": 700.0, "a": 0.2, "r": 0.6, "gain": 0.4}]},
-	"dragon_hurt": {"volume": -2.0, "range": 260.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 1,
-			"len": 0.8, "peak": 0.8, "layers": [
-				{"src": "saw", "f": [210.0, 90.0], "bp": [[500.0, 3.0], [1200.0, 4.0, 0.5]], "a": 0.03, "r": 0.3, "am": [27.0, 0.6]}]},
-	"dragon_death": {"volume": 0.0, "range": 900.0, "pitch": 0.05, "variants": 1, "priority": 3, "limit": 1,
-			"len": 3.2, "peak": 0.85, "layers": [
-				{"src": "saw", "f": [110.0, 30.0], "len": 2.6, "bp": [[240.0, 3.0], [600.0, 4.0, 0.6]], "a": 0.1, "r": 1.0, "am": [15.0, 0.6]},
-				{"src": "sine", "f": [60.0, 30.0], "at": 2.5, "len": 0.6, "d": 6.0}]},
+	# --- Les dragons (world/dragon_catalog.gd) ----------------------------------------
+	# Leurs voix (DRAGON_VOICES), faites par tools/sounds/dragon_tongue.py. Le cri d'arrivée est entendu de toute l'île.
+	# Le Vieux Roi des glaces : rauque, usé.
+	"frost_cry": {"volume": 0.0, "range": 0.0, "pitch": 0.00, "variants": 1, "priority": 3, "limit": 1,
+			"len": 6.2, "peak": 0.85, "layers": DRAGON_THROAT},
+	"frost_word": {"volume": 0.0, "range": 420.0, "pitch": 0.02, "variants": 2, "priority": 3, "limit": 1,
+			"len": 1.8, "peak": 0.85, "layers": DRAGON_THROAT},
+	"frost_might": {"volume": 0.0, "range": 600.0, "pitch": 0.00, "variants": 1, "priority": 3, "limit": 1,
+			"len": 3.4, "peak": 0.85, "layers": DRAGON_THROAT},
+	"frost_roar": {"volume": 0.0, "range": 900.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 2.4, "peak": 0.85, "layers": DRAGON_THROAT},
+	"frost_hurt": {"volume": -2.0, "range": 260.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 1,
+			"len": 0.9, "peak": 0.80, "layers": DRAGON_THROAT},
+	"frost_death": {"volume": 0.0, "range": 900.0, "pitch": 0.00, "variants": 1, "priority": 3, "limit": 1,
+			"len": 4.2, "peak": 0.85, "layers": DRAGON_THROAT},
+	# Le Dragon des aurores : il chante à deux voix.
+	"aurora_cry": {"volume": 0.0, "range": 0.0, "pitch": 0.00, "variants": 1, "priority": 3, "limit": 1,
+			"len": 6.0, "peak": 0.85, "layers": DRAGON_THROAT},
+	"aurora_word": {"volume": 0.0, "range": 420.0, "pitch": 0.02, "variants": 2, "priority": 3, "limit": 1,
+			"len": 1.6, "peak": 0.85, "layers": DRAGON_THROAT},
+	"aurora_might": {"volume": 0.0, "range": 600.0, "pitch": 0.00, "variants": 1, "priority": 3, "limit": 1,
+			"len": 3.2, "peak": 0.85, "layers": DRAGON_THROAT},
+	"aurora_roar": {"volume": 0.0, "range": 900.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 2.2, "peak": 0.85, "layers": DRAGON_THROAT},
+	"aurora_hurt": {"volume": -2.0, "range": 260.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 1,
+			"len": 0.9, "peak": 0.80, "layers": DRAGON_THROAT},
+	"aurora_death": {"volume": 0.0, "range": 900.0, "pitch": 0.00, "variants": 1, "priority": 3, "limit": 1,
+			"len": 4.2, "peak": 0.85, "layers": DRAGON_THROAT},
+	# Le Dormeur sous la colline : une voix de roche.
+	"hill_cry": {"volume": 0.0, "range": 0.0, "pitch": 0.00, "variants": 1, "priority": 3, "limit": 1,
+			"len": 6.6, "peak": 0.85, "layers": DRAGON_THROAT},
+	"hill_word": {"volume": 0.0, "range": 420.0, "pitch": 0.02, "variants": 2, "priority": 3, "limit": 1,
+			"len": 1.9, "peak": 0.85, "layers": DRAGON_THROAT},
+	"hill_might": {"volume": 0.0, "range": 600.0, "pitch": 0.00, "variants": 1, "priority": 3, "limit": 1,
+			"len": 3.2, "peak": 0.85, "layers": DRAGON_THROAT},
+	"hill_roar": {"volume": 0.0, "range": 900.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 2,
+			"len": 2.4, "peak": 0.85, "layers": DRAGON_THROAT},
+	"hill_hurt": {"volume": -2.0, "range": 260.0, "pitch": 0.05, "variants": 2, "priority": 3, "limit": 1,
+			"len": 0.9, "peak": 0.80, "layers": DRAGON_THROAT},
+	"hill_death": {"volume": 0.0, "range": 900.0, "pitch": 0.00, "variants": 1, "priority": 3, "limit": 1,
+			"len": 4.4, "peak": 0.85, "layers": DRAGON_THROAT},
 	"dragon_wings": {"volume": -5.0, "range": 400.0, "pitch": 0.05, "variants": 2, "priority": 2, "limit": 2,
 			"len": 1.1, "peak": 0.75, "layers": [
 				{"lp": [700.0, 150.0], "a": 0.15, "d": 6.0, "r": 0.2}]},
@@ -533,6 +558,15 @@ const LOOPS := {
 			{"src": "tri", "f": 93.0, "gain": 0.2, "am": [0.375, 0.9]},
 			{"bp": [[310.0, 9.0]], "am": [0.25, 0.85], "gain": 1.6},
 			{"bp": [[465.0, 11.0]], "am": [0.5, 0.95], "gain": 1.2}]},
+	# Les rafales de la montée du dragon (world/dragon_wind.gd) : leur souffle, et le hurlement qui les annonce.
+	"gust": {"volume": -6.0, "level": "gust", "fade": 0.3, "loop": true, "len": 8.0, "rate": 22050, "rms": 0.15,
+			"layers": [
+				{"hp": 90.0, "lp": 1500.0, "am": [0.375, 0.5]},
+				{"bp": [[720.0, 1.6]], "am": [0.625, 0.6], "gain": 0.6}]},
+	"howl": {"volume": -12.0, "level": "howl", "fade": 0.3, "loop": true, "len": 8.0, "rate": 22050, "rms": 0.1,
+			"layers": [
+				{"bp": [[540.0, 14.0]], "am": [0.25, 0.7], "gain": 1.5},
+				{"bp": [[810.0, 16.0]], "am": [0.375, 0.9], "gain": 0.7}]},
 }
 
 ## Gouttes des cavernes (cave_drips.gd). every : secondes entre deux ; around : distance à
@@ -618,29 +652,41 @@ const ANIMAL_SOUNDS := {
 	"cursed_knight": {"cry": "block"},
 	"knight_thorns": {"cry": "block"},
 	"knight_swords": {"cry": "block"},
-	"mist_dragon": {"cry": "dragon_hurt", "death": "dragon_death"},
-	"aurora_dragon": {"cry": "dragon_hurt", "death": "dragon_death"},
-	"hill_dragon": {"cry": "dragon_hurt", "death": "dragon_death"},
+	"mist_dragon": {"cry": "frost_hurt", "death": "frost_death"},
+	"aurora_dragon": {"cry": "aurora_hurt", "death": "aurora_death"},
+	"hill_dragon": {"cry": "hill_hurt", "death": "hill_death"},
 }
-## Le boss caché : nouvelle (MatchClient.dragon_news) -> son. « own » : entendu de toute l'île.
-const DRAGON_SOUNDS := {"echo": "echo_chime", "echo_wake": "echo_wrong", "dragon_gate": "ice_crack", "egg": "egg_crack",
-		"dragon_cry": "dragon_cry", "dragon_roar": "dragon_roar"}
+## La langue des dragons (docs/sons.md) : pour chacun, moment -> [son, mot écrit à l'écran]. cry : il s'éveille, toute l'île
+## l'entend ; word, might : le mot qu'il crie en préparant une attaque (« shout », MOVE_SOUNDS) ; roar : il rugit, pendant
+## le combat et en quittant le sol. Sa douleur et sa mort : ANIMAL_SOUNDS.
+const DRAGON_VOICES := {
+	"mist_dragon": {"cry": ["frost_cry", "Vhoraskan"], "word": ["frost_word", "Ivernor"],
+			"might": ["frost_might", "Krandevôr"], "roar": ["frost_roar", ""]},
+	"aurora_dragon": {"cry": ["aurora_cry", "Élounaï"], "word": ["aurora_word", "Loumaïné"],
+			"might": ["aurora_might", "Nouïvalé"], "roar": ["aurora_roar", ""]},
+	"hill_dragon": {"cry": ["hill_cry", "Mougrondan"], "word": ["hill_word", "Gravandour"],
+			"might": ["hill_might", "Tombargon"], "roar": ["hill_roar", ""]},
+}
+## Le boss caché : nouvelle (MatchClient.dragon_news) -> ce que crie le dragon, ou un autre son.
+const VOICE_NEWS := {"dragon_cry": "cry", "dragon_roar": "roar"}
+const DRAGON_SOUNDS := {"echo": "echo_chime", "echo_wake": "echo_wrong", "dragon_gate": "ice_crack", "egg": "egg_crack"}
 ## Mini-boss : le fracas entendu de loin à chacune de leurs attaques.
 const BOSS_SOUNDS := {"troll": "troll_roar", "troll_epaves": "wreck_roar",
 		"troll_clochers": "bell_roar", "sorcerer": "spell_roar", "sorcerer_raven": "spell_roar",
 		"cursed_knight": "knight_clang", "knight_thorns": "knight_clang", "knight_swords": "knight_clang",
 		"lord": "knight_clang", "magma_golem": "golem_roar"}
-## Attaque de boss annoncée (boss_catalog.gd) -> son, « lead » secondes avant qu'elle porte.
+## Attaque de boss annoncée (boss_catalog.gd) -> son, « lead » secondes avant qu'elle porte. shout : le mot qu'un dragon crie
+## dès l'annonce (DRAGON_VOICES) : qui le connaît sait ce qui vient.
 const MOVE_SOUNDS := {
 	"dragon_blizzard": {"sound": "dragon_wings", "lead": 0.3},
 	"dragon_waves": {"sound": "dragon_wings", "lead": 0.3},
-	"dragon_sweepbreath": {"sound": "dragon_breath", "lead": 0.3},
+	"dragon_sweepbreath": {"sound": "dragon_breath", "lead": 0.3, "shout": "word"},
 	"dragon_glaciers": {"sound": "dragon_bite", "lead": 0.2},
 	"dragon_crown": {"sound": "dragon_stomp", "lead": 0.05},
 	"dragon_encircle": {"sound": "dragon_wings", "lead": 0.3},
 	"dragon_lash": {"sound": "dragon_tail", "lead": 0.35},
-	"dragon_avalanche": {"sound": "dragon_breath", "lead": 0.3},
-	"dragon_breath": {"sound": "dragon_breath", "lead": 0.3},
+	"dragon_avalanche": {"sound": "dragon_breath", "lead": 0.3, "shout": "word"},
+	"dragon_breath": {"sound": "dragon_breath", "lead": 0.3, "shout": "word"},
 	"dragon_bite": {"sound": "dragon_bite", "lead": 0.2},
 	"dragon_tail": {"sound": "dragon_tail", "lead": 0.35},
 	"dragon_pounce": {"sound": "dragon_stomp", "lead": 0.05},
@@ -648,7 +694,7 @@ const MOVE_SOUNDS := {
 	"dragon_claw": {"sound": "dragon_bite", "lead": 0.2},
 	"dragon_backclaw": {"sound": "dragon_tail", "lead": 0.35},
 	"dragon_wings": {"sound": "dragon_wings", "lead": 0.3},
-	"dragon_fork": {"sound": "dragon_breath", "lead": 0.3},
+	"dragon_fork": {"sound": "dragon_breath", "lead": 0.3, "shout": "word"},
 	"dragon_stomp": {"sound": "dragon_stomp", "lead": 0.05},
 	"dragon_rift": {"sound": "dragon_bite", "lead": 0.2},
 	"dragon_cage": {"sound": "dragon_stomp", "lead": 0.05},
@@ -711,20 +757,20 @@ const MOVE_SOUNDS := {
 	"glass_flood": {"sound": "fire_boom", "lead": 0.05},
 	"king_harpoons": {"sound": "ice_crack", "lead": 0.1},
 	"king_ridges": {"sound": "ice_crack", "lead": 0.1},
-	"king_frost": {"sound": "dragon_breath", "lead": 0.3},
+	"king_frost": {"sound": "dragon_breath", "lead": 0.3, "shout": "word"},
 	"king_crystals": {"sound": "ice_crack", "lead": 0.1},
-	"king_roar": {"sound": "dragon_roar", "lead": 0.2},
+	"king_roar": {"sound": "ice_crack", "lead": 0.1, "shout": "might"},
 	"aurora_curtains": {"sound": "echo_chime", "lead": 0.1},
 	"aurora_stars": {"sound": "echo_chime", "lead": 0.1},
 	"aurora_whorl": {"sound": "dragon_wings", "lead": 0.3},
-	"aurora_trail": {"sound": "dragon_wings", "lead": 0.3},
-	"aurora_night": {"sound": "dragon_roar", "lead": 0.2},
+	"aurora_trail": {"sound": "dragon_breath", "lead": 0.3, "shout": "word"},
+	"aurora_night": {"sound": "fire_boom", "lead": 0.05, "shout": "might"},
 	"hill_rocks": {"sound": "dragon_stomp", "lead": 0.05},
 	"hill_pines": {"sound": "dragon_tail", "lead": 0.2},
 	"hill_stones": {"sound": "dragon_stomp", "lead": 0.05},
 	"hill_crush": {"sound": "dragon_stomp", "lead": 0.05},
 	"hill_roots": {"sound": "egg_crack", "lead": 0.1},
-	"hill_bury": {"sound": "dragon_stomp", "lead": 0.05},
+	"hill_bury": {"sound": "dragon_stomp", "lead": 0.05, "shout": "might"},
 }
 ## Boss essoufflé (MatchClient.boss_rested) : son halètement, toutes les « every » secondes.
 const PANT := {"sound": "boss_pant", "every": 0.77}

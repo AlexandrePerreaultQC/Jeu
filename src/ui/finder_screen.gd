@@ -1,20 +1,27 @@
 extends "res://src/ui/lobby_screen.gd"
-## « Trouver une partie » : adresse du serveur, recherche, groupe et attente. Même forme que
-## lobby_screen.gd pour main.gd (show_form, show_room).
+## « Trouver une partie » : choix du serveur (automatique, liste ou adresse), recherche,
+## groupe et attente. Même forme que lobby_screen.gd pour main.gd (show_form, show_room).
 
 const FinderClient := preload("res://src/net/finder_client.gd")
 const FinderRules := preload("res://src/net/finder_rules.gd")
+const ServerList := preload("res://src/net/server_list.gd")
+const ServerSearch := preload("res://src/net/server_search.gd")
 
 signal opened(client: RefCounted) ## la liaison est lancée : à main.gd de la faire vivre
+signal released ## la liaison en cours est abandonnée pour en choisir une autre
 
 const SERVER_PREFS := "user://recherche.json"
 const LIST_HEIGHT := 280.0
 const GROUP_HEIGHT := 125.0 ## quatre noms
+const FOUND_HEIGHT := 160.0 ## serveurs ouverts, sur « Changer de serveur »
 const COLUMNS := 2
 const LIST_GAP := 14.0
 
 var client: FinderClient
 var look := Callable() ## la tenue du moment (Cosmetics.encode)
+var list_url := ServerList.url() ## "" : ne rien lire sur Internet
+var search: ServerSearch ## serveurs en cours d'essai, null sinon
+var _choosing := false   ## « Changer de serveur » : le joueur choisit
 
 var _server_field: LineEdit
 var _join_field: LineEdit
@@ -38,13 +45,144 @@ static func server_address() -> String:
 	return FinderRules.DEFAULT_SERVER
 
 
+## Le serveur officiel choisi la dernière fois, "" aucun.
+static func saved_choice() -> String:
+	var read: Variant = LocalFile.read(SERVER_PREFS, 1024).get("choice")
+	return read.uri_decode() if typeof(read) == TYPE_STRING else ""
+
+
+## Sans erreur : cherche et rejoint un serveur sans rien demander.
 func show_form(_host: bool, error := "") -> void:
+	if error == "":
+		client = null
+		_search(false)
+		return
 	var changed := client != null and client.changed_print
 	var key := client.server_key if client != null else ""
 	client = null
+	_show_closed(error, key if changed else "")
+
+
+func _start(title: String) -> void:
+	_stop_search()
 	_layout = ""
 	_clear()
-	_line("Trouver une partie", MenuTheme.TITLE_FONT, TEXT)
+	_server_field = null
+	_line(title, MenuTheme.TITLE_FONT, TEXT)
+
+
+func _search(choosing: bool) -> void:
+	_start("Changer de serveur" if choosing else "Trouver une partie")
+	_choosing = choosing
+	if choosing:
+		_line("Votre nom", 20, FADED)
+		_name_field = _field(load_prefs().name, NetRules.NAME_DEFAULT, NetRules.NAME_MAX)
+	_line("Recherche d'un serveur…", 26, TEXT).name = "status"
+	if choosing:
+		var found := VBoxContainer.new()
+		found.name = "found"
+		found.add_theme_constant_override("separation", 8)
+		var scroll := ScrollContainer.new() # jusqu'à 17 serveurs : le reste défile
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		scroll.custom_minimum_size = Vector2(_wide(), FOUND_HEIGHT)
+		_box.add_child(scroll)
+		scroll.add_child(found)
+		_button("Réessayer").pressed.connect(func() -> void:
+			_save_name()
+			_search(true))
+		_button("Adresse personnalisée").pressed.connect(show_custom)
+	else:
+		_button("Changer de serveur").pressed.connect(show_choices)
+	_button("Retour").pressed.connect(left.emit)
+	search = ServerSearch.new()
+	add_child(search)
+	search.changed.connect(_on_search_changed)
+	search.start(load_prefs().name, _look(), save_prefs, list_url, server_address(),
+			saved_choice())
+
+
+## « Changer de serveur » : les serveurs ouverts, puis l'adresse personnalisée.
+func show_choices() -> void:
+	if client != null:
+		client = null
+		released.emit()
+	_search(true)
+
+
+func _on_search_changed() -> void:
+	if search == null:
+		return
+	if not _choosing:
+		var best := search.winner()
+		if best >= 0:
+			_adopt(best)
+		elif search.done():
+			var reason := search.reason()
+			var key := search.changed_key()
+			_show_closed(reason, key)
+		return
+	var found := _box.find_child("found", true, false)
+	for child in found.get_children():
+		found.remove_child(child)
+		child.queue_free()
+	var open := search.available()
+	for k: int in open:
+		_button(search.candidates[k].name, found).pressed.connect(func() -> void: _choose(k))
+	var status: Label = _box.get_node("status")
+	status.visible = open.is_empty() or not search.done()
+	if search.done() and open.is_empty():
+		status.text = search.reason()
+
+
+func _choose(index: int) -> void:
+	_save_name()
+	var picked: Dictionary = search.candidates[index]
+	if save_prefs:
+		var custom: bool = picked.name == FinderRules.CUSTOM_NAME
+		var typed: Variant = LocalFile.read(SERVER_PREFS, 1024).get("server", "")
+		LocalFile.write(SERVER_PREFS, {"server": "%s:%d" % [picked.address, picked.port]
+				if custom else typed, "choice": "" if custom else picked.name.uri_encode()})
+	var made := search.take(index, _name_field.text)
+	_join(made)
+
+
+func _adopt(index: int) -> void:
+	_join(search.take(index))
+
+
+func _join(made: FinderClient) -> void:
+	_stop_search()
+	if made == null:
+		show_form(false, "Adresse invalide")
+		return
+	client = made
+	_layout = ""
+	if client.state == "": # liaison refaite (nom changé) : pas encore à l'accueil
+		_start("Connexion au serveur…")
+		_button("Annuler").pressed.connect(left.emit)
+	opened.emit(client)
+	if client.state != "":
+		client.lobby_changed.emit() # déjà à l'accueil : main.gd montre la salle
+
+
+func _show_closed(why: String, changed_key: String) -> void:
+	_start("Trouver une partie")
+	var line := _line(why, 24, DANGER)
+	_wrap(line)
+	_button("Réessayer").pressed.connect(func() -> void: _search(false))
+	_button("Changer de serveur").pressed.connect(show_choices)
+	_button("Retour").pressed.connect(left.emit)
+	if changed_key != "":
+		_button("Le serveur a été réinstallé : oublier l'ancienne identité").pressed.connect(
+				func() -> void:
+					FinderClient.forget(changed_key)
+					_search(false))
+
+
+## « Adresse personnalisée » : la saisie à la main.
+func show_custom() -> void:
+	_start("Adresse personnalisée")
 	_line("Votre nom", 20, FADED)
 	_name_field = _field(load_prefs().name, NetRules.NAME_DEFAULT, NetRules.NAME_MAX)
 	_line("Adresse du serveur", 20, FADED)
@@ -52,39 +190,58 @@ func show_form(_host: bool, error := "") -> void:
 	_button("Se connecter").pressed.connect(connect_to_server)
 	for field: LineEdit in [_name_field, _server_field]:
 		field.text_submitted.connect(func(_text: String) -> void: connect_to_server())
-	_button("Retour").pressed.connect(left.emit)
-	if error != "":
-		var line := _line(error, 22, DANGER)
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		line.custom_minimum_size.x = 900.0
-	if changed:
-		_button("Le serveur a été réinstallé : oublier l'ancienne identité").pressed.connect(
-				func() -> void:
-					FinderClient.forget(key)
-					show_form(false))
+	_button("Retour").pressed.connect(show_choices)
 
 
 func connect_to_server() -> void:
-	var target := parse_address(_server_field.text)
-	if target.is_empty():
+	var typed := _server_field.text.strip_edges()
+	if parse_address(typed).is_empty():
 		show_form(false, "Saisissez l'adresse du serveur")
 		return
 	if save_prefs:
-		var prefs := load_prefs()
-		prefs.name = _name_field.text
-		LocalFile.write(PREFS, prefs)
-		LocalFile.write(SERVER_PREFS, {"server": _server_field.text.strip_edges()})
-	var made := FinderClient.open(target[0], target[1], _name_field.text,
-			look.call() if look.is_valid() else "", save_prefs)
+		_save_name()
+		LocalFile.write(SERVER_PREFS, {"server": typed})
+	connect_to(typed, _name_field.text)
+
+
+## Liaison directe à une adresse connue (saisie, ou reprise après une mise à jour).
+func connect_to(address: String, player_name := "") -> void:
+	var target := parse_address(address)
+	if target.is_empty():
+		show_form(false, "Adresse invalide")
+		return
+	_stop_search()
+	var local: bool = target[0] == FinderRules.LOCAL_ADDRESS
+	var entry := ServerList.entry_at(target[0], target[1])
+	var made := FinderClient.open(target[0], target[1],
+			player_name if player_name != "" else load_prefs().name, _look(),
+			save_prefs and not local, entry.get("print", PackedByteArray()))
 	if made == null:
 		show_form(false, "Adresse invalide")
 		return
+	made.server_name = entry.get("name", "")
 	client = made
-	_clear()
-	_layout = ""
-	_line("Connexion au serveur…", 30, TEXT)
+	_start("Connexion au serveur…")
 	_button("Annuler").pressed.connect(left.emit)
 	opened.emit(client)
+
+
+func _look() -> String:
+	return look.call() if look.is_valid() else ""
+
+
+func _save_name() -> void:
+	if save_prefs and is_instance_valid(_name_field):
+		var prefs := load_prefs()
+		prefs.name = _name_field.text
+		LocalFile.write(PREFS, prefs)
+
+
+func _stop_search() -> void:
+	if search != null:
+		search.close()
+		search.queue_free()
+		search = null
 
 
 func show_room(players: Array, me: int, mode: String, _port: int,
@@ -129,6 +286,8 @@ func _build(waiting: bool) -> void:
 	if client.state == "starting":
 		title = "La partie commence…"
 	_line(title, MenuTheme.TITLE_FONT, TEXT)
+	if client.server_name != "":
+		_line(Language.t("Serveur : %s") % Language.t(client.server_name), 20, FADED)
 	if client.code != "":
 		_line(Language.t("Code du groupe : %s") % client.code, 30, GOLD)
 		if not waiting:
@@ -177,8 +336,9 @@ func _build(waiting: bool) -> void:
 		else:
 			_button("Quitter le groupe").pressed.connect(func() -> void: client.leave_group())
 		var bottom := _row() # côte à côte : tout doit tenir à l'écran
-		_button("Personnaliser", bottom, _wide(2)).pressed.connect(wardrobe_requested.emit)
-		_button("Quitter le serveur", bottom, _wide(2)).pressed.connect(left.emit)
+		_button("Personnaliser", bottom, _wide(3)).pressed.connect(wardrobe_requested.emit)
+		_button("Changer de serveur", bottom, _wide(3)).pressed.connect(show_choices)
+		_button("Quitter le serveur", bottom, _wide(3)).pressed.connect(left.emit)
 	elif client.state != "starting":
 		if client.leader:
 			_button("Annuler la recherche").pressed.connect(func() -> void: client.cancel())
