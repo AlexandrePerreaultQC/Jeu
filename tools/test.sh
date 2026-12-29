@@ -22,6 +22,7 @@ declare -A CMD=(
 	[lobby]="-s tests/lobby_test.gd"
 	[lobbyfil]="-s tests/lobby_test.gd -- --fil --port=7864"
 	[finder]="-s tests/finder_test.gd"
+	[serveurs]="-s tests/server_list_test.gd"
 	[autoplay]="-s tests/autoplay_test.gd"
 	[invite]="-s tests/invite_test.gd"
 	[navire]="-s tests/voyage_test.gd"
@@ -98,7 +99,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire lobby lobbyfil finder autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones)
+	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire lobby lobbyfil finder serveurs autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -172,6 +173,9 @@ elif [ "$MODE" = rapide ]; then
 			src/autoplay/*|src/net/*|src/main.gd|tests/autoplay_test.gd) sel[autoplay]=1 ;;
 		esac
 		case $f in
+			src/net/*|src/ui/finder_screen.gd|src/autoplay/*|docs/serveurs.exemple.json|tests/server_list_test.gd) sel[serveurs]=1 ;;
+		esac
+		case $f in
 			src/report/*|src/ui/bug_panel.gd|src/main.gd|tests/bug_test.gd) sel[bogue]=1 ;;
 		esac
 		case $f in
@@ -184,7 +188,7 @@ elif [ "$MODE" = rapide ]; then
 			src/game/landing*|src/game/beaches.gd|src/game/chests.gd|src/game/match_sim.gd|src/net/*|src/ui/landing_screen.gd|src/view/landing_view.gd|src/main.gd|tests/landing_test.gd) sel[arrivee]=1 ;;
 		esac
 		case $f in
-			*.md|*.uid|src/text/*|src/intro/*|tests/intro_test.gd|tools/film_intro.gd|shaders/ink.gdshader|shaders/cartoon.gdshader|tests/langue_test.gd|src/report/*|tests/bug_test.gd|src/boot/*|src/update/*|tests/update_test.gd|tools/sign_release.gd|boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|tools/Tester-boss.bat|tools/Jouer-bots.*|src/autoplay/*|tests/autoplay_test.gd) ;;
+			*.md|*.uid|src/text/*|src/intro/*|tests/intro_test.gd|tools/film_intro.gd|shaders/ink.gdshader|shaders/cartoon.gdshader|tests/langue_test.gd|src/report/*|tests/bug_test.gd|src/boot/*|src/update/*|tests/update_test.gd|tools/sign_release.gd|boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|tools/Tester-boss.bat|tools/Jouer-bots.*|src/autoplay/*|tests/autoplay_test.gd|tests/server_list_test.gd|docs/serveurs.exemple.json) ;;
 			src/dialogue/*|src/view/speech_view.gd|tests/dialogue_test.gd|tools/talk_walk.gd) sel[routines]=1; sel[dialogue]=1; sel[view]=1 ;;
 			src/world/*) sel[chemins]=1; sel[sol]=1; sel[emprises]=1; sel[obstacles]=1; sel[visibility]=1; sel[routines]=1; sel[water]=1; sel[lights]=1; sel[wildlife]=1; sel[vie]=1; sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[claims]=1; sel[training]=1; sel[stairs]=1; sel[stealth]=1; sel[places]=1; sel[iles]=1; sel[walk]=1; sel[monde]=1 ;;
 			src/creatures/*) sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stairs]=1; sel[stats]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1; sel[sound]=1; sel[dialogue]=1 ;;

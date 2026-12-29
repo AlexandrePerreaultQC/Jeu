@@ -14,6 +14,8 @@ var leader := true
 var note := ""         ## dernier avertissement du serveur (texte)
 var start_in_ms := 0   ## instant du départ au plus tard
 var server_key := ""   ## « adresse:port »
+var server_name := ""  ## nom montré au joueur, "" inconnu
+var _expected := PackedByteArray() ## empreinte annoncée par la liste des serveurs
 var changed_print := false
 var remember := true   ## écrire les empreintes (le jeu, pas un test)
 var rejoin := ""       ## code du groupe à retrouver après un redémarrage (mise à jour)
@@ -40,14 +42,18 @@ static func forget(key: String, path := FinderRules.PINS) -> void:
 
 ## Ouvre la liaison chiffrée ; null si l'adresse est invalide.
 static func open(address: String, port: int, name: String, look: String,
-		keep := true) -> RefCounted:
+		keep := true, expected := PackedByteArray()) -> RefCounted:
 	var key := "%s:%d" % [address, port]
-	var link := _dial(address, port, _pinned(key) if keep else PackedByteArray())
+	var print := _pinned(key) if keep else PackedByteArray()
+	if print.is_empty(): # première connexion : épinglée par la liste, si elle en dit une
+		print = expected
+	var link := _dial(address, port, print)
 	if link == null:
 		return null
 	var client: RefCounted = load("res://src/net/finder_client.gd").new(link, name, look)
 	client.server_key = key
 	client.remember = keep
+	client._expected = expected
 	client._address = address
 	client._ports.assign([port, port + NetRules.PAIR_OFFSET] if port + NetRules.PAIR_OFFSET
 			< 65535 else [port])
@@ -75,6 +81,8 @@ static func _dial(address: String, port: int, print: PackedByteArray) -> RefCoun
 ## Passe à l'autre paire du même serveur : même identité exigée.
 func _switch() -> bool:
 	var print := _pinned(server_key) if remember else PackedByteArray()
+	if print.is_empty():
+		print = _expected
 	var seen: Variant = _link.get("seen_print")
 	if print.is_empty() and typeof(seen) == TYPE_PACKED_BYTE_ARRAY:
 		print = seen
