@@ -18,7 +18,8 @@
 | Nombre et emplacement des buissons | `BUSHES` dans `src/world/island_generator.gd` |
 | Nombre et emplacement des hautes herbes | `GRASS_PATCHES` dans `src/world/island_generator.gd` |
 | Pavés des bourgs (haute ville, place du puits) : aucun buisson ni herbe à se cacher n'y pousse | `paved`, `TOWN_PAVING_INSET`, `SQUARE_RADIUS` dans `src/world/ground_style.gd` |
-| Aspect des hautes herbes | `GRASS_*` dans `src/world/island_view.gd` |
+| Quel modèle d'arbre, de buisson, de rocher, d'herbe ou de culture pousse où, jusqu'où se voit chaque forme, teintes | `src/view/nature_looks.gd` |
+| Petites choses au sol (bruyère, champignons, coquillages, crabes) : où, combien, taille | `DETAILS` dans `src/world/ground_style.gd` ; aucune ne dépasse 25 cm (`tests/nature_test.gd`) |
 | Quelle cachette couvre un homme debout, nouvelle sorte | `COVERS` dans `src/game/sim_ground.gd` |
 | Vitesse accroupi, hauteur, portées réduites, conditions pour être caché | « Discrétion » dans `src/game/rules.gd` ; `HIDDEN_*` dans `bot_brain.gd` |
 | Pose accroupie | `CROUCH` dans `src/view/body_motion.gd` (`docs/animations.md`) |

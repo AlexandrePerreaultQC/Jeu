@@ -1,45 +1,64 @@
 extends Node3D
-## Petits objets du sol (cailloux, coquillages, touffes, fleurs) autour du joueur, pour
-## donner de l'échelle. Affichage seul : faits au fil de la marche, sans collision. Le même
-## morceau d'île donne toujours les mêmes objets. Chaque morceau est calculé sur un autre cœur
-## (_compute) : il prendrait à lui seul presque toute une image. Réglages : ground_style.gd.
+## Petites choses du sol (bruyère, champignons, ardoises ; à la plage, coquillages, galets, bois flotté) et herbe rase autour du
+## joueur, pour donner de l'échelle. Affichage seul : faites au fil de la marche, sans collision. Le même morceau d'île donne
+## toujours les mêmes. Chaque morceau est calculé sur un autre cœur (_compute) : il prendrait à lui seul presque toute une image ;
+## ensuite, un seul appel de dessin par modèle, tous morceaux réunis. Réglages : ground_style.gd ; modèles : nature_looks.gd.
 
 const IslandData := preload("res://src/world/island_data.gd")
-const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const Style := preload("res://src/world/ground_style.gd")
+const Styles := preload("res://src/world/island_styles.gd")
 const Decor := preload("res://src/view/decor.gd")
+const NatureLooks := preload("res://src/view/nature_looks.gd")
+const NatureModel := preload("res://src/view/nature_model.gd")
+const NatureView := preload("res://src/view/nature_view.gd")
 
 const MOVE_STEP := 6.0 ## mètres marchés avant de chercher les morceaux à faire
 const FLOOR_EDGE := 0.15 ## herbe tenue à cette distance des murs (m)
 const BARE_EDGE := [0.88, 0.26] ## bord d'un rond nu : part du rayon, puis ce qu'il en varie d'un brin à l'autre
 const NO_TASK := -1
-const FLOATS := 16      ## par touffe dans MultiMesh.buffer : placement (12) et couleur (4)
+const FLOATS := 16      ## par touffe d'herbe rase dans MultiMesh.buffer : placement (12) et couleur (4)
+const DRY := 0.15       ## m : rien plus bas, la mer y monte
+const EARTHY := [0.5, 1.7] ## la teinte du sol ne change celle d'une touffe qu'entre ces deux parts
 
 var bare: Array[Vector3] = []  ## ronds où rien ne pousse : (x, z, rayon) ; à donner avant update()
 
 var _data: IslandData
-var _material: Material
 var _extras := true           ## entrées « extra » de Style.DETAILS
 var _ground_at: Callable     ## case de la grille -> couleur du sol, sa sorte dans l'alpha (Style.KIND_*)
 var _lawn: ArrayMesh         ## une touffe d'herbe rase, ou null
-var _chunks := {}            ## Vector2i -> Node3D, ou null s'il n'y a rien
+var _chunks := {}            ## Vector2i -> {lawn: MultiMeshInstance3D ou null, things: {modèle: PackedFloat32Array}}
+var _parts := {}             ## modèle -> ce qui les dessine tous (NatureView.part)
+var _trees := {}             ## morceau -> les arbres au pied desquels il se trouve des choses
 var _floors: Array[Dictionary] = [] ## bâtiments autour du morceau en calcul
 var _rounds: Array[Vector3] = [] ## de même, les ronds nus
 var _wanted: Array[Vector2i] = []
 var _last := Vector3.INF
 var _task := NO_TASK
 var _key := Vector2i.ZERO    ## le morceau en calcul
-var _made := {}              ## son résultat : {origin, mb, lawn}
+var _made := {}              ## son résultat : {origin, lawn, things}
 
 
 ## lawn : matière de l'herbe rase ; null, il n'y en a pas.
-func setup(data: IslandData, material: Material, ground_at: Callable, extras := true,
-		lawn: Material = null) -> void:
+func setup(data: IslandData, ground_at: Callable, extras := true, lawn: Material = null) -> void:
 	_extras = extras
 	_data = data
-	_material = material
 	_ground_at = ground_at
 	_lawn = Decor.model("herbe", {"herbe": lawn}) if lawn != null else null
+	var wanted := {}
+	var hosts := {}
+	for entry: Dictionary in Style.DETAILS:
+		if extras or not entry.get("extra", false):
+			for model: String in entry.things:
+				wanted[model] = true
+			for kind: String in entry.get("under", []):
+				hosts[kind] = true
+	NatureModel.prepare(wanted.keys())
+	for model: String in wanted:
+		_parts[model] = NatureView.part(NatureModel.form(model, 0))
+		add_child(_parts[model].node)
+	for tree in data.trees:
+		if hosts.has(tree.kind):
+			_trees.get_or_add(Vector2i((Vector2(tree.pos.x, tree.pos.z) / Style.DETAIL_CHUNK).floor()), []).append(tree)
 
 
 func _exit_tree() -> void:
@@ -60,7 +79,8 @@ func update(viewer: Vector3) -> void:
 		if not WorkerThreadPool.is_task_completed(_task):
 			return
 		_settle()
-		_chunks[_key] = _show(_made)
+		_chunks[_key] = {"lawn": _lawn_node(_made.lawn, _made.origin), "things": _made.things}
+		_draw_things()
 	if not _wanted.is_empty():
 		_key = _wanted.pop_back()
 		_task = WorkerThreadPool.add_task(_compute.bind(_key), false, "sol")
@@ -89,8 +109,8 @@ func _plan(at: Vector2) -> void:
 			return _centre(a).distance_squared_to(at) > _centre(b).distance_squared_to(at))
 	for key: Vector2i in _chunks.keys():
 		if _centre(key).distance_to(at) > reach + half:
-			if _chunks[key] != null:
-				_chunks[key].queue_free()
+			if _chunks[key].lawn != null:
+				_chunks[key].lawn.queue_free()
 			_chunks.erase(key)
 
 
@@ -109,19 +129,67 @@ func _compute(key: Vector2i) -> void:
 	_floors = _floors_near(middle, side)
 	_rounds = bare.filter(func(c: Vector3) -> bool:
 			return middle.distance_to(Vector2(c.x, c.y)) < side * 0.71 + c.z * (BARE_EDGE[0] + BARE_EDGE[1]))
-	var mb := MeshBuilder.new()
+	var things := {}
 	for entry: Dictionary in Style.DETAILS:
-		if entry.get("extra", false) and not _extras:
-			continue
-		for n in int(side * side / float(entry.every)):
-			var heart := corner + Vector2(rng.randf(), rng.randf()) * side
-			for k in int(entry.get("cluster", 1)):
-				var p := heart
-				if entry.has("cluster"):
-					p += Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(entry.spread)
-				_place(mb, entry, p, origin, rng)
-	_made = {"origin": origin, "mb": mb,
-			"lawn": _sow(corner, origin, rng) if _lawn != null else PackedFloat32Array()}
+		if _extras or not entry.get("extra", false):
+			for p in _spots(entry, key, rng):
+				_place(things, entry, p, rng)
+	_made = {"origin": origin, "things": things, "lawn": _sow(corner, origin, rng) if _lawn != null else PackedFloat32Array()}
+
+
+## Où essayer cette entrée de Style.DETAILS dans un morceau.
+func _spots(entry: Dictionary, key: Vector2i, rng: RandomNumberGenerator) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if entry.has("under"):
+		for tree: Dictionary in _trees.get(key, []):
+			if tree.kind in entry.under:
+				for n in int(float(entry.each) + rng.randf()):
+					out.append(Vector2(tree.pos.x, tree.pos.z) + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(entry.within[0], entry.within[1]))
+		return out
+	var side := Style.DETAIL_CHUNK
+	for n in int(side * side / float(entry.every)):
+		var heart := (Vector2(key) + Vector2(rng.randf(), rng.randf())) * side
+		for k in int(entry.get("cluster", 1)):
+			out.append(heart + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(entry.get("spread", 0.0)))
+	return out
+
+
+## Une chose en p, si le sol s'y prête.
+func _place(things: Dictionary, entry: Dictionary, p: Vector2, rng: RandomNumberGenerator) -> void:
+	var model: String = entry.things[rng.randi() % entry.things.size()]
+	var plant := {"rot": rng.randf() * TAU, "scale": rng.randf_range(entry.size[0], entry.size[1])}
+	if maxf(absf(p.x), absf(p.y)) > IslandData.HALF - 4.0:
+		return
+	var i: int = _data.index_at(p.x, p.y)
+	var ground: Color = _ground_at.call(i)
+	if _data.blocked[i] != 0 or ground.a != float(entry.on) or _covered(p):
+		return
+	if entry.on == Style.KIND_GRASS and _data.slope_at(p.x, p.y) > Style.LAWN_SLOPE:
+		return
+	if entry.has("shore") and (Styles.at(_data, p.x, p.y) == Styles.SEA) != entry.shore:
+		return
+	plant.pos = Vector3(p.x, _data.height_at(p.x, p.y), p.y)
+	if plant.pos.y < DRY:
+		return
+	var tint: Color = entry.get("tint", Color.WHITE)
+	if entry.get("earthy", false):
+		tint = (ground / Style.GRASS).clamp(Color.WHITE * EARTHY[0], Color.WHITE * EARTHY[1])
+	var one := NatureLooks.planted(_data, model, plant, tint)
+	if not things.has(model):
+		things[model] = PackedFloat32Array()
+	things[model].append_array(NatureView.record(one))
+
+
+## Toutes les choses des morceaux présents, un appel de dessin par modèle.
+func _draw_things() -> void:
+	var reach := Style.DETAIL_RANGE + Style.DETAIL_CHUNK * 3.0
+	var box := AABB(_last - Vector3.ONE * reach, Vector3.ONE * reach * 2.0)
+	for model: String in _parts:
+		var buffer := PackedFloat32Array()
+		for chunk: Dictionary in _chunks.values():
+			if chunk.things.has(model):
+				buffer.append_array(chunk.things[model])
+		NatureView.fill(_parts[model], buffer, box)
 
 
 ## Les bâtiments qui touchent un morceau : rien ne pousse à travers leur plancher.
@@ -141,28 +209,6 @@ func _covered(p: Vector2) -> bool:
 		if local.x < b.size.x * 0.5 + FLOOR_EDGE and local.y < b.size.z * 0.5 + FLOOR_EDGE:
 			return true
 	return false
-
-
-## Le morceau calculé, dans la scène ; null s'il est vide.
-func _show(made: Dictionary) -> Node3D:
-	var side := Style.DETAIL_CHUNK
-	var mb: MeshBuilder = made.mb
-	var origin: Vector3 = made.origin
-	var lawn := _lawn_node(made.lawn)
-	if mb.is_empty():
-		if lawn != null:
-			lawn.position = origin
-			add_child(lawn)
-		return lawn
-	var node := MeshInstance3D.new()
-	if lawn != null:
-		node.add_child(lawn)
-	node.mesh = mb.mesh(_material)
-	node.position = origin
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.visibility_range_end = Style.DETAIL_RANGE + side * 0.5
-	add_child(node)
-	return node
 
 
 ## L'herbe rase d'un morceau, au format de MultiMesh.buffer.
@@ -193,7 +239,7 @@ func _sow(corner: Vector2, origin: Vector3, rng: RandomNumberGenerator) -> Packe
 	return out
 
 
-func _lawn_node(tufts: PackedFloat32Array) -> MultiMeshInstance3D:
+func _lawn_node(tufts: PackedFloat32Array, origin: Vector3) -> MultiMeshInstance3D:
 	if tufts.is_empty():
 		return null
 	var multi := MultiMesh.new()
@@ -207,69 +253,6 @@ func _lawn_node(tufts: PackedFloat32Array) -> MultiMeshInstance3D:
 	node.multimesh = multi
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end = float(Style.LAWN.range) + Style.DETAIL_CHUNK * 0.75
+	node.position = origin
+	add_child(node)
 	return node
-
-
-## Un objet en p, si le sol s'y prête.
-func _place(mb: MeshBuilder, entry: Dictionary, p: Vector2, origin: Vector3,
-		rng: RandomNumberGenerator) -> void:
-	var size := rng.randf_range(entry.size[0], entry.size[1])
-	var turn := rng.randf() * TAU
-	var color: Color = entry.colors[rng.randi() % entry.colors.size()]
-	if maxf(absf(p.x), absf(p.y)) > IslandData.HALF - 4.0:
-		return
-	var i: int = _data.index_at(p.x, p.y)
-	if _data.blocked[i] != 0 or _ground_at.call(i).a != float(entry.on) or _covered(p):
-		return
-	if entry.on == Style.KIND_GRASS and _data.slope_at(p.x, p.y) > Style.LAWN_SLOPE:
-		return
-	var y: float = seat(_data, p, size)
-	if y < 0.15:
-		return
-	var at := Vector3(p.x, y, p.y) - origin
-	var from := mb.verts.size()
-	_shape(mb, entry.shape, at, size, turn, color)
-	# Au vent : les brins et les fleurs d'autant plus qu'ils sont hauts, pas les cailloux.
-	var bends: bool = entry.shape in ["tuft", "flower"]
-	for v in range(from, mb.verts.size()):
-		mb.uvs.append(Vector2(clampf((mb.verts[v].y - at.y) / size, 0.0, 1.0) if bends else 0.0, 0.0))
-
-
-## Hauteur où poser un petit objet de rayon « size » : sur une pente, au plus bas, pour que
-## rien ne dépasse dans le vide.
-static func seat(data: IslandData, p: Vector2, size: float) -> float:
-	return data.low_ground(p.x, p.y, size)
-
-
-static func _shape(mb: MeshBuilder, shape: String, at: Vector3, size: float, turn: float,
-		color: Color) -> void:
-	var xf := Transform3D(Basis(Vector3.UP, turn), at)
-	match shape:
-		"pebble": # pyramide écrasée à cinq pans, un peu enfoncée
-			mb.cone(xf, Vector3(0, -size * 0.2, 0), size, size * 0.45, size * 0.7, 5, color)
-		"shell": # éventail posé à plat, un peu relevé
-			var tip := xf * Vector3(0, 0.02, size * 0.6)
-			for k in 4:
-				var a := -1.2 + k * 0.6
-				mb.tri(tip, xf * Vector3(sin(a + 0.6) * size, 0.04, -cos(a + 0.6) * size * 0.7),
-						xf * Vector3(sin(a) * size, 0.04, -cos(a) * size * 0.7),
-						color.darkened(0.12 * (k % 2)))
-		"tuft": # trois brins larges, visibles des deux côtés
-			for k in 3:
-				var lean := xf * Transform3D(Basis(Vector3.UP, k * TAU / 3.0), Vector3.ZERO)
-				var a := lean * Vector3(-size * 0.16, -0.02, 0.02)
-				var b := lean * Vector3(size * 0.16, -0.02, 0.02)
-				var c := lean * Vector3(0, size, size * 0.45)
-				mb.tri(a, b, c, color)
-				mb.tri(b, a, c, color)
-		"flower": # tige et tête en losange
-			var top := Vector3(0, size, 0)
-			var stem := Color(0.30, 0.46, 0.18)
-			mb.tri(xf * Vector3(-0.012, 0, 0), xf * Vector3(0.012, 0, 0), xf * top, stem)
-			mb.tri(xf * Vector3(0.012, 0, 0), xf * Vector3(-0.012, 0, 0), xf * top, stem)
-			const R := 0.055
-			for k in 4:
-				var a := k * PI * 0.5
-				var b := a + PI * 0.5
-				mb.tri(xf * (top + Vector3(0, 0.02, 0)), xf * (top + Vector3(cos(b) * R, 0, sin(b) * R)),
-						xf * (top + Vector3(cos(a) * R, 0, sin(a) * R)), color)

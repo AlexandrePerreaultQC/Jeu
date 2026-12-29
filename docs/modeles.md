@@ -1,6 +1,6 @@
 # Modèles peints (Blender)
 
-Tous les modèles sont créés par code dans `tools/blender/`. Les textures aussi, sauf huit matières (sol, murs, toits, écorce) tirées de photos en domaine public : `photos.py`, sources dans [credits.md](credits.md). Ambiance de fantastique rustique (formes simples, peinture à gros grain, lumière chaude) avec une identité propre : ne reprendre aucun personnage, symbole, texture ou silhouette d'un autre jeu.
+Tous les modèles sont créés par code dans `tools/blender/`. Les textures aussi, sauf sept matières (sol, murs, toits) tirées de photos en domaine public : `photos.py`, sources dans [credits.md](credits.md). Ambiance de fantastique rustique (formes simples, peinture à gros grain, lumière chaude) avec une identité propre : ne reprendre aucun personnage, symbole, texture ou silhouette d'un autre jeu.
 
 ## Refaire
 
@@ -10,8 +10,8 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 
 | Script | Contenu | Montage dans le jeu |
 |---|---|---|
-| `photos.py` | photos de matières (à lancer après `textures.py`, dont il remplace huit images), puis `graver.gd` | `src/view/decor.gd` |
-| `nature.py`, `textures.py` | arbres, buissons, rochers, images du sol et des murs | `src/view/decor.gd` |
+| `photos.py` | photos de matières (à lancer après `textures.py`, dont il remplace sept images), puis `graver.gd` | `src/view/decor.gd` |
+| `nature.py`, `textures.py` | l'herbe rase, les images du sol et des murs (arbres, buissons, rochers, champs : « La nature », plus bas) | `src/view/decor.gd` |
 | `corps.py`, `equipement.py` | l'ancien joueur, ses armures et ses bottes, remplacés (« Le joueur, ses armures et ses bottes », plus bas) ; `graver.gd` ne les range plus | |
 | `perso.py` | les têtes des peuples verrouillés, orcs et elfes (image `perso`) ; le reste n'est plus rangé | `cosmetics.gd` (`PEOPLES`) |
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
@@ -202,6 +202,24 @@ Dans le jeu : `prop_looks.gd` dit quel modèle montre quoi, `prop_model.gd` les 
 part de près, réunis par carré de loin) et `home_fittings.gd` étire un meuble jusqu'à la boîte que connaissent les règles.
 Les formes lointaines des meubles commencent plus tôt (`FAR_DEDANS`), et ils s'effacent avec l'intérieur des maisons.
 Contrôle : `tests/props_test.gd`. Images : `tools/capture_props.gd`.
+
+## La nature
+
+Arbres, rochers, pierres, buissons, herbes, cultures et petites choses du sol (120 à 128) sont les propositions choisies le
+29 décembre 2026 : un modèle par plante dans `assets/decor/nature`, à trois formes (de près, à mi-distance, de loin), plus une
+silhouette peinte pour les arbres à l'horizon.
+
+1. `python tools/concepts/ia/nature/alleger_nature.py <modèles> <images> <sortie> [nom…]` : allège, calcule les formes lointaines et
+   les silhouettes, relève les teintes (`CLAIRS`). `<modèles>` et `<images>` viennent des scripts `e120_…` à `e128_…` et
+   `e144_petites.py`. Une forme lointaine cache un joueur debout autant que celle de près (`HOMME`) : l'outil dit la part gardée.
+2. `godot --headless --path . -s tools/blender/graver_nature.gd -- --de=<sortie> --images=<images>`
+
+Dans le jeu : `nature_looks.gd` dit quelle plante pousse où, à quelle taille, sous quelle teinte et jusqu'où se voit chaque forme ;
+`nature_model.gd` les déplie ; `nature_view.gd` ne dessine que celles qui sont devant la caméra. Une plante de plus : son modèle par
+l'outil, puis son nom dans `MODELS` et dans la table de son espèce (`TREES`, `BUSHES`, `CROPS`…) ; pour une petite chose du sol, dans
+`DETAILS` de `ground_style.gd`. Le jeu l'enfonce de lui-même au bord d'une falaise (`planted`).
+Contrôles : `tests/nature_test.gd` (ce que cache chaque forme, taille des petites choses), `tests/grounded_test.gd` (rien ne flotte),
+`tests/view_test.gd` (un affichage allégé ne cache pas moins).
 
 ## Les lieux d'un seul tenant
 

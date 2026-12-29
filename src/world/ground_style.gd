@@ -59,45 +59,38 @@ const NIGHT_LIFT := 0.33
 const SQUARE_RADIUS := 13.0   ## place pavée autour du puits d'un bourg de l'arrière-pays
 const TOWN_PAVING_INSET := 3.0 ## la haute ville est pavée jusqu'à tant de mètres de son bord
 
-# Petits objets posés au sol près du joueur (ground_details.gd). Tous bas (moins de
-# 25 cm) et sans collision : ils ne cachent personne et ne gênent aucun pas.
-# on : sorte de sol ; shape : « pebble », « shell », « tuft » ou « flower » ;
-# every : un essai tous les tant de m² ; size : rayon (ou hauteur) du plus petit au plus grand.
+# Petites choses posées au sol près du joueur (ground_details.gd ; modèles 125.1 et, à la plage, 125.3). Toutes basses (moins de
+# 25 cm) et sans collision : elles ne cachent personne et ne gênent aucun pas.
 const LAWN_SLOPE := 0.75 ## plus raide, le shader montre la roche : aucun brin (voir rock_up)
 const DETAIL_RANGE := 45.0 ## au-delà, rien n'est dessiné
-const DETAIL_CHUNK := 24.0 ## côté d'un morceau, un seul appel de dessin
-## every : un essai tous les tant de m² ; « extra » : pas en affichage léger ; « cluster » :
-## tant d'objets groupés dans un rayon « spread ».
+const DETAIL_CHUNK := 24.0 ## côté d'un morceau, calculé d'un coup
+## on : sorte de sol ; things : leurs modèles (view/nature_looks.gd), l'un ou l'autre au hasard ; size : leur échelle, de la plus
+## petite à la plus grande ; every : un essai tous les tant de m², ou bien under : au pied de ces arbres, « each » chacun en
+## moyenne, à « within » mètres du tronc ; shore : seulement là où l'on touche la plage (vrai), ou ailleurs (faux) ; cluster : tant
+## de choses groupées dans un rayon « spread » ; tint : multiplie leur couleur ; earthy : de la teinte de l'herbe où elles poussent ;
+## extra : pas en affichage léger.
 const DETAILS: Array[Dictionary] = [
-	{"on": KIND_GRASS, "shape": "flower", "every": 130.0, "size": [0.10, 0.17], "extra": true,
-			"cluster": 7, "spread": 0.9,
-			"colors": [Color(0.93, 0.91, 0.82), Color(0.95, 0.80, 0.24), Color(0.66, 0.52, 0.84),
-					Color(0.92, 0.55, 0.50)]},
-	{"on": KIND_GRASS, "shape": "tuft", "every": 26.0, "size": [0.10, 0.22], "extra": true,
-			"cluster": 4, "spread": 0.45,
-			"colors": [Color(0.30, 0.47, 0.18), Color(0.41, 0.54, 0.22), Color(0.55, 0.56, 0.26)]},
-	{"on": KIND_DIRT, "shape": "pebble", "every": 20.0, "size": [0.03, 0.08], "extra": true,
-			"cluster": 4, "spread": 0.5,
-			"colors": [Color(0.52, 0.43, 0.32), Color(0.66, 0.58, 0.45)]},
-	{"on": KIND_SAND, "shape": "pebble", "every": 40.0, "size": [0.03, 0.08], "extra": true,
-			"cluster": 5, "spread": 0.7,
-			"colors": [Color(0.60, 0.55, 0.47), Color(0.75, 0.69, 0.58)]},
-	{"on": KIND_SAND, "shape": "pebble", "every": 9.0, "size": [0.05, 0.16],
-			"colors": [Color(0.55, 0.50, 0.44), Color(0.66, 0.60, 0.50), Color(0.45, 0.40, 0.35)]},
-	{"on": KIND_SAND, "shape": "shell", "every": 16.0, "size": [0.06, 0.11],
-			"colors": [Color(0.86, 0.82, 0.74), Color(0.80, 0.60, 0.50)]},
-	{"on": KIND_SAND, "shape": "tuft", "every": 45.0, "size": [0.12, 0.22],
-			"colors": [Color(0.56, 0.55, 0.30), Color(0.66, 0.58, 0.34)]},
-	{"on": KIND_GRASS, "shape": "tuft", "every": 7.0, "size": [0.10, 0.20],
-			"colors": [Color(0.32, 0.50, 0.19), Color(0.43, 0.56, 0.23), Color(0.52, 0.55, 0.26)]},
-	{"on": KIND_GRASS, "shape": "flower", "every": 28.0, "size": [0.10, 0.18],
-			"colors": [Color(0.93, 0.91, 0.82), Color(0.95, 0.80, 0.24), Color(0.66, 0.52, 0.84)]},
-	{"on": KIND_GRASS, "shape": "pebble", "every": 90.0, "size": [0.08, 0.20],
-			"colors": [Color(0.50, 0.47, 0.42)]},
-	{"on": KIND_DIRT, "shape": "pebble", "every": 14.0, "size": [0.04, 0.12],
-			"colors": [Color(0.50, 0.40, 0.30), Color(0.60, 0.52, 0.40)]},
-	{"on": KIND_ROCK, "shape": "pebble", "every": 12.0, "size": [0.10, 0.25],
-			"colors": [Color(0.42, 0.38, 0.35), Color(0.55, 0.50, 0.44)]},
+	{"on": KIND_GRASS, "shore": false, "things": ["touffe"], "every": 14.0, "size": [0.7, 1.0], "earthy": true},
+	{"on": KIND_GRASS, "shore": false, "things": ["bruyere"], "every": 70.0, "size": [0.75, 1.0]},
+	{"on": KIND_GRASS, "shore": false, "things": ["bruyere"], "every": 240.0, "size": [0.75, 1.0], "cluster": 5, "spread": 1.3, "extra": true},
+	{"on": KIND_GRASS, "shore": false, "things": ["fougerette"], "every": 60.0, "size": [0.7, 1.0], "extra": true},
+	{"on": KIND_GRASS, "shore": false, "things": ["ardoise", "ardoises"], "every": 110.0, "size": [0.7, 1.2]},
+	{"on": KIND_GRASS, "things": ["champignons"], "under": ["oak", "giant", "birch", "maple"], "each": 0.22, "within": [0.9, 2.6],
+			"size": [0.8, 1.2], "extra": true},
+	{"on": KIND_GRASS, "things": ["pommes_de_pin"], "under": ["pine"], "each": 1.6, "within": [0.6, 2.8], "size": [0.8, 1.2], "extra": true},
+	{"on": KIND_GRASS, "shore": true, "things": ["touffe"], "every": 22.0, "size": [0.7, 1.0], "earthy": true},
+	{"on": KIND_GRASS, "shore": true, "things": ["armerie", "oyat"], "every": 18.0, "size": [0.7, 1.0]},
+	{"on": KIND_GRASS, "shore": true, "things": ["galet", "galets"], "every": 150.0, "size": [0.7, 1.2]},
+	{"on": KIND_SAND, "things": ["galets", "galet"], "every": 26.0, "size": [0.6, 1.2]},
+	{"on": KIND_SAND, "things": ["coquillages"], "every": 42.0, "size": [0.8, 1.2]},
+	{"on": KIND_SAND, "things": ["oyat"], "every": 55.0, "size": [0.7, 1.0]},
+	{"on": KIND_SAND, "things": ["armerie"], "every": 110.0, "size": [0.7, 1.0], "extra": true},
+	{"on": KIND_SAND, "things": ["bois_flotte"], "every": 190.0, "size": [0.7, 1.4]},
+	{"on": KIND_SAND, "things": ["etoile_de_mer"], "every": 230.0, "size": [0.8, 1.2]},
+	{"on": KIND_SAND, "things": ["crabe"], "every": 420.0, "size": [0.8, 1.1], "extra": true},
+	{"on": KIND_DIRT, "things": ["galets"], "every": 40.0, "size": [0.6, 1.0], "tint": Color(0.95, 0.80, 0.64)},
+	{"on": KIND_DIRT, "shore": false, "things": ["ardoises"], "every": 60.0, "size": [0.5, 0.9]},
+	{"on": KIND_ROCK, "things": ["ardoises", "ardoise"], "every": 14.0, "size": [0.7, 1.2]},
 ]
 
 

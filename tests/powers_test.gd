@@ -122,7 +122,7 @@ func _test_altars() -> void:
 ## L'herbe laisse la place aux dalles de chaque autel, et pousse autour.
 func _test_clearings(altars: int) -> void:
 	var details := GroundDetails.new()
-	details.setup(_data, null, func(_i: int) -> Color: return Color(1, 1, 1, Style.KIND_GRASS), true, ShaderMaterial.new())
+	details.setup(_data, func(_i: int) -> Color: return Color(1, 1, 1, Style.KIND_GRASS), true, ShaderMaterial.new())
 	details.bare = AltarView.clearings(_data)
 	_check(details.bare.size() == altars, "ronds nus : %d pour %d autels" % [details.bare.size(), altars])
 	var tufts := 0

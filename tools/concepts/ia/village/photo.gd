@@ -17,6 +17,8 @@ const Aujourdhui := preload("res://tools/concepts/ia/village/aujourdhui.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const PropLooks := preload("res://src/view/prop_looks.gd")
 const PropModel := preload("res://src/view/prop_model.gd")
+const NatureModel := preload("res://src/view/nature_model.gd")
+const NatureView := preload("res://src/view/nature_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
@@ -174,7 +176,7 @@ func _photo(shot: Dictionary) -> void:
 		for node in _meadow:
 			if node.has_meta("lointain"):
 				node.scale = Vector3.ONE * off
-	var shown: Array[MeshInstance3D] = []
+	var shown := []
 	if shot.has("modele"):
 		var slid: Array = shot.get("glisse", [0, 0, 0])
 		shown = _model(shot.modele, Transform3D(Basis.IDENTITY, Vector3(slid[0], slid[1], slid[2])), shot.get("sans", []), shot.get("ouvre", {}), not scene and not shot.has("nu") or scene)
@@ -232,7 +234,7 @@ func _light(turned: Basis, night: float, scene: bool) -> void:
 		m.set_shader_parameter("cold", float(m.get_meta("cold")) * (1.0 - night))
 
 
-func _aim(shot: Dictionary, shown: Array[MeshInstance3D], turned: Basis) -> void:
+func _aim(shot: Dictionary, shown: Array, turned: Basis) -> void:
 	var half := float(shot.get("half", 1.0))
 	var lens := float(shot.get("lentille", LENS))
 	var ratio := float(shot.size[1]) / float(shot.size[0])
@@ -243,11 +245,17 @@ func _aim(shot: Dictionary, shown: Array[MeshInstance3D], turned: Basis) -> void
 		away = half / tan(deg_to_rad(lens) / 2.0)
 	else:                                                          # cadrer sur ce que la caméra voit : trois passes suffisent
 		var spots := PackedVector3Array()
-		for node in shown:
-			for s in node.mesh.get_surface_count():
-				var all: PackedVector3Array = node.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
-				for i in range(0, all.size(), maxi(1, all.size() / 4000)):
-					spots.append(node.transform * all[i])
+		for node: Node3D in shown:
+			for one: Node in [node] + node.find_children("*", "GeometryInstance3D", true, false):
+				var many := one as MultiMeshInstance3D
+				var mesh: Mesh = many.multimesh.mesh if many != null else one.get("mesh")
+				if mesh == null:
+					continue
+				var at: Transform3D = one.global_transform * (many.multimesh.get_instance_transform(0) if many != null else Transform3D.IDENTITY)
+				for s in mesh.get_surface_count():
+					var all: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+					for i in range(0, all.size(), maxi(1, all.size() / 4000)):
+						spots.append(at * all[i])
 		var low := Vector3.INF
 		var high := -Vector3.INF
 		for v in spots:
@@ -337,7 +345,10 @@ func _ground_shadow(shade: Array, place: Transform3D) -> void:
 
 
 ## Ce que le jeu montre aujourd'hui à cette place.
-func _today(key: String, place: Transform3D, tint: float) -> MeshInstance3D:
+func _today(key: String, place: Transform3D, tint: float) -> Node3D:
+	var plants := Aujourdhui.plants(key)
+	if not plants.is_empty():
+		return _planted(plants, place)
 	if not _shared.has("bati"):
 		var walls := ShaderMaterial.new()
 		walls.shader = BuiltShader
@@ -346,13 +357,6 @@ func _today(key: String, place: Transform3D, tint: float) -> MeshInstance3D:
 		_shared["bati"] = walls
 	var mb := MeshBuilder.new()
 	var glow := MeshBuilder.new()
-	var ready := Aujourdhui.painted(key, _shared["bati"])           # un arbre, un rocher, une culture : sa forme entière
-	if ready != null:
-		var whole := MeshInstance3D.new()
-		whole.mesh = ready
-		whole.transform = place
-		_vp.add_child(whole)
-		return whole
 	if PropLooks.PROPS.has(key):                                    # un objet déjà refait : le modèle du jeu
 		var prop := MeshInstance3D.new()
 		prop.transform = place
@@ -381,6 +385,25 @@ func _today(key: String, place: Transform3D, tint: float) -> MeshInstance3D:
 	node.transform = place
 	_vp.add_child(node)
 	return node
+
+
+## Des arbres, des rochers, des cultures : leur forme de près, à toute distance, qui porte son ombre.
+func _planted(plants: Array[Array], place: Transform3D) -> Node3D:
+	var whole := Node3D.new()
+	for one: Array in plants:
+		var mesh := NatureModel.form(one[0], 0)
+		for k in mesh.get_surface_count():
+			var material: ShaderMaterial = mesh.surface_get_material(k)
+			material.set_shader_parameter("near_reach", 0.0)
+			material.set_shader_parameter("span", Vector4(-2.0, -1.0, NatureModel.FOREVER, NatureModel.FOREVER * 2.0))
+			material.set_shader_parameter("shade", Vector2(-2.0, NatureModel.FOREVER))
+		var part := NatureView.part(mesh)
+		NatureView.fill(part, NatureView.record({"at": one[1], "tint": Color.WHITE, "slope": Vector2.ZERO}), AABB(-Vector3.ONE * 40.0, Vector3.ONE * 80.0))
+		part.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		whole.add_child(part.node)
+	whole.transform = place
+	_vp.add_child(whole)
+	return whole
 
 
 func _someone(p: Array) -> void:

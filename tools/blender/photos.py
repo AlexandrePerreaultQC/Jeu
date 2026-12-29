@@ -58,15 +58,3 @@ for name, how in MATTERS.items():
     out = np.rot90(out, how.get('turn', 0))
     Image.fromarray((np.clip(out, 0, 1) * 255).astype('uint8'), 'RGBA').save(f'{OUT}/{name}.png')
     print(name, [round(float(v), 3) for v in out.reshape(-1, 4).std(0)])
-
-# L'écorce garde ses couleurs de photo, ramenées aux teintes du jeu ; le relief, lui, est
-# ombré dans l'image (les troncs n'ont pas de carte de relief).
-BARK = {'photo': 234, 'colour': (0.33, 0.27, 0.21), 'spread': 0.10, 'size': 512}
-photo, slope = read(BARK['photo']), read(f"{BARK['photo']}_norm") * 2 - 1
-light = photo @ np.array([0.30, 0.59, 0.11], 'float32') + 0.12 * slope[..., 1]
-light = level(light - 0.8 * (smooth(light, 120) - light.mean()), BARK['spread'], 0)
-own = photo / (photo.mean(-1, keepdims=True) + 0.05)
-own = 1 + (own / own.mean((0, 1)) - 1) * 0.4
-out = np.rot90((np.array(BARK['colour']) * own) * (1 + light[..., None] / 0.27))
-im = Image.fromarray((np.clip(out, 0, 1) * 255).astype('uint8'), 'RGB')
-im.resize((BARK['size'], BARK['size']), Image.LANCZOS).save(f'{OUT}/ecorce.png')

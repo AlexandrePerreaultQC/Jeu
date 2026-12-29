@@ -79,7 +79,7 @@ Réglages : `HELP_*` et `MATCH_HELP` dans `src/ui/hud.gd`.
 |---|---|
 | Sol | facettes équilatérales (elles étaient étirées), relief moins contrasté d'un triangle à l'autre, grandes taches douces |
 | Chemins | dessinés par le shader d'après la distance au chemin : bord irrégulier et herbe usée |
-| Détails près de la caméra | touffes et massifs de fleurs, gravillons (entrées « extra » de `DETAILS`) |
+| Détails près de la caméra | bruyère en nappes, fougères, champignons, pommes de pin, crabes (entrées « extra » de `DETAILS`) |
 | Murs et toits | pierres, planches, ardoises, enduit (`shaders/built.gdshader`, matière dans l'alpha du sommet) |
 | Vent | herbes, buissons, arbres et touffes, plus fort sous les nuages et la pluie ; pieds et collisions fixes |
 
@@ -93,7 +93,7 @@ immobiles. Vues : `tools/capture_ground.gd`.
 |---|---|
 | Champs | blé, seigle, orge et chanvre de 1,9 à 2,2 m, en touffes serrées ; on s'y cache debout et les bots n'y voient pas mieux que le joueur (`monde.md`, « Discrétion ») |
 | Herbe rase | touffes autour du joueur, à la couleur du sol, qui rapetissent avant de disparaître (`LAWN`) ; absente en léger et minimal |
-| Arbres | feuillage à plusieurs masses de près, dessous plus sombre, sapins à étages ; forme simple en léger et minimal, même silhouette |
+| Arbres | trois formes selon la distance, puis une silhouette peinte à l'horizon ; en léger et minimal, la forme à mi-distance vient plus tôt et cache autant (`tests/nature_test.gd`) |
 | Lumière du jour | soleil plus chaud, ombres plus bleues, vert de l'herbe moins fluo |
 | Maisons | lierre au coin des murs, jardinières sous les fenêtres : `greenery` de chaque sorte dans `home_catalog.gd`, dessin dans `home_greenery.gd` ; près de la caméra seulement |
 | Vêtements | tissu qui fonce vers le bas, ourlet, emmanchures, plis, genoux |
@@ -169,7 +169,7 @@ Cela vient surtout de l'absence de lissage et des 60 % : « normal » réglé ai
 
 | Pour changer | Modifier |
 |---|---|
-| Couleurs du sol, grain, bord de plage, éclaircie de nuit, cailloux et fleurs | `src/world/ground_style.gd` |
+| Couleurs du sol, grain, bord de plage, éclaircie de nuit, petites choses au sol | `src/world/ground_style.gd` |
 | Dessin du grain | `shaders/ground.gdshader` |
 | Portée et pose des petits objets | `src/view/ground_details.gd` |
 | Style des façades et des toits de chaque sorte de maison (planches, colombages, pierre, chaume, tuiles, ardoise, lucarnes, bannières) | `facade`, `cover`, `quoins`... dans `src/world/home_catalog.gd` |
@@ -177,11 +177,11 @@ Cela vient surtout de l'absence de lissage et des 60 % : « normal » réglé ai
 | Distance d'affichage du menu dessin des maisons | `FACADE_RANGE` dans `src/world/island_view.gd` |
 | Formes du corps humain, plis et ourlets | `src/view/body_mesh.gd` |
 | Formes des armures | `PLATE`, `HELM`, `GREAVE`... et `STYLES` dans `src/view/armor_view.gd` |
-| Sortes de cultures, hauteur, serrage | `CROPS` dans `src/world/crop_plan.gd` ; dessin dans `crop_mesh.gd` |
+| Sortes de cultures, hauteur, serrage | `CROPS` dans `src/world/crop_plan.gd` ; leurs modèles dans `CROPS` de `src/view/nature_looks.gd` |
 | Herbe rase : hauteur, densité, portée | `LAWN` dans `src/world/ground_style.gd` |
 | Lierre et jardinières | `greenery` dans `src/world/home_catalog.gd` |
 | Ce que coupe chaque niveau d'affichage | `PRESETS` dans `src/view/display_settings.gd` |
-| Teintes des arbres | `TREE_TINTS` dans `src/world/island_view.gd` |
+| Quel arbre, buisson, rocher ou herbe pousse où, teintes, portée de chaque forme | `src/view/nature_looks.gd` |
 
 Gros plans des personnages : `tools/capture_body.gd`.
 
@@ -217,7 +217,7 @@ lieux, repaires, grottes, ponts, rivières, rivages, églises, château).
 | Rivières en facettes | tracé adouci et sinueux (`_wander`), rive en une seule pente (`RIVER_SHORE`, `SHORE_SLOPE`), berge basse (`LEVEE`) dans `island_generator.gd` |
 | Deux portes de ville côte à côte, chemin sous un pilier | `TOWN_GATE` : écart minimal, et le chemin passe droit au milieu de l'arche (`_reroute`) |
 | Chemins coupés après coup | `_ensure_roads` passe avant la mesure des départs ; un village encore coupé rouvre son chemin plus large (`ROAD_WALK_WIDE`) |
-| Buissons troués, chaume uni, cheminées en planches | coque de feuilles pleine (`nature.py`), textures `chaume` et `fumee` (`textures.py`), cheminées de pierre (`home_mesh.gd`) |
+| Buissons troués, chaume uni, cheminées en planches | buissons refaits (`nature_looks.gd`), textures `chaume` et `fumee` (`textures.py`), cheminées de pierre (`home_mesh.gd`) |
 
 ## Flammes
 

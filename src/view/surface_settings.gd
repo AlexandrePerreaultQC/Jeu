@@ -1,6 +1,6 @@
 extends RefCounted
 ## Matières des murs et toits (shaders/built.gdshader) et vent dans la végétation
-## (shaders/foliage.gdshader, bush.gdshader). Affichage seul.
+## (nature_model.gd, blades.gdshader). Affichage seul.
 
 ## Matière d'une couleur, rangée dans son alpha (les surfaces sont opaques : sans le
 ## shader, rien ne change).
@@ -27,8 +27,8 @@ const SWAY := {
 	"bush": [0.024, 0.042],
 	"grass": [0.03, 0.065],
 	"crops": [0.02, 0.05],
+	"tufts": [0.06, 0.22],  ## petites touffes et fleurs du sol
 	"trees": [0.05, 0.24],  ## mètres à la cime
-	"tufts": [0.012, 0.045], ## mètres, petites touffes et fleurs du sol
 }
 
 

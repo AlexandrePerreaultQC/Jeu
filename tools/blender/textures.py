@@ -1,7 +1,7 @@
 """Textures peintes par code, sans raccord. python textures.py <dossier>
 Sols et murs : la clarté est dans le rouge (autour du milieu : le jeu garde ses couleurs), le
-relief dans le vert et le bleu (pente en x et en y). Feuillages : images découpées.
-Lancer photos.py ensuite : il remplace les sols, les murs et l'écorce par de vraies photos."""
+relief dans le vert et le bleu (pente en x et en y).
+Lancer photos.py ensuite : il remplace les sols et les murs par de vraies photos."""
 import math, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -166,98 +166,6 @@ for k in range(8):
         x += w
 save('pierre', tone * 0.82 + cloud(20, 77, 4) * 0.20, high + cloud(20, 77, 4) * 3, 0.36)
 
-# Écorce : longues crêtes, mousse d'un côté.
-warp = (cloud((4, 3), 80, 3) - 0.5) * 3.0
-ridge = 1 - np.abs(np.sin(gx / N * math.tau * 5 + warp * 1.2 + (noise((5, 9), 82) - 0.5) * 1.8))
-ridge = ridge ** 0.7 * 0.75 + cloud((24, 6), 83, 3) * 0.35
-a = 0.16 + (1 - ridge) * 0.72
-moss = step(0.55, 0.66, cloud(4, 90))[..., None]
-rgb = np.stack([a * 0.62, a * 0.50, a * 0.40], -1) + 0.02
-rgb = rgb * (1 - moss * 0.8) + moss * 0.8 * np.stack([a * 0.44, a * 0.58, a * 0.24], -1)
-Image.fromarray((np.clip(rgb, 0, 1) * 255).astype('uint8')).save(f'{OUT}/ecorce.png')
-
-
-def cut(im, name, size):
-    """Dessinée en grand puis réduite ; la couleur déborde sous le vide, sans liseré noir."""
-    im = im.resize((size, size), Image.LANCZOS)
-    a = im.getchannel('A')
-    fill, pre = Image.new('RGB', im.size), im.convert('RGBa')
-    out = np.asarray(im.convert('RGB'), 'float32')
-    for k in (2, 6, 20, 60):
-        soft = np.asarray(pre.filter(ImageFilter.GaussianBlur(k)), 'float32')
-        ok = (soft[..., 3:] > 1) & (np.asarray(a)[..., None] < 40) & (out.sum(-1, keepdims=True) == out.sum(-1, keepdims=True))
-        if k == 2:
-            done = np.asarray(a)[..., None] >= 40
-        out = np.where(ok & ~done, soft[..., :3] / np.maximum(soft[..., 3:], 1) * 255, out)
-        done = done | ok
-    Image.fromarray(np.dstack([np.clip(out, 0, 255), np.asarray(a)]).astype('uint8'), 'RGBA').save(f'{OUT}/{name}.png')
-
-
-def leaves():
-    n = 1024
-    im = Image.new('RGBA', (n, n), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    r = np.random.default_rng(5)
-    for a in np.linspace(0, math.tau, 7, endpoint=False):
-        d.line([(512, 512), (512 + math.cos(a) * 380, 512 + math.sin(a) * 380)], fill=(92, 72, 48, 255), width=9)
-    for k in range(150):
-        a, q = r.uniform(0, math.tau), 440 * math.sqrt(r.random())
-        x, y, t = 512 + math.cos(a) * q, 512 + math.sin(a) * q, r.uniform(0.78, 1.10) * (0.62 + 0.46 * k / 150)
-        turn, l, w = a + r.uniform(-1.1, 1.1), r.uniform(56, 84), r.uniform(23, 33)
-        c, s = math.cos(turn), math.sin(turn)
-        at = lambda u, v: (x + c * u - s * v, y + s * u + c * v)
-        side = [(-1.0, 0.0), (-0.72, 0.62), (-0.25, 1.0), (0.25, 0.82), (0.68, 0.42), (1.05, 0.0)]
-        green = lambda g: (int(150 * t * g), int(168 * t * g), int(92 * t * g), 255)
-        d.polygon([at(u * l, v * w) for u, v in side], fill=green(1.10))
-        d.polygon([at(u * l, -v * w) for u, v in side], fill=green(0.90))
-        d.line([at(-l, 0), at(l, 0)], fill=green(0.72), width=4)
-    cut(im, 'feuilles', 256)
-
-
-def needles():
-    n = 1024
-    im = Image.new('RGBA', (n, n), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    r = np.random.default_rng(6)
-
-    def twig(x0, y0, x1, y1, size):
-        l = math.hypot(x1 - x0, y1 - y0)
-        dx, dy = (x1 - x0) / l, (y1 - y0) / l
-        for k in range(int(l / 7)):
-            f = k * 7 / l
-            x, y = x0 + (x1 - x0) * f, y0 + (y1 - y0) * f
-            for s in (-1, 1):
-                t = r.uniform(0.70, 1.12) * (0.80 + 0.30 * f)
-                q = size * r.uniform(0.8, 1.1) * (1.0 - 0.45 * f)
-                d.line([(x, y), (x + (dx * 0.75 - dy * s) * q, y + (dy * 0.75 + dx * s) * q)], fill=(int(74 * t), int(124 * t), int(92 * t), 255), width=8)
-        d.line([(x0, y0), (x1, y1)], fill=(92, 72, 48, 255), width=10)
-    for k in range(9):
-        y, l = 970 - k * 102, 440 - k * 34
-        for s in (-1, 1):
-            twig(512, y, 512 + s * l, y - l * 0.62, 78)
-    twig(512, 1010, 512, 40, 92)
-    cut(im, 'aiguilles', 256)
-
-
-def frond():
-    """Palme : nervure au milieu, folioles serrées vers le bout ; pied en bas de l'image."""
-    n = 1024
-    im = Image.new('RGBA', (n, n), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    r = np.random.default_rng(12)
-    for k in range(40):
-        f = k / 39
-        y, l = 1010 - f * 900, 500 * (0.45 + 0.55 * math.sin(math.pi * min(f * 1.15 + 0.12, 1.0)))
-        for s in (-1, 1):
-            t = r.uniform(0.80, 1.10)
-            end = (512 + s * l, y - 110 - 90 * f)
-            for half, tone in ((-1, 1.08), (1, 0.86)):
-                d.polygon([(512, y), (512 + s * l * 0.45, y - 58 + half * 15), end, (512 + s * l * 0.5, y - 60)], fill=(int(140 * t * tone), int(170 * t * tone), int(84 * t * tone), 255))
-    d.line([(512, 1023), (512, 40)], fill=(150, 138, 82, 255), width=16)
-    cut(im, 'palme', 256)
-
-
-leaves(); needles(); frond()
 # Bruit doux sans raccord (32 cases) : remplace un calcul par une lecture dans les shaders.
 Image.fromarray((noise(32, 101, 256) * 255).astype('uint8')).save(f'{OUT}/bruit.png')
 

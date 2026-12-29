@@ -9,6 +9,10 @@ const CaveMesh := preload("res://src/world/cave_mesh.gd")
 const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
+const Style := preload("res://src/world/ground_style.gd")
+const NatureLooks := preload("res://src/view/nature_looks.gd")
+const NatureModel := preload("res://src/view/nature_model.gd")
+const NatureView := preload("res://src/view/nature_view.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const SEEDS: Array[int] = [1, 7, 531010, 345674]
@@ -29,6 +33,7 @@ func _process(_delta: float) -> bool:
 	for seed_value in SEEDS:
 		var data := IslandGenerator.generate(seed_value)
 		_test_plants(data, seed_value)
+		_test_feet(data, seed_value)
 		_test_fires(data, seed_value)
 		_test_wall_torches(data, seed_value)
 		_test_lair_blocks(data, seed_value)
@@ -62,6 +67,30 @@ func _test_plants(data: IslandData, seed_value: int) -> void:
 				worst = air
 				where = item.pos
 		_check(worst <= GAP, "île %d, %s : un décor flotte de %.2f m en %s" % [seed_value, label, worst, where])
+
+
+## Les plantes telles qu'elles se dessinent : leur pied suit la pente du sol, aucun côté ne reste en l'air.
+func _test_feet(data: IslandData, seed_value: int) -> void:
+	var plants := NatureLooks.of_trees(data, data.trees)
+	for more: Array[Dictionary] in [NatureLooks.of_bushes(data), NatureLooks.of_grass(data), NatureLooks.of_crops(data)]:
+		plants.append_array(more)
+	var worst := {} # modèle -> [jour (m), où]
+	for p in plants:
+		var air := _side_air(data, p.at.origin, p.slope, float(NatureLooks.SORTS[NatureLooks.MODELS[p.model]].foot) * p.at.basis.x.length())
+		if air > worst.get(p.model, [0.0])[0]:
+			worst[p.model] = [air, p.at.origin]
+	for model: String in worst:
+		_check(worst[model][0] <= GAP, "île %d, %s : un côté flotte de %.2f m en %s" % [seed_value, model, worst[model][0], worst[model][1]])
+
+
+## Le plus grand jour sous le bord d'une plante, à ce rayon (m), une fois couchée le long de la pente comme le fait
+## nature_vertex.gdshaderinc.
+func _side_air(data: IslandData, at: Vector3, slope: Vector2, radius: float) -> float:
+	var out := at.y - data.height_at(at.x, at.z)
+	for k in 12:
+		var side := Vector2.from_angle(k * TAU / 12.0) * radius
+		out = maxf(out, at.y + slope.dot(side) - data.height_at(at.x + side.x, at.z + side.y))
+	return out
 
 
 func _test_fires(data: IslandData, seed_value: int) -> void:
@@ -136,17 +165,31 @@ func _test_gates(data: IslandData, seed_value: int) -> void:
 	_check(worst <= 0.25, "île %d : une porte flotte de %.2f m" % [seed_value, worst])
 
 
-## Les cailloux et touffes semés près du joueur, autour des montagnes (là où les pentes sont
-## les plus raides).
+## Les petites choses semées près du joueur, autour des montagnes (là où les pentes sont les plus raides), chacune sur toute sa
+## largeur : comme si tout y était de roche, puis d'herbe.
 func _test_details(data: IslandData, seed_value: int) -> void:
 	var worst := 0.0
-	for lair: Dictionary in data.mountains:
-		for k in 600:
-			var p: Vector2 = lair.pos + Vector2.from_angle(k * 2.4) * sqrt(k / 600.0) * (float(lair.clear) if lair.has("net") else float(lair.spec.massif.foot))
-			var size := 0.25
-			var y := GroundDetails.seat(data, p, size)
-			worst = maxf(worst, _air(data, Vector3(p.x, y - size * 0.2, p.y), size))
-	_check(worst <= GAP, "île %d : un caillou flotte de %.2f m" % [seed_value, worst])
+	var count := 0
+	for kind: float in [Style.KIND_ROCK, Style.KIND_GRASS]:
+		var details := GroundDetails.new()
+		details.setup(data, func(_i: int) -> Color: return Color(1, 1, 1, kind))
+		for lair: Dictionary in data.mountains:
+			for k in 8:
+				var p: Vector2 = lair.pos + Vector2.from_angle(k * 2.4) * sqrt(k / 8.0) * (float(lair.clear) if lair.has("net") else float(lair.spec.massif.foot))
+				details._compute(Vector2i((p / Style.DETAIL_CHUNK).floor()))
+				for model: String in details._made.things:
+					var box := NatureModel.form(model, 0).get_aabb()
+					var all: PackedFloat32Array = details._made.things[model]
+					for i in range(0, all.size(), NatureView.FLOATS): # le placement en trois lignes, la marque de la pente à la fin
+						var size := Vector3(all[i], all[i + 4], all[i + 8]).length()
+						var mark := int(all[i + NatureView.FLOATS - 1])
+						@warning_ignore("integer_division")
+						var slope := (Vector2(mark / 45, mark % 45) / 22.0 - Vector2.ONE) * NatureLooks.STEEP
+						worst = maxf(worst, _side_air(data, Vector3(all[i + 3], all[i + 7], all[i + 11]), slope, maxf(box.size.x, box.size.z) * 0.5 * size))
+						count += 1
+		details.free()
+	_check(count > 1000, "île %d : %d petites choses seulement" % [seed_value, count])
+	_check(worst <= GAP, "île %d : une petite chose du sol flotte de %.2f m" % [seed_value, worst])
 
 
 func _check(ok: bool, message: String) -> void:

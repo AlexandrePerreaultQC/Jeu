@@ -36,11 +36,11 @@ Les musiques sont en CC0 (« Musiques », ci-dessous).
 
 `assets/style/` et `assets/decor/` : modèles créés par code pour ce projet
 (`tools/blender/`). Blender sert seulement d'outil. Les textures sont peintes par code, sauf
-les huit ci-dessous.
+les sept ci-dessous.
 
 ### Photos de matières
 
-`herbe_sol`, `terre`, `roche`, `pierre`, `bois`, `enduit`, `tuiles` et `ecorce`
+`herbe_sol`, `terre`, `roche`, `pierre`, `bois`, `enduit` et `tuiles`
 (`assets/style/*.png`, `assets/decor/images/*.res`) sont préparées par `tools/blender/photos.py`
 à partir de photos retouchées par nous.
 
@@ -48,7 +48,7 @@ les huit ci-dessous.
 - **Source** : https://opengameart.org/content/50-free-textures-5-with-normalmaps
 - **Licence** : CC0 1.0 (domaine public), indiquée sur la page de la source, consultée le
   26 décembre 2026 : https://creativecommons.org/publicdomain/zero/1.0/
-- **Photos utilisées** : 209, 217, 219, 220, 232, 233, 234 et 237
+- **Photos utilisées** : 209, 217, 219, 220, 232, 233 et 237
 
 ## Enregistrements sonores (`assets/sounds/`)
 

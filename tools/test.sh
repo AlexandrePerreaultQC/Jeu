@@ -48,6 +48,7 @@ declare -A CMD=(
 	[meteor]="-s tests/meteor_test.gd"
 	[caves]="-s tests/caves_test.gd"
 	[sol]="-s tests/grounded_test.gd"
+	[nature]="-s tests/nature_test.gd"
 	[chemins]="-s tests/roads_test.gd"
 	[emprises]="-s tests/overlap_test.gd"
 	[stealth]="-s tests/stealth_test.gd"
@@ -96,7 +97,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire lobby lobbyfil finder autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets)
+	want=(arrivee fluide chemins sol nature emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire lobby lobbyfil finder autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -120,6 +121,9 @@ elif [ "$MODE" = rapide ]; then
 		esac
 		case $f in
 			src/view/prop_*|src/view/home_fittings.gd|src/view/chest_view.gd|src/world/island_styles.gd|src/world/place_catalog.gd|src/world/throne_hall.gd|assets/decor/objets/*|assets/decor/corps/coffre*|assets/decor/corps/couvercle*|tests/props_test.gd) sel[objets]=1 ;;
+		esac
+		case $f in
+			src/view/nature_*|src/view/ground_details.gd|src/world/ground_style.gd|assets/decor/nature/*|tests/nature_test.gd) sel[nature]=1; sel[sol]=1; sel[view]=1 ;;
 		esac
 		case $f in
 			src/game/rules.gd|src/game/match_sim.gd|src/world/island_data.gd|tests/move_test.gd) sel[allure]=1 ;;
@@ -196,7 +200,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/roads_test.gd) sel[chemins]=1 ;;
 			tests/overlap_test.gd) sel[emprises]=1 ;;
 			tests/convoy_test.gd) sel[convoy]=1 ;;
-			tests/move_test.gd|tests/zones_test.gd) ;;
+			tests/move_test.gd|tests/zones_test.gd|tests/nature_test.gd) ;;
 			tests/obstacles_test.gd) sel[obstacles]=1 ;;
 			tests/smooth_test.gd) sel[smooth]=1 ;;
 			tests/settings_test.gd) sel[settings]=1 ;;

@@ -41,13 +41,44 @@ def champignon(b, rng, at, h, r, chapeau=(0.55, 0.36, 0.22), pied=(0.86, 0.82, 0
             boule(b, 'lisse', p, r * rng.uniform(0.06, 0.12), (0.97, 0.95, 0.90), 6, 3, 0.5, d)
 
 
-def cailloux(b, rng, points, taille, mat, tint, mousse=0.0):
+def cailloux(b, rng, points, taille, mat, tint, mousse=0.0, fin=2):
     for q in points:
         s = rng.uniform(*taille)
-        p, f = rocher(rng, np.array((s, s * rng.uniform(0.5, 0.75), s * rng.uniform(0.7, 1.0))) * 2, 8, 2, 0.06, None, ((1.0, 0.05),), 0.9, 0.5)
+        p, f = rocher(rng, np.array((s, s * rng.uniform(0.5, 0.75), s * rng.uniform(0.7, 1.0))) * 2, 8, fin, 0.06, None, ((1.0, 0.05),), 0.9, 0.5)
         m = poser_rocher(b, rng, p, f, q, mat, tints(rng, tint, 0.10), 0.6, rng.uniform(0, 360), 0.05)
         if rng.random() < mousse:
             tapisser(b, m, rng, tint=(0.74, 0.78, 0.66), seuil=0.45, epais=0.012, tache=s * 2.5, force=0.4, uv=0.6)
+
+
+def mousse_et_champignons(b, rng, q, n=20):
+    """Une plaque de mousse et ses champignons bruns."""
+    q = np.asarray(q, float)
+    a = np.linspace(0, 2 * np.pi, n + 1)
+    R = 0.24 * (1 + 0.35 * wave(np.stack([np.cos(a), np.sin(a), 0 * a], 1) + q, 1.1, 3))
+    P = np.stack([q + np.stack([np.cos(a) * R * s, 0 * a + y, np.sin(a) * R * s], 1) for s, y in ((1.0, -0.01), (0.8, 0.022), (0.4, 0.036), (0.0, 0.040))])
+    grid(b, 'tapis', P, P[..., (0, 2)] / 0.6, np.broadcast_to((0.78, 0.82, 0.70), P.shape), np.broadcast_to(UP, P.shape), True)
+    for _ in range(6):
+        champignon(b, rng, q + (rng.normal(0, 0.09), 0.022, rng.normal(0, 0.09)), rng.uniform(0.06, 0.13), rng.uniform(0.028, 0.052), tints(rng, (0.50, 0.36, 0.25), 0.14))
+
+
+def coquillage(b, rng, q):
+    coquille(b, q + UP * 0.012, unit(UP + rng.normal(0, 0.16, 3)), rng.uniform(0.055, 0.095), unit(rng.normal(size=3) * (1, 0.05, 1)), tints(rng, ((0.95, 0.92, 0.86), (0.93, 0.80, 0.74), (0.90, 0.89, 0.88))[rng.integers(3)], 0.06))
+
+
+def bigorneau(b, rng, q, fin=(8, 5)):
+    """Une spirale de boules."""
+    a0 = rng.uniform(0, 6.28)
+    for j in range(9):
+        r = 0.020 * 0.80 ** j
+        t = a0 + j * 1.15
+        boule(b, 'lisse', q + np.array((math.cos(t) * r * 0.9, 0.016 + 0.0062 * j, math.sin(t) * r * 0.9)), r, tints(rng, (0.52, 0.42, 0.34), 0.06) * (1 + 0.04 * j), *fin)
+
+
+def bois_flotte(b, rng, a, c, r):
+    a, c = np.array(a), np.array(c)
+    P = spline(np.array((a, (a + c) / 2 + rng.normal(0, 0.05, 3) * (1, 0.2, 1), c)), 9)
+    tige(b, 'bois', P, r * np.array((0.55, 0.9, 1, 0.95, 1.0, 0.9, 0.7, 0.55, 0.30)), 8, (1.0, 0.98, 0.95), rng)
+    tige(b, 'bois', [P[4], P[4] + (0.05, 0.05, 0.10), P[4] + (0.11, 0.075, 0.16)], (r * 0.5, r * 0.35, 0.006), 6, (1.0, 0.98, 0.95), rng, bout=False)
 
 
 def devant(rng, n, x=(-1.25, 1.25), z=(2.05, 3.45)):
@@ -64,15 +95,8 @@ def lande(e):
     plantes(p, rng, devant(rng, 5), 0, (0.18, 0.25), (0.90, 0.95, 0.82), 3, 0.95)
     tufts(p, devant(rng, 26), (0.12, 0.22), rng, tint=(0.80, 0.84, 0.72))
     cailloux(p, rng, devant(rng, 13), (0.04, 0.14), 'schiste', (0.86, 0.86, 0.88), 0.6)
-    for q in ((-0.42, 0, 2.62), (0.58, 0, 2.44)):                                                                    # une plaque de mousse et ses champignons
-        q = np.array(q)
-        n = 20
-        a = np.linspace(0, 2 * np.pi, n + 1)
-        R = 0.24 * (1 + 0.35 * wave(np.stack([np.cos(a), np.sin(a), 0 * a], 1) + q, 1.1, 3))
-        P = np.stack([q + np.stack([np.cos(a) * R * s, 0 * a + y, np.sin(a) * R * s], 1) for s, y in ((1.0, -0.01), (0.8, 0.022), (0.4, 0.036), (0.0, 0.040))])
-        grid(p, 'tapis', P, P[..., (0, 2)] / 0.6, np.broadcast_to((0.78, 0.82, 0.70), P.shape), np.broadcast_to(UP, P.shape), True)
-        for _ in range(6):
-            champignon(p, rng, q + (rng.normal(0, 0.09), 0.022, rng.normal(0, 0.09)), rng.uniform(0.06, 0.13), rng.uniform(0.028, 0.052), tints(rng, (0.50, 0.36, 0.25), 0.14))
+    for q in ((-0.42, 0, 2.62), (0.58, 0, 2.44)):
+        mousse_et_champignons(p, rng, q)
     for q in devant(rng, 5):                                                                                          # pommes de pin
         cone(p, q + UP * 0.022, unit(rng.normal(size=3) * (1, 0.10, 1)), 0.12, (1.0, 0.92, 0.84), rng)
 
@@ -103,20 +127,13 @@ def dune(e):
     plantes(p, rng, devant(rng, 6), 6, (0.16, 0.25), (0.95, 0.95, 0.9), 2, 0.75)
     cailloux(p, rng, devant(rng, 15), (0.03, 0.12), 'roc', (0.74, 0.72, 0.69))
     for q in devant(rng, 11):
-        coquille(p, q + UP * 0.012, unit(UP + rng.normal(0, 0.16, 3)), rng.uniform(0.055, 0.095), unit(rng.normal(size=3) * (1, 0.05, 1)), tints(rng, ((0.95, 0.92, 0.86), (0.93, 0.80, 0.74), (0.90, 0.89, 0.88))[rng.integers(3)], 0.06))
-    for q in devant(rng, 5):                                                                                          # bigorneaux : une spirale de boules
-        a0 = rng.uniform(0, 6.28)
-        for j in range(9):
-            r = 0.020 * 0.80 ** j
-            t = a0 + j * 1.15
-            boule(p, 'lisse', q + np.array((math.cos(t) * r * 0.9, 0.016 + 0.0062 * j, math.sin(t) * r * 0.9)), r, tints(rng, (0.52, 0.42, 0.34), 0.06) * (1 + 0.04 * j), 8, 5)
+        coquillage(p, rng, q)
+    for q in devant(rng, 5):
+        bigorneau(p, rng, q)
     etoile(p, (0.34, 0.010, 2.60), 0.085, 25, UP, (0.66, 0.50, 0.42))
     crabe(p, np.array((-0.50, 0.0, 2.72)), 0.115, 35, (0.58, 0.46, 0.42))
-    for a, c, r in (((-1.0, 0.035, 2.34), (-0.12, 0.05, 2.20), 0.036), ((0.62, 0.028, 2.95), (1.18, 0.034, 2.66), 0.026)):                 # du bois flotté
-        a, c = np.array(a), np.array(c)
-        P = spline(np.array((a, (a + c) / 2 + rng.normal(0, 0.05, 3) * (1, 0.2, 1), c)), 9)
-        tige(p, 'bois', P, r * np.array((0.55, 0.9, 1, 0.95, 1.0, 0.9, 0.7, 0.55, 0.30)), 8, (1.0, 0.98, 0.95), rng)
-        tige(p, 'bois', [P[4], P[4] + (0.05, 0.05, 0.10), P[4] + (0.11, 0.075, 0.16)], (r * 0.5, r * 0.35, 0.006), 6, (1.0, 0.98, 0.95), rng, bout=False)
+    for a, c, r in (((-1.0, 0.035, 2.34), (-0.12, 0.05, 2.20), 0.036), ((0.62, 0.028, 2.95), (1.18, 0.034, 2.66), 0.026)):
+        bois_flotte(p, rng, a, c, r)
 
 
 CHOIX = {'numero': 125, 'element': "Les herbes hautes et les petites choses du sol", 'boite': (4.0, 1.45, 4.0), 'choix': {

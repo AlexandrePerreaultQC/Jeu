@@ -135,11 +135,10 @@ func _changes() -> Array:
 		["halo (glow)", func(off: bool) -> void:
 			_view.environment.glow_enabled = not off and _view.display.screen_effects],
 		["relief", _hide([_view.get_node("Relief")])],
-		["végétation", _hide([_view.get_node("Vegetation")])],
-		["buissons", _hide([_view.get_node("Buissons")])],
+		["plantes, rochers, champs", _hide([_view.nature])],
 		["eau", _hide([_view.water])],
 		["bâtiments", _hide(_view.find_children("Bloc_*", "Node3D", false, false))],
-		["menu dessin, champs", _hide(_view.get_children().filter(func(n: Node) -> bool:
+		["menu dessin", _hide(_view.get_children().filter(func(n: Node) -> bool:
 			return n is MeshInstance3D or n is MultiMeshInstance3D))],
 		["petits objets, herbe rase", _hide([_view._details])],
 	]

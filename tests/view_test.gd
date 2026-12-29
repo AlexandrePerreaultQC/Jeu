@@ -113,16 +113,11 @@ func _display(data) -> void:
 		turn.append(settings.next(turn[-1]))
 	_check(turn == ["normal", "leger", "minimal", "normal"], "les profils tournent en rond")
 	var island: GDScript = load("res://src/world/island_view.gd")
-	# Un arbre à portée de vue garde son tronc : son morceau peut avoir le centre à
-	# une demi-diagonale plus loin que lui.
-	var reach: float = load("res://src/game/rules.gd").SEE_FIGHTERS \
-			+ float(island.get_script_constant_map().PROP_CHUNK) * sqrt(0.5)
 	var normal: Dictionary = settings.PRESETS[settings.DEFAULT]
-	_check(normal.tree_detail >= reach, "arbres sans tronc à portée de vue (moins de %.0f m)" % reach)
 	for key: String in settings.PRESETS:
 		_check(settings.PRESETS[key].keys() == settings.PRESETS[settings.DEFAULT].keys(),
 				"profil %s complet" % key)
-		for hiding: String in ["tree_detail", "bush_detail", "bush_range", "grass_detail", "grass_range"]:
+		for hiding: String in ["bush_range", "grass_range"]:
 			_check(settings.PRESETS[key][hiding] >= normal[hiding],
 					"profil %s : %s sous le profil normal, on verrait les joueurs cachés" % [key, hiding])
 		var view: Node3D = island.new()
@@ -136,25 +131,32 @@ func _display(data) -> void:
 	_same_cover(data, settings, island)
 
 
-## La forme et le nombre des buissons et des herbes sont les mêmes avec tous les profils.
+## Avec tous les profils, les mêmes plantes et les mêmes rochers cachent les joueurs, et chacun se voit d'aussi loin qu'un joueur. Seul
+## l'arbre prend plus tôt sa forme à mi-distance dans un affichage léger : elle cache autant (nature_test.gd).
 func _same_cover(data, settings: GDScript, island: GDScript) -> void:
-	var expected := []
+	var looks: GDScript = load("res://src/view/nature_looks.gd")
+	var sight: float = load("res://src/game/rules.gd").SEE_FIGHTERS
+	var stacks: int = data.trees.filter(func(t: Dictionary) -> bool: return t.kind == "haystack").size() # countryside_view.gd
+	var expected := {}
 	for key: String in settings.PRESETS:
 		var view: Node3D = island.new()
 		view.display = settings.resolve(key)
 		root.add_child(view)
 		view.build(data)
-		var cover := []
-		for node: Node in view.find_children("*", "MultiMeshInstance3D", true, false):
-			var instance := node as MultiMeshInstance3D
-			var material := instance.multimesh.mesh.surface_get_material(0)
-			if material == view.bush_material or material == view.grass_material:
-				cover.append([instance.multimesh.instance_count,
-						instance.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]])
-		_check(not cover.is_empty(), "profil %s : buissons et herbes en place" % key)
+		var cover := {}
+		var count := 0
+		var every: Dictionary = view.nature.cover()
+		for model: String in every:
+			var ends: Array = every[model][1]
+			count += every[model][0]
+			_check(ends[-1] >= sight, "profil %s : %s disparaît à %.0f m, on verrait qui s'y cache" % [key, model, ends[-1]])
+			for k in range(1, ends.size()):
+				_check(ends[k] > ends[k - 1], "profil %s : %s, forme %d jamais dessinée" % [key, model, k])
+			cover[model] = [every[model][0], ends.slice(1) if looks.MODELS[model] == "tree" else ends]
+		_check(count >= data.trees.size() - stacks + data.bushes.size() + data.grass.size() + data.crops.size(), "profil %s : des plantes manquent" % key)
 		if expected.is_empty():
 			expected = cover
-		_check(cover == expected, "profil %s : buissons et herbes identiques au profil normal" % key)
+		_check(cover == expected, "profil %s : plantes et rochers identiques au profil normal" % key)
 		view.free()
 
 

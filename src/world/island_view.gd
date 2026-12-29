@@ -11,8 +11,6 @@ const Massif := preload("res://src/world/massif.gd")
 const MapRelief := preload("res://src/world/map_relief.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
-const CropPlan := preload("res://src/world/crop_plan.gd")
-const CropMesh := preload("res://src/world/crop_mesh.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
@@ -35,7 +33,6 @@ const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const WaterView := preload("res://src/view/water_view.gd")
 const WaterSettings := preload("res://src/view/water_settings.gd")
-const BushShader := preload("res://shaders/bush.gdshader")
 const GroundShader := preload("res://shaders/ground.gdshader")
 const GroundLightShader := preload("res://shaders/ground_light.gdshader")
 const Style := preload("res://src/world/ground_style.gd")
@@ -45,11 +42,12 @@ const AltarView := preload("res://src/view/powers/altar_view.gd")
 const VillageDressing := preload("res://src/view/village_dressing.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
 const BuiltShader := preload("res://shaders/built.gdshader")
-const FoliageShader := preload("res://shaders/foliage.gdshader")
 const BladesShader := preload("res://shaders/blades.gdshader")
-const BushLeavesShader := preload("res://shaders/bush_leaves.gdshader")
 const Decor := preload("res://src/view/decor.gd")
 const CountrysideView := preload("res://src/view/countryside_view.gd")
+const NatureLooks := preload("res://src/view/nature_looks.gd")
+const NatureModel := preload("res://src/view/nature_model.gd")
+const NatureView := preload("res://src/view/nature_view.gd")
 const ScreenEffects := preload("res://src/view/screen_effects.gd")
 const Sky3D := preload("res://src/view/sky_settings.gd")
 
@@ -60,31 +58,15 @@ const HALF := IslandData.HALF
 const CAVE_SEEN := 150.0      ## m : l'intérieur d'une grotte n'est pas dessiné de plus loin
 const SHARP_CREST := 2.5       ## crête plus haute que ses flancs (m) : la diagonale de la case se retourne
 const TERRAIN_CHUNK := 64      ## cases par morceau de relief (256 m)
-const PROP_CHUNK := 256.0      ## côté des morceaux d'arbres
 const BLOCK_CHUNK := 256.0     ## côté des blocs de bâtiments : leurs corps, portes et feux
 const WALL_CHUNK := 64.0       ## côté des morceaux de murs : on ne dessine que ceux qu'on regarde
 ## Tailles (m) des petits morceaux de murs que l'on cesse de dessiner quand ils tiennent dans
 ## un point de l'écran (MeshBuilder.mesh).
 const WALL_CRUMBS: Array[float] = [0.3, 0.8]
-const BUSH_CHUNK := 64.0       ## petits morceaux : on n'en dessine que les proches
 const FACADE_CHUNK := 48.0     ## morceaux du menu dessin des maisons
 const INNER_CHUNK := 24.0      ## morceaux des intérieurs : petits, leur portée est courte
 const FURNITURE_NEAR := 26.0   ## plus loin (m), les meubles d'un même carré ne font qu'une maille
 const BRAZIER_SEEN := 240.0    ## portée (m) des flammes des braseros du château
-const GRASS_BLADES := [220, 60] ## brins par touffe, de près et de loin
-## Teintes qui multiplient la couleur d'un arbre (tronc compris), pour qu'ils ne soient
-## pas tous pareils. Seule la couleur change : les formes cachent ce qu'elles cachaient.
-const TREE_TINTS := {
-	"oak": [Color(1.0, 1.0, 1.0), Color(1.28, 1.08, 0.72), Color(0.78, 0.88, 0.90),
-			Color(1.10, 0.92, 0.62), Color(0.90, 1.02, 0.82)],
-	"pine": [Color(1.0, 1.0, 1.0), Color(0.82, 0.86, 1.02), Color(1.18, 1.05, 0.80)],
-	"palm": [Color(1.0, 1.0, 1.0), Color(1.14, 1.03, 0.80)],
-	"rock": [Color(1.0, 1.0, 1.0), Color(1.08, 1.02, 0.92), Color(0.88, 0.90, 0.94)],
-}
-## Couleur moyenne des feuillages peints, pour les arbres du lointain.
-const OAK_FAR := Color(0.40, 0.47, 0.24)
-const PINE_FAR := Color(0.19, 0.33, 0.24)
-const TREE_GROVE := 45.0 ## mètres : les arbres voisins tirent vers la même teinte
 const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
 const TownPlan := preload("res://src/world/town_plan.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
@@ -133,18 +115,13 @@ var props: PropField               ## objets du décor au modèle choisi (prop_l
 var _furniture: PropField          ## meubles des maisons, de même : derrière leurs murs, une courte portée suffit
 var _hearths := {}                 ## Vector2i -> places (Transform3D) des flammes des âtres
 var _braziers: Array[Transform3D] = [] ## flammes des braseros du château
-var bush_material: ShaderMaterial
-var _bush_core: ShaderMaterial     ## le cœur plein, sous les feuilles
-var grass_material: ShaderMaterial
-var crop_material: ShaderMaterial
+var nature: NatureView             ## arbres, rochers, buissons, hautes herbes et cultures
 var fires := PackedVector3Array()     ## par maison : où poser sa lumière
 var lit: Array[bool] = []             ## par maison : a-t-elle un âtre ?
 var chests: Array[ChestView] = []     ## dans l'ordre de Chests.sites
 
 var _solid: StandardMaterial3D
 var _built: Material            ## murs et toits : pierres, planches, tuiles (ou _solid en léger)
-var _leaves := {}               ## matières des arbres (decor.gd) : au vent (immobiles en léger), trouées devant la caméra
-var _tufts: ShaderMaterial      ## touffes et fleurs du sol au vent ; null en léger
 var _lawn: ShaderMaterial       ## herbe rase ; null en léger
 var effects: ScreenEffects      ## ombre des creux et rayons ; null en léger
 var _wind := -1.0
@@ -180,7 +157,6 @@ func build(island) -> void:
 	_door_shapes.clear()
 	_gates_open = false
 	_solid = _material()
-	_tufts = null
 	_lawn = null
 	effects = null
 	_wind = -1.0
@@ -189,21 +165,9 @@ func build(island) -> void:
 	Decor.dress(built, Surface.BUILT)
 	Decor.dress(built, Decor.WALLS)
 	_built = built
-	if display.surface_detail:
-		_tufts = ShaderMaterial.new()
-		_tufts.shader = FoliageShader
-		_tufts.set_shader_parameter("by_uv", true)
-		_tufts.set_shader_parameter("speed", 2.1)
 	if display.screen_effects:
 		effects = ScreenEffects.new()
 		add_child(effects)
-	# Dans tous les affichages : la caméra qui passe dans un arbre voit la même chose.
-	_leaves = Decor.leaves()
-	for name: String in _leaves:
-		_leaves[name].set_shader_parameter("amplitude", 0.0)
-		if name != "roche":
-			_leaves[name].set_shader_parameter("near_reach", Surface.CAMERA_CLEAR.reach)
-			_leaves[name].set_shader_parameter("near_left", Surface.CAMERA_CLEAR.left)
 	glow_material = _material()
 	glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	props = PropField.new()
@@ -225,9 +189,6 @@ func build(island) -> void:
 	_build_lair_roofs()
 	_build_bridges()
 	_build_vegetation()
-	_build_bushes()
-	_build_grass()
-	_build_crops()
 	CountrysideView.build(self, data, _solid, props)
 	props.finish()
 	_furniture.finish()
@@ -244,13 +205,13 @@ func build(island) -> void:
 	add_child(_details)
 	_details.bare = AltarView.clearings(data)
 	var marks := _ground_marks(data)
-	if _tufts != null:
+	if display.surface_detail:
 		_lawn = ShaderMaterial.new()
 		_lawn.shader = BladesShader
 		_lawn.render_priority = ScreenEffects.CREVICES.rank + 1
 		_lawn.set_shader_parameter("reach", Style.LAWN.range)
 		Decor.dress(_lawn, Decor.BLADES)
-	_details.setup(data, _tufts if _tufts != null else _solid, func(i: int) -> Color:
+	_details.setup(data, func(i: int) -> Color:
 			return _ground_color(data, marks, i, data.heights[i], _up(data, i)),
 			display.surface_detail, _lawn)
 	set_wind(Surface.wind_strength({}))
@@ -1364,160 +1325,38 @@ func _build_bridges() -> void:
 
 # --- Végétation et rochers --------------------------------------------------
 
-## Formes simples et pleines : l'arbre au loin.
-func _plain_tree(kind: String) -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var id := Transform3D.IDENTITY
-	match kind:
-		"oak":
-			mb.cone(id, Vector3.ZERO, 0.5, 0.35, 2.4, 3, WOOD_DARK)
-			mb.cone(id, Vector3(0, 2.2, 0), 2.7, 2.0, 2.5, 4, OAK_FAR)
-			mb.cone(id, Vector3(0, 4.7, 0), 2.0, 0.0, 2.0, 4, OAK_FAR.lightened(0.08))
-		"pine":
-			mb.cone(id, Vector3(0, 1.4, 0), 2.3, 0.0, 6.5, 4, PINE_FAR)
-			mb.cone(id, Vector3.ZERO, 0.30, 0.2, 2.0, 3, WOOD_DARK)
-		"rock":
-			mb.blob(Vector3(0, 0.45, 0), Vector3(1.55, 1.15, 1.25), Color(0.54, 0.51, 0.48), 0.2, 11)
-	return mb.mesh(_solid)
-
-
-## Les sapins semés sur les montagnes creuses s'ajoutent à ceux de l'île, sans collision :
-## personne n'y monte.
+## Tout ce qui pousse, les rochers et les pierres (nature_view.gd), et ce qui arrête un corps au pied des arbres. Les sapins semés sur
+## les montagnes creuses s'ajoutent à ceux de l'île, sans collision : personne n'y monte.
 func _build_vegetation() -> void:
-	var root := Node3D.new()
-	root.name = "Vegetation"
-	add_child(root)
-	var groups := {} # [kind, Vector2i] -> liste d'arbres
-	for t: Dictionary in data.trees + _peak_trees:
-		var key := [t.kind, Vector2i(floori(t.pos.x / PROP_CHUNK), floori(t.pos.z / PROP_CHUNK))]
-		if not groups.has(key):
-			groups[key] = []
-		groups[key].append(t)
-	var meshes := {} # sorte -> formes, de près à loin
-	for kind: String in ["oak", "pine", "palm", "rock"]:
-		meshes[kind] = [Decor.tree(kind, false, _leaves), Decor.tree(kind, true, _leaves),
-				_plain_tree(kind) if kind != "palm" else Decor.tree(kind, true, _leaves)]
-		meshes[kind].append(meshes[kind][1])
-	# La campagne : deux formes par sorte, ombres comprises.
-	for kind: String in CountrysideView.KINDS:
-		var shapes := CountrysideView.meshes(kind, _leaves, _solid)
-		meshes[kind] = [shapes[0], shapes[0], shapes[1], shapes[0]]
-	# Bornes des trois formes ; palmiers et rochers n'en ont que deux. La quatrième ne
-	# sert qu'aux ombres, jusqu'où on les calcule : les feuilles et le tronc du modèle allégé, de
-	# même silhouette que le modèle de près et bien moins cher.
-	var fine: bool = display.tree_near > 0.0
-	var reach := [0.0, display.tree_near + PROP_CHUNK * 0.71 if fine else 0.0, display.tree_detail, 0.0]
-	var shade_reach: float = display.shadow_range + PROP_CHUNK * 0.71
+	nature = NatureView.new()
+	nature.name = "Vegetation"
+	add_child(nature)
+	var plants := NatureLooks.of_trees(data, data.trees)
+	plants.append_array(NatureLooks.of_trees(data, _peak_trees))
+	plants.append_array(NatureLooks.of_bushes(data))
+	plants.append_array(NatureLooks.of_grass(data))
+	plants.append_array(NatureLooks.of_crops(data))
+	nature.plant(plants, display)
 	var trunk_shapes := {}
-	for key: Array in groups:
-		var kind: String = key[0]
-		var cell: Vector2i = key[1]
-		var list: Array = groups[key]
-		var centre := Vector3((cell.x + 0.5) * PROP_CHUNK, 0, (cell.y + 0.5) * PROP_CHUNK)
-		for t: Dictionary in list:
-			centre.y += t.pos.y / list.size()
-		var two: bool = kind == "palm" or kind == "rock" or kind in CountrysideView.KINDS
-		for level in 4:
-			if (two and level in [1, 3]) or (not two and level == 0 and not fine):
-				continue
-			var multi := MultiMesh.new()
-			multi.transform_format = MultiMesh.TRANSFORM_3D
-			multi.use_colors = true
-			multi.mesh = meshes[kind][level]
-			multi.instance_count = list.size()
-			for k in list.size():
-				var t: Dictionary = list[k]
-				var basis := Basis(Vector3.UP, t.rot).scaled(Vector3.ONE * t.scale)
-				multi.set_instance_transform(k, Transform3D(basis, t.pos - centre))
-				multi.set_instance_color(k, _tree_tint(kind, t))
-			var node := MultiMeshInstance3D.new()
-			node.multimesh = multi
-			node.position = centre
-			node.visibility_range_begin = reach[level] if level < 3 else 0.0
-			node.visibility_range_end = shade_reach if level == 3 else reach[2 if two and level == 0 else level + 1]
-			if level == 3:
-				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-			elif level == 2 or not two:
-				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(node)
-		for t: Dictionary in list:
-			if t.get("bare", false):
-				continue
-			# Une forme par type et par taille arrondie : l'échelle est dans la forme.
-			var size := snappedf(t.scale, 0.1)
-			var id := [kind, size]
-			if not trunk_shapes.has(id):
-				var shape := CylinderShape3D.new()
-				shape.radius = IslandData.trunk_radius(kind) * size
-				shape.height = IslandData.TRUNKS[kind][1] * size
-				trunk_shapes[id] = shape
-			var shape: CylinderShape3D = trunk_shapes[id]
-			var lift := 0.35 * size if kind == "rock" else shape.height * 0.5
-			_collide(_chunk(t.pos).body, shape, Transform3D(Basis.IDENTITY, t.pos + Vector3(0, lift, 0)))
-
-
-## Teinte d'un arbre : celle de son bosquet, parfois la sienne, plus une clarté propre.
-static func _tree_tint(kind: String, t: Dictionary) -> Color:
-	var tints: Array = TREE_TINTS.get(kind, [Color.WHITE])
-	var grove := Vector2i((Vector2(t.pos.x, t.pos.z) / TREE_GROVE).floor())
-	var pick := hash(grove)
-	if fposmod(t.rot * 3.77, 1.0) < 0.3: # quelques isolés
-		pick = int(t.rot * 1000.0)
-	var tint: Color = tints[posmod(pick, tints.size())]
-	var shade := 0.86 + 0.26 * fposmod(t.rot * 7.31, 1.0)
-	return Color(tint.r * shade, tint.g * shade, tint.b * shade * 0.95)
-
-
-func _build_bushes() -> void:
-	bush_material = ShaderMaterial.new()
-	bush_material.shader = BushLeavesShader
-	Decor.dress(bush_material, Decor.BUSH)
-	var core: ShaderMaterial = bush_material.duplicate()
-	Decor.dress(core, Decor.BUSH_CORE)
-	_bush_core = core
-	var skins := {"feuilles": bush_material, "coeur": core}
-	var root := Node3D.new()
-	root.name = "Buissons"
-	add_child(root)
-	var groups := {}
-	for bush in data.bushes:
-		var key := Vector2i(floori(bush.pos.x / BUSH_CHUNK), floori(bush.pos.z / BUSH_CHUNK))
-		if not groups.has(key):
-			groups[key] = []
-		groups[key].append(bush)
-	var near := Decor.model("buisson", skins)
-	var far := Decor.model("buisson_loin", skins)
-	for key: Vector2i in groups:
-		var list: Array = groups[key]
-		var centre := Vector3((key.x + 0.5) * BUSH_CHUNK, 0, (key.y + 0.5) * BUSH_CHUNK)
-		for bush: Dictionary in list:
-			centre.y += bush.pos.y / list.size()
-		for detail: bool in [true, false]:
-			var multi := MultiMesh.new()
-			multi.transform_format = MultiMesh.TRANSFORM_3D
-			multi.use_colors = true
-			multi.mesh = near if detail else far
-			multi.instance_count = list.size()
-			for k in list.size():
-				var bush: Dictionary = list[k]
-				var basis := Basis(Vector3.UP, bush.rot).scaled(Vector3.ONE * bush.scale)
-				multi.set_instance_transform(k, Transform3D(basis, bush.pos - centre))
-				var shade := 0.85 + 0.25 * fposmod(bush.rot * 5.17, 1.0)
-				multi.set_instance_color(k, Color(shade, shade, shade * 0.9))
-			var node := MultiMeshInstance3D.new()
-			node.multimesh = multi
-			node.position = centre
-			if detail:
-				node.visibility_range_end = display.bush_detail
-			else:
-				node.visibility_range_begin = display.bush_detail
-				node.visibility_range_end = display.bush_range
-				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(node)
+	for t in data.trees:
+		if t.get("bare", false):
+			continue
+		# Une forme par type et par taille arrondie : l'échelle est dans la forme.
+		var size := snappedf(t.scale, 0.1)
+		var id := [t.kind, size]
+		if not trunk_shapes.has(id):
+			var shape := CylinderShape3D.new()
+			shape.radius = IslandData.trunk_radius(t.kind) * size
+			shape.height = IslandData.TRUNKS[t.kind][1] * size
+			trunk_shapes[id] = shape
+		var shape: CylinderShape3D = trunk_shapes[id]
+		var lift := 0.35 * size if t.kind == "rock" else shape.height * 0.5
+		_collide(_chunk(t.pos).body, shape, Transform3D(Basis.IDENTITY, t.pos + Vector3(0, lift, 0)))
 
 
 ## night : de 0 (jour) à 1 (nuit).
 func set_night(night: float) -> void:
+	NatureModel.set_night(night)
 	_ground.set_shader_parameter("lift", night * Style.NIGHT_LIFT)
 	if _lawn != null:
 		_lawn.set_shader_parameter("lift", night * Style.NIGHT_LIFT)
@@ -1535,111 +1374,15 @@ func set_wind(wind: float) -> void:
 	if absf(wind - _wind) < 0.01:
 		return
 	_wind = wind
-	for bush: ShaderMaterial in [bush_material, _bush_core]:
-		bush.set_shader_parameter("sway_amount", Surface.sway("bush", wind))
-	grass_material.set_shader_parameter("sway_amount", Surface.sway("grass", wind))
-	crop_material.set_shader_parameter("sway_amount", Surface.sway("crops", wind))
-	if _tufts != null:
-		for name: String in _leaves:
-			if not Decor.LEAVES[name].get("still", false):
-				_leaves[name].set_shader_parameter("amplitude", Surface.sway("trees", wind))
-		_tufts.set_shader_parameter("amplitude", Surface.sway("tufts", wind))
+	NatureModel.set_wind(wind)
+	if _lawn != null:
 		_lawn.set_shader_parameter("wind", wind)
 
 
 ## Feuillages qui s'ouvrent autour du joueur, chez lui seulement.
 func set_viewer(pos: Vector3) -> void:
-	bush_material.set_shader_parameter("viewer", pos)
-	_bush_core.set_shader_parameter("viewer", pos)
-	grass_material.set_shader_parameter("viewer", pos)
-	crop_material.set_shader_parameter("viewer", pos)
-	for name: String in _leaves:
-		_leaves[name].set_shader_parameter("viewer", pos)
+	NatureModel.set_viewer(pos)
 	_details.update(pos)
-
-
-# --- Hautes herbes -----------------------------------------------------------
-
-## Une touffe : brins penchés, assez hauts pour couvrir un homme accroupi.
-func _grass_mesh(blades: int, width: float) -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var draw := RandomNumberGenerator.new()
-	draw.seed = 31
-	var foot := Color(0.34, 0.47, 0.17)
-	var tip := Color(0.74, 0.73, 0.34)
-	for k in blades:
-		var at := Vector2.from_angle(k * 2.4) * IslandData.GRASS_RADIUS * sqrt((k + 0.5) / blades)
-		var base := Vector3(at.x, -0.15, at.y)
-		var side := Vector3(width, 0, 0).rotated(Vector3.UP, draw.randf() * TAU)
-		var top := base + Vector3(draw.randf_range(-0.3, 0.3), draw.randf_range(1.0, 1.45),
-				draw.randf_range(-0.3, 0.3))
-		var shade := draw.randf_range(0.85, 1.1)
-		mb.shaded_tri(base - side, base + side, top, foot * shade, foot * shade, tip * shade)
-	for i in mb.normals.size():
-		mb.normals[i] = Vector3.UP
-	return mb.mesh(grass_material)
-
-
-func _build_grass() -> void:
-	grass_material = _plant_material()
-	_plant(data.grass, [_grass_mesh(GRASS_BLADES[0], 0.05), _grass_mesh(GRASS_BLADES[1], 0.12)],
-			display.grass_range)
-
-
-## Les champs restent dessinés jusqu'à l'horizon.
-func _build_crops() -> void:
-	crop_material = _plant_material()
-	for kind: String in CropPlan.CROPS:
-		_plant(data.crops.filter(func(patch: Dictionary) -> bool: return patch.kind == kind),
-				[CropMesh.near(kind, crop_material), CropMesh.far(kind, crop_material)], 0.0)
-
-
-static func _plant_material() -> ShaderMaterial:
-	var material := ShaderMaterial.new()
-	material.shader = BushShader
-	material.set_shader_parameter("keep_normal", true)
-	return material
-
-
-## Touffes d'une même sorte, par morceaux : meshes, de près puis de loin ; reach : portée du
-## dessin (0 : sans limite).
-func _plant(patches: Array, meshes: Array, reach: float) -> void:
-	var groups := {}
-	for patch: Dictionary in patches:
-		var key := Vector2i(floori(patch.pos.x / BUSH_CHUNK), floori(patch.pos.z / BUSH_CHUNK))
-		if not groups.has(key):
-			groups[key] = []
-		groups[key].append(patch)
-	for key: Vector2i in groups:
-		var list: Array = groups[key]
-		var centre := Vector3((key.x + 0.5) * BUSH_CHUNK, 0, (key.y + 0.5) * BUSH_CHUNK)
-		for patch: Dictionary in list:
-			centre.y += patch.pos.y / list.size()
-		for level in 2:
-			var multi := MultiMesh.new()
-			multi.transform_format = MultiMesh.TRANSFORM_3D
-			multi.mesh = meshes[level]
-			multi.instance_count = list.size()
-			for k in list.size():
-				var patch: Dictionary = list[k]
-				var basis := Basis(Vector3.UP, patch.rot).scaled(Vector3.ONE * patch.scale)
-				var lean := _lean(patch.pos, IslandData.GRASS_RADIUS * patch.scale)
-				multi.set_instance_transform(k, Transform3D(lean * basis, patch.pos - centre))
-			var node := MultiMeshInstance3D.new()
-			node.multimesh = multi
-			node.position = centre
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.visibility_range_begin = 0.0 if level == 0 else display.grass_detail
-			node.visibility_range_end = display.grass_detail if level == 0 else reach
-			add_child(node)
-
-
-## Couche une touffe le long du sol sans pencher ses brins : chacun garde sa hauteur, et aucun
-## ne reste en l'air du côté qui descend.
-func _lean(at: Vector3, reach: float) -> Basis:
-	var dx := (data.height_at(at.x + reach, at.z) - data.height_at(at.x - reach, at.z)) / (2.0 * reach)
-	var dz := (data.height_at(at.x, at.z + reach) - data.height_at(at.x, at.z - reach)) / (2.0 * reach)
-	return Basis(Vector3(1.0, dx, 0.0), Vector3.UP, Vector3(0.0, dz, 1.0))
 
 
 # --- Carte ------------------------------------------------------------------
