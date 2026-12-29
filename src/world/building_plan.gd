@@ -14,6 +14,10 @@ const DOOR_IN := 1.0         ## point d'arrivée, derrière la porte
 const PORCH := 3.6           ## devant la porte, espace gardé libre par le générateur
 const ITEM_GAP := 2.3        ## du butin à la face extérieure des murs : hors de portée du dehors
 const SPOT_CLEAR := 0.4       ## du butin aux meubles : un corps y tient
+const SPOT_GAP := 0.5         ## entre deux points de butin écartés d'un meuble
+const ISLANDS: Array[String] = ["table", "bench"] ## au milieu d'une pièce, on en fait le tour
+const ISLAND_JOIN := 0.3      ## une table et ses bancs, à cet écart au plus, ne font qu'un
+const AROUND := 0.66          ## du passage à ce qu'il contourne : un corps et la marge des coins (homes.gd)
 const WINDOW_W := 1.0
 const UPPER_SILL := 0.9       ## bas des fenêtres de l'étage, au-dessus de son plancher
 const TENT_STEPS: Array[float] = [0.0, 0.9, 1.35, 1.8] ## hauteurs des marches d'une tente
@@ -49,8 +53,8 @@ static func around(plan: Dictionary, item: Dictionary) -> Array[AABB]:
 ## ({rect: Rect2 (x, z), floors, axis, eave}), walls: Array[AABB], faces: Array[Dictionary],
 ## corners: Array[Dictionary], windows, roof (roof_plan.gd), gables, furniture (rez-de-chaussée),
 ## above (meubles de l'étage) : Array[Dictionary] ({kind, box, front}), spots: PackedVector2Array,
-## nodes: PackedVector2Array (passages entre les ailes, le premier derrière la porte) ; avec un
-## âtre seulement : hearth: Vector3, hearth_side}
+## nodes: PackedVector2Array (passages : derrière la porte, au milieu, entre les ailes, puis autour
+## de chaque table) ; avec un âtre seulement : hearth: Vector3, hearth_side}
 static func make(b: Dictionary) -> Dictionary:
 	var style: Dictionary = HomeCatalog.HOMES[b.kind]
 	if style.has("blocks"):
@@ -307,32 +311,117 @@ static func _places(out: Dictionary, t: float) -> void:
 			c + Vector2(lx * 0.5, lz)])
 	if main.size.x * 0.5 < ITEM_GAP: # étroite et profonde : en file, au milieu
 		spots = PackedVector2Array([c + Vector2(0, -lz), c + Vector2(0, -lz / 3.0), c + Vector2(0, lz / 3.0), c + Vector2(0, lz)])
-	var middle := c
+	var line := c.y # d'une aile à l'autre
 	if wings[0].floors >= 2: # l'escalier longe le fond
-		middle.y = maxf(c.y, main.position.y + t + 2.1)
+		line = maxf(c.y, main.position.y + t + 2.1)
+	var islands := _islands(out.furniture)
+	var middle := _beside(out, islands, Vector2(c.x, line))
 	var nodes := PackedVector2Array([Vector2(out.door_x, float(out.door_z) - t - DOOR_IN), middle])
 	for k in range(1, wings.size()):
 		var r: Rect2 = wings[k].rect
 		var at := r.get_center()
-		nodes.append(Vector2(at.x, middle.y))
-		nodes.append(at)
-		var behind := r.end.y <= main.position.y + 0.01 # derrière le corps principal : rien à craindre de la façade
-		spots.append(at if behind else Vector2(at.x, minf(at.y, r.end.y - ITEM_GAP)))
-	# Une maison plus étroite que sa sorte (la taverne d'un manoir) : le butin recule des meubles.
+		nodes.append(_beside(out, islands, Vector2(at.x, line)))
+		nodes.append(_beside(out, islands, at))
+		var behind := r.end.y <= main.position.y + 0.01 # derrière le corps principal : la façade est loin
+		spots.append(Vector2(at.x, maxf(at.y, r.position.y + ITEM_GAP) if behind else minf(at.y, r.end.y - ITEM_GAP)))
+	for island in islands: # un passage à chaque coin : on en fait le tour
+		for p in _corners(island.grow(AROUND)):
+			if _is_open(out, p):
+				nodes.append(p)
 	for k in spots.size():
-		var from := spots[k]
-		for step in range(1, 11):
-			if not _in_furniture(out.furniture, spots[k]):
-				break
-			spots[k] = from.lerp(middle, step / 10.0)
+		if _in_furniture(out.furniture, spots[k]):
+			spots[k] = _spot_beside(out, islands, spots, k, middle)
 	out.spots = spots
 	out.nodes = nodes
 
 
+## Les meubles du milieu des pièces, vus d'en haut : un rectangle par table avec ses bancs.
+static func _islands(furniture: Array[Dictionary]) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for item: Dictionary in furniture:
+		if not item.kind in ISLANDS:
+			continue
+		var area := _base(item.box)
+		for k in range(out.size() - 1, -1, -1):
+			if out[k].grow(ISLAND_JOIN).intersects(area):
+				area = area.merge(out[k])
+				out.remove_at(k)
+		out.append(area)
+	return out
+
+
+static func _base(box: AABB) -> Rect2:
+	return Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+
+
+static func _corners(r: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+
+
+## Les points du bord de ce rectangle, droit devant p de chaque côté.
+static func _sides(r: Rect2, p: Vector2) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(r.position.x, p.y), Vector2(r.end.x, p.y), Vector2(p.x, r.position.y),
+			Vector2(p.x, r.end.y)])
+
+
+## Un corps tient-il là, à SPOT_CLEAR des murs et des meubles ?
+static func _is_open(out: Dictionary, p: Vector2) -> bool:
+	if not _inside(out.wings, p, 1) or _in_furniture(out.furniture, p):
+		return false
+	for wall: AABB in out.walls:
+		if wall.position.y < SILL and _base(wall).grow(SPOT_CLEAR).has_point(p):
+			return false
+	return true
+
+
+## Ce passage ou, si une table l'occupe, le côté de la table le plus loin du dehors.
+static func _beside(out: Dictionary, islands: Array[Rect2], p: Vector2) -> Vector2:
+	if not _in_furniture(out.furniture, p):
+		return p
+	var best := p
+	var deepest := 0.0
+	for island in islands:
+		if island.grow(SPOT_CLEAR).has_point(p):
+			for side in _sides(island.grow(AROUND), island.get_center()):
+				if depth(out, side) > deepest and _is_open(out, side):
+					deepest = depth(out, side)
+					best = side
+	return best
+
+
+## Un point de butin pris dans un meuble passe à côté, au plus près ; à défaut, autour du passage
+## du milieu. Toujours hors de portée du dehors et à l'écart des autres.
+static func _spot_beside(out: Dictionary, islands: Array[Rect2], spots: PackedVector2Array, index: int,
+		middle: Vector2) -> Vector2:
+	var from := spots[index]
+	var tries: Array[Vector2] = []
+	for area: Rect2 in islands + out.furniture.map(func(item: Dictionary) -> Rect2: return _base(item.box)):
+		var ring := area.grow(SPOT_CLEAR + 0.01)
+		if ring.has_point(from):
+			tries.append_array(_sides(ring, from))
+			tries.append_array(_corners(ring))
+	tries.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+			return a.distance_squared_to(from) < b.distance_squared_to(from))
+	for k in 16:
+		tries.append(middle + Vector2.from_angle(k * TAU / 8.0) * SPOT_GAP * (1.0 + k / 8))
+	var best := middle
+	var widest := 0.0
+	for p in tries:
+		if widest >= SPOT_GAP:
+			break
+		var gap := SPOT_GAP
+		for o in spots.size():
+			if o != index:
+				gap = minf(gap, spots[o].distance_to(p))
+		if gap > widest and _is_open(out, p) and depth(out, p) >= ITEM_GAP - 0.1:
+			widest = gap
+			best = p
+	return best
+
+
 static func _in_furniture(furniture: Array[Dictionary], p: Vector2) -> bool:
 	for item: Dictionary in furniture:
-		var box: AABB = item.box
-		if Rect2(box.position.x, box.position.z, box.size.x, box.size.z).grow(SPOT_CLEAR).has_point(p):
+		if _base(item.box).grow(SPOT_CLEAR).has_point(p):
 			return true
 	return false
 
@@ -430,9 +519,8 @@ static func _pierced(from: float, to: float, height: float, holes: Array[Diction
 	return out
 
 
-## Meubles le long des murs seulement : le milieu de la pièce reste libre pour se
-## battre, et pour que les bots y marchent en ligne droite. « front » : côté tourné vers la
-## pièce (le petit côté), par où s'ouvre un coffre.
+## Les meubles longent les murs, sauf les tables (ISLANDS), au milieu de la pièce : on en fait le
+## tour. « front » : côté tourné vers la pièce (le petit côté), par où s'ouvre un coffre.
 static func _furnish(items: Array, wings: Array[Dictionary], t: float, floor_y: float) -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	for item: Array in items:

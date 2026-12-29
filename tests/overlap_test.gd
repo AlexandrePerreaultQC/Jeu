@@ -1,6 +1,6 @@
 extends SceneTree
 ## Rien n'est posé à travers autre chose : meubles (les deux niveaux), escalier, coffres,
-## points de butin, habitués, décor des bourgs.
+## points de butin, habitués, décor des bourgs. Les tables sont au milieu des pièces.
 ## godot --headless --path . -s tests/overlap_test.gd
 
 const IslandData := preload("res://src/world/island_data.gd")
@@ -8,6 +8,7 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
+const Rules := preload("res://src/game/rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const SEEDS: Array[int] = [1, 7, 531010, 345674]
@@ -16,6 +17,10 @@ const SEATS := ["bench", "stage"] ## un habitué peut s'y tenir
 ## Se joignent comme les pans d'un rempart (les murs d'un village côtier : talus, côtes, mâchoire).
 const MASONRY := ["gate_post", "gate_wing", "coast_bone", "coast_wood"]
 const LOOT_CLEAR := 0.2           ## m : un objet à terre reste hors des meubles
+const LOOT_APART := 0.3           ## m : deux objets d'une même pièce ne tombent pas au même endroit
+const TABLE_WALL := 0.95          ## m : une table reste loin des murs, vers le milieu de la pièce
+const TABLE_AISLE := 0.45         ## m : de quoi en faire le tour, avec ses bancs
+const BODY := 0.35                ## m : rayon d'un combattant
 
 var _errors := ErrorCounter.new()
 var _checks := 0
@@ -79,6 +84,8 @@ func _test_home(b: Dictionary) -> void:
 			_check(not _crosses(a.box, AABB(spot - Vector3(LOOT_CLEAR, -0.02, LOOT_CLEAR),
 					Vector3(LOOT_CLEAR * 2.0, 0.3, LOOT_CLEAR * 2.0))),
 					"%s : butin %s dans %s" % [b.kind, spot, a.kind])
+	if HomeCatalog.HOMES[b.kind].has("furniture") and not plan.get("open", false):
+		_test_tables(b, plan, deck)
 	var crew: Array = plan.get("crew", [])
 	for i in crew.size():
 		var at := Vector3(crew[i].at.x, BuildingPlan.FLOOR + float(crew[i].lift) + 0.05, crew[i].at.y)
@@ -87,6 +94,38 @@ func _test_home(b: Dictionary) -> void:
 			_check(a.kind in SEATS or not _crosses(a.box, body), "%s : un %s dans %s" % [b.kind, crew[i].kind, a.kind])
 		for j in range(i + 1, crew.size()):
 			_check((crew[i].at as Vector2).distance_to(crew[j].at) > 0.5, "%s : deux habitués l'un sur l'autre" % b.kind)
+
+
+## Aucune table contre un mur (règle d'Alexandre, 29 déc. 2026) : on en fait le tour, bancs compris, et le butin
+## qu'elle écarte du milieu ne se ramasse pas à travers un mur.
+func _test_tables(b: Dictionary, plan: Dictionary, deck: Dictionary) -> void:
+	var tables: Array = plan.furniture.filter(func(item: Dictionary) -> bool: return item.kind == "table")
+	if tables.is_empty():
+		return
+	for table: Dictionary in tables:
+		for wall: AABB in plan.walls:
+			_check(not _crosses((table.box as AABB).grow(TABLE_WALL), wall), "%s %s : table contre un mur" % [b.kind, b.size])
+	var around: Array[AABB] = plan.walls.duplicate()
+	for ramp: Dictionary in deck.get("ramps", []):
+		if not ramp.has("outside"):
+			around.append_array(DeckPlan.steps(ramp))
+	var islands := BuildingPlan._islands(plan.furniture)
+	_check(islands.size() == tables.size(), "%s %s : %d table(s) pour %d groupe(s)" % [b.kind, b.size, tables.size(), islands.size()])
+	for item: Dictionary in plan.furniture:
+		if not item.kind in BuildingPlan.ISLANDS:
+			around.append(item.box)
+	for island in islands:
+		var ring := island.grow(TABLE_AISLE + BODY)
+		var aisle := AABB(Vector3(ring.position.x, 0.3, ring.position.y), Vector3(ring.size.x, 1.2, ring.size.y))
+		for box in around:
+			_check(not _crosses(aisle, box), "%s %s : on ne fait pas le tour d'une table" % [b.kind, b.size])
+		for other in islands:
+			_check(other == island or not other.intersects(ring), "%s %s : deux tables trop proches" % [b.kind, b.size])
+	for i in plan.spots.size():
+		_check(BuildingPlan.depth(plan, plan.spots[i]) > Rules.PICKUP_RANGE - BODY,
+				"%s %s : butin %s à portée du dehors" % [b.kind, b.size, plan.spots[i]])
+		for j in i:
+			_check(plan.spots[i].distance_to(plan.spots[j]) >= LOOT_APART, "%s %s : deux butins au même endroit" % [b.kind, b.size])
 
 
 ## Les emprises du décor plein des bourgs ne se recoupent ni entre elles ni avec les maisons.

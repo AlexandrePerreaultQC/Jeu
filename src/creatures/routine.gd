@@ -172,7 +172,7 @@ func _open(sim: RefCounted, reach: PackedInt32Array, pick: Callable) -> Vector2:
 	return Vector2.INF
 
 
-## Une place libre dans cette maison, près de son milieu ou d'un passage.
+## Une place libre dans cette maison, en vue d'un de ses passages.
 func _inside(sim: RefCounted, c: Creature, home: Dictionary, salt: String) -> Vector2:
 	var half: Vector2 = home.half
 	for k in 24:
@@ -181,7 +181,7 @@ func _inside(sim: RefCounted, c: Creature, home: Dictionary, salt: String) -> Ve
 		var at: Vector3 = home.xf * local
 		var p := Vector2(at.x, at.z)
 		if sim.ground.is_free(p.x, p.y) and not sim.ground.homes.at(p.x, p.y).is_empty() \
-				and sim.ground.homes.wide_clear(home, home.middle, p):
+				and Array(home.nodes).any(func(node: Vector2) -> bool: return sim.ground.homes.wide_clear(home, node, p)):
 			return p
 	return home.middle
 

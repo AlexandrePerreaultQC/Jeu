@@ -15,12 +15,13 @@ extends RefCounted
 ## (à la place de front, back, right, left).
 ## door_at, front, back, right, left : positions sur le mur, en part de sa demi-longueur
 ## furniture : [sorte, mur d'appui (x, z : -1, 0 ou 1), décalage depuis ce mur, taille, aile (0)]
+## Une table n'est jamais contre un mur : avec ses bancs, elle se place depuis le milieu de la pièce
+## (Vector2(0, 0)) et l'on en fait le tour (BuildingPlan.ISLANDS, tests/overlap_test.gd).
 ## above : les meubles de l'étage, au même format
 ## blocks : lieu à ciel ouvert (ruine, épave, camp), sans toit : ses murs sont ces boîtes
 ## (format : BuildingPlan._expand), ses meubles se posent au coin (x, z) donné, et « spots »
 ## sont ses points de butin. outline : contour réel du lieu (sol et « dedans »), sinon tout le rectangle.
-## Il faut un passage devant (+z) et un milieu libre : les bots
-## entrent par là. floor_color : couleur du sol.
+## Il faut un passage devant (+z) : les bots entrent par là. floor_color : couleur du sol.
 ## floor : sol sous les pas (clé de SoundCatalog.STEP_SURFACES)
 ## hearth_side : mur du feu (1 : fond, 3 : gauche), absent sans âtre ; roof : pente du toit ; knee : toit bombé
 ## (roof_plan.gd, _strips)
@@ -97,7 +98,9 @@ const BASE := {
 		"trim": Color(0.24, 0.19, 0.14), "map_color": Color(0.38, 0.30, 0.22),
 		"furniture": [
 			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(2.0, 0.5, 0.9)],
-			["table", Vector2(1, -1), Vector2(-0.75, 0.35), Vector3(0.75, 0.75, 1.1)],
+			["bench", Vector2(0, 0), Vector2(0.74, -1.38), Vector3(0.66, 0.45, 0.33)],
+			["table", Vector2(0, 0), Vector2(0.7, -0.95), Vector3(0.75, 0.75, 1.1)],
+			["bench", Vector2(0, 0), Vector2(0.74, 0.25), Vector3(0.66, 0.45, 0.33)],
 			["chest", Vector2(-1, 1), Vector2(0, -0.6), Vector3(0.85, 0.55, 0.6)],
 		],
 	},
@@ -112,7 +115,7 @@ const BASE := {
 		"roof_colors": [Color(0.34, 0.24, 0.17), Color(0.42, 0.29, 0.19)],
 		"trim": WOOD_DARK, "map_color": Color(0.80, 0.58, 0.28),
 		"furniture": [
-			["table", Vector2(1, -1), Vector2(-1.1, 0.3), Vector3(1.1, 0.85, 2.4)],
+			["table", Vector2(0, 0), Vector2(1.2, -1.65), Vector3(1.1, 0.85, 2.4)], # l'établi : l'allée de la porte reste libre
 			["shelf", Vector2(-1, -1), Vector2(0.3, 0), Vector3(1.8, 1.9, 0.45)],
 			["chest", Vector2(-1, 1), Vector2(0, -0.75), Vector3(1.1, 0.6, 0.7)],
 			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7)],
@@ -132,7 +135,9 @@ const BASE := {
 		"furniture": [
 			["hearth", Vector2(1, -1), Vector2(-2.3, 0), Vector3(1.5, 1.3, 0.8)],
 			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(1.1, 0.55, 2.1)],
-			["table", Vector2(1, 0), Vector2(-1.0, -0.5), Vector3(1.0, 0.8, 1.8)],
+			["bench", Vector2(0, 0), Vector2(-0.55, -1.12), Vector3(1.7, 0.45, 0.35)],
+			["table", Vector2(0, 0), Vector2(-0.6, -0.65), Vector3(1.8, 0.8, 1.0)],
+			["bench", Vector2(0, 0), Vector2(-0.55, 0.47), Vector3(1.7, 0.45, 0.35)],
 			["chest", Vector2(-1, 1), Vector2(0, -0.7), Vector3(1.1, 0.6, 0.7)],
 			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7)],
 		],
@@ -158,7 +163,9 @@ const BASE := {
 		"trim": STONE_DARK, "map_color": Color(0.26, 0.31, 0.41),
 		"furniture": [
 			["hearth", Vector2(-1, 0), Vector2(0, -1.0), Vector3(0.9, 1.6, 2.0)],
-			["table", Vector2(1, 0), Vector2(-1.2, -1.6), Vector3(1.2, 0.8, 3.2)],
+			["bench", Vector2(0, 0), Vector2(-1.25, -1.15), Vector3(3.1, 0.45, 0.38)],
+			["table", Vector2(0, 0), Vector2(-1.3, -0.65), Vector3(3.2, 0.8, 1.2)],
+			["bench", Vector2(0, 0), Vector2(-1.25, 0.67), Vector3(3.1, 0.45, 0.38)],
 			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(1.3, 0.6, 2.2)],
 			["shelf", Vector2(1, -1), Vector2(-1.9, 0), Vector3(1.8, 2.1, 0.45)],
 			["chest", Vector2(-1, 1), Vector2(0, -0.8), Vector3(1.2, 0.65, 0.8)],
@@ -327,7 +334,7 @@ const VARIANTS := {
 		"stage": [Vector2(0, -1), Vector2(-1.7, 0.0), Vector3(3.4, 0.25, 1.4)],
 		"crew": [
 			["musician", Vector2(0, -1), Vector2(0.0, 0.75)],
-			["patron", Vector2(0, -1), Vector2(-2.3, 3.0)],
+			["patron", Vector2(0, -1), Vector2(-1.9, 3.0)],
 			["patron", Vector2(0, -1), Vector2(1.8, 3.4)],
 		],
 		"furniture": [
@@ -338,16 +345,16 @@ const VARIANTS := {
 			["barrel", Vector2(1, 0), Vector2(-0.75, -1.25), Vector3(0.75, 0.95, 0.75)],
 			["chest", Vector2(1, -1), Vector2(-1.2, 0), Vector3(1.1, 0.6, 0.7)],
 			["barrel", Vector2(-1, -1), Vector2(0, 0), Vector3(0.75, 0.95, 0.75)],
-			# Trois tables et leurs bancs, le milieu et l'entrée restent libres.
-			["bench", Vector2(-1, -1), Vector2(1.2, 0.5), Vector3(1.4, 0.45, 0.35)],
-			["table", Vector2(-1, -1), Vector2(1.2, 1.0), Vector3(1.4, 0.75, 0.9)],
-			["bench", Vector2(-1, -1), Vector2(1.2, 2.05), Vector3(1.4, 0.45, 0.35)],
-			["bench", Vector2(-1, 1), Vector2(1.4, -2.05), Vector3(1.4, 0.45, 0.35)],
-			["table", Vector2(-1, 1), Vector2(1.4, -1.6), Vector3(1.4, 0.75, 0.9)],
-			["bench", Vector2(-1, 1), Vector2(1.4, -0.55), Vector3(1.4, 0.45, 0.35)],
-			["bench", Vector2(1, 1), Vector2(-3.5, -2.05), Vector3(1.4, 0.45, 0.35)],
-			["table", Vector2(1, 1), Vector2(-3.5, -1.6), Vector3(1.4, 0.75, 0.9)],
-			["bench", Vector2(1, 1), Vector2(-3.5, -0.55), Vector3(1.4, 0.45, 0.35)],
+			# Trois tables et leurs bancs autour de la salle ; le milieu, devant l'estrade, reste libre.
+			["bench", Vector2(0, 0), Vector2(-3.8, -3.27), Vector3(1.4, 0.45, 0.35)],
+			["table", Vector2(0, 0), Vector2(-3.8, -2.8), Vector3(1.4, 0.75, 0.9)],
+			["bench", Vector2(0, 0), Vector2(-3.8, -1.78), Vector3(1.4, 0.45, 0.35)],
+			["bench", Vector2(0, 0), Vector2(-3.8, 1.18), Vector3(1.4, 0.45, 0.35)],
+			["table", Vector2(0, 0), Vector2(-3.8, 1.65), Vector3(1.4, 0.75, 0.9)],
+			["bench", Vector2(0, 0), Vector2(-3.8, 2.67), Vector3(1.4, 0.45, 0.35)],
+			["bench", Vector2(0, 0), Vector2(1.85, 1.18), Vector3(1.4, 0.45, 0.35)],
+			["table", Vector2(0, 0), Vector2(1.85, 1.65), Vector3(1.4, 0.75, 0.9)],
+			["bench", Vector2(0, 0), Vector2(1.85, 2.67), Vector3(1.4, 0.45, 0.35)],
 		],
 	},
 	# Hameaux : la chaumière longue et la chaumière en L.
@@ -358,7 +365,9 @@ const VARIANTS := {
 		"furniture": [
 			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(2.1, 0.55, 1.0)],
 			["hearth", Vector2(0, -1), Vector2(-0.55, 0), Vector3(1.1, 1.1, 0.7)],
-			["table", Vector2(1, 0), Vector2(-0.8, -0.8), Vector3(0.8, 0.75, 1.4)],
+			["bench", Vector2(0, 0), Vector2(0.55, -0.8), Vector3(1.3, 0.45, 0.33)],
+			["table", Vector2(0, 0), Vector2(0.5, -0.35), Vector3(1.4, 0.75, 0.8)],
+			["bench", Vector2(0, 0), Vector2(0.55, 0.57), Vector3(1.3, 0.45, 0.33)],
 			["shelf", Vector2(1, -1), Vector2(-1.7, 0), Vector3(1.5, 1.7, 0.4)],
 			["chest", Vector2(1, 1), Vector2(-0.85, -0.65), Vector3(0.85, 0.55, 0.65)],
 			["barrel", Vector2(-1, 1), Vector2(0, -0.75), Vector3(0.7, 0.9, 0.7)],
@@ -384,7 +393,9 @@ const VARIANTS := {
 		"furniture": [
 			["hearth", Vector2(0, -1), Vector2(-0.75, 0), Vector3(1.5, 1.3, 0.8)],
 			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(1.1, 0.55, 2.1)],
-			["table", Vector2(1, -1), Vector2(-2.9, 0.5), Vector3(1.8, 0.8, 1.0)],
+			["bench", Vector2(0, 0), Vector2(-0.3, -0.97), Vector3(1.7, 0.45, 0.35)],
+			["table", Vector2(0, 0), Vector2(-0.35, -0.5), Vector3(1.8, 0.8, 1.0)],
+			["bench", Vector2(0, 0), Vector2(-0.3, 0.62), Vector3(1.7, 0.45, 0.35)],
 			["shelf", Vector2(1, -1), Vector2(-1.9, 0), Vector3(1.8, 1.9, 0.45)],
 			["bed", Vector2(-1, 1), Vector2(0, -2.1), Vector3(1.1, 0.55, 2.1)],
 			["chest", Vector2(1, 1), Vector2(-1.1, -0.7), Vector3(1.1, 0.6, 0.7)],
@@ -398,7 +409,9 @@ const VARIANTS := {
 		"furniture": [
 			["hearth", Vector2(1, -1), Vector2(-2.6, 0), Vector3(1.5, 1.3, 0.8)],
 			["barrel", Vector2(-1, -1), Vector2(0, 0), Vector3(0.7, 0.9, 0.7)],
-			["table", Vector2(1, 0), Vector2(-1.0, -1.2), Vector3(1.0, 0.8, 1.8)],
+			["bench", Vector2(0, 0), Vector2(-0.85, -0.97), Vector3(1.7, 0.45, 0.35)],
+			["table", Vector2(0, 0), Vector2(-0.9, -0.5), Vector3(1.8, 0.8, 1.0)],
+			["bench", Vector2(0, 0), Vector2(-0.85, 0.62), Vector3(1.7, 0.45, 0.35)],
 			["chest", Vector2(1, 1), Vector2(-1.1, -0.7), Vector3(1.1, 0.6, 0.7)],
 			["bed", Vector2(-1, 1), Vector2(0, -2.1), Vector3(1.1, 0.55, 2.1), 1],
 			["shelf", Vector2(1, 1), Vector2(-0.45, -1.8), Vector3(0.45, 1.9, 1.8), 1],
@@ -411,7 +424,9 @@ const VARIANTS := {
 		"front": [-0.6, 0.6], "back": [0.0], "right": [0.3], "left": [-0.4],
 		"furniture": [
 			["hearth", Vector2(-1, 0), Vector2(0, -0.3), Vector3(0.8, 1.3, 1.5)],
-			["table", Vector2(1, 0), Vector2(-1.0, -0.2), Vector3(1.0, 0.8, 1.7)],
+			["bench", Vector2(0, 0), Vector2(-0.65, -0.67), Vector3(1.6, 0.45, 0.35)],
+			["table", Vector2(0, 0), Vector2(-0.7, -0.2), Vector3(1.7, 0.8, 1.0)],
+			["bench", Vector2(0, 0), Vector2(-0.65, 0.92), Vector3(1.6, 0.45, 0.35)],
 			["chest", Vector2(-1, 1), Vector2(0, -0.7), Vector3(1.1, 0.6, 0.7)],
 			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7)],
 		],
@@ -429,7 +444,9 @@ const VARIANTS := {
 		"upstairs": 3.0, "stair": "timber", "hearth_side": 2, "door_at": 0.0, "window_gap": 3.2,
 		"furniture": [
 			["hearth", Vector2(1, -1), Vector2(-0.8, 1.7), Vector3(0.8, 1.3, 1.5)],
-			["table", Vector2(-1, 0), Vector2(0, -0.3), Vector3(0.9, 0.8, 1.4)],
+			["bench", Vector2(0, 0), Vector2(-0.55, -0.37), Vector3(1.5, 0.45, 0.35)],
+			["table", Vector2(0, 0), Vector2(-0.6, 0.1), Vector3(1.6, 0.8, 0.9)],
+			["bench", Vector2(0, 0), Vector2(-0.55, 1.12), Vector3(1.5, 0.45, 0.35)],
 			["chest", Vector2(1, 1), Vector2(-1.1, -0.7), Vector3(1.1, 0.6, 0.7)],
 			["bed", Vector2(-1, 1), Vector2(0, -2.1), Vector3(1.1, 0.55, 2.1), 1],
 			["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7), 1],
@@ -450,7 +467,9 @@ const VARIANTS := {
 		"hearth_side": 2, "door_at": 0.0, "window_gap": 3.4, "banners": true,
 		"furniture": [
 			["hearth", Vector2(1, 0), Vector2(-0.9, -0.5), Vector3(0.9, 1.6, 1.8)],
-			["table", Vector2(-1, 0), Vector2(0, -0.8), Vector3(1.2, 0.8, 2.0)],
+			["bench", Vector2(0, 0), Vector2(-1.05, -0.5), Vector3(2.5, 0.45, 0.38)],
+			["table", Vector2(0, 0), Vector2(-1.1, 0.0), Vector3(2.6, 0.8, 1.1)],
+			["bench", Vector2(0, 0), Vector2(-1.05, 1.22), Vector3(2.5, 0.45, 0.38)],
 			["shelf", Vector2(1, -1), Vector2(-1.9, 0), Vector3(1.8, 2.1, 0.45)],
 			["chest", Vector2(1, 1), Vector2(-1.2, -0.8), Vector3(1.2, 0.65, 0.8)],
 			["bed", Vector2(-1, 1), Vector2(0, -2.2), Vector3(1.3, 0.6, 2.2), 1],
@@ -474,11 +493,15 @@ const VARIANTS := {
 		"map_color": Color(0.48, 0.30, 0.52),
 		"furniture": [
 			["hearth", Vector2(-1, 0), Vector2(0, -1.0), Vector3(0.9, 1.6, 2.0)],
-			["table", Vector2(1, 0), Vector2(-1.2, -0.2), Vector3(1.2, 0.8, 2.4)],
+			["bench", Vector2(0, 0), Vector2(-1.55, -0.55), Vector3(3.1, 0.45, 0.38)],
+			["table", Vector2(0, 0), Vector2(-1.6, -0.05), Vector3(3.2, 0.8, 1.2)],
+			["bench", Vector2(0, 0), Vector2(-1.55, 1.27), Vector3(3.1, 0.45, 0.38)],
 			["shelf", Vector2(1, -1), Vector2(-1.9, 0), Vector3(1.8, 2.1, 0.45)],
 			["chest", Vector2(1, -1), Vector2(-0.8, 1.0), Vector3(0.8, 0.65, 1.2)],
 			["bed", Vector2(-1, 1), Vector2(0, -2.2), Vector3(1.3, 0.6, 2.2), 1],
-			["table", Vector2(1, 1), Vector2(-1.2, -2.9), Vector3(1.2, 0.8, 1.8), 2],
+			["bench", Vector2(0, 0), Vector2(-0.98, -0.85), Vector3(0.33, 0.45, 1.7), 2],
+			["table", Vector2(0, 0), Vector2(-0.55, -0.9), Vector3(1.1, 0.8, 1.8), 2],
+			["bench", Vector2(0, 0), Vector2(0.65, -0.85), Vector3(0.33, 0.45, 1.7), 2],
 			["barrel", Vector2(1, 1), Vector2(-0.8, -0.8), Vector3(0.75, 0.95, 0.75), 2],
 		],
 		"above": [
@@ -503,7 +526,9 @@ const VARIANTS := {
 			"roof_colors": [Color(0.62, 0.28, 0.18), Color(0.54, 0.29, 0.20)]},
 	"farm_barn": {"base": "house_long", "facade": "boards", "cover": "shingle",
 			"furniture": [
-				["table", Vector2(1, -1), Vector2(-2.9, 0.5), Vector3(1.8, 0.8, 1.0)],
+				["bench", Vector2(0, 0), Vector2(1.9, -1.17), Vector3(1.7, 0.45, 0.35)],
+				["table", Vector2(0, 0), Vector2(1.85, -0.7), Vector3(1.8, 0.8, 1.0)],
+				["bench", Vector2(0, 0), Vector2(1.9, 0.42), Vector3(1.7, 0.45, 0.35)],
 				["shelf", Vector2(1, -1), Vector2(-1.9, 0), Vector3(1.8, 1.9, 0.45)],
 				["barrel", Vector2(-1, -1), Vector2(0.2, 0.2), Vector3(0.7, 0.9, 0.7)],
 				["barrel", Vector2(1, 1), Vector2(-0.75, -0.75), Vector3(0.7, 0.9, 0.7)],

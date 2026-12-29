@@ -112,7 +112,7 @@ func _test_walls() -> void:
 		for k in 8:
 			var way := Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 8.0 + home.id)
 			for dt: float in [Rules.TICK, Rules.TICK * Rules.SLEEP_TICKS]:
-				bot.pos = home.xf * Vector3(0, 0, 0)
+				bot.pos = Vector3(home.middle.x, home.floor_y, home.middle.y) # une table occupe souvent le centre exact
 				bot.intent.move_dir = way
 				bot.intent.run = true
 				for n in ceili(3.0 / dt):
@@ -168,12 +168,13 @@ func _test_paths() -> void:
 	_check(failed * 50 <= legs, "%d trajets manqués sur %d" % [failed, legs])
 
 
-## Suit un chemin comme un bot éveillé, murs compris.
+## Suit un chemin comme un bot éveillé (BotBrain), murs compris : dans une maison, chaque point est atteint de près.
 func _follow(pos: Vector2, path: PackedVector2Array, steps := 3000, near := 0.8) -> Vector2:
 	var pace := Rules.RUN_SPEED * Rules.TICK
 	var at := 0
 	for n in steps:
-		while at < path.size() and pos.distance_to(path[at]) <= near:
+		while at < path.size() and pos.distance_to(path[at]) \
+				<= (minf(near, BotDirector.BotBrain.INDOOR_SLACK) if _nav.indoors(path[at]) else near):
 			at += 1
 		if at >= path.size():
 			break
@@ -335,7 +336,11 @@ func _test_walk() -> void:
 		var spot: Vector3 = home.xf * Vector3(home.plan.spots[1].x, 0, home.plan.spots[1].y)
 		var start: Vector2 = home.outside
 		player.place(Vector3(start.x, _data.height_at(start.x, start.y) + 0.2, start.y), spot)
-		for target: Vector2 in [home.inside, Vector2(spot.x, spot.z), home.inside, home.outside]:
+		var way := PackedVector2Array([home.inside]) # puis autour des tables, comme un bot
+		way.append_array(_nav.path(home.inside, Vector2(spot.x, spot.z)))
+		way.append_array(_nav.path(Vector2(spot.x, spot.z), home.inside))
+		way.append(home.outside)
+		for target in way:
 			var frames := 0
 			while frames < 240:
 				var to := target - Vector2(player.global_position.x, player.global_position.z)

@@ -48,7 +48,9 @@ Ajouter une forme :
 
 1. Une entrée dans `VARIANTS` (`home_catalog.gd`) : `base` (la sorte dont on reprend couleurs, matières, porte), puis seulement ce qui change. `wings` : une liste `[x0, z0, x1, z1, étages, sens du faîte]`, en parts de la demi-largeur et de la demi-profondeur (-1 à 1 ; +z est la façade, sens 0 = faîte le long de x, 1 = le long de z). La première aile porte la porte et l'escalier ; les autres partent de sa face arrière ou avant et la touchent. `furniture` et `above` (l'étage) : `[sorte, ancrage, décalage, taille, aile]`. Avec `wings` ou `window_gap`, les fenêtres `front`, `back`, `left`, `right` de la base sont oubliées (les fenêtres se répartissent seules tous les `window_gap` mètres).
 2. Une ligne dans `TIERS[niveau].homes` : `[sorte, poids, minimum, maximum]` par village.
-3. `tests/homes_test.gd` vérifie tout seul : niveau, emprise, murs, toits, et un bot qui va de la porte au coffre, à chaque pièce et à l'étage, puis ressort. Garder les meubles contre les murs et les passages entre ailes libres.
+3. `tests/homes_test.gd` vérifie tout seul : niveau, emprise, murs, toits, et un bot qui va de la porte au coffre, à chaque pièce et à l'étage, puis ressort. Garder les passages entre ailes libres.
+
+Meubles : ils longent les murs, sauf les tables. Règle d'Alexandre (29 déc. 2026) : une table n'est jamais collée à un mur, elle vit au milieu de la pièce avec ses bancs. Son ancrage est donc `Vector2(0, 0)` (le milieu de l'aile) et l'on en fait le tour. `BuildingPlan` regroupe une table et ses bancs (`ISLANDS`), pose un passage de bot à chaque coin (`AROUND`), déplace le « milieu » de la maison au bout de la table et écarte le butin qu'elle gêne, toujours hors de portée du dehors. `tests/overlap_test.gd` refuse une table à moins de 95 cm d'un mur ou dont on ne fait pas le tour, à toutes les tailles.
 
 Une aile à étage demande que la maison ait `upstairs` (hauteur du plancher) et que l'escalier (`stair`, une entrée de `DeckPlan.UPSTAIRS`) tienne dans la première aile.
 
