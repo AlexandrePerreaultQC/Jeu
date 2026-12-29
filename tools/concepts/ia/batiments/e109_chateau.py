@@ -187,7 +187,6 @@ def corbeaux(e):
         k.merge(lanterne(1, 2.6, rng), q + UP * 0.18)
         for z in (0, -44):
             tour(k, (sg * XS, z), RS, HS, TS, [(a, y, 0.95, 2.8) for a in (0, 45, -45) for y in ((4.0, 13.0) if a == 0 else (13.0,))] if z == 0 else [(0, 14.0, 0.9, 2.6)], 12, 8, 4, pied=z == 0, champ=SANG, long=2.8)
-        cristal_rouge(s, (sg * 13.5, 0, 9.5), rng, 1.15)
         o = Bag()
         brasero_1(o, rng)
         k.merge(o, (sg * 6.4, 0, 3.0), scale=1.7)
@@ -441,7 +440,6 @@ def couronnee(e):
             banniere(k, m, XS + sg * x, 8.2, 2.0, 5.4, rng, 2, 'soleil', CHAMP, DORE, DORE, 'pointe', 0.40, frise_=('merlons', (0.90,)), taille=0.80)
         for z in (0, -44):
             tour(k, (sg * XS, z), RS, HS, TS, [(a, y, 1.05, 2.7) for a in (0, 45, -45) for y in ((4.2, 13.2) if a == 0 else (13.2,))] if z == 0 else [(0, 13.6, 1.0, 2.6)], 12, 4, z == 0, long=2.8)
-        cristal_rouge(s, (sg * 13.5, 0, 9.5), rng, 1.15)
         o = Bag()
         brasero_2(o, rng)
         k.merge(o, (sg * 5.6, 0, 3.4), scale=1.7)
@@ -692,7 +690,6 @@ def leviathan(e):
             banniere(k, m, XS + sg * x, 8.3, 2.0, 5.3, rng, 3, 'baleine', CHAMP, CRAIE, CRAIE, 'pointe', 0.44, frise_=('vagues', (0.88,)), pommes=('os', OS), taille=0.80)
         for z in (0, -44):
             tour(k, (sg * XS, z), RS, HS, [(a, y, 0.66) for a in (0, 45, -45) for y in ((6.2, 14.4) if a == 0 else (14.4,))] if z == 0 else [(0, 14.4, 0.66)], 9, 4.2 if z == 0 else 0.0, lanterne_=(0.60, 2.8), portee=18)
-        cristal_rouge(s, (sg * 13.5, 0, 9.5), rng, 1.15)
         o = Bag()
         brasero_3(o, rng)
         k.merge(o, (sg * 8.0, 0, 4.6), scale=1.8)

@@ -757,11 +757,8 @@ func _build_buildings() -> void:
 			"castle_donjon":
 				TownMesh.donjon(mb, chunk.glow, xf, s, depth, look, TownCatalog.CITADEL)
 				_collide_box(body, xf, Vector3(-s.x * 0.5, -depth, -s.z * 0.5), s * Vector3(0.5, 1.0, 0.5))
-			"castle_brazier", "castle_crystal":
-				if b.kind == "castle_brazier":
-					TownMesh.brazier(mb, chunk.glow, xf, s, look)
-				else:
-					TownMesh.crystal(mb, chunk.glow, xf, s, b.tint, look)
+			"castle_brazier":
+				TownMesh.brazier(mb, chunk.glow, xf, s, look)
 				_collide_box(body, xf, Vector3(-s.x * 0.5, -depth, -s.z * 0.5), s * Vector3(0.5, 1.0, 0.5))
 		var decks := DeckPlan.make(b)
 		if not decks.is_empty():
@@ -1632,8 +1629,7 @@ static func map_image(island) -> Image:
 				"castle_wall": Color(0.20, 0.20, 0.26), "castle_tower": Color(0.14, 0.14, 0.20),
 				"castle_gate": Color(0.55, 0.12, 0.14), "castle_keep": Color(0.30, 0.31, 0.38),
 				"castle_donjon": Color(0.14, 0.14, 0.20), "castle_brazier": Color(0.9, 0.5, 0.2),
-				"castle_crystal": Color(0.85, 0.2, 0.3), "church": Color(0.96, 0.95, 0.90),
-				"belfry": Color(0.93, 0.76, 0.30), "terrace_wall": Color(0.40, 0.36, 0.32), "terrace_rail": Color(0.40, 0.36, 0.32),
+				"church": Color(0.96, 0.95, 0.90), "belfry": Color(0.93, 0.76, 0.30), "terrace_wall": Color(0.40, 0.36, 0.32), "terrace_rail": Color(0.40, 0.36, 0.32),
 				"terrace_turret": Color(0.32, 0.29, 0.27)}
 		for kind: String in CoastPlan.Catalog.DECKS:
 			colors[kind] = WOOD_DARK

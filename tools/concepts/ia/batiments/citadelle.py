@@ -113,33 +113,6 @@ def anneau_plein(b, c, r0, r1, y, mat, tint, n=36):
     return grid(b, mat, P, uv, np.broadcast_to(teinte(tint), P.shape), np.broadcast_to(UP, P.shape), False)
 
 
-def cristal_rouge(b, at, rng, k=1.0, tint=(0.62, 0.05, 0.09), socle=(0.40, 0.40, 0.46)):
-    """Des cristaux rouges jaillis des dalles, comme dans la cour du château."""
-    at = np.asarray(at, float)
-    for i in range(6):
-        a = i * 1.05 + rng.uniform(-0.2, 0.2)
-        boulder(b, at + np.array((math.sin(a) * 1.05 * k, 0.12 * k, math.cos(a) * 1.05 * k)), np.array((1.1, 0.8, 1.0)) * k * rng.uniform(0.7, 1.15), int(rng.integers(9999)), 1, 'roc', tints(rng, socle, 0.08), cuts=6, rough=0.06)
-    for i in range(9):
-        a = i * 2.399 + rng.uniform(-0.2, 0.2)
-        l = 0.0 if i == 0 else rng.uniform(0.30, 0.62)
-        d = unit(np.array((math.sin(a) * l, 1.0, math.cos(a) * l)))
-        h, r = k * (4.6 if i == 0 else rng.uniform(1.5, 3.2)), k * (0.46 if i == 0 else rng.uniform(0.20, 0.32))
-        c = np.asarray(tint) * rng.uniform(0.75, 1.0)
-        p = at + np.array((math.sin(a), 0, math.cos(a))) * (0.0 if i == 0 else rng.uniform(0.35, 0.75)) * k
-        u, w = face(d, X)[:, 0], face(d, X)[:, 1]
-        for j in range(6):                                                                                         # six pans, chacun sa valeur : la lumière accroche les arêtes
-            a0, a1 = (j + 0.1 * i) * np.pi / 3, (j + 1 + 0.1 * i) * np.pi / 3
-            e0, e1 = u * math.cos(a0) + w * math.sin(a0), u * math.cos(a1) + w * math.sin(a1)
-            no, ton = unit(e0 + e1), (0.55, 1.0, 0.72, 1.18, 0.62, 0.88)[j]
-            P = np.array([[p + e0 * r * 0.72, p + e0 * r + d * h * 0.62], [p + e1 * r * 0.72, p + e1 * r + d * h * 0.62]])
-            cc = np.clip(np.stack([c * 0.45 * ton, c * ton], 0)[None].repeat(2, 0), 0, 1)
-            grid(b, 'vitrail', P, np.zeros((2, 2, 2)) + rng.random(2), cc, np.broadcast_to(no, P.shape), np.dot(np.cross(P[0, 1] - P[0, 0], P[1, 0] - P[0, 0]), no) < 0)
-            q = np.array((p + e0 * r + d * h * 0.62, p + e1 * r + d * h * 0.62, p + d * h))
-            b.add('vitrail', q, [(0, 1, 2)] if np.dot(np.cross(q[1] - q[0], q[2] - q[0]), no) > 0 else [(0, 2, 1)], np.zeros((3, 2)) + 0.5, np.clip(np.stack([c * ton, c * ton, c * ton * 1.7 + 0.05]), 0, 1), np.broadcast_to(unit(no + d * 0.7), (3, 3)))
-    lueur_de(b, at + UP * 2.0 * k, 'ff3a48', 13.0 * k, 2.2, 2.4 * k)
-    return b
-
-
 def _hors(x, z, cx=0.0, cz=-14.0, hx=40.0, hz=43.0, r=12.0):
     """La distance hors du rectangle arrondi qui porte le château."""
     qx, qz = np.abs(x - cx) - hx + r, np.abs(z - cz) - hz + r

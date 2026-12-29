@@ -209,7 +209,6 @@ static func quays(mb: MeshBuilder, canal: Dictionary, look: Dictionary) -> void:
 const ROUND := 12            ## pans d'une tour ronde
 const CROWN := {"high": 1.3, "out": 0.4} ## couronnement d'une tour, sous sa flèche
 const FLAME := Color(1.0, 0.55, 0.16)
-const CRYSTAL := Color(1.0, 0.16, 0.24)
 
 
 ## Tour ronde de pierre : pied évasé, ceinture, couronnement en encorbellement, meurtrières et
@@ -288,19 +287,3 @@ static func brazier(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, s: Vect
 	for k in 3:
 		var way := Vector2.from_angle(k * TAU / 3.0) * r * 0.45
 		glow.cone(xf, Vector3(way.x, s.y - 0.02, way.y), r * 0.4, 0.0, 0.9, 5, FLAME.lightened(0.25))
-
-
-## Cristaux rouges jaillis des dalles, sur un socle de roche.
-static func crystal(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, s: Vector3, tint: float, look: Dictionary) -> void:
-	var r := s.x * 0.5
-	mb.cone(xf, Vector3(0, -0.5, 0), r, r * 0.7, 1.0, 7, look.dark, tint * TAU)
-	for k in 5:
-		var lean := 0.0 if k == 0 else 0.42
-		var turn := tint * TAU + k * TAU / 4.0
-		var way := Vector3(cos(turn), 0, sin(turn))
-		var at := xf * Transform3D(Basis(way.cross(Vector3.UP).normalized(), -lean), way * (0.0 if k == 0 else r * 0.35))
-		var high: float = s.y * (0.95 if k == 0 else 0.45 + 0.08 * k)
-		var wide := 0.62 if k == 0 else 0.4
-		var color := CRYSTAL.darkened(0.12 * (k % 3))
-		glow.cone(at, Vector3(0, 0.2, 0), wide * 0.7, wide, high * 0.62, 6, color)
-		glow.cone(at, Vector3(0, 0.2 + high * 0.62, 0), wide, 0.0, high * 0.38, 6, color.lightened(0.15))

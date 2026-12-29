@@ -289,7 +289,6 @@ static func _castle(mb: MeshBuilder, glow: MeshBuilder) -> void:
 		mb.box(hall, Vector3(minf(0.02 * side, side * 3.48), 0.05, 19.8), Vector3(maxf(0.02 * side, side * 3.48), 7, 20.3), WOOD.darkened(0.3))
 		for z: float in [-22.0, 22.0]:
 			TownMesh.round_tower(mb, hall, Vector3(side * 22.0, 0, z), 4.0, 20.0, 12.0, 0.0, look)
-		TownMesh.crystal(mb, glow, id * Transform3D(Basis.IDENTITY, Vector3(side * 13.5, 0, 9.5)), spec.crystals.size, 0.5, look)
 	mb.box(hall, Vector3(-3.95, 7, 21.9), Vector3(3.95, 7.8, 22.35), look.dark)
 	TownMesh.donjon(mb, glow, hall * Transform3D(Basis.IDENTITY, Vector3(0, 0, -25.5)), spec.donjon.size, 0.0, look, spec)
 

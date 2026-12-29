@@ -143,7 +143,7 @@ static func on_causeway(p: Vector2) -> bool:
 	return minf(absf(p.x), absf(p.y)) < 4.5 and maxf(absf(p.x), absf(p.y)) < float(Catalog.CITADEL.moat.half) - 8.0
 
 
-## Le donjon, les feux des portes, les cristaux et les rochers de la rive.
+## Le donjon, les feux des portes et les rochers de la rive.
 static func dress_citadel(generator: RefCounted) -> void:
 	var d: IslandData = generator.d
 	var spec := Catalog.CITADEL
@@ -154,8 +154,6 @@ static func dress_citadel(generator: RefCounted) -> void:
 		for s: float in [-1.0, 1.0]:
 			generator._add_building("castle_brazier", Vector2(s * float(spec.braziers.x), spec.braziers.out).rotated(-turn),
 					turn, spec.braziers.size, y, 0.5)
-		generator._add_building("castle_crystal", (Vector2.ONE * float(spec.crystals.at)).rotated(-turn), turn,
-				spec.crystals.size, y, float(side) / 4.0)
 	var crags: Dictionary = spec.crags
 	var rng := RandomNumberGenerator.new() # à part : rien d'autre ne change
 	rng.seed = hash([d.seed_value, "citadel"])
