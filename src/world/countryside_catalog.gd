@@ -52,4 +52,6 @@ const FENCES := [
 	[Vector2(-3, 14), Vector2(-3, 30)],
 	[Vector2(3, 14), Vector2(3, 30)],
 ]
+## Les deux battants de l'enclos, ouverts vers la cour : [leur gond, vers où ils s'ouvrent] (décor sans collision aussi).
+const GATES := [[Vector2(5, 10), Vector2(-0.94, 0.34)], [Vector2(5, 7), Vector2(-0.94, -0.34)]]
 const ORCHARD := {"rows": [17.0, 25.0], "columns": [-20.0, -13.0, -7.0, 7.0, 13.0, 20.0]}

@@ -6,9 +6,13 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Countryside := preload("res://src/world/countryside_catalog.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const Decor := preload("res://src/view/decor.gd")
+const Styles := preload("res://src/world/island_styles.gd")
+const PropField := preload("res://src/view/prop_field.gd")
+const PropLooks := preload("res://src/view/prop_looks.gd")
 const FireflyShader := preload("res://shaders/firefly.gdshader")
 
-const SEE := 260.0          ## m : clôtures, planches et eau des mares
+const SEE := 260.0          ## m : planches et eau des mares
+const BAY := 2.4            ## m : longueur du modèle d'une travée de clôture, d'un poteau au suivant
 const FIREFLY_SEE := 160.0
 const BARK := Color(0.30, 0.20, 0.13)
 const BIRCH_BARK := Color(0.82, 0.80, 0.74)
@@ -161,8 +165,8 @@ static func _stick(mb: MeshBuilder, a: Vector3, b: Vector3, r0: float, r1: float
 	mb.cone(Transform3D(basis, a), Vector3.ZERO, r0, r1, up.length(), sides, color)
 
 
-## Eau et lucioles des marais, clôtures et planches.
-static func build(parent: Node3D, data: IslandData, solid: Material) -> void:
+## Eau et lucioles des marais, planches ; les clôtures et leurs battants vont dans props.
+static func build(parent: Node3D, data: IslandData, solid: Material, props: PropField) -> void:
 	var root := Node3D.new()
 	parent.add_child(root)
 	for grove in data.groves:
@@ -170,16 +174,19 @@ static func build(parent: Node3D, data: IslandData, solid: Material) -> void:
 			_water(root, data, grove)
 			_fireflies(root, data, grove)
 	for item in data.details:
-		var mb := MeshBuilder.new()
-		var centre: Vector3
 		if item.kind == "plank":
-			centre = item.pos
+			var mb := MeshBuilder.new()
 			mb.box(Transform3D(Basis(Vector3.UP, item.rot), Vector3.ZERO), Vector3(-1.05, -0.05, -0.55),
 					Vector3(1.05, 0.08, 0.55), PLANK)
+			_node(root, mb.mesh(solid), item.pos, SEE)
 		else:
-			centre = Vector3(item.points[0].x, data.height_at(item.points[0].x, item.points[0].y), item.points[0].y)
-			_fence(mb, data, item.points, centre)
-		_node(root, mb.mesh(solid), centre, SEE)
+			_fence(props, data, item.points)
+	for farm: Dictionary in data.places.filter(func(p: Dictionary) -> bool: return p.kind == "farm"):
+		for gate: Array in Countryside.GATES:
+			var hinge: Vector2 = farm.pos + (gate[0] as Vector2).rotated(-farm.rot)
+			var way := (gate[1] as Vector2).rotated(-farm.rot)
+			props.add(PropLooks.of("gate", Styles.at(data, hinge.x, hinge.y)),
+					Transform3D(Basis(Vector3.UP, -way.angle()), _ground(data, hinge)))
 
 
 static func _node(root: Node3D, mesh: Mesh, at: Vector3, reach: float) -> void:
@@ -190,18 +197,25 @@ static func _node(root: Node3D, mesh: Mesh, at: Vector3, reach: float) -> void:
 	root.add_child(node)
 
 
-static func _fence(mb: MeshBuilder, data: IslandData, points: PackedVector2Array, origin: Vector3) -> void:
+## Une clôture en ligne brisée : un poteau tous les BAY mètres au plus, et entre deux une travée couchée le long de la pente.
+static func _fence(props: PropField, data: IslandData, points: PackedVector2Array) -> void:
+	var style := Styles.at(data, points[0].x, points[0].y)
 	for k in points.size() - 1:
-		var steps := maxi(ceili(points[k].distance_to(points[k + 1]) / 2.4), 1)
-		var last := Vector3.INF
+		var way := (points[k + 1] - points[k]).normalized()
+		var turn := Basis(Vector3.UP, -way.angle())
+		var steps := maxi(ceili(points[k].distance_to(points[k + 1]) / BAY), 1)
+		var feet: Array[Vector3] = []
 		for s in steps + 1:
-			var p := points[k].lerp(points[k + 1], float(s) / steps)
-			var foot := Vector3(p.x, data.height_at(p.x, p.y), p.y) - origin
-			mb.box(Transform3D(Basis.IDENTITY, foot), Vector3(-0.08, -0.2, -0.08), Vector3(0.08, 1.05, 0.08), WOOD.darkened(0.2))
-			if last != Vector3.INF:
-				for h: float in [0.5, 0.88]:
-					_stick(mb, last + Vector3(0, h, 0), foot + Vector3(0, h, 0), 0.055, 0.055, WOOD, 4)
-			last = foot
+			feet.append(_ground(data, points[k].lerp(points[k + 1], float(s) / steps)))
+		for s in steps + 1:
+			if s < steps or k == points.size() - 2: # le dernier poteau d'un pan est le premier du suivant
+				props.add(PropLooks.of("fence_post", style), Transform3D(turn, feet[s]))
+			if s < steps:
+				props.add(PropLooks.of("fence", style), Transform3D(Basis((feet[s + 1] - feet[s]) / BAY, Vector3.UP, turn.z), feet[s]))
+
+
+static func _ground(data: IslandData, p: Vector2) -> Vector3:
+	return Vector3(p.x, data.height_at(p.x, p.y), p.y)
 
 
 ## Une nappe au niveau de l'eau sur chaque case qui passe dessous : la berge la découpe.

@@ -14,7 +14,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, '../lieux')]
+sys.path[:0] = [HERE, os.path.join(HERE, '../lieux'), os.path.join(HERE, '../nature')]
 
 import numpy as np                                                     # noqa: E402
 from PIL import Image                                                  # noqa: E402
@@ -22,24 +22,39 @@ from PIL import Image                                                  # noqa: E
 import alleger_lieu as L                                               # noqa: E402
 import meshoptimizer as mo                                             # noqa: E402
 import matieres_village                                                # noqa: E402,F401 (ajoute ses matières à celles des lieux)
+import matieres_nature                                                 # noqa: E402,F401 (feuilles et lierres)
 from matieres import PAINTS, TILE                                      # noqa: E402
 
 # Nom dans le jeu -> (modèle choisi, partie du modèle ou None, sa place dans le modèle). Le chiffre final dit la famille :
 # 1 fer des brumes, 2 guilde des hauts bourgs, 3 os, corne et mer (src/world/island_styles.gd dit laquelle va où).
 SCIERIE = {'rondins': (-1.90, 0, -0.75), 'planches': (1.05, 0, -0.95), 'chevalet': (0.95, 0, 1.75)}       # e89_scierie.py : PLACES
+CLOTURES = {'travee': (-2.5, 0, -0.9), 'poteau': (-2.5, 0, -0.9), 'portillon': (-0.02, 0, -0.9), 'auge': (-1.45, 0, 0.55), 'attache': (2.72, 0, 0.35)}      # e91 : PLACES
+FEUX = {'reverbere': (-1.62, 0, 0), 'brasero': (-0.52, 0, 0.16), 'torche': (0.62, 1.42, -0.34), 'lanterne': (1.36, 1.98, -0.34)}                          # e92 : PLACES
+MEUBLES = {'lit': (93, 'lit', (0, 0, 0)), 'table': (94, 'table', (0, 0, 0)), 'banc': (94, 'banc_1', (0, 0, -0.775)), 'etagere': (95, 'etagere', (0, 0, 0)), 'atre': (96, 'atre', (0, 0, 0)),
+           'tonneau': (142, 'tonneau', (0, 0, 0)), 'caisse': (142, 'caisse', (0, 0, 0))}
 OBJETS = {**{'%s_%d' % (nom, k): ('%d-%d' % (n, k), None, (0, 0, 0)) for n, nom in ((82, 'charrette'), (83, 'tonneaux'), (84, 'caisses'), (85, 'etal')) for k in (1, 2, 3)},
           **{'%s_%d' % (nom, k): ('%d-%d' % (n, k), None, (0, 0, 0)) for n, nom in ((86, 'foin'), (87, 'bois'), (88, 'ratelier')) for k in (1, 3)},
           'ratelier_2': ('88-2', None, (0, 0, 0)),
-          **{'%s_%d' % (nom, k): ('89-%d' % k, nom, SCIERIE[nom]) for nom in SCIERIE for k in (1, 3)}}
+          **{'%s_%d' % (nom, k): ('89-%d' % k, nom, SCIERIE[nom]) for nom in SCIERIE for k in (1, 3)},
+          # Le puits et sa cloche (axe en 0), les clôtures (la travée va de x = 0 à 2,4), les feux : e90, e91, e92.
+          **{'%s_%d' % (nom, k): ('90-%d' % k, nom, (0, y, 0)) for nom, y in (('puits', 0), ('cloche', 3.90)) for k in (1, 2, 3)},
+          **{'%s_%d' % (nom, k): ('91-%d' % k, nom, at) for nom, at in CLOTURES.items() for k in (1, 2, 3)},
+          **{'%s_%d' % (nom, k): ('92-%d' % k, nom, at) for nom, at in FEUX.items() for k in (1, 2, 3)},
+          # Les meubles, adossés en z = 0, la pièce devant (+z) : e93 à e96, et e142.
+          **{'%s_%d' % (nom, k): ('%d-%d' % (n, k), partie, at) for nom, (n, partie, at) in MEUBLES.items() for k in (1, 2, 3)}}
+# Les meubles ne se voient que de près, à travers une porte ou une fenêtre : leurs formes lointaines viennent plus tôt et pèsent bien moins.
+FAR_DEDANS = ((9.0, 0.014), (17.0, 0.040), (26.0, 0.110))
 # Les matières, dans l'ordre des couches de l'image (64 au plus, site_common.gdshaderinc).
 FAMILLE = ('acier', 'basane', 'bois', 'bout', 'brocart', 'chaume', 'chene', 'corde', 'croute', 'ecorce', 'fer', 'fetus', 'filet', 'forge', 'fourrure',
            'frise1', 'frise2', 'frise3', 'glacis', 'grains', 'herbe', 'laine', 'laiton', 'lisse', 'lueur', 'os', 'osier', 'paille', 'poils', 'poisson',
-           'roc', 'signe1', 'signe2', 'signe3', 'toile', 'verre')
-THIN = ('toile', 'laine', 'brocart', 'basane', 'poisson', 'herbe', 'fetus', 'poils')      # vues des deux côtés, ou découpées
+           'roc', 'signe1', 'signe2', 'signe3', 'toile', 'verre',
+           'crepi', 'taille', 'tuile', 'terre', 'dorure', 'blanc', 'goudron', 'ardoise', 'fleurs', 'vitre', 'lierre', 'feuillu', 'ocre', 'rouge', 'cuir', 'vitrail', 'gazon')
+THIN = ('toile', 'laine', 'brocart', 'basane', 'poisson', 'herbe', 'fetus', 'poils', 'cuir', 'fleurs', 'lierre', 'feuillu')      # vues des deux côtés, ou découpées
 NET = ('filet', 'signe1', 'signe2', 'signe3')                          # et à travers : filets, emblèmes peints
-AIRY = NET + ('herbe', 'fetus', 'poils')                               # n'arrêtent pas le regard : le foin sous son filet, la planche sous son emblème se voient
+AIRY = NET + ('herbe', 'fetus', 'poils', 'fleurs', 'lierre', 'feuillu')                               # n'arrêtent pas le regard : le foin sous son filet, la planche sous son emblème se voient
 # Jamais simplifiés ni fondus : la part gardée à chaque forme lointaine. Une touffe et un emblème s'effacent de loin.
-KEPT = {'herbe': (1.0, 0.5, 0.0), 'fetus': (1.0, 0.5, 0.0), 'poils': (1.0, 0.4, 0.0), 'signe1': (1.0, 0.0, 0.0), 'signe2': (1.0, 0.0, 0.0), 'signe3': (1.0, 0.0, 0.0)}
+KEPT = {**{m: (1.0, 0.7, 0.4) for m in ('fleurs', 'lierre', 'feuillu')},
+        'herbe': (1.0, 0.5, 0.0), 'fetus': (1.0, 0.5, 0.0), 'poils': (1.0, 0.4, 0.0), 'signe1': (1.0, 0.0, 0.0), 'signe2': (1.0, 0.0, 0.0), 'signe3': (1.0, 0.0, 0.0)}
 LOOSE = ('corde', 'filet', 'poisson', 'fer', 'verre', 'acier', 'lueur', 'forge', 'laiton', 'grains', 'croute')     # minces de partout : de loin, ils peuvent s'effacer
 NEAR = 0.0045                                                          # écart permis de tout près (m)
 # La lumière du jeu est plus dure et plus froide que celle des planches : un chêne noirci y devient un trou noir. Ce qui
@@ -47,19 +62,35 @@ NEAR = 0.0045                                                          # écart 
 # clarté un peu chaude (WARM) ; le reste garde sa couleur. La première famille, la plus noire, l'est davantage.
 LIFT = {1: (2.6, 0.08), 2: (0.9, 0.08), 3: (1.2, 0.08)}
 WARM = (1.10, 1.0, 0.88)
+# Dans une maison, l'ombre du jeu est bleue : l'ardoise bleutée de ces familles y virerait au bleu vif. La part du bleu
+# de leurs meubles qui s'en va.
+SANS_BLEU = {1: 0.75}
 L.THIN, L.NET, L.KEPT, L.LOOSE, L.NEAR = THIN, NET, KEPT, LOOSE, NEAR
 L.CORES = 1                                                            # un objet par cœur
 FAR = L.FAR
 
 
 class Plat:
-    """Le sol d'un objet : plat, à y = 0."""
+    """Le sol d'un objet : plat, à cette hauteur (0, ou plus bas pour ce qui s'accroche)."""
+
+    def __init__(self, y=0.0):
+        self.y = y
 
     def __call__(self, x, z):
-        return np.zeros(np.shape(x))
+        return np.full(np.shape(x), self.y)
 
     def mesh(self):
-        return np.array([[[-60, -0.3, -60], [-60, -0.3, 60], [60, -0.3, -60]], [[60, -0.3, -60], [-60, -0.3, 60], [60, -0.3, 60]]], np.float32)
+        y = self.y - 0.3
+        return np.array([[[-60, y, -60], [-60, y, 60], [60, y, -60]], [[60, y, -60], [-60, y, 60], [60, y, 60]]], np.float32)
+
+
+def feux(path, at, place):
+    """Les feux du modèle qui sont à cette partie (dans sa boîte, à une main près), vus de son origine : flammes, halos, lueurs au sol."""
+    plan, low, high = json.load(open(path[:-4] + '.json')), at.min(0) - 0.12, at.max(0) + 0.12
+    out = {}
+    for sorte in ('flames', 'halos', 'pools'):
+        out[sorte] = [[round(float(q - p), 4) for q, p in zip(f[:3], place)] + f[3:] for f in plan.get(sorte, []) if (low <= f[:3]).all() and (f[:3] <= high).all()]
+    return {k: v for k, v in out.items() if v}
 
 
 def lire(path, partie):
@@ -89,6 +120,12 @@ def clartes(images):
     return np.array([une(m) for m in FAMILLE])
 
 
+def sans_bleu(tint, part):
+    """Les teintes plus bleues que rouges, ramenées vers leur gris."""
+    froid = part * (tint[:, 2:] > tint[:, :1])
+    return tint + (tint.mean(1, keepdims=True) - tint) * froid
+
+
 def relever(tint, clarte, famille):
     """Les teintes, les plus sombres relevées : clarte est celle de la matière sous chaque sommet."""
     most, dark = LIFT[famille]
@@ -98,11 +135,15 @@ def relever(tint, clarte, famille):
 
 def alleger(nom, modeles, images, sortie):
     numero, partie, place = OBJETS[nom]
+    formes = FAR_DEDANS if nom[:-2] in MEUBLES else FAR
     n = numero.split('-')[0]
     path = next(p for p in ('%s/%sp/%s.glb' % (modeles, n, numero), '%s/%s/%s.glb' % (modeles, n, numero)) if os.path.exists(p))
     at, normal, uv, tint, layer, tris = lire(path, partie)
+    flammes = feux(path, at, place)
+    if nom[:-2] in MEUBLES:
+        tint = sans_bleu(tint, SANS_BLEU.get(int(nom[-1]), 0.0))
     at, tint = at - np.array(place, np.float32), np.maximum(relever(tint, clartes(images)[layer], int(nom[-1])), 0.012)            # un creux presque noir : L.dyed ne le garde que gris
-    sol, tout = Plat(), len(tris)
+    sol, tout = Plat(-place[1]), len(tris)
     tris = L.righted(at, normal, tris)
     deux, plein = np.isin(layer, [FAMILLE.index(m) for m in THIN + NET]), ~np.isin(layer, [FAMILLE.index(m) for m in AIRY])
     L._share(at, tris, deux[tris[:, 0]] | (np.linalg.norm(np.cross(at[tris[:, 1]] - at[tris[:, 0]], at[tris[:, 2]] - at[tris[:, 0]]), axis=1) / 2 > L.WIDE),
@@ -137,13 +178,14 @@ def alleger(nom, modeles, images, sortie):
     loose = np.isin(FAMILLE, LOOSE)
     lot = patch[whole[:, 0]] % 10 / 10                                 # une touffe part ou reste entière
     wanted, shapes = [], []
-    for step, (start, most) in enumerate(FAR):
+    for step, (start, most) in enumerate(formes):
         part = np.full(len(whole), -1.0)
         for m in KEPT:
             part[layer[whole[:, 0]] == FAMILLE.index(m)] = KEPT[m][step]
         plain = (part < 0) & (far_off >= L.FROM * start * 0.999)
         faces = whole[plain]
-        room = np.where(loose[layer[faces[:, 0]]], most, np.minimum(L.slack(at, faces, piece), most))
+        fondu = formes is FAR_DEDANS and step == len(formes) - 1        # derrière une fenêtre, de loin : une silhouette suffit
+        room = np.where(fondu | loose[layer[faces[:, 0]]], most, np.minimum(L.slack(at, faces, piece), most))
         grade = np.clip(np.ceil(np.log2(most / np.maximum(room, 1e-6)) - 1e-6), 0, 5).astype(int)
         made = [[whole[(owner == k) & (lot < part)]] for k in range(len(sortes))]
         where = owner[plain] * 8 + grade
@@ -158,17 +200,17 @@ def alleger(nom, modeles, images, sortie):
     sizes = np.cumsum([len(p) for parts in shapes for p in parts])[:-1]
     v, way, fixed = L.turned(at, normal, np.concatenate([p for parts in shapes for p in parts]))
     fixed = np.split(fixed, sizes)
-    shapes = [fixed[k * len(sortes):(k + 1) * len(sortes)] for k in range(len(FAR))]
+    shapes = [fixed[k * len(sortes):(k + 1) * len(sortes)] for k in range(len(formes))]
     normal = np.concatenate([normal, way])
     at, uv, layer, tint, after = (np.concatenate([a, a[v]]) for a in (at, uv, layer, tint, after))
-    blob, pieces, tally = bytearray(), [], np.zeros(1 + len(FAR), int)
+    blob, pieces, tally = bytearray(), [], np.zeros(1 + len(formes), int)
 
     def store(array):
         blob.extend(array.tobytes())
         return [len(blob) - array.nbytes, array.nbytes]
     for k, s in enumerate(sortes):
         index, steps = close[k].ravel(), []
-        for (start, _), parts in zip(FAR, shapes):                     # une forme trop peu gagnée attend la suivante
+        for (start, _), parts in zip(formes, shapes):                     # une forme trop peu gagnée attend la suivante
             if 0 < parts[k].size <= L.GAIN * (steps[-1][1] if steps else index).size:
                 steps.append((start, parts[k].ravel()))
         tally += [len(index) // 3] + [parts[k].size // 3 for parts in shapes]
@@ -181,13 +223,13 @@ def alleger(nom, modeles, images, sortie):
         turn = np.zeros(len(used), np.int32)
         turn[order] = np.arange(len(order))
         order = used[order]
-        gone = [start for (start, _), parts in zip(FAR, shapes) if parts[k].size == 0][:1]
+        gone = [start for (start, _), parts in zip(formes, shapes) if parts[k].size == 0][:1]
         pieces.append(dict(
             name='%s_%s' % (nom, L.SORTS[s]), sort=L.SORTS[s], count=len(order), at=store(at[order].astype(np.float32)), normal=store(normal[order].astype(np.float32)),
             uv=store(uv[order].astype(np.float32)), color=store(L.dyed(np.clip(tint[order], 0, 1), layer[order])),
             away=store(np.stack([L.rounded(after[order]), 0 * after[order]], 1).astype(np.float32)), index=store(L.faced(turn[ordered])),
             far=[[start, *store(L.lined(L.faced(turn[shape])))] for (start, _), shape in zip(steps, local[1:])], gone=gone))
-    json.dump(dict(family='village', pieces=pieces, paints=paints(), fires={}), open('%s/%s.json' % (sortie, nom), 'w'))
+    json.dump(dict(family='village', pieces=pieces, paints=paints(), fires=flammes), open('%s/%s.json' % (sortie, nom), 'w'))
     open('%s/%s.bin' % (sortie, nom), 'wb').write(blob)
     return '%-14s %s : triangles %d, visibles %d, de près %d, puis %s ; %d sommets ; %s' % (
         nom, numero, tout, vues, tally[0], ' '.join(map(str, tally[1:])), sum(p['count'] for p in pieces),

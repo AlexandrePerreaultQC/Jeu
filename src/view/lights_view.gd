@@ -1,6 +1,6 @@
 extends Node3D
 ## Les lumières du soir à l'écran (light_plan.gd) : vitres éclairées, halos, taches au sol,
-## torches et braseros, plus quelques vraies lumières près de la caméra. Affichage seul :
+## torches, réverbères et feux des repaires, plus quelques vraies lumières près de la caméra. Affichage seul :
 ## ni collision ni effet sur le jeu. Interface : setup puis update à chaque image.
 
 const IslandData := preload("res://src/world/island_data.gd")
@@ -9,15 +9,14 @@ const Settings := preload("res://src/view/light_settings.gd")
 const LightPlan := preload("res://src/view/light_plan.gd")
 const HaloShader := preload("res://shaders/light_halo.gdshader")
 const SurfaceShader := preload("res://shaders/light_surface.gdshader")
-const FlameShader := preload("res://shaders/flame.gdshader")
+const FireShader := preload("res://shaders/fire.gdshader")
+const Flames := preload("res://src/view/flames.gd")
+const PropField := preload("res://src/view/prop_field.gd")
 
 const CHUNK := 128.0
 const NEAR_EVERY := 0.25 ## secondes entre deux recherches des feux proches
 const WOOD := Color(0.35, 0.22, 0.12)
-const IRON := Color(0.24, 0.23, 0.25)
 const STONE := Color(0.50, 0.47, 0.45)
-const FLAME := Color(1.0, 0.45, 0.08)
-const FLAME_HEART := Color(1.0, 0.82, 0.30)
 
 var plan: Dictionary
 
@@ -25,7 +24,6 @@ var _display: Dictionary
 var _materials: Array[ShaderMaterial] = []
 var _glows: Array[Node3D] = []  ## tout ce qui n'existe que allumé : caché le jour
 var _lamps: Array[OmniLight3D] = []
-var _spots: Array[Dictionary] = [] ## torches et braseros, pour les vraies lumières
 var _first := 100.0
 var _last := -100.0
 var _wait := 0.0
@@ -44,7 +42,7 @@ func setup(data: IslandData, display: Dictionary) -> void:
 	pane.set_shader_parameter("near_from", Settings.WINDOWS.near[1])
 	pane.set_shader_parameter("near_to", Settings.WINDOWS.near[2])
 	var pool := _material(SurfaceShader)
-	var flame := _material(FlameShader)
+	var flame := _material(FireShader)
 	var solid := StandardMaterial3D.new()
 	solid.vertex_color_use_as_albedo = true
 	solid.vertex_color_is_srgb = true
@@ -68,33 +66,33 @@ func setup(data: IslandData, display: Dictionary) -> void:
 	_scatter("Halos", halos, _quad(2.0), halo, reach, true)
 
 	var pools := []
-	var flat := Basis(Vector3.RIGHT, -PI * 0.5)
 	for p: Dictionary in plan.pools:
 		var set_up: Dictionary = Settings.POOLS[p.kind]
+		var flat := Basis(Quaternion(Vector3.BACK, p.get("normal", Vector3.UP)))
 		pools.append([Transform3D(flat.scaled(Vector3.ONE * p.get("radius", set_up.radius)), p.pos),
 				p.get("color", set_up.color), p.at, p.phase, set_up.flicker])
 	_scatter("Taches", pools, _quad(2.0), pool, reach, true)
 
-	var torches := []
+	var posts := PropField.new()
+	posts.name = "Torches"
+	posts.reach = reach
+	add_child(posts)
 	var flames := []
 	var braziers := []
 	for t: Dictionary in plan.torches:
-		torches.append([t.xf, Color.WHITE, Vector2.ZERO, 0.0, 0.0])
-		flames.append([Transform3D(Basis.IDENTITY, t.pos), Color.WHITE, t.at, t.phase, 0.0])
-		_spot(t.pos + (t.xf as Transform3D).basis.z * 0.3, t.at, t.phase)
-	var size: float = Settings.LAIR_FIRES.flame
+		posts.add(t.model, t.xf)
+		flames.append([Flames.place(t.pos, t.size), Color.WHITE, t.at, t.phase, 0.0])
+	for lamp: Dictionary in plan.lamps:
+		posts.add(lamp.model, lamp.xf)
+	posts.finish()
 	for f: Dictionary in plan.fires:
 		braziers.append([Transform3D(Basis.IDENTITY, f.pos), Color.WHITE, Vector2.ZERO, 0.0, 0.0])
-		flames.append([Transform3D(Basis.from_scale(Vector3.ONE * size), f.pos + Vector3.UP * 0.2),
-				Color.WHITE, f.at, f.phase, 0.0])
-		_spot(f.pos + Vector3.UP * 1.2, f.at, f.phase)
-	_scatter("Torches", torches, _torch_mesh(solid), null, reach, false)
+		flames.append([Flames.place(f.pos + Vector3.UP * 0.2, Settings.LAIR_FIRES.flame), Color.WHITE, f.at, f.phase, 0.0])
 	_scatter("Braseros", braziers, _brazier_mesh(solid), null, reach, false)
-	_scatter("Flammes", flames, flame_mesh(), flame, reach, true)
+	_scatter("Flammes", flames, Flames.mesh(), flame, reach, true)
 
 	for k in int(display.outdoor_lights):
 		var lamp := OmniLight3D.new()
-		lamp.light_color = Settings.OMNI.color
 		lamp.omni_range = Settings.OMNI.range
 		lamp.light_specular = 0.0
 		lamp.visible = false
@@ -128,6 +126,7 @@ func update(delta: float, eye: Vector3, sky: Dictionary, fog := 0.0) -> void:
 			continue
 		var spot := _near[k]
 		_lamps[k].position = spot.pos
+		_lamps[k].light_color = spot.color
 		var wave := 0.6 * sin(_clock * 9.0 + spot.phase) + 0.4 * sin(_clock * 23.0 + spot.phase * 2.3)
 		_lamps[k].light_energy = Settings.OMNI.energy * LightPlan.power(spot.at, late) \
 				* (1.0 + Settings.OMNI.flicker * wave)
@@ -139,19 +138,15 @@ func _find(eye: Vector3, late: float) -> void:
 		return
 	var found: Array[Vector2] = [] # (distance, numéro)
 	var reach: float = _display.outdoor_light_range
-	for k in _spots.size():
-		if LightPlan.power(_spots[k].at, late) <= 0.0:
+	for k in plan.spots.size():
+		if LightPlan.power(plan.spots[k].at, late) <= 0.0:
 			continue
-		var d: float = (_spots[k].pos as Vector3).distance_to(eye)
+		var d: float = (plan.spots[k].pos as Vector3).distance_to(eye)
 		if d < reach:
 			found.append(Vector2(d, k))
 	found.sort()
 	for k in mini(found.size(), _lamps.size()):
-		_near.append(_spots[int(found[k].y)])
-
-
-func _spot(at: Vector3, hours: Vector2, phase: float) -> void:
-	_spots.append({"pos": at, "at": hours, "phase": phase})
+		_near.append(plan.spots[int(found[k].y)])
 
 
 func _material(shader: Shader) -> ShaderMaterial:
@@ -204,17 +199,7 @@ func _scatter(label: String, items: Array, mesh: Mesh, material: Material, reach
 			_glows.append(node)
 
 
-## Applique, ferrure et manche, contre un mur (repère : z vers le dehors).
-static func _torch_mesh(material: Material) -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var xf := Transform3D.IDENTITY
-	mb.box(xf, Vector3(-0.1, -0.18, 0), Vector3(0.1, 0.16, 0.04), IRON)
-	mb.box(xf, Vector3(-0.03, -0.04, 0), Vector3(0.03, 0.02, 0.26), IRON)
-	mb.cone(xf, Vector3(0, -0.22, 0.26), 0.035, 0.06, 0.55, 6, WOOD)
-	mb.cone(xf, Vector3(0, 0.28, 0.26), 0.08, 0.12, 0.12, 6, IRON)
-	return mb.mesh(material)
-
-
+## Les braseros au sol des repaires : des pierres en rond et des bûches.
 static func _brazier_mesh(material: Material) -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var xf := Transform3D.IDENTITY
@@ -226,12 +211,3 @@ static func _brazier_mesh(material: Material) -> ArrayMesh:
 		var lie := Transform3D(Basis(Vector3.UP, k * PI / 3.0), Vector3(0, 0.08, 0))
 		mb.box(lie, Vector3(-0.48, 0, -0.07), Vector3(0.48, 0.13, 0.07), WOOD)
 	return mb.mesh(material)
-
-
-static func flame_mesh() -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var xf := Transform3D.IDENTITY
-	mb.cone(xf, Vector3.ZERO, 0.13, 0.0, 0.42, 5, FLAME)
-	mb.cone(xf, Vector3(0.07, 0, 0.03), 0.08, 0.0, 0.28, 5, FLAME.lightened(0.15), 0.7)
-	mb.cone(xf, Vector3(-0.05, 0.01, -0.04), 0.07, 0.0, 0.34, 4, FLAME_HEART, 1.9)
-	return mb.mesh(null)

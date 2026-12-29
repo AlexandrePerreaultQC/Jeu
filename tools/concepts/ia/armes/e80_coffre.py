@@ -557,7 +557,7 @@ CHOIX = {'numero': 80, 'element': 'Le coffre', 'image': 2048, 'choix': {
 
 _ferme = [['coffre', [0, 0, 0]], ['couvercle', [0, HAUT, FOND]]]
 _ouvert = [['coffre', [0, 0, 0]], ['couvercle', [0, HAUT, FOND], [104, 0, 0]]]
-VUES = {'jeu': {'meuble': 'chest', 'boite': [1.1, 0.6, 0.7], 'pose': 'debout', 'turn': [16, -26, 0], 'marge': 1.12}, 'groupe': [('r0_0', 0.5), ('r0_1', 0.5)], 'rangs': [
+VUES = {'jeu': {'coffre': True, 'pose': 'debout', 'turn': [16, -26, 0], 'marge': 1.12}, 'groupe': [('r0_0', 0.5), ('r0_1', 0.5)], 'rangs': [
     (560, [{'pieces': _ferme, 'pose': 'debout', 'turn': [16, -26, 0], 'marge': 1.08}, {'pieces': _ouvert, 'pose': 'debout', 'turn': [22, 28, 0], 'marge': 1.08}])]}
 
 if __name__ == '__main__':

@@ -13,6 +13,11 @@ const DeckPlan := preload("res://src/world/deck_plan.gd")
 const CoastPlan := preload("res://src/world/coast_plan.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
 const SiteSettings := preload("res://src/view/site_settings.gd")
+const Styles := preload("res://src/world/island_styles.gd")
+const TownCatalog := preload("res://src/world/town_catalog.gd")
+const PropLooks := preload("res://src/view/prop_looks.gd")
+const PropModel := preload("res://src/view/prop_model.gd")
+const HomeFittings := preload("res://src/view/home_fittings.gd")
 
 const NORMALS: Array[Vector2] = BuildingPlan.NORMALS
 const ALWAYS := Vector2(-100.0, 100.0) ## un âtre brûle à toute heure
@@ -29,12 +34,13 @@ static func power(at: Vector2, late: float) -> float:
 
 
 ## {panes: [{pos, out: Vector3, size: Vector2, at: Vector2, color, home}],
-##  halos: [{kind, pos, at, phase}], pools: [{kind, pos, at, phase}] (et radius, color s'ils sont à eux),
-##  torches: [{xf, pos (flamme), at, phase}], fires: [{pos (au sol), at, phase}]}
+##  halos: [{kind, pos, at, phase}], pools: [{kind, pos, at, phase}] (et radius, color, normal s'ils sont à eux),
+##  torches: [{model, xf, pos (flamme), size, at, phase}], fires: [{pos (au sol), at, phase}] (les repaires),
+##  lamps: [{model, xf}] (réverbères), spots: [{pos, at, phase, color}] (où une vraie lumière peut s'allumer)}
 static func make(data: IslandData) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([data.seed_value, "lumieres"])
-	var out := {"panes": [], "halos": [], "pools": [], "torches": [], "fires": []}
+	var out := {"panes": [], "halos": [], "pools": [], "torches": [], "fires": [], "lamps": [], "spots": []}
 	var walls := {} # [village, côté] : pans de rempart debout
 	for b: Dictionary in data.buildings:
 		if b.kind == "town_wall":
@@ -42,16 +48,23 @@ static func make(data: IslandData) -> Dictionary:
 	for k in data.buildings.size():
 		var b: Dictionary = data.buildings[k]
 		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
+		var style := Styles.at(data, b.pos.x, b.pos.z)
+		var torch := PropLooks.of("torch", style)
 		if BuildingPlan.enterable(b.kind):
-			_home(out, rng, data, b, k, xf)
+			_home(out, rng, data, b, k, xf, style)
 		elif b.kind == "town_wall":
-			_town_wall(out, rng, b, xf, walls)
+			_town_wall(out, rng, torch, b, xf, walls)
+		elif b.kind == "castle_brazier":
+			_brazier(out, rng, data, HomeFittings.brazier(b), xf)
+		elif b.kind == "well":
+			_lantern(out, rng, data, PropLooks.of("well", style), xf)
 		for spot: Array in Settings.WALL_TORCHES.get(b.kind, []):
 			var s: Vector3 = b.size
-			_torch(out, rng, xf, Vector3(spot[0] * s.x * 0.5, spot[1], spot[2] * s.z * 0.5), spot[2])
+			_torch(out, rng, torch, xf, Vector3(spot[0] * s.x * 0.5, spot[1], spot[2] * s.z * 0.5), spot[2])
 	for v: Dictionary in data.villages:
 		if v.has("coast"):
 			_site(out, rng, data, SiteModel.fires(v.coast), CoastPlan.frame(v))
+	_street_lamps(out, rng, data)
 	for lair: Dictionary in data.lairs:
 		if LairCatalog.LAIRS[lair.kind].has("fires"):
 			continue # les siens brûlent jour et nuit (cave_mesh.gd)
@@ -63,6 +76,7 @@ static func make(data: IslandData) -> Dictionary:
 			var hours := _nightfire(rng)
 			var phase := rng.randf() * TAU
 			out.fires.append({"pos": at, "at": hours, "phase": phase})
+			out.spots.append({"pos": at + Vector3.UP * 1.2, "at": hours, "phase": phase, "color": Settings.OMNI.color})
 			out.halos.append({"kind": "camp", "pos": at + Vector3.UP * 0.7, "at": hours, "phase": phase})
 			out.pools.append({"kind": "camp", "pos": at + Vector3.UP * 0.12, "at": hours, "phase": phase})
 	return out
@@ -73,24 +87,92 @@ static func _nightfire(rng: RandomNumberGenerator) -> Vector2:
 	return Vector2(rng.randf_range(set_up.on[0], set_up.on[1]), rng.randf_range(set_up.off[0], set_up.off[1]))
 
 
-## Les lanternes d'un lieu au modèle d'un seul tenant : leurs halos, et la lueur au sol de celles qui en sont près.
+## Les réverbères : autour du puits, le plus loin possible les uns des autres, leur lanterne tournée vers lui.
+static func _street_lamps(out: Dictionary, rng: RandomNumberGenerator, data: IslandData) -> void:
+	var set_up := Settings.STREET_LAMPS
+	for k in data.villages.size():
+		var village: Dictionary = data.villages[k]
+		if village.has("coast"):
+			continue
+		var well := IslandData.well_of(village)
+		var farthest: float = set_up.reach[-1]
+		var around := data.buildings.filter(func(b: Dictionary) -> bool:
+				return Vector2(b.pos.x, b.pos.z).distance_to(well) < farthest + Vector2(b.size.x, b.size.z).length() * 0.5 + 1.0)
+		var free: Array[Vector2] = []
+		for reach: float in set_up.reach:
+			for turn in int(set_up.turns):
+				var p := well + Vector2.from_angle(TAU * turn / float(set_up.turns)) * reach
+				if data.road_dist[data.index_at(p.x, p.y)] >= float(set_up.road) and _clear(around, p, set_up.room):
+					free.append(p)
+		if free.is_empty():
+			continue
+		var model := PropLooks.of("street_lamp", Styles.of_village(data, k))
+		var chosen: Array[Vector2] = [free[rng.randi_range(0, free.size() - 1)]]
+		while chosen.size() < int(set_up["village" if TownCatalog.of(village).is_empty() else "town"]):
+			var gap := func(p: Vector2) -> float: # son plus proche voisin
+				return chosen.reduce(func(least: float, q: Vector2) -> float: return minf(least, p.distance_to(q)), INF)
+			chosen.append(free.reduce(func(best: Vector2, p: Vector2) -> Vector2: return p if gap.call(p) > gap.call(best) else best))
+		for p in chosen:
+			var to := well - p
+			var xf := Transform3D(Basis(Vector3.UP, -to.angle()), Vector3(p.x, data.height_at(p.x, p.y), p.y))
+			out.lamps.append({"model": model, "xf": xf})
+			_lantern(out, rng, data, model, xf)
+			var lamp: Array = PropModel.fires(model).halos[0]
+			out.spots.append({"pos": xf * Vector3(0, lamp[1], 0), "at": out.halos[-1].at, "phase": out.halos[-1].phase,
+					"color": Color(String(lamp[3]))})
+
+
+## Un brasero du château : sa flamme brûle à toute heure (island_view.gd) ; le soir, elle éclaire la cour.
+static func _brazier(out: Dictionary, rng: RandomNumberGenerator, data: IslandData, fitting: Array, xf: Transform3D) -> void:
+	var fire: Array = PropModel.fires(fitting[0]).flames[0]
+	var flame := xf * (fitting[1] as Transform3D) * Vector3(fire[0], fire[1], fire[2])
+	var hours := _nightfire(rng)
+	var phase := rng.randf() * TAU
+	out.spots.append({"pos": flame + Vector3.UP * 0.6, "at": hours, "phase": phase, "color": Settings.OMNI.color})
+	out.halos.append({"kind": "torch", "pos": flame + Vector3.UP * 0.3, "at": hours, "phase": phase})
+	var foot := Vector3(flame.x, data.height_at(flame.x, flame.z) + 0.12, flame.z)
+	out.pools.append({"kind": "camp", "pos": foot, "at": hours, "phase": phase})
+
+
+## Aucun de ces bâtiments à moins de « room » (m) de p.
+static func _clear(buildings: Array, p: Vector2, room: float) -> bool:
+	return buildings.all(func(b: Dictionary) -> bool:
+		var local := (p - Vector2(b.pos.x, b.pos.z)).rotated(b.rot).abs() - Vector2(b.size.x, b.size.z) * 0.5
+		return maxf(local.x, local.y) > room)
+
+
+## Les lanternes d'un objet au modèle choisi, posé en xf.
+static func _lantern(out: Dictionary, rng: RandomNumberGenerator, data: IslandData, model: String, xf: Transform3D) -> void:
+	_site(out, rng, data, PropModel.fires(model), xf)
+
+
+## Les lanternes d'un lieu d'un seul tenant ou d'un objet : leurs halos, et la lueur au sol de celles qui en sont près.
 static func _site(out: Dictionary, rng: RandomNumberGenerator, data: IslandData, fires: Dictionary, xf: Transform3D) -> void:
-	for h: Array in fires.halos:
+	for h: Array in fires.get("halos", []):
 		out.halos.append({"kind": "site", "pos": xf * Vector3(h[0], h[1], h[2]), "at": _nightfire(rng), "phase": rng.randf() * TAU,
-				"radius": float(h[4]), "color": Color(Color(String(h[3])), Settings.HALOS.site.color.a)})
-	for p: Array in fires.pools: # [x, y, z, couleur, rayon, force], puis le plancher : [hauteur, x0, x1, z0, z1]
+				"radius": float(h[4]) * xf.basis.y.length(), "color": Color(Color(String(h[3])), Settings.HALOS.site.color.a)})
+	for p: Array in fires.get("pools", []): # [x, y, z, couleur, rayon, force], puis le plancher : [hauteur, x0, x1, z0, z1]
 		var at := xf * Vector3(p[0], p[1], p[2])
+		var high := at.y
 		var radius: float = p[4]
 		var ground := data.height_at(at.x, at.z)
+		var normal := _normal(data, at, radius * 0.5)
 		if p.size() > 7:
+			normal = Vector3.UP
 			radius = minf(radius, minf(p[8] - p[7], p[10] - p[9]) * 0.5 * float(SiteSettings.POOL.spill))
 			ground = p[6]
 			at = xf * Vector3(_inside(p[0], p[7], p[8], radius), 0, _inside(p[2], p[9], p[10], radius))
-		if ground < 0.0 or p[1] - ground > float(SiteSettings.POOL.high):
+		if ground < 0.0 or high - ground > float(SiteSettings.POOL.high):
 			continue
 		at.y = ground + float(SiteSettings.POOL.lift)
-		out.pools.append({"kind": "site", "pos": at, "at": _nightfire(rng), "phase": rng.randf() * TAU,
+		out.pools.append({"kind": "site", "pos": at, "normal": normal, "at": _nightfire(rng), "phase": rng.randf() * TAU,
 				"radius": radius, "color": Color(Color(String(p[3])), p[5])})
+
+
+## La pente du sol autour d'un point : une lueur s'y couche.
+static func _normal(data: IslandData, at: Vector3, reach: float) -> Vector3:
+	return Vector3(data.height_at(at.x - reach, at.z) - data.height_at(at.x + reach, at.z), reach * 2.0,
+			data.height_at(at.x, at.z - reach) - data.height_at(at.x, at.z + reach)).normalized()
 
 
 ## x, assez loin des bords pour qu'un rond de ce rayon n'en déborde pas ; le milieu s'il est trop grand.
@@ -99,26 +181,18 @@ static func _inside(x: float, lo: float, hi: float, radius: float) -> float:
 
 
 static func _home(out: Dictionary, rng: RandomNumberGenerator, data: IslandData, b: Dictionary,
-		index: int, xf: Transform3D) -> void:
-	var style: Dictionary = HomeCatalog.HOMES[b.kind]
+		index: int, xf: Transform3D, style: int) -> void:
 	var plan := BuildingPlan.make(b)
-	for item: Dictionary in plan.furniture:
-		var at: Vector3 = xf * (item.box as AABB).get_center()
-		var floor_y: float = b.pos.y + BuildingPlan.FLOOR + 0.03
-		if item.kind == "hearth" or item.kind == "campfire":
-			var kind := "camp" if item.kind == "campfire" else "hearth"
-			var phase := rng.randf() * TAU
-			out.halos.append({"kind": kind, "pos": at + Vector3.UP * (0.3 if kind == "camp" else 0.0),
-					"at": ALWAYS if kind == "hearth" else _nightfire(rng), "phase": phase})
-			out.pools.append({"kind": kind, "pos": Vector3(at.x, floor_y, at.z),
-					"at": out.halos[-1].at, "phase": phase})
-	if plan.get("open", false) or style.get("made", false): # son modèle a ses propres lanternes (_site)
-		return
-	if style.get("lamp", true): # la lanterne que dessine home_mesh.gd, à droite de la porte
-		var lamp := Vector3(float(plan.door_x) + float(plan.door_w) * 0.5 + 0.32,
-				float(plan.door_h) - 0.25, float(plan.door_z) + 0.3)
-		out.halos.append({"kind": "lantern", "pos": xf * lamp, "at": _nightfire(rng), "phase": rng.randf() * TAU})
-	if not b.has("village"):
+	for item: Dictionary in plan.furniture + plan.above:
+		if item.kind == "campfire":
+			var at: Vector3 = xf * (item.box as AABB).get_center()
+			_hearth(out, rng, "camp", at + Vector3.UP * 0.3, b.pos.y, _nightfire(rng))
+		elif HomeFittings.drawn(item.kind):
+			for fitting: Array in HomeFittings.furniture(plan, item, style):
+				_indoor(out, rng, fitting[0], xf * (fitting[1] as Transform3D), b.pos.y)
+	for fitting: Array in HomeFittings.outside(b, plan, style):
+		_lantern(out, rng, data, fitting[0], xf * (fitting[1] as Transform3D))
+	if plan.get("open", false) or HomeCatalog.HOMES[b.kind].get("made", false) or not b.has("village"):
 		return
 	var set_up := Settings.WINDOWS
 	var always: bool = b.kind in set_up.always
@@ -149,7 +223,26 @@ static func _home(out: Dictionary, rng: RandomNumberGenerator, data: IslandData,
 		out.halos.append({"kind": "window", "pos": xf * (face + normal * 0.15), "at": hours, "phase": rng.randf() * TAU})
 
 
-static func _town_wall(out: Dictionary, rng: RandomNumberGenerator, b: Dictionary, xf: Transform3D,
+## Les feux d'un meuble : l'âtre brûle à toute heure et éclaire le plancher, les chandelles s'allument le soir.
+static func _indoor(out: Dictionary, rng: RandomNumberGenerator, model: String, xf: Transform3D, ground: float) -> void:
+	var fires := PropModel.fires(model)
+	var halos: Array = fires.get("halos", [])
+	if fires.has("flames"): # son premier halo est celui de sa flamme
+		_hearth(out, rng, "hearth", xf * Vector3(halos[0][0], halos[0][1], halos[0][2]), ground, ALWAYS)
+		halos = halos.slice(1)
+	for h: Array in halos:
+		out.halos.append({"kind": "site", "pos": xf * Vector3(h[0], h[1], h[2]), "at": _nightfire(rng), "phase": rng.randf() * TAU,
+				"radius": float(h[4]), "color": Color(Color(String(h[3])), Settings.HALOS.site.color.a)})
+
+
+## Un feu au milieu d'un plancher : son halo et sa lueur.
+static func _hearth(out: Dictionary, rng: RandomNumberGenerator, kind: String, at: Vector3, ground: float, hours: Vector2) -> void:
+	var phase := rng.randf() * TAU
+	out.halos.append({"kind": kind, "pos": at, "at": hours, "phase": phase})
+	out.pools.append({"kind": kind, "pos": Vector3(at.x, ground + BuildingPlan.FLOOR + 0.03, at.z), "at": hours, "phase": phase})
+
+
+static func _town_wall(out: Dictionary, rng: RandomNumberGenerator, torch: String, b: Dictionary, xf: Transform3D,
 		walls: Dictionary) -> void:
 	var set_up := Settings.TOWN_WALL
 	var sides: int = DeckPlan.WALL.sides
@@ -160,19 +253,21 @@ static func _town_wall(out: Dictionary, rng: RandomNumberGenerator, b: Dictionar
 		if not walls.has([b.ring, posmod(int(b.side) - end, sides)]):
 			gate = true
 			for face: int in [1, -1]:
-				_torch(out, rng, xf, Vector3(end * set_up.gate_x * half.x, set_up.height, face * half.z), face)
+				_torch(out, rng, torch, xf, Vector3(end * set_up.gate_x * half.x, set_up.height, face * half.z), face)
 	if not gate and int(b.side) % int(set_up.every) == 0:
-		_torch(out, rng, xf, Vector3(0, set_up.height, half.z), 1)
+		_torch(out, rng, torch, xf, Vector3(0, set_up.height, half.z), 1)
 
 
 ## local : point sur la face d'un mur ; face : 1 vers +z, -1 vers -z.
-static func _torch(out: Dictionary, rng: RandomNumberGenerator, xf: Transform3D, local: Vector3,
+static func _torch(out: Dictionary, rng: RandomNumberGenerator, model: String, xf: Transform3D, local: Vector3,
 		face: int) -> void:
 	var mount := xf * Transform3D(Basis(Vector3.UP, 0.0 if face > 0 else PI), local)
-	var flame := mount * Vector3(0, 0.42, 0.26)
+	var fire: Array = PropModel.fires(model).flames[0]
+	var flame := mount * Vector3(fire[0], fire[1], fire[2])
 	var hours := _nightfire(rng)
 	var phase := rng.randf() * TAU
-	out.torches.append({"xf": mount, "pos": flame, "at": hours, "phase": phase})
+	out.torches.append({"model": model, "xf": mount, "pos": flame, "size": fire[3], "at": hours, "phase": phase})
+	out.spots.append({"pos": flame + mount.basis.z * 0.3, "at": hours, "phase": phase, "color": Settings.OMNI.color})
 	out.halos.append({"kind": "torch", "pos": flame + Vector3.UP * 0.15, "at": hours, "phase": phase})
 	var foot := mount * Vector3(0, -local.y + 0.12, 1.1)
 	out.pools.append({"kind": "torch", "pos": foot, "at": hours, "phase": phase})

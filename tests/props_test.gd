@@ -1,7 +1,8 @@
 extends SceneTree
 ## Les objets du décor et les coffres au modèle choisi (view/prop_looks.gd, view/chest_view.gd) : chaque lieu a son
 ## style, chaque modèle tient dans sa boîte de collision, rien ne disparaît avec la distance, et les râteliers de la salle
-## du trône arrêtent les tirs sans prendre la place du butin.
+## du trône arrêtent les tirs sans prendre la place du butin. Chaque meuble emplit la boîte que connaissent les règles, et
+## chaque feu brûle à sa place.
 ## godot --headless --path . -s tests/props_test.gd
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
@@ -14,6 +15,10 @@ const PropField := preload("res://src/view/prop_field.gd")
 const ChestView := preload("res://src/view/chest_view.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const LootTable := preload("res://src/game/loot_table.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const BuildingPlan := preload("res://src/world/building_plan.gd")
+const HomeFittings := preload("res://src/view/home_fittings.gd")
+const CountrysideView := preload("res://src/view/countryside_view.gd")
 
 const ISLANDS := [1, 2, 3]
 const OUT := 0.5        ## ce qui peut sortir de la boîte sans gêner : bout d'un tronc, manche posé contre (m)
@@ -21,6 +26,11 @@ const HEAD := 2.0       ## … sous cette hauteur ; une toile au-dessus des têt
 const LOW := 0.65       ## part de la hauteur de la boîte que l'objet remplit au moins
 const AIR := 2.6        ## hauteur au plus au-dessus de la boîte : montants d'un étal, pointes d'un râtelier (m)
 const FAR_FILL := 0.65  ## part de la boîte que la forme de loin remplit au moins : sans les brancards, trop minces
+const BESIDE := 0.34    ## … ou cette part de la longueur d'un meuble : le tisonnier et les bûches posés à côté d'un grand âtre
+const SUNK := 0.4       ## ce qui peut s'enfoncer sous le plancher, où rien ne se voit : les os plantés d'un âtre (m)
+const FILL := 0.8       ## part de sa boîte qu'un meuble occupe au moins, dans chaque sens
+const CEILING := 0.02   ## ce qu'il peut rester à une hotte pour toucher le plafond (m)
+const JOINT := 0.2      ## d'une travée de clôture au poteau suivant (m)
 
 var _failed := 0
 
@@ -34,6 +44,9 @@ func _run() -> void:
 	_styles()
 	_models()
 	_field()
+	_furniture()
+	_fires()
+	_fences()
 	_chests()
 	_racks()
 	print("%s objets du décor" % ("OK" if _failed == 0 else "%d échec(s)" % _failed))
@@ -72,11 +85,7 @@ func _models() -> void:
 		_check(not PlaceCatalog.PROPS[kind].has("shape"), "%s : deux dessins, une forme et un modèle" % kind)
 		for style: int in [Styles.MIST, Styles.GUILD, Styles.SEA, Styles.CASTLE]:
 			var name := PropLooks.of(kind, style)
-			var holder := Node3D.new()
-			var points := PackedVector3Array()
-			for piece in PropModel.build(holder, name):
-				points.append_array(piece.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
-			holder.free()
+			var points := _points(name)
 			var box := _box(points)
 			var low := _box(Array(points).filter(func(p: Vector3) -> bool: return p.y < HEAD))
 			for axis: int in [0, 2]:
@@ -93,11 +102,80 @@ func _models() -> void:
 			_check(away.end.y > size.y * LOW, "%s : de loin, il n'a que %.2f m de haut" % [name, away.end.y])
 
 
+func _points(name: String) -> PackedVector3Array:
+	var holder := Node3D.new()
+	var out := PackedVector3Array()
+	for piece in PropModel.build(holder, name):
+		out.append_array(piece.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
+	holder.free()
+	return out
+
+
 func _box(points: Variant) -> AABB:
 	var out := AABB(points[0], Vector3.ZERO)
 	for p: Vector3 in points:
 		out = out.expand(p)
 	return out
+
+
+## Dans chaque sorte de bâtiment et chaque style, un meuble emplit sa boîte sans en sortir ni percer le plafond : les
+## règles ne connaissent que cette boîte.
+func _furniture() -> void:
+	var boxes := {} # modèle -> [boîte entière, boîte sous le haut de celle des règles]
+	var kinds := {}
+	for b: Dictionary in IslandGenerator.generate(1).buildings:
+		if kinds.has(b.kind) or not HomeCatalog.HOMES.has(b.kind) or HomeCatalog.style_of(b).get("made", false):
+			continue
+		var plan := BuildingPlan.make(b)
+		for item: Dictionary in plan.furniture:
+			if not HomeFittings.drawn(item.kind):
+				continue
+			kinds[b.kind] = true
+			for style: int in PropLooks.TOWNS:
+				var placed := AABB()
+				for one: Array in HomeFittings.furniture(plan, item, style):
+					var points: PackedVector3Array = boxes.get_or_add(one[0], _points(one[0]))
+					var box := _box((one[1] as Transform3D) * points)
+					placed = box if placed.size == Vector3.ZERO else placed.merge(box)
+				var what := "%s, %s de style %d" % [b.kind, item.kind, style]
+				var room: AABB = item.box
+				for axis: int in [0, 2]:
+					var out := maxf(OUT, room.size[axis] * BESIDE)
+					_check(placed.position[axis] > room.position[axis] - out and placed.end[axis] < room.end[axis] + out,
+							"%s : sort de sa boîte, %s pour %s" % [what, placed, room])
+					_check(placed.size[axis] > room.size[axis] * FILL, "%s : trop petit, %s pour %s" % [what, placed, room])
+				var foot := placed.position.y - room.position.y
+				_check(foot < 0.1 and foot > -SUNK, "%s : ne pose pas au sol (%.2f m)" % [what, foot])
+				_check(placed.end.y > room.position.y + room.size.y * FILL, "%s : trop bas (%.2f m)" % [what, placed.end.y])
+				_check(plan.get("open", false) or placed.end.y < float(plan.split) - CEILING, "%s : perce le plafond (%.2f m)" % [what, placed.end.y])
+	_check(kinds.size() > 6, "%d sortes de bâtiment meublées seulement" % kinds.size())
+
+
+## Ce qui éclaire a sa lueur, ce qui brûle a sa flamme ; la lanterne d'une porte garde la sienne au même endroit, dehors,
+## dans tous les styles.
+func _fires() -> void:
+	for kind: String in ["lantern", "street_lamp", "torch", "brazier", "hearth"]:
+		for style: int in PropLooks.TOWNS:
+			var name := PropLooks.of(kind, style)
+			var fires := PropModel.fires(name)
+			_check(not fires.get("halos", []).is_empty(), "%s n'a pas de lueur" % name)
+			_check(kind in ["lantern", "street_lamp"] or not fires.get("flames", []).is_empty(), "%s n'a pas de flamme" % name)
+	var b := {"kind": "house", "size": Vector3(9.6, 3.8, 7.6), "pos": Vector3.ZERO, "rot": 0.0, "tint": 0.3}
+	var plan := BuildingPlan.make(b)
+	for style: int in PropLooks.TOWNS:
+		var one: Array = HomeFittings.outside(b, plan, style)[0]
+		var halo: Array = PropModel.fires(one[0]).halos[0]
+		var at: Vector3 = (one[1] as Transform3D) * Vector3(halo[0], halo[1], halo[2])
+		_check(at.z > plan.door_z and absf(at.x - plan.door_x - plan.door_w * 0.5 - HomeFittings.LANTERN.x) < 0.01
+				and absf(at.y - plan.door_h + HomeFittings.LANTERN.y) < 0.01, "lanterne de style %d mal accrochée : %s" % [style, at])
+
+
+## Une travée de clôture va d'un poteau au suivant.
+func _fences() -> void:
+	for style: int in PropLooks.TOWNS:
+		var box := _box(_points(PropLooks.of("fence", style)))
+		_check(absf(box.position.x) < JOINT and absf(box.end.x - CountrysideView.BAY) < JOINT,
+				"travée de style %d : de %.2f à %.2f m pour %.2f m" % [style, box.position.x, box.end.x, CountrysideView.BAY])
 
 
 ## D'où qu'on regarde, un objet est dessiné : à part, ou avec ceux de son carré.

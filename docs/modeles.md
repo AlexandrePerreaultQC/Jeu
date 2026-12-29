@@ -183,8 +183,25 @@ dans `meubles/`. Pour `armes/` :
   taillé selon les cassures de la pierre, sa peau allégée et dépliée, puis une image peinte d'après le volume (couches, usure,
   lichens, mousse). Il faut en plus `pip install scikit-image xatlas fast-simplification`.
 - `photo.gd` sait poser un objet dans la main (`main`), au sol comme dans une partie (`sol`), sur un corps proposé
-  (`personne`), ou montrer ce que le jeu a aujourd'hui (`jeu`, `decor`, `meuble`).
+  (`personne`), ou montrer ce que le jeu a aujourd'hui (`jeu`, `decor`, `coffre`).
 - Le moteur éclaircit et bleuit : peindre les gris, les rouges et les laitons plus sombres et plus chauds que voulu.
+
+## Décor, lumières et meubles du jeu
+
+Le décor de village (82 à 92), les coffres et les meubles (93 à 96) sont les propositions choisies le 29 décembre 2026 : un
+modèle par objet dans `assets/decor/objets`, une famille par lieu (`src/world/island_styles.gd`).
+
+1. `python tools/concepts/ia/village/alleger_objet.py <modèles> <images> <sortie> [nom…]` : ôte ce qu'on ne voit pas, calcule
+   les formes lointaines et relève les teintes trop sombres pour la lumière du jeu (`LIFT`, `WARM` ; `SANS_BLEU` pour les
+   meubles, que l'ombre des maisons bleuit). `OBJETS` dit de quelle proposition vient chaque nom, et où est son origine.
+   Les feux du modèle (`flames`, `halos` et `pools` de son `.json`, écrits par son script) sont rangés avec lui :
+   `light_plan.gd` les allume où qu'on le pose.
+2. `godot --headless --path . -s tools/blender/graver_lieu.gd -- --objets=<sortie> [--images=<images>]`
+
+Dans le jeu : `prop_looks.gd` dit quel modèle montre quoi, `prop_model.gd` les déplie, `prop_field.gd` les sème (dessinés à
+part de près, réunis par carré de loin) et `home_fittings.gd` étire un meuble jusqu'à la boîte que connaissent les règles.
+Les formes lointaines des meubles commencent plus tôt (`FAR_DEDANS`), et ils s'effacent avec l'intérieur des maisons.
+Contrôle : `tests/props_test.gd`. Images : `tools/capture_props.gd`.
 
 ## Les lieux d'un seul tenant
 

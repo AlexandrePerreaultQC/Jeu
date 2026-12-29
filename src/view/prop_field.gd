@@ -1,14 +1,21 @@
 extends Node3D
-## Les objets du décor d'une île (prop_model.gd). De près, chacun est dessiné à part, avec ses formes lointaines ; plus
-## loin, tous ceux d'un même carré ne font qu'une maille et un seul appel de dessin. Rien ne disparaît avec la
-## distance : un objet peut cacher un joueur.
+## Des objets au modèle choisi (prop_model.gd), semés sur l'île. De près, chacun est dessiné à part, avec ses formes
+## lointaines ; ceux d'une même sorte qui se touchent presque (les travées d'une clôture, des bancs) le sont ensemble. Plus
+## loin, tous ceux d'un même carré ne font qu'une maille et un seul appel de dessin. Rien ne disparaît avec la distance :
+## un objet peut cacher un joueur ; sauf si « reach » le demande (les meubles, derrière leurs murs).
 ##
-## Interface : add(model, at) pour chacun, puis finish().
+## Interface : add(model, at) pour chacun, puis finish(). « side », « merged », « reach » et « shadows » se règlent avant.
 
 const PropModel := preload("res://src/view/prop_model.gd")
 
 const SIDE := 32.0      ## côté d'un carré (m)
 const MERGED := 75.0    ## du milieu d'un carré : la maille commune se voit à partir d'ici (la dernière forme commence à 70 m)
+const LOT := 8.0        ## côté des lots (m) où les objets d'une même sorte sont dessinés ensemble
+
+var side := SIDE
+var merged := MERGED
+var reach := 0.0        ## portée (m) ; 0 : se voit de partout
+var shadows := true
 
 var _props: Array[Dictionary] = [] ## {model, at}
 
@@ -19,21 +26,20 @@ func add(model: String, at: Transform3D) -> void:
 
 ## Pose tout. Un objet reste dessiné à part jusqu'à ce que la maille de son carré ait pris sa place, où qu'il y soit.
 func finish() -> void:
-	name = "props"
 	var names: Array[String] = []
 	for prop in _props:
 		names.append(prop.model)
 	PropModel.prepare(names)
 	var squares := {}
 	for prop in _props:
-		var at: Transform3D = prop.at
-		var key := Vector2i(floori(at.origin.x / SIDE), floori(at.origin.z / SIDE))
-		if not squares.has(key):
-			squares[key] = []
-		squares[key].append(prop)
+		squares.get_or_add(_cell(prop.at, side), []).append(prop)
 	for props: Array in squares.values():
 		_square(props)
 	_props.clear()
+
+
+static func _cell(at: Transform3D, wide: float) -> Vector2i:
+	return Vector2i(floori(at.origin.x / wide), floori(at.origin.z / wide))
 
 
 func _square(props: Array) -> void:
@@ -41,23 +47,49 @@ func _square(props: Array) -> void:
 	for prop: Dictionary in props:
 		centre += prop.at.origin / props.size()
 	var arrays := PropModel.new_far()
+	var lots := {} # [modèle, lot] -> ses places
 	for prop: Dictionary in props:
 		PropModel.append_far(arrays, prop.model, Transform3D(prop.at.basis, prop.at.origin - centre))
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = PropModel.far_paint()
-	node.position = centre
-	node.visibility_range_begin = MERGED
-	add_child(node)
+		lots.get_or_add([prop.model, _cell(prop.at, LOT)], []).append(prop.at)
 	# Godot mesure les distances depuis le milieu des boîtes.
-	var middle := centre + mesh.get_aabb().get_center()
-	for prop: Dictionary in props:
-		var holder := Node3D.new()
-		holder.transform = prop.at
-		add_child(holder)
-		for piece in PropModel.build(holder, prop.model):
-			var away := middle.distance_to(holder.transform * piece.get_aabb().get_center())
-			if piece.visibility_range_end == 0.0:
-				piece.visibility_range_end = MERGED + away
+	var middle := centre
+	if not arrays[Mesh.ARRAY_VERTEX].is_empty(): # trop menus, ses objets se sont tous effacés avant
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		node.material_override = PropModel.far_paint()
+		node.position = centre
+		node.visibility_range_begin = merged
+		node.visibility_range_end = reach
+		_shade(node)
+		add_child(node)
+		middle += mesh.get_aabb().get_center()
+	for lot: Array in lots:
+		_lot(lot[0], lots[lot], middle)
+
+
+## Les objets d'une sorte dans un lot : un seul, ou plusieurs dessinés ensemble.
+func _lot(model: String, places: Array, middle: Vector3) -> void:
+	var holder := Node3D.new()
+	add_child(holder)
+	var pieces: Array = []
+	if places.size() == 1:
+		holder.transform = places[0]
+		pieces = PropModel.build(holder, model)
+	else:
+		holder.position = (places[0] as Transform3D).origin
+		var row: Array[Transform3D] = []
+		for at: Transform3D in places:
+			row.append(Transform3D(at.basis, at.origin - holder.position))
+		pieces = PropModel.build_row(holder, model, row)
+	for piece: GeometryInstance3D in pieces:
+		var away := middle.distance_to(holder.transform * piece.get_aabb().get_center())
+		if piece.visibility_range_end == 0.0:
+			piece.visibility_range_end = merged + away
+		_shade(piece)
+
+
+func _shade(node: GeometryInstance3D) -> void:
+	if not shadows:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

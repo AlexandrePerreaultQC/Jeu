@@ -373,6 +373,11 @@ func _today(key: String, place: Transform3D, tint: float) -> MeshInstance3D:
 		var lamp := MeshInstance3D.new()
 		lamp.mesh = glow.mesh(lit)
 		node.add_child(lamp)
+	for one: Array in Aujourdhui.models(key):
+		var holder := Node3D.new()
+		holder.transform = one[1]
+		node.add_child(holder)
+		PropModel.build(holder, one[0])
 	node.transform = place
 	_vp.add_child(node)
 	return node

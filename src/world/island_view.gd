@@ -22,7 +22,10 @@ const SiteModel := preload("res://src/view/site_model.gd")
 const SiteView := preload("res://src/view/site_view.gd")
 const Styles := preload("res://src/world/island_styles.gd")
 const PropField := preload("res://src/view/prop_field.gd")
+const PropModel := preload("res://src/view/prop_model.gd")
 const PropLooks := preload("res://src/view/prop_looks.gd")
+const HomeFittings := preload("res://src/view/home_fittings.gd")
+const Flames := preload("res://src/view/flames.gd")
 const ChestView := preload("res://src/view/chest_view.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
@@ -66,6 +69,8 @@ const WALL_CRUMBS: Array[float] = [0.3, 0.8]
 const BUSH_CHUNK := 64.0       ## petits morceaux : on n'en dessine que les proches
 const FACADE_CHUNK := 48.0     ## morceaux du menu dessin des maisons
 const INNER_CHUNK := 24.0      ## morceaux des intérieurs : petits, leur portée est courte
+const FURNITURE_NEAR := 26.0   ## plus loin (m), les meubles d'un même carré ne font qu'une maille
+const BRAZIER_SEEN := 240.0    ## portée (m) des flammes des braseros du château
 const GRASS_BLADES := [220, 60] ## brins par touffe, de près et de loin
 ## Teintes qui multiplient la couleur d'un arbre (tronc compris), pour qu'ils ne soient
 ## pas tous pareils. Seule la couleur change : les formes cachent ce qu'elles cachaient.
@@ -105,7 +110,6 @@ const STONE := Color(0.66, 0.63, 0.58, Surface.STONE)
 const STONE_DARK := Color(0.50, 0.47, 0.45, Surface.STONE)
 const WOOD := Color(0.45, 0.29, 0.16, Surface.PLANKS)
 const WOOD_DARK := Color(0.29, 0.18, 0.10)
-const TILE := Color(0.72, 0.31, 0.19)
 const SLATE := Color(0.26, 0.31, 0.41, Surface.TILES)
 const GLASS := Color(0.16, 0.19, 0.24)
 const PAVE_DECK := Color(0.60, 0.59, 0.58, Surface.STONE)
@@ -126,6 +130,9 @@ var glow_material: StandardMaterial3D ## flammes et lanternes
 var water: WaterView                ## mer et rivières (reflets réglés par ambience.gd)
 var sites: Array[SiteView] = []     ## lieux au modèle d'un seul tenant (allumés par ambience.gd)
 var props: PropField               ## objets du décor au modèle choisi (prop_looks.gd)
+var _furniture: PropField          ## meubles des maisons, de même : derrière leurs murs, une courte portée suffit
+var _hearths := {}                 ## Vector2i -> places (Transform3D) des flammes des âtres
+var _braziers: Array[Transform3D] = [] ## flammes des braseros du château
 var bush_material: ShaderMaterial
 var _bush_core: ShaderMaterial     ## le cœur plein, sous les feuilles
 var grass_material: ShaderMaterial
@@ -200,7 +207,17 @@ func build(island) -> void:
 	glow_material = _material()
 	glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	props = PropField.new()
+	props.name = "Decor"
 	add_child(props)
+	_furniture = PropField.new()
+	_furniture.name = "Furniture"
+	_furniture.side = INNER_CHUNK
+	_furniture.merged = FURNITURE_NEAR
+	_furniture.reach = display.interior_range
+	_furniture.shadows = false
+	add_child(_furniture)
+	_hearths.clear()
+	_braziers.clear()
 	_build_sky()
 	_build_terrain()
 	_build_water()
@@ -211,8 +228,10 @@ func build(island) -> void:
 	_build_bushes()
 	_build_grass()
 	_build_crops()
-	CountrysideView.build(self, data, _solid)
+	CountrysideView.build(self, data, _solid, props)
 	props.finish()
+	_furniture.finish()
+	_build_flames()
 	_flush_chunks()
 	_flush_fine(_fine, FACADE_CHUNK, display.facade_range)
 	_flush_fine(_inner, INNER_CHUNK, display.interior_range)
@@ -758,7 +777,7 @@ func _build_buildings() -> void:
 				TownMesh.donjon(mb, chunk.glow, xf, s, depth, look, TownCatalog.CITADEL)
 				_collide_box(body, xf, Vector3(-s.x * 0.5, -depth, -s.z * 0.5), s * Vector3(0.5, 1.0, 0.5))
 			"castle_brazier":
-				TownMesh.brazier(mb, chunk.glow, xf, s, look)
+				_add_fitting(HomeFittings.brazier(b), xf)
 				_collide_box(body, xf, Vector3(-s.x * 0.5, -depth, -s.z * 0.5), s * Vector3(0.5, 1.0, 0.5))
 		var decks := DeckPlan.make(b)
 		if not decks.is_empty():
@@ -911,15 +930,22 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, draw
 	for item: Dictionary in plan.furniture:
 		_collide_box(body, xf, item.box.position, item.box.end)
 	# Coffres dans l'ordre de Chests.sites (l'étage a ses propres collisions, decks.gd).
-	var reach := CHEST_SIGHT if plan.get("open", false) else minf(CHEST_SIGHT, display.interior_range)
+	var open: bool = plan.get("open", false)
+	var style := Styles.at(data, b.pos.x, b.pos.z)
+	var reach := CHEST_SIGHT if open else minf(CHEST_SIGHT, display.interior_range)
 	for item: Dictionary in plan.furniture + plan.above:
-		if item.kind == "chest":
+		if HomeFittings.drawn(item.kind): # à ciel ouvert, une caisse peut cacher un joueur : on la voit de partout
+			for fitting: Array in HomeFittings.furniture(plan, item, style):
+				_add_fitting(fitting, xf, props if open else _furniture)
+		elif item.kind == "chest":
 			var turned: bool = item.front.x != 0.0 # sa longueur est alors le long de z
 			var size: Vector3 = item.box.size
-			var chest := ChestView.make(Styles.at(data, b.pos.x, b.pos.z), Vector3(size.z, size.y, size.x) if turned else size, reach)
+			var chest := ChestView.make(style, Vector3(size.z, size.y, size.x) if turned else size, reach)
 			chest.transform = xf * HomeMesh.chest_place(item)
 			chunk.node.add_child(chest)
 			chests.append(chest)
+	for fitting: Array in HomeFittings.outside(b, plan, style):
+		_add_fitting(fitting, xf)
 	# Pans de toit (débords compris, dessus au ras de ce qu'on voit : on y marche) et
 	# pignons, creux dessous (aucun à ciel ouvert).
 	const T := 0.2
@@ -950,6 +976,41 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, draw
 	fires.append(xf * fire)
 
 
+## Un meuble ou un ouvrage : [modèle, place dans le repère xf] (home_fittings.gd). Sa flamme, s'il en a une, brûle à
+## toute heure.
+func _add_fitting(fitting: Array, xf: Transform3D, field := props) -> void:
+	var at: Transform3D = xf * (fitting[1] as Transform3D)
+	field.add(fitting[0], at)
+	for f: Array in PropModel.fires(fitting[0]).get("flames", []):
+		var flame := Flames.place(at * Vector3(f[0], f[1], f[2]), float(f[3]) * at.basis.y.length())
+		if field == props:
+			_braziers.append(flame)
+		else:
+			_hearths.get_or_add(Vector2i(floori(at.origin.x / INNER_CHUNK), floori(at.origin.z / INNER_CHUNK)), []).append(flame)
+
+
+func _build_flames() -> void:
+	for places: Array in _hearths.values():
+		_add_flames(places, display.interior_range + INNER_CHUNK)
+	_add_flames(_braziers, BRAZIER_SEEN + IslandData.CASTLE_HALF)
+
+
+## Un même groupe de flammes, vu jusqu'à cette distance de son milieu.
+func _add_flames(places: Array, reach: float) -> void:
+	if places.is_empty():
+		return
+	var middle := Vector3.ZERO
+	for place: Transform3D in places:
+		middle += place.origin / places.size()
+	var near: Array[Transform3D] = []
+	for place: Transform3D in places:
+		near.append(Transform3D(place.basis, place.origin - middle))
+	var flames := Flames.always(near)
+	flames.position = middle
+	flames.visibility_range_end = reach
+	add_child(flames)
+
+
 ## Relève les couvercles des coffres ouverts (numéro -> true), rabaisse les autres.
 func set_open_chests(open: Dictionary) -> void:
 	for id in chests.size():
@@ -972,12 +1033,10 @@ func _prop(chunk: Dictionary, xf: Transform3D, b: Dictionary) -> void:
 		HomeMesh.gate_arch(chunk.mb, xf, b.size, b.span, look)
 
 
+## Le puits et son campanile (la cloche, qui se balance : bell_view.gd), sur un pied de pierre jusque sous la pente.
 func _well(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, depth: float) -> void:
-	mb.cone(xf, Vector3(0, -depth, 0), 1.2, 1.2, depth + 0.9, 8, STONE)
-	mb.cone(xf, Vector3(0, 0.9, 0), 0.85, 0.85, 0.02, 8, Color(0.10, 0.20, 0.28))
-	for x: float in [-1.05, 1.05]:
-		mb.box(xf, Vector3(x - 0.1, 0, -0.1), Vector3(x + 0.1, 2.4, 0.1), WOOD)
-	mb.gable(xf, 1.3, 0.8, 2.3, 0.7, TILE, WOOD, 0.2)
+	props.add(PropLooks.of("well", Styles.at(data, xf.origin.x, xf.origin.z)), xf)
+	mb.cone(xf, Vector3(0, -depth, 0), 1.1, 1.1, depth, 8, STONE)
 	var shape := CylinderShape3D.new()
 	shape.radius = 1.2
 	shape.height = depth + 0.9

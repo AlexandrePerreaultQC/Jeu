@@ -21,8 +21,7 @@ extends SceneTree
 ## Posé au sol comme dans le jeu, avec son halo : "sol": la sorte de butin (loot_view.gd), "objet", "quantite" ; avec "glb", notre pièce
 ##   prend la place de la sienne ; "cap": degrés.
 ## Plusieurs pièces d'un même .glb posées côte à côte : "pieces": [[nom, [x, y, z], [tangage, lacet, roulis]], …].
-## Sans "glb" : l'objet tel qu'il est dans le jeu ("jeu": clé de rules.gd, ou "decor": pièce, "image": sa peinture, ou "meuble": un meuble de
-##   home_mesh.gd, "boite": [large, haut, profond]).
+## Sans "glb" : l'objet tel qu'il est dans le jeu ("jeu": clé de rules.gd, ou "decor": pièce, "image": sa peinture, ou "coffre": un coffre des maisons).
 
 const Body := preload("res://src/view/body_parts.gd")
 const LootView := preload("res://src/view/loot_view.gd")
@@ -31,11 +30,6 @@ const Glow := preload("res://src/view/breed_looks.gd")
 const Fighter := preload("res://src/view/fighter_view.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
-const HomeMesh := preload("res://src/world/home_mesh.gd")
-const MeshBuilder := preload("res://src/world/mesh_builder.gd")
-const BuiltShader := preload("res://shaders/built.gdshader")
-const Decor := preload("res://src/view/decor.gd")
-const Surface := preload("res://src/view/surface_settings.gd")
 const FOV := 18.0
 ## Où va chaque pièce d'une armure proposée : clé de BodyRig.gear, ou « shoulder » (haut du bras) et « thigh » (cuisse) -> nom de la pièce.
 const SLOTS := {"torso": "torse", "waist": "taille", "head": "casque", "arm": "canon", "shin": "jambiere", "boot": "botte", "foot": "pied",
@@ -493,8 +487,8 @@ func _mesh(shot: Dictionary) -> Mesh:
 		return LootView.shield_mesh(int(now.get_slice(":", 1))) if now.begins_with("bouclier") else LootView.weapon_mesh(now)
 	if shot.has("decor"):
 		return Body.piece(shot.decor)
-	if shot.has("meuble"):
-		return _home_piece(shot.meuble, Vector3(shot.boite[0], shot.boite[1], shot.boite[2]))
+	if shot.has("coffre"):
+		return LootView.painted("coffre_ferme_1")
 	var pieces := _pieces(shot)
 	if not shot.has("pieces"):
 		return pieces[shot.piece] if shot.has("piece") else pieces.values()[0]
@@ -510,24 +504,6 @@ func _mesh(shot: Dictionary) -> Mesh:
 				arrays[Mesh.ARRAY_NORMAL][i] = place.basis * arrays[Mesh.ARRAY_NORMAL][i]
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			out.surface_set_material(out.get_surface_count() - 1, mesh.surface_get_material(k))
-	return out
-
-
-## Un meuble des maisons d'aujourd'hui, sa face vers -z ; un coffre avec son couvercle fermé.
-func _home_piece(kind: String, size: Vector3) -> Mesh:
-	var walls := ShaderMaterial.new()
-	walls.shader = BuiltShader
-	Decor.dress(walls, Surface.BUILT)
-	Decor.dress(walls, Decor.WALLS)
-	var box := AABB(Vector3(-size.x, 0, -size.z) * Vector3(0.5, 0, 0.5), size)
-	var item := {"kind": kind, "box": box, "front": Vector3(0, 0, -1)}
-	var mb := MeshBuilder.new()
-	var glow := MeshBuilder.new()
-	HomeMesh._furniture(mb, glow, Transform3D.IDENTITY, item, {"hearth_side": 1}, 0.3)
-	mb.append(glow)
-	var out := mb.mesh(walls)
-	if kind == "chest": # celui du jeu a son propre modèle (view/chest_view.gd)
-		out = LootView.painted("coffre_ferme_1")
 	return out
 
 

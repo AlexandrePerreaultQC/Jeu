@@ -3,8 +3,7 @@ extends Node3D
 ## (places : cave_net_mesh.gd et cave_mesh.gd « wall_torches »). Réglages : cave_settings.gd.
 
 const Settings := preload("res://src/view/cave_settings.gd")
-const LightsView := preload("res://src/view/lights_view.gd")
-const FlameShader := preload("res://shaders/flame.gdshader")
+const Flames := preload("res://src/view/flames.gd")
 
 var _lights: Array[OmniLight3D] = []
 var _clock := 0.0
@@ -13,17 +12,9 @@ var _clock := 0.0
 ## torches : [{flame: Vector3, out: Vector3 (hors du mur), entrance: bool}].
 func setup(torches: Array) -> void:
 	var set_up := Settings.TORCH
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.use_custom_data = true
-	mm.mesh = LightsView.flame_mesh()
-	mm.instance_count = torches.size()
-	for k in torches.size():
-		var torch: Dictionary = torches[k]
-		mm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ONE * float(set_up.flame)), torch.flame))
-		mm.set_instance_color(k, Color.WHITE)
-		mm.set_instance_custom_data(k, Color(-100.0, 100.0, k * 2.4, 0.0)) # allumée à toute heure
+	var places: Array[Transform3D] = []
+	for torch: Dictionary in torches:
+		places.append(Flames.place(torch.flame, set_up.flame))
 		var light := OmniLight3D.new()
 		light.light_color = set_up.light
 		light.omni_range = set_up.range
@@ -35,13 +26,7 @@ func setup(torches: Array) -> void:
 		light.distance_fade_begin = set_up.mouth_seen if torch.entrance else set_up.seen
 		add_child(light)
 		_lights.append(light)
-	var material := ShaderMaterial.new()
-	material.shader = FlameShader
-	var flames := MultiMeshInstance3D.new()
-	flames.multimesh = mm
-	flames.material_override = material
-	flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(flames)
+	add_child(Flames.always(places)) # allumées à toute heure
 
 
 func _process(delta: float) -> void:

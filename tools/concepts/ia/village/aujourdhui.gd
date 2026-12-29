@@ -19,6 +19,11 @@ const DeckMesh := preload("res://src/world/deck_mesh.gd")
 const CastleDress := preload("res://src/world/castle_dress.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
+const Styles := preload("res://src/world/island_styles.gd")
+const PropLooks := preload("res://src/view/prop_looks.gd")
+const PropModel := preload("res://src/view/prop_model.gd")
+const HomeFittings := preload("res://src/view/home_fittings.gd")
+const BellView := preload("res://src/view/bell_view.gd")
 ## Les bâtiments d'aujourd'hui (« maison:hut ») : la taille où les propositions sont dessinées (longueur, murs, profondeur).
 const HOMES := {
 	"hut": Vector3(7.2, 2.8, 6.2), "house": Vector3(9.6, 3.8, 7.6), "house_two": Vector3(10.0, 6.1, 7.8), "manor": Vector3(12.0, 6.5, 9.6),
@@ -29,13 +34,9 @@ const HOMES := {
 ## Les murs d'une grande ville à colombages (town_catalog.gd), pour le beffroi, les remparts et la porte.
 const TOWN := {"stone": Color(0.62, 0.58, 0.52), "dark": Color(0.44, 0.41, 0.38), "roof": Color(0.74, 0.27, 0.17), "banner": Color(0.62, 0.13, 0.12)}
 const WOOD := Color(0.42, 0.29, 0.18)
-const TILE := Color(0.55, 0.24, 0.18)
 const STONE := Color(0.55, 0.55, 0.57)
-const IRON := Color(0.30, 0.31, 0.34)
-const LAMP := Color(1.0, 0.82, 0.45)
-const FLAME := Color(1.0, 0.55, 0.15)
 
-## Les meubles d'aujourd'hui (home_mesh.gd, _furniture) : [sorte, coin bas, taille].
+## Les meubles d'aujourd'hui (home_mesh.gd, _furniture, et home_fittings.gd) : [sorte, coin bas, taille].
 const FURNITURE := {
 	"lit": [["bed", Vector3(-0.55, 0, 0), Vector3(1.1, 0.55, 2.1)]],
 	"table": [["bench", Vector3(-0.7, 0, -0.95), Vector3(1.4, 0.45, 0.35)], ["table", Vector3(-0.7, 0, -0.45), Vector3(1.4, 0.75, 0.9)], ["bench", Vector3(-0.7, 0, 0.60), Vector3(1.4, 0.45, 0.35)]],
@@ -54,6 +55,8 @@ const FURNITURE := {
 static func _furnish_like_today(items: Array, mb: MeshBuilder, glow: MeshBuilder) -> void:
 	for item: Array in items:
 		var box := AABB(item[1], item[2])
+		if HomeFittings.drawn(item[0]):
+			continue # models() le pose
 		match item[0]:
 			"stage":
 				HomeMesh._stage(mb, glow, Transform3D.IDENTITY, box)
@@ -62,7 +65,40 @@ static func _furnish_like_today(items: Array, mb: MeshBuilder, glow: MeshBuilder
 				rng.seed = 3
 				HomeMesh._tent(mb, Transform3D.IDENTITY, box, rng)
 			_:
-				HomeMesh._furniture(mb, glow, Transform3D.IDENTITY, {"kind": item[0], "box": box, "front": Vector3(0, 0, 1)}, {"hearth_side": 1}, 0.0)
+				HomeMesh._furniture(mb, glow, Transform3D.IDENTITY, {"kind": item[0], "box": box, "front": Vector3(0, 0, 1)})
+
+
+## Ce que le jeu dessine à cette place avec un modèle déjà choisi : [modèle, place], dans la famille des brumes.
+static func models(key: String) -> Array[Array]:
+	const ROOM := {"split": 3.4, "wings": [{"rect": Rect2(-4, -4, 8, 8)}]}
+	var out: Array[Array] = []
+	for item: Array in FURNITURE.get(key, []):
+		if HomeFittings.drawn(item[0]):
+			out.append_array(HomeFittings.furniture(ROOM, {"kind": item[0], "box": AABB(item[1], item[2]), "front": Vector3(0, 0, 1)}, Styles.MIST))
+	if key.begins_with("maison:"):
+		var b := _spec(key.trim_prefix("maison:"))
+		var plan := BuildingPlan.make(b)
+		for item: Dictionary in plan.furniture:
+			if HomeFittings.drawn(item.kind):
+				out.append_array(HomeFittings.furniture(plan, item, Styles.MIST))
+		out.append_array(HomeFittings.outside(b, plan, Styles.MIST))
+	match key:
+		"puits": # island_view.gd (_well), bell_view.gd
+			out.append([PropLooks.of("well", Styles.MIST), Transform3D.IDENTITY])
+			out.append([PropLooks.of("bell", Styles.MIST), Transform3D(Basis.IDENTITY, Vector3(0, 3.55 + BellView.AXIS, 0))])
+		"cloture": # countryside_view.gd (_fence)
+			for x: float in [-2.4, 0.0, 2.4]:
+				out.append([PropLooks.of("fence_post", Styles.MIST), Transform3D(Basis.IDENTITY, Vector3(x, 0, 0))])
+			for x: float in [-2.4, 0.0]:
+				out.append([PropLooks.of("fence", Styles.MIST), Transform3D(Basis.IDENTITY, Vector3(x, 0, 0))])
+		"lanternes":
+			out.append([PropLooks.of("lantern", Styles.MIST), Transform3D(Basis.IDENTITY, Vector3(-1.0, 1.75, -0.3))])
+			out.append([PropLooks.of("brazier", Styles.CASTLE), Transform3D(Basis.IDENTITY, Vector3(0.7, 0, 0))])
+		"chateau":
+			for side: float in [-1.0, 1.0]:
+				var one := HomeFittings.brazier({"size": TownCatalog.CITADEL.braziers.size})
+				out.append([one[0], Transform3D(Basis.IDENTITY, Vector3(side * 7.5, 4.6, 26.0)) * (one[1] as Transform3D)])
+	return out
 
 
 static func build(key: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
@@ -74,22 +110,6 @@ static func build(key: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
 		_home(key.trim_prefix("maison:"), mb, glow)
 		return
 	match key:
-		"puits": # island_view.gd (_well), bell_view.gd, village_flags.gd
-			mb.cone(id, Vector3(0, 0, 0), 1.2, 1.2, 0.9, 8, STONE)
-			mb.cone(id, Vector3(0, 0.9, 0), 0.85, 0.85, 0.02, 8, Color(0.10, 0.20, 0.28))
-			for x: float in [-1.05, 1.05]:
-				mb.box(id, Vector3(x - 0.1, 0, -0.1), Vector3(x + 0.1, 2.4, 0.1), WOOD)
-			mb.gable(id, 1.3, 0.8, 2.3, 0.7, TILE, WOOD, 0.2)
-			var up := Transform3D(Basis.IDENTITY, Vector3(0, 3.55, 0))
-			for x: float in [-0.55, 0.55]:
-				mb.box(up, Vector3(x - 0.07, -0.65, -0.07), Vector3(x + 0.07, 0.55, 0.07), WOOD)
-			mb.box(up, Vector3(-0.65, 0.33, -0.08), Vector3(0.65, 0.47, 0.08), WOOD)
-			mb.gable(up, 0.8, 0.5, 0.55, 0.45, TILE, WOOD, 0.1)
-			mb.cone(up, Vector3(0, -0.62, 0), 0.34, 0.24, 0.14, 10, Color(0.62, 0.44, 0.20))
-			mb.cone(up, Vector3(0, -0.50, 0), 0.24, 0.16, 0.34, 10, Color(0.72, 0.52, 0.24))
-			mb.cone(up, Vector3(0, -0.17, 0), 0.16, 0.05, 0.13, 10, Color(0.78, 0.58, 0.30))
-			mb.box(up, Vector3(-0.02, 0.9, -0.02), Vector3(0.02, 2.8, 0.02), WOOD)
-			mb.box(up, Vector3(0.02, 2.0, -0.01), Vector3(1.6, 2.75, 0.01), Color(0.66, 0.16, 0.14))
 		"eglise":
 			_church(mb)
 		"beffroi": # town_mesh.gd (belfry)
@@ -100,21 +120,8 @@ static func build(key: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
 			_castle(mb, glow)
 		"trone":
 			_throne(mb, id)
-		"cloture": # countryside_view.gd (_fence)
-			for x: float in [-2.4, 0.0, 2.4]:
-				mb.box(id, Vector3(x - 0.08, -0.2, -0.08), Vector3(x + 0.08, 1.05, 0.08), WOOD.darkened(0.2))
-			for y: float in [0.5, 0.88]:
-				mb.box(id, Vector3(-2.4, y - 0.05, -0.035), Vector3(2.4, y + 0.05, 0.035), WOOD)
-		"lanternes": # home_mesh.gd (_door), town_mesh.gd (brazier)
-			mb.box(id, Vector3(-1.03, 1.95, -0.3), Vector3(-0.97, 2.01, 0.03), WOOD)
-			mb.box(id, Vector3(-1.12, 1.88, -0.12), Vector3(-0.88, 1.95, 0.12), WOOD)
-			glow.box(id, Vector3(-1.09, 1.62, -0.09), Vector3(-0.91, 1.88, 0.09), LAMP)
-			mb.box(id, Vector3(-1.12, 1.57, -0.12), Vector3(-0.88, 1.62, 0.12), WOOD)
+		"lanternes": # le mur où la lanterne s'accroche
 			mb.box(id, Vector3(-1.4, 0, -0.42), Vector3(-0.6, 2.4, -0.3), Color(0.8, 0.76, 0.68))
-			mb.cone(id, Vector3(0.7, 0, 0), 0.45, 0.36, 0.3, 8, STONE.darkened(0.4))
-			mb.cone(id, Vector3(0.7, 0.3, 0), 0.19, 0.19, 0.8, 8, STONE)
-			mb.cone(id, Vector3(0.7, 1.05, 0), 0.20, 0.52, 0.35, 8, STONE.darkened(0.4))
-			glow.cone(id, Vector3(0.7, 1.38, 0), 0.38, 0.0, 0.9, 6, FLAME)
 
 
 ## L'église d'aujourd'hui (island_view.gd, _church et _church_window), redessinée avec les mêmes boîtes.
@@ -173,8 +180,12 @@ static func _rampart(mb: MeshBuilder) -> void:
 	HomeMesh.build_prop(mb, Transform3D(Basis.IDENTITY, Vector3(13.3, 0, 0)), "gatewing", Vector3(3.4, 4.5, 1.6), 0.0, look)
 
 
+static func _spec(kind: String) -> Dictionary:
+	return {"kind": kind, "size": HOMES[kind], "tint": 0.3, "rot": 0.0, "pos": Vector3.ZERO}
+
+
 static func _home(kind: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
-	var b := {"kind": kind, "size": HOMES[kind], "tint": 0.3, "rot": 0.0, "pos": Vector3.ZERO}
+	var b := _spec(kind)
 	var detail := MeshBuilder.new()
 	var inner := MeshBuilder.new()
 	HomeMesh.build(mb, glow, Transform3D.IDENTITY, b, BuildingPlan.make(b), 0.3, detail, inner)
@@ -258,7 +269,6 @@ static func _castle(mb: MeshBuilder, glow: MeshBuilder) -> void:
 		mb.box(gate, Vector3(side * 3.2 - 0.45, 0, 2.9), Vector3(side * 3.2 + 0.45, 8, 3.3), look.dark)
 		TownMesh.round_tower(mb, gate, Vector3(side * 7.0, 0, 0), 3.6, 17.5, 9.0, 0.0, look)
 		TownMesh.banner(mb, gate, side * 7.0, 12.5, 3.72, 1.9, 6.0, look.banner)
-		TownMesh.brazier(mb, glow, gate * Transform3D(Basis.IDENTITY, Vector3(side * 7.5, 0, 6.0)), spec.braziers.size, look)
 		CastleDress.lantern(mb, gate, side * 4.0, 4.6, 3.0)
 		mb.box(gate, Vector3(side * 3.2 - 0.25, 0, -3.2), Vector3(side * 3.2 + 0.25, 8, 0.2), WOOD)
 		var wall := id * Transform3D(Basis.IDENTITY, Vector3(side * 18.0, 0, FRONT))

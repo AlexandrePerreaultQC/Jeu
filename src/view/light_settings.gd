@@ -32,7 +32,8 @@ const HALOS := {
 	"torch": {"radius": 1.5, "color": Color(1.0, 0.54, 0.18, 0.60), "flicker": 0.16},
 	"hearth": {"radius": 0.9, "color": Color(1.0, 0.50, 0.16, 0.35), "flicker": 0.14},
 	"camp": {"radius": 2.4, "color": Color(1.0, 0.48, 0.14, 0.50), "flicker": 0.18},
-	# Lieux au modèle d'un seul tenant (site_model.gd) : chaque lanterne a sa taille et sa couleur.
+	# Lieux d'un seul tenant (site_model.gd), objets et meubles au modèle choisi (prop_model.gd) : chaque lanterne a sa
+	# taille et sa couleur.
 	"site": {"radius": 1.0, "color": Color(1.0, 0.63, 0.29, 0.62), "flicker": 0.06},
 }
 
@@ -44,7 +45,7 @@ const POOLS := {
 	"site": {"radius": 3.0, "color": Color(1.0, 0.63, 0.29, 0.30), "flicker": 0.06},
 }
 
-## Vraies lumières dehors (torches et braseros) : couleur, portée (m), force.
+## Vraies lumières dehors (torches, braseros et réverbères, à la couleur de leur feu) : couleur, portée (m), force.
 const OMNI := {"color": Color(1.0, 0.60, 0.26), "range": 10.0, "energy": 1.6, "flicker": 0.14}
 
 ## Torches sur les murs, par sorte de bâtiment. Chaque place : x en part de la demi-longueur,
@@ -56,6 +57,11 @@ const WALL_TORCHES := {
 ## Remparts des bourgs : de chaque côté d'un passage, et au milieu d'un pan sur « every ».
 const TOWN_WALL := {"gate_x": 0.82, "height": 2.7, "every": 3}
 
+## Réverbères autour du puits (décor seul, comme les clôtures) : leur nombre dans une ville (town_catalog.gd) et dans un
+## village, les distances au puits essayées (m), les directions, et la place libre qu'il leur faut autour, loin du milieu
+## d'un chemin. Les villages de la côte ont déjà les lanternes de leur modèle.
+const STREET_LAMPS := {"town": 4, "village": 2, "reach": [4.6, 5.6, 6.8, 8.2], "turns": 16, "room": 0.7, "road": 2.6}
+
 ## Braseros des repaires (décor seul, sans collision) : part du rayon de la salle, angles en
-## degrés depuis l'orientation du repaire, taille de la flamme.
-const LAIR_FIRES := {"at": 0.74, "angles": [65.0, 185.0, 305.0], "flame": 1.7}
+## degrés depuis l'orientation du repaire, hauteur de la flamme (m).
+const LAIR_FIRES := {"at": 0.74, "angles": [65.0, 185.0, 305.0], "flame": 0.72}

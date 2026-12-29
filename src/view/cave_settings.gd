@@ -11,4 +11,4 @@ const AMBIENT := {"color": Color(0.46, 0.50, 0.66), "energy": 0.20, "fade": 0.8,
 ## Torches des galeries. seen : au-delà, la lumière s'éteint (m) ; mouth_seen : celles des
 ## entrées ; flicker : part de la force qui vacille.
 const TORCH := {"light": Color(1.0, 0.60, 0.27), "range": 13.0, "energy": 3.0, "seen": 50.0,
-		"mouth_seen": 220.0, "flicker": 0.16, "flame": 1.25}
+		"mouth_seen": 220.0, "flicker": 0.16, "flame": 0.55}

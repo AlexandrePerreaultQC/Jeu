@@ -208,7 +208,6 @@ static func quays(mb: MeshBuilder, canal: Dictionary, look: Dictionary) -> void:
 
 const ROUND := 12            ## pans d'une tour ronde
 const CROWN := {"high": 1.3, "out": 0.4} ## couronnement d'une tour, sous sa flèche
-const FLAME := Color(1.0, 0.55, 0.16)
 
 
 ## Tour ronde de pierre : pied évasé, ceinture, couronnement en encorbellement, meurtrières et
@@ -275,15 +274,3 @@ static func _window(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, at: Vec
 	for side: float in [-1.0, 1.0]:
 		var x := at.x + side * (half + 0.12)
 		mb.box(xf, Vector3(x - 0.12, at.y, at.z - 0.05), Vector3(x + 0.12, at.y + high + 0.2, at.z + 0.2), look.dark)
-
-
-## Grand brasero de pierre : pied, vasque et flammes.
-static func brazier(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, s: Vector3, look: Dictionary) -> void:
-	var r := s.x * 0.5
-	mb.cone(xf, Vector3(0, -0.6, 0), r, r * 0.8, 0.9, 8, look.dark)
-	mb.cone(xf, Vector3(0, 0.3, 0), r * 0.42, r * 0.42, s.y - 0.8, 8, look.stone)
-	mb.cone(xf, Vector3(0, s.y - 0.55, 0), r * 0.45, r * 1.15, 0.55, 8, look.dark)
-	glow.cone(xf, Vector3(0, s.y - 0.02, 0), r * 0.85, 0.0, 1.5, 6, FLAME)
-	for k in 3:
-		var way := Vector2.from_angle(k * TAU / 3.0) * r * 0.45
-		glow.cone(xf, Vector3(way.x, s.y - 0.02, way.y), r * 0.4, 0.0, 0.9, 5, FLAME.lightened(0.25))
