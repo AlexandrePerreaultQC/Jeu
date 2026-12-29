@@ -21,6 +21,7 @@ func _initialize() -> void:
 	if STRONGEST.keys().any(func(key: String) -> bool: return ProjectSettings.get_setting(key) != STRONGEST[key]):
 		quit(_again())
 		return
+	_drop_override() # lu : interrompu, l'outil ne le laisserait pas traîner et ralentir le jeu lancé d'ici
 	var before := 0
 	var after := 0
 	var paths: Array[String] = []
@@ -32,7 +33,7 @@ func _initialize() -> void:
 			var picture: Resource = load(folder + file)
 			if picture is PortableCompressedTexture2D:
 				_pictures[folder + file] = picture.get_image()
-			elif picture.has_meta(Decor.BLOCKS):
+			elif picture.has_meta(Decor.BLOCKS) or Decor.is_exact(picture):
 				_pictures[folder + file] = Decor._read(picture, 1.0)
 	var weights := paths.map(_weight)
 	var task := WorkerThreadPool.add_group_task(func(k: int) -> void: _tighten(paths[k]), paths.size(), -1, true)
@@ -56,9 +57,14 @@ func _again() -> int:
 	var said := []
 	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
 			"-s", (get_script() as Script).resource_path], said, true)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(OVERRIDE))
+	_drop_override()
 	print("\n".join(said))
 	return code
+
+
+func _drop_override() -> void:
+	if FileAccess.file_exists(OVERRIDE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(OVERRIDE))
 
 
 func _tighten(path: String) -> void:
@@ -74,8 +80,8 @@ func _tighten(path: String) -> void:
 			return
 		kept = PackedMesh.pack(file)
 		better = true
-	for maille: Resource in _packed(kept):
-		better = PackedMesh.repack(maille) or better
+	for mesh: Resource in _packed(kept):
+		better = PackedMesh.repack(mesh) or better
 	if not better:
 		return
 	var error := ResourceSaver.save(kept, path, 0 if kept.has_meta(PackedMesh.DATA) else ResourceSaver.FLAG_COMPRESS)

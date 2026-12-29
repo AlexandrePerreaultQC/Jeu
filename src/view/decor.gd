@@ -78,11 +78,16 @@ static func pack_picture(image: Image, quality: float, path: String) -> Error:
 	return ResourceSaver.save(file, path)
 
 
+## Rangée par pack_picture() avec EXACT ? Un WebP sans perte le dit dans son en-tête.
+static func is_exact(file: Resource) -> bool:
+	return file.has_meta(WEBP) and (file.get_meta(WEBP) as PackedByteArray).slice(12, 16).get_string_from_ascii() == "VP8L"
+
+
 ## Range une grande image que la carte graphique garde compressée (S3TC, avec ses versions réduites) : la même au
 ## point près, un quart plus légère que dans une ressource ordinaire.
 static func pack_blocks(image: Image, path: String) -> Error:
 	var bytes := image.get_data()
-	var block := 8 if image.get_format() == Image.FORMAT_DXT1 else 16 # octets d'un bloc de quatre points sur quatre
+	var block := 8 if image.get_format() in [Image.FORMAT_DXT1, Image.FORMAT_RGTC_R] else 16 # octets d'un bloc de quatre points sur quatre
 	var whole := bytes.compress(FileAccess.COMPRESSION_ZSTD)
 	var ranked := Weave.apart(bytes, block).compress(FileAccess.COMPRESSION_ZSTD)
 	var file := Resource.new()
