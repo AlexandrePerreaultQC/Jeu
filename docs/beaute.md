@@ -218,3 +218,7 @@ lieux, repaires, grottes, ponts, rivières, rivages, églises, château).
 | Deux portes de ville côte à côte, chemin sous un pilier | `TOWN_GATE` : écart minimal, et le chemin passe droit au milieu de l'arche (`_reroute`) |
 | Chemins coupés après coup | `_ensure_roads` passe avant la mesure des départs ; un village encore coupé rouvre son chemin plus large (`ROAD_WALK_WIDE`) |
 | Buissons troués, chaume uni, cheminées en planches | coque de feuilles pleine (`nature.py`), textures `chaume` et `fumee` (`textures.py`), cheminées de pierre (`home_mesh.gd`) |
+
+## Flammes
+
+Les flammes des attaques de boss et la traînée de la météorite sont un même pan animé, tourné vers la caméra (`shaders/fire_tongue.gdshader`, `src/view/flame_card.gd`). Les couleurs des attaques sont dans `THINGS` (`zone_things.gd`), celles de la météorite dans `meteor_view.gd`.

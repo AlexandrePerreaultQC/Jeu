@@ -6,12 +6,16 @@ const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
+const FlameCard := preload("res://src/view/flame_card.gd")
 
 # --- Réglages (mètres et secondes) ---
 const COME_FROM := Vector3(-400.0, 800.0, -260.0) ## d'où elle arrive, depuis le point visé
 const SIZE := 10.0            ## rayon de la roche
-const TRAIL := 34             ## flammes de la traînée
-const TRAIL_STEP := 8.0      ## traînée longue : elle va vite
+const TRAIL := 18             ## flammes de la traînée
+const TRAIL_STEP := 15.0     ## traînée longue : elle va vite
+const TRAIL_WIDE := 30.0      ## largeur d'une flamme près de la roche, et à la queue
+const TRAIL_THIN := 8.0
+const TRAIL_LONG := 46.0      ## longueur d'une flamme, dans le sens de la traînée
 const BEAM_HEIGHT := 260.0    ## colonne de lueur au point visé, vue de très loin
 const FLASH_SECONDS := 1.6
 const WAVE_REACH := 32.0      ## l'onde de poussière s'étend jusque-là
@@ -127,10 +131,15 @@ func _show_fall(share: float, delta: float) -> void:
 	var back := COME_FROM.normalized()
 	for k in _flames.size():
 		var flame := _flames[k]
+		var far := float(k) / TRAIL
 		var wave := Vector3(sin(_clock * 9.0 + k * 1.7), cos(_clock * 7.0 + k * 2.3), sin(_clock * 8.0 + k)) \
-				* (0.4 + k * 0.09)
-		flame.position = back * (SIZE * 0.7 + k * TRAIL_STEP) + wave
-		flame.scale = Vector3.ONE * lerpf(1.15, 0.2, float(k) / TRAIL) * (1.0 + 0.18 * sin(_clock * 13.0 + k))
+				* (0.4 + k * 0.17)
+		# Son pied vers la roche, sa pointe vers le ciel d'où elle vient.
+		var wide := lerpf(TRAIL_WIDE, TRAIL_THIN, far) * (1.0 + 0.14 * sin(_clock * 13.0 + k))
+		var side := back.cross(Vector3.FORWARD).normalized()
+		flame.transform = Transform3D(
+				Basis(side * wide, back * TRAIL_LONG, side.cross(back) * wide),
+				back * (SIZE * 0.2 + k * TRAIL_STEP) + wave)
 	# La cible bat de plus en plus vite.
 	var mat: StandardMaterial3D = _aim.mesh.surface_get_material(0)
 	mat.albedo_color.a = AIM.a * (0.7 + 0.5 * absf(sin(_clock * lerpf(9.0, 3.0, share))))
@@ -152,9 +161,12 @@ func _build_fall() -> void:
 		rock.add_child(patch)
 	_ball.add_child(_blob(Vector3.ONE * SIZE * 2.1, Color.WHITE, _glowing(Color(1.0, 0.45, 0.08, 0.22))))
 	for k in TRAIL:
-		var flame := _blob(Vector3.ONE * SIZE * 0.62, Color.WHITE,
-				_glowing(HOT.lerp(EMBER, minf(k / 8.0, 1.0)).lerp(Color(0.2, 0.15, 0.14), maxf(k - 14.0, 0.0) / TRAIL)
-						* Color(1, 1, 1, lerpf(0.75, 0.25, float(k) / TRAIL))))
+		var far := float(k) / TRAIL
+		var flame := MeshInstance3D.new()
+		flame.mesh = FlameCard.mesh(FlameCard.paint(HOT.lerp(EMBER, far), EMBER.lerp(Color(0.55, 0.12, 0.05), far),
+				{"seed": k * 0.37, "cover": lerpf(1.0, 0.45, far), "smoke": 1.0 if far > 0.4 else 0.0}))
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flame.extra_cull_margin = TRAIL_LONG
 		_flames.append(flame)
 		_ball.add_child(flame)
 	add_child(_ball)
