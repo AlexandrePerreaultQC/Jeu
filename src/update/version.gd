@@ -3,4 +3,4 @@ extends RefCounted
 ## par le programme au lancement, garde celle du programme). Les deux sont égales au dépôt
 ## (tests/update_test.gd).
 
-const VERSION := "0.6.0"
+const VERSION := "0.7.0"
