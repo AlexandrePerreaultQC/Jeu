@@ -1,7 +1,7 @@
 extends RefCounted
 ## Décor plein des bourgs et de la cour du château : ce qu'on y pose selon la richesse, et
 ## les distances à respecter. Chaque sorte est aussi une entrée de PlaceCatalog.PROPS (sa
-## boîte de collision, x le long du mur) et une forme dans decor_mesh.gd.
+## boîte de collision, x le long du mur) et un modèle par style de lieu dans view/prop_looks.gd.
 ##
 ## wall : sortes posées contre le dos ou les côtés des maisons, wall_count visées
 ## square : sortes posées sur la place, autour du puits (une de chaque entrée)

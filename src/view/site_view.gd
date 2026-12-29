@@ -6,6 +6,7 @@ extends Node3D
 ## Interface : setup(name, xf, display), puis update(night, eye) à chaque image. sample() montre un peu de tout
 ## derrière l'écran de chargement (warmup.gd), pour que rien ne s'arrête au premier regard.
 
+const PropModel := preload("res://src/view/prop_model.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
 const Settings := preload("res://src/view/site_settings.gd")
 const FireShader := preload("res://shaders/site_fire.gdshader")
@@ -75,7 +76,7 @@ static func sample(parent: Node3D, at: Vector3) -> void:
 	var paints: Array[Material] = []
 	for shader: Shader in [FireShader, SmokeShader, MirrorShader]:
 		paints.append(_paint(shader, [0.0, 0.0, 0.0], 1))
-	var pieces := SiteModel.samples()
+	var pieces := SiteModel.samples() + PropModel.samples()
 	for k in paints.size() + pieces.size():
 		var node := MeshInstance3D.new()
 		var made := k >= paints.size()

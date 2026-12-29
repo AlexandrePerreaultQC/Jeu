@@ -56,8 +56,9 @@ const FOLK := {"pauvre_pecheur": 768, "pauvre_fagots": 768, "pauvre_veteran": 76
 		"chef_ronce": 768, "chef_suaire": 768, "naufrageur_feux": 768, "naufrageur_cloche": 768, "naufrageur_requins": 768,
 		"maitre_baudroie": 768, "maitre_baleinier": 768, "gobelin_houppe": 768, "gobelin_couteaux": 768,
 		"gobelin_champignons": 768, "gobelin_fourchettes": 768, "roi_casserole": 768, "vieille_amanite": 768}
-## Les armes de tous et le butin à ramasser (tools/concepts/ia/armes/integrer.py), sur une seule image : rangés comme les gens.
-const ARMS := {"armes": 1536}
+## Les armes de tous et le butin à ramasser, puis les coffres (tools/concepts/ia/armes/integrer.py), chaque famille sur une
+## seule image : rangés comme les gens.
+const ARMS := {"armes": 1536, "coffres": 1536}
 const HELD_SIDE := 256 ## une arme (« <modèle>_arme ») ou un bouclier (« <modèle>_ecu »)
 const FINE_QUALITY := 0.85 ## du WebP
 ## Les boss 22 à 25, les épées des chevaliers et leur butin : rangés comme les races, mais déjà allégés

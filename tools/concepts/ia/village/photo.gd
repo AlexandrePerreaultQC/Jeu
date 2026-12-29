@@ -15,6 +15,8 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 
 const Aujourdhui := preload("res://tools/concepts/ia/village/aujourdhui.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const PropLooks := preload("res://src/view/prop_looks.gd")
+const PropModel := preload("res://src/view/prop_model.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
@@ -351,6 +353,12 @@ func _today(key: String, place: Transform3D, tint: float) -> MeshInstance3D:
 		whole.transform = place
 		_vp.add_child(whole)
 		return whole
+	if PropLooks.PROPS.has(key):                                    # un objet déjà refait : le modèle du jeu
+		var prop := MeshInstance3D.new()
+		prop.transform = place
+		_vp.add_child(prop)
+		PropModel.build(prop, PropLooks.of(key, PropLooks.Styles.MIST))
+		return prop
 	if PlaceCatalog.PROPS.has(key):
 		var entry: Dictionary = PlaceCatalog.PROPS[key]
 		HomeMesh.build_prop(mb, Transform3D.IDENTITY, entry.shape, entry.size, tint)

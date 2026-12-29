@@ -136,7 +136,7 @@ def rune_1(b, rng, grande=True):
         graver(b, F, [tete(1), tete(-1)], 0.020, clair)
         graver(b, F, [np.stack([m[0] - 0.13 + 0.026 * np.cos(np.linspace(0, 6.3, 12)), m[1] - 0.09 + 0.026 * np.sin(np.linspace(0, 6.3, 12))], 1)], 0.014, lueur, 'cristal')
         signe_sur(b, 1, 'corbeau', grille(F, (c - 0.01, 2.34), 0.62), (0.74, 0.82, 0.90))
-        signe_sur(b, 1, 'triquetra', grille(F, (c - 0.02, 1.52), 0.50), (0.66, 0.74, 0.84))
+        signe_sur(b, 1, 'noeud', grille(F, (c - 0.02, 1.52), 0.50), (0.66, 0.74, 0.84))
     else:
         c = sum(F.demi(1.9)) / 2
         for k, x in enumerate((-0.20, 0.10)):

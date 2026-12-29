@@ -164,12 +164,13 @@ def seen(at, tris, both, soil):
 
 
 def _share(*what):
+    """Ce que _seen et _visible_from regardent ; en cinquième, s'il y est, les faces qui arrêtent un regard (alleger_objet.py)."""
     global _shared
     _shared = what
 
 
 def _seen(mine):
-    at, tris, both, space = _shared
+    at, tris, both, space, *stops = _shared
     whole = at[tris].astype(np.float32)
     v, out = whole[mine].astype(np.float64), both[mine].copy()
     n = np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])
@@ -178,7 +179,7 @@ def _seen(mine):
     u /= np.maximum(np.linalg.norm(u, axis=1, keepdims=True), 1e-12)
     w = np.cross(n, u)
     scene = rtcore_scene.EmbreeScene()
-    TriangleMesh(scene, whole)
+    TriangleMesh(scene, whole[stops[0]] if stops else whole)
     longest = np.max([np.linalg.norm(v[:, k] - v[:, (k + 1) % 3], axis=1) for k in range(3)], 0)
     steps = np.clip(np.ceil(longest / GRAIN), 2, 16).astype(int)      # points rangés en triangle, un peu en deçà des bords
     k = np.arange(LOOKS)
@@ -261,10 +262,10 @@ def visible_from(at, tris, both, spot, soil):
 
 
 def _visible_from(mine):
-    at, tris, both, ground = _shared
+    at, tris, both, ground, *stops = _shared
     whole, limit = at[tris].astype(np.float32), FROM * FAR[-1][0]
     scene = rtcore_scene.EmbreeScene()
-    TriangleMesh(scene, np.concatenate([whole, ground]))
+    TriangleMesh(scene, np.concatenate([whole[stops[0]] if stops else whole, ground]))
     v, both = whole[mine].astype(np.float64), both[mine]
     n, _ = normals_of(v)
     u = np.cross(n, np.where(np.abs(n[:, 1:2]) < 0.9, (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)))

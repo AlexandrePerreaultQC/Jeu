@@ -74,7 +74,7 @@ def rondins_1(b, rng):
     for z in (-0.75, 0.95):                                                                              # deux chaînes par-dessus la pile
         t = np.array([(-1.02, 0.42), (-0.86, 0.60), (-0.62, 0.86), (-0.44, 1.10), (-0.23, 1.235), (0.0, 1.19), (0.23, 1.235), (0.44, 1.10), (0.62, 0.86), (0.86, 0.60), (1.02, 0.42)]) + (0, 0.02)
         chaine_en_ligne(b, spline(np.stack([t[:, 0], t[:, 1], 0 * t[:, 0] + z], 1), 40), 0.085, 0.010, tint=FER_CLAIR)
-    for i, nom in ((1, 'triquetra'), (4, 'corbeau'), (5, 'triquetra')):                                       # la marque du bûcheron au bout des troncs
+    for i, nom in ((1, 'noeud'), (4, 'corbeau'), (5, 'noeud')):                                       # la marque du bûcheron au bout des troncs
         x, y, z, r = logs[i]
         signe(b, 1, nom, (x, y, z + 0.004), Z, r * 1.45, tint=(0.13, 0.13, 0.14))
     hache(b, (0.30, 1.72, 1.38), (0.215, 1.235, 1.25), (0.0, -1, -0.45), rng, 0.19, F * 1.5)

@@ -4,6 +4,8 @@ extends RefCounted
 ## repère du donjon (centre de l'île, sans rotation) ; la simulation, la navigation et
 ## l'affichage en dérivent leurs murs. Aucun nœud de scène.
 
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+
 const HALF := 18.0         ## demi-côté intérieur
 const WALL := 4.0          ## épaisseur des murs : un rang de cases de navigation y tient
 const HEIGHT := 11.0       ## assez haut pour enfermer, assez bas pour y voir clair
@@ -15,6 +17,11 @@ const THRONE := Vector3(2.6, 3.0, 1.2) ## largeur, hauteur, profondeur, contre l
 ## Le siège dessiné dans cette boîte, à la taille du seigneur (view/enthroned.gd l'y assoit) : hauteur de
 ## l'assise, sa largeur entre les accoudoirs, hauteur des accoudoirs, épaisseur du dossier (m).
 const SEAT := {"high": 0.42, "wide": 1.0, "arms": 0.92, "back": 0.6}
+## Les bannières des trois murs sans porte, et sous chacune un râtelier d'armes (PlaceCatalog.PROPS) : leur milieu le
+## long du mur, de part et d'autre du trône ou du milieu du côté (m).
+const BANNERS: Array[float] = [-9.0, 9.0]
+const RACK := "rack"
+const RACK_GAP := 0.06     ## du mur au dos du râtelier (m)
 
 
 ## Boîtes pleines : les quatre murs (deux pans et un linteau devant), et le trône.
@@ -32,7 +39,27 @@ static func walls() -> Array[AABB]:
 	return boxes
 
 
-## Les mêmes murs rentrés de « skin » de chaque côté, pour juger les contacts (sim_ground.gd).
+## Les râteliers : dos au mur, le devant (z) vers le milieu de la salle.
+static func racks() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	var deep: float = PlaceCatalog.PROPS[RACK].size.z
+	for side: float in [0.0, PI * 0.5, -PI * 0.5]: # le fond, le côté -x, le côté +x
+		var turn := Basis(Vector3.UP, side)
+		for along in BANNERS:
+			out.append(Transform3D(turn, turn * Vector3(along, 0.0, -HALF + RACK_GAP + deep * 0.5)))
+	return out
+
+
+## Tout ce qui arrête un tir : les murs, le trône et les râteliers.
+static func solids() -> Array[AABB]:
+	var boxes := walls()
+	var size: Vector3 = PlaceCatalog.PROPS[RACK].size
+	for at in racks():
+		boxes.append(at * AABB(Vector3(-size.x * 0.5, 0.0, -size.z * 0.5), size))
+	return boxes
+
+
+## Les murs et le trône rentrés de « skin » de chaque côté, pour juger les contacts (sim_ground.gd).
 ## Les pans se recouvrent aux coins et la porte mord sur ses voisins : aucune fente.
 static func shrunk_walls(skin: float) -> Array[AABB]:
 	var out := OUTER - skin

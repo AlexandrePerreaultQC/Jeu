@@ -1,10 +1,11 @@
-"""Réunit les armes et le butin choisis par Alexandre (29 déc. 2026) en une famille du jeu, « armes » : un seul modèle, une seule image.
+"""Réunit les modèles choisis par Alexandre (29 déc. 2026) en familles du jeu, un seul modèle et une seule image chacune :
+« armes » (les armes et le butin à ramasser) et « coffres ».
 
-  python integrer.py <dossier des modèles> <dossier de sortie>
-  godot --headless --path . -s tools/blender/graver.gd -- --depuis=<dossier de sortie> --seulement=armes
+  python integrer.py <dossier des modèles> <dossier de sortie> [famille…]
+  godot --headless --path . -s tools/blender/graver.gd -- --depuis=<dossier de sortie> --seulement=armes,coffres
 
 Les modèles : NN-k.glb et NN-k.png des scripts eNN, ou les .glb gardés à côté des planches (garder.py), qui portent leur
-image. Changer une arme : changer sa ligne dans CHOSEN. Python, numpy et pillow suffisent."""
+image. Changer une arme : changer sa ligne dans FAMILIES. Python, numpy et pillow suffisent."""
 import glob
 import io
 import json
@@ -18,9 +19,10 @@ from PIL import Image
 SIDE = 2048                          # l'image commune
 CELL = 512                           # la place d'une arme dans cette image ; HALF : d'une petite
 HALF = CELL // 2
-# Modèle choisi : [sa place dans l'image (colonne et rangée de CELL ; pour une petite, de HALF), sa taille,
-# {pièce du modèle: nom dans le jeu (loot_view.gd)}].
-CHOSEN = {
+WHOLE = CELL * 2                     # … et d'un coffre
+# Famille -> modèle choisi : [sa place dans l'image (colonne et rangée, comptées dans sa taille), sa taille,
+# {pièce du modèle: nom dans le jeu (loot_view.gd, chest_view.gd)}].
+ARMS = {
     '52-1': [(0, 0), CELL, {'epee': 'epee'}],
     '53-1': [(1, 0), CELL, {'epee_seigneur': 'epee_seigneur'}],
     '54-1': [(2, 0), CELL, {'hache': 'hache'}],
@@ -44,6 +46,11 @@ CHOSEN = {
     '77-1': [(7, 6), HALF, {'nourriture': 'nourriture'}],
     '79-4': [(6, 7), HALF, {'ame': 'ame'}],
 }
+# Un par style de lieu (src/world/island_styles.gd) ; la quatrième place est libre.
+CHESTS = {'80-%d' % k: [((k - 1) % 2, (k - 1) // 2), WHOLE, {'coffre': 'coffre_%d' % k, 'couvercle': 'couvercle_%d' % k}] for k in (1, 2, 3)}
+FAMILIES = {'armes': ARMS, 'coffres': CHESTS}
+# Pièce faite de plusieurs autres, chacune à sa place : fermé, un coffre se dessine d'un seul coup.
+JOINED = {'coffres': {'coffre_ferme_%d' % k: {'coffre_%d' % k: (0, 0, 0), 'couvercle_%d' % k: (0, 0.400, 0.305)} for k in (1, 2, 3)}}
 KINDS = {5126: '<f4', 5123: '<u2', 5125: '<u4', 5121: 'u1'}
 WIDE = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 
@@ -81,8 +88,7 @@ def picture(path, about, data):
     return Image.open(io.BytesIO(data[view.get('byteOffset', 0):view.get('byteOffset', 0) + view['byteLength']])).convert('RGB')
 
 
-def main(source, out):
-    os.makedirs(out, exist_ok=True)
+def gather(source, out, family):
     sheet = Image.new('RGB', (SIDE, SIDE), (90, 90, 95))
     body, parts, views, accessors, materials = bytearray(), {}, [], [], []
 
@@ -96,7 +102,7 @@ def main(source, out):
         accessors.append(a)
         return len(accessors) - 1
 
-    for name, (cell, size, pieces) in CHOSEN.items():
+    for name, (cell, size, pieces) in FAMILIES[family].items():
         path = found(source, name)
         about, data = read(path)
         corner = np.array(cell) * size
@@ -118,18 +124,27 @@ def main(source, out):
         missing = set(pieces.values()) - set(parts)
         if missing:
             sys.exit('%s : il manque %s' % (name, ', '.join(sorted(missing))))
+    for name, places in JOINED.get(family, {}).items():
+        parts[name] = []
+        for part, place in places.items():
+            for p in parts[part]:
+                a, view = accessors[p['attributes']['POSITION']], views[accessors[p['attributes']['POSITION']]['bufferView']]
+                at = np.frombuffer(bytes(body), '<f4', a['count'] * 3, view['byteOffset']).reshape(-1, 3) + np.array(place, '<f4')
+                parts[name].append({**p, 'attributes': {**p['attributes'], 'POSITION': store(at.astype('<f4'), 'VEC3', 34962, True)}})
     about = {'asset': {'version': '2.0', 'generator': 'tools/concepts/ia/armes/integrer.py'}, 'scene': 0, 'scenes': [{'nodes': list(range(len(parts)))}],
              'nodes': [{'name': n, 'mesh': k} for k, n in enumerate(parts)], 'meshes': [{'name': n, 'primitives': p} for n, p in parts.items()],
              'materials': [{'name': m} for m in materials], 'accessors': accessors, 'bufferViews': views, 'buffers': [{'byteLength': len(body)}]}
     text = json.dumps(about, separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)
     body.extend(b'\0' * (-len(body) % 4))
-    with open(os.path.join(out, 'armes.glb'), 'wb') as f:
+    with open(os.path.join(out, family + '.glb'), 'wb') as f:
         f.write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(body)) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(body), b'BIN\0') + body)
-    sheet.save(os.path.join(out, 'armes.png'))
+    sheet.save(os.path.join(out, family + '.png'))
     for n, p in parts.items():
         print('%-14s %6d triangles' % (n, sum(accessors[q['indices']]['count'] // 3 for q in p)))
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    os.makedirs(sys.argv[2], exist_ok=True)
+    for family in sys.argv[3:] or FAMILIES:
+        gather(sys.argv[1], sys.argv[2], family)

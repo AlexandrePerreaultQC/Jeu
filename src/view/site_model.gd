@@ -6,7 +6,8 @@ extends RefCounted
 ##
 ## Interface : prepare(name) déplie d'avance, build(parent, name) pose le modèle, fires(name) dit où sont ses
 ## feux et ses lanternes, set_night(night) allume ce qui luit, size_pictures(part) allège les images pour un PC
-## modeste, samples() donne une case de chaque sorte.
+## modeste, samples() donne une case de chaque sorte. unpack(files) et paints(family) servent aussi aux objets
+## du décor (prop_model.gd), rangés de la même façon.
 
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
 const FOLDER := "res://assets/decor/lieux/%s.res"
@@ -14,7 +15,7 @@ const PAINTS := "matieres_"
 ## Matière de chaque sorte de case : vue d'un côté, des deux (toiles, herbes), à travers (filets).
 const SHADERS := {"plein": preload("res://shaders/site.gdshader"), "mince": preload("res://shaders/site_thin.gdshader"),
 		"filet": preload("res://shaders/site_net.gdshader")}
-const LAYERS := 32         ## couches au plus (site_common.gdshaderinc)
+const LAYERS := 64         ## couches au plus (site_common.gdshaderinc)
 
 static var _places := {}   ## nom -> {family, cells: [{mesh, sort, end}], fires}
 static var _paints := {}   ## famille -> sorte -> matière
@@ -30,26 +31,44 @@ static func prepare(name: String) -> Dictionary:
 	if _places.has(name):
 		return _places[name]
 	var file: Resource = load(FOLDER % name)
-	var cells: Array = file.get_meta("cases")
-	var parts: Array[Dictionary] = []
-	parts.resize(cells.size())
-	var task := WorkerThreadPool.add_group_task(func(k: int) -> void: parts[k] = PackedMesh.spread(cells[k]), cells.size(), -1, true)
-	WorkerThreadPool.wait_for_group_task_completion(task)
-	var out := {"family": file.get_meta("famille"), "cells": [], "fires": file.get_meta("feux")}
-	for k in cells.size():
-		out.cells.append({"mesh": PackedMesh.build(parts[k]), "sort": cells[k].get_meta("sorte"), "end": cells[k].get_meta("fin")})
+	var out: Dictionary = unpack([file])[0]
+	out.fires = file.get_meta("feux")
+	for cell: Dictionary in out.cells:
+		cell.mesh = PackedMesh.build(cell.parts)
+		cell.erase("parts")
 	_places[name] = out
+	return out
+
+
+## Déplie ces fichiers, tous ensemble : pour chacun {family, cells: [{parts (PackedMesh.spread), sort, end}]}.
+static func unpack(files: Array[Resource]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var packed: Array[Resource] = []
+	var cells: Array[Dictionary] = []
+	for file in files:
+		var mine: Array[Dictionary] = []
+		for cell: Resource in file.get_meta("cases"):
+			packed.append(cell)
+			mine.append({"sort": cell.get_meta("sorte"), "end": cell.get_meta("fin")})
+		cells.append_array(mine)
+		out.append({"family": file.get_meta("famille"), "cells": mine})
+	var parts: Array[Dictionary] = []
+	parts.resize(packed.size())
+	var task := WorkerThreadPool.add_group_task(func(k: int) -> void: parts[k] = PackedMesh.spread(packed[k]), packed.size(), -1, true)
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	for k in cells.size():
+		cells[k].parts = parts[k]
 	return out
 
 
 ## Pose le lieu dans parent. Ses pièces portent des ombres, sauf les filets.
 static func build(parent: Node3D, name: String) -> void:
 	var place := prepare(name)
-	var paints := _family(place.family)
+	var painted := paints(place.family)
 	for cell: Dictionary in place.cells:
 		var node := MeshInstance3D.new()
 		node.mesh = cell.mesh
-		node.material_override = paints[cell.sort]
+		node.material_override = painted[cell.sort]
 		node.visibility_range_end = cell.end
 		if cell.sort == "filet":
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -80,13 +99,14 @@ static func samples() -> Array[Dictionary]:
 	var out := {}
 	for place: Dictionary in _places.values():
 		for cell: Dictionary in place.cells:
-			out[place.family + cell.sort] = {"mesh": cell.mesh, "paint": _family(place.family)[cell.sort]}
+			out[place.family + cell.sort] = {"mesh": cell.mesh, "paint": paints(place.family)[cell.sort]}
 	var list: Array[Dictionary] = []
 	list.assign(out.values())
 	return list
 
 
-static func _family(family: String) -> Dictionary:
+## Les matières d'une famille : une par sorte de pièce (SHADERS).
+static func paints(family: String) -> Dictionary:
 	if _paints.has(family):
 		return _paints[family]
 	var file: Resource = load(FOLDER % (PAINTS + family))

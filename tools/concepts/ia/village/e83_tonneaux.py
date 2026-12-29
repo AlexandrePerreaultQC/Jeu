@@ -49,7 +49,7 @@ def brasseur(e):
     # au milieu, un fût couché sur un berceau à têtes de dragon, sa cannelle et son seau
     r, l, yc = 0.262, 0.62, 0.455
     o = tonneau(r, l, 18, 'chene', np.asarray(FUME) * 1.04, 'fer', rng, True, True)
-    signe(o, 1, 'triquetra', (0, l - 0.027, -0.045), Y, 0.25, up=(0, 0, -1), tint=(0.80, 0.80, 0.77))
+    signe(o, 1, 'noeud', (0, l - 0.027, -0.045), Y, 0.25, up=(0, 0, -1), tint=(0.80, 0.80, 0.77))
     robinet(o, (0, l - 0.028, 0.160), Y, 'forge', FER_CLAIR)
     b.merge(o, (0.03, yc, -l / 2), matrix=COUCHE)
     for z in (-0.19, 0.19):

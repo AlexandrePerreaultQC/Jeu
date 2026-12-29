@@ -3,9 +3,9 @@
 // UV2.x son ton de loin : celui de sa pièce, sans l'ombre des joints, plus fine qu'un point de l'écran.
 uniform sampler2DArray skins : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray reliefs : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec4 matter[32]; // rugosité, métal, reflet, relief
-uniform vec4 shine[32];  // éclat de jour, éclat de nuit, froideur de jour, liseré
-uniform vec4 weave[32];  // tuiles par mètre (en long, en travers), seuil de découpe, lumière au travers
+uniform vec4 matter[64]; // rugosité, métal, reflet, relief
+uniform vec4 shine[64];  // éclat de jour, éclat de nuit, froideur de jour, liseré
+uniform vec4 weave[64];  // tuiles par mètre (en long, en travers), seuil de découpe, lumière au travers
 uniform float night = 0.0;
 varying flat int layer;
 const vec2 FADE = vec2(6.0, 13.0); // m : du ton de près au ton de loin ; la première forme lointaine commence à 13 m

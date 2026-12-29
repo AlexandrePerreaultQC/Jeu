@@ -529,16 +529,8 @@ func _home_piece(kind: String, size: Vector3) -> Mesh:
 	HomeMesh._furniture(mb, glow, Transform3D.IDENTITY, item, {"hearth_side": 1}, 0.3)
 	mb.append(glow)
 	var out := mb.mesh(walls)
-	if kind == "chest":
-		var hinge: Transform3D = HomeMesh.lid_hinge(item)
-		var lid: ArrayMesh = HomeMesh.chest_lid(box, walls)
-		for k in lid.get_surface_count():
-			var arrays := lid.surface_get_arrays(k)
-			for i in arrays[Mesh.ARRAY_VERTEX].size():
-				arrays[Mesh.ARRAY_VERTEX][i] = hinge * arrays[Mesh.ARRAY_VERTEX][i]
-				arrays[Mesh.ARRAY_NORMAL][i] = hinge.basis * arrays[Mesh.ARRAY_NORMAL][i]
-			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-			out.surface_set_material(out.get_surface_count() - 1, walls)
+	if kind == "chest": # celui du jeu a son propre modèle (view/chest_view.gd)
+		out = LootView.painted("coffre_ferme_1")
 	return out
 
 

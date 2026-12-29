@@ -20,11 +20,14 @@ const DeckMesh := preload("res://src/world/deck_mesh.gd")
 const CoastPlan := preload("res://src/world/coast_plan.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
 const SiteView := preload("res://src/view/site_view.gd")
+const Styles := preload("res://src/world/island_styles.gd")
+const PropField := preload("res://src/view/prop_field.gd")
+const PropLooks := preload("res://src/view/prop_looks.gd")
+const ChestView := preload("res://src/view/chest_view.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
-const LID_SIGHT := 90.0  ## au-delà, un couvercle n'est pas dessiné (à ciel ouvert)
-const LID_OPEN := 1.45   ## angle d'un couvercle relevé
+const CHEST_SIGHT := 160.0 ## au-delà, un coffre n'est pas dessiné (à ciel ouvert ; dedans, il part avec les meubles)
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const WaterView := preload("res://src/view/water_view.gd")
@@ -122,14 +125,14 @@ var environment: Environment
 var glow_material: StandardMaterial3D ## flammes et lanternes
 var water: WaterView                ## mer et rivières (reflets réglés par ambience.gd)
 var sites: Array[SiteView] = []     ## lieux au modèle d'un seul tenant (allumés par ambience.gd)
+var props: PropField               ## objets du décor au modèle choisi (prop_looks.gd)
 var bush_material: ShaderMaterial
 var _bush_core: ShaderMaterial     ## le cœur plein, sous les feuilles
 var grass_material: ShaderMaterial
 var crop_material: ShaderMaterial
 var fires := PackedVector3Array()     ## par maison : où poser sa lumière
 var lit: Array[bool] = []             ## par maison : a-t-elle un âtre ?
-var lids: Array[Node3D] = []          ## couvercles des coffres, dans l'ordre de Chests.sites
-var _open_lids := {}
+var chests: Array[ChestView] = []     ## dans l'ordre de Chests.sites
 
 var _solid: StandardMaterial3D
 var _built: Material            ## murs et toits : pierres, planches, tuiles (ou _solid en léger)
@@ -166,8 +169,7 @@ func build(island) -> void:
 	_doors.clear()
 	fires.clear()
 	lit.clear()
-	lids.clear()
-	_open_lids.clear()
+	chests.clear()
 	_door_shapes.clear()
 	_gates_open = false
 	_solid = _material()
@@ -197,6 +199,8 @@ func build(island) -> void:
 			_leaves[name].set_shader_parameter("near_left", Surface.CAMERA_CLEAR.left)
 	glow_material = _material()
 	glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	props = PropField.new()
+	add_child(props)
 	_build_sky()
 	_build_terrain()
 	_build_water()
@@ -208,6 +212,7 @@ func build(island) -> void:
 	_build_grass()
 	_build_crops()
 	CountrysideView.build(self, data, _solid)
+	props.finish()
 	_flush_chunks()
 	_flush_fine(_fine, FACADE_CHUNK, display.facade_range)
 	_flush_fine(_inner, INNER_CHUNK, display.interior_range)
@@ -248,10 +253,9 @@ func _build_sites() -> void:
 			sites.append(site)
 
 
-## À chaque image : night de 0 à 1 (weather.gd), eye la caméra.
+## À chaque image : night de 0 à 1 (weather.gd), eye la caméra. Les lanternes des objets s'allument avec celles des lieux.
 func light_sites(night: float, eye: Vector3, delta: float) -> void:
-	if not sites.is_empty():
-		SiteModel.set_night(night)
+	SiteModel.set_night(night)
 	for site in sites:
 		site.update(night, eye, delta)
 
@@ -909,12 +913,16 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, draw
 		_collide_box(body, xf, box.position, box.end)
 	for item: Dictionary in plan.furniture:
 		_collide_box(body, xf, item.box.position, item.box.end)
-	# Couvercles dans l'ordre de Chests.sites (l'étage a ses propres collisions, decks.gd).
+	# Coffres dans l'ordre de Chests.sites (l'étage a ses propres collisions, decks.gd).
+	var reach := CHEST_SIGHT if plan.get("open", false) else minf(CHEST_SIGHT, display.interior_range)
 	for item: Dictionary in plan.furniture + plan.above:
 		if item.kind == "chest":
-			# Dedans, le couvercle disparaît avec son coffre ; à ciel ouvert, le coffre reste.
-			var reach: float = LID_SIGHT if plan.get("open", false) else minf(LID_SIGHT, display.interior_range)
-			_add_lid(chunk, xf * HomeMesh.lid_hinge(item), item.box, reach)
+			var turned: bool = item.front.x != 0.0 # sa longueur est alors le long de z
+			var size: Vector3 = item.box.size
+			var chest := ChestView.make(Styles.at(data, b.pos.x, b.pos.z), Vector3(size.z, size.y, size.x) if turned else size, reach)
+			chest.transform = xf * HomeMesh.chest_place(item)
+			chunk.node.add_child(chest)
+			chests.append(chest)
 	# Pans de toit (débords compris, dessus au ras de ce qu'on voit : on y marche) et
 	# pignons, creux dessous (aucun à ciel ouvert).
 	const T := 0.2
@@ -945,38 +953,26 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, draw
 	fires.append(xf * fire)
 
 
-## Un couvercle à part, pour pouvoir le relever.
-func _add_lid(chunk: Dictionary, hinge: Transform3D, box: AABB, reach: float) -> void:
-	var node := MeshInstance3D.new()
-	node.mesh = HomeMesh.chest_lid(box, _built)
-	node.transform = hinge
-	node.visibility_range_end = reach
-	chunk.node.add_child(node)
-	lids.append(node)
-
-
 ## Relève les couvercles des coffres ouverts (numéro -> true), rabaisse les autres.
 func set_open_chests(open: Dictionary) -> void:
-	for id: int in _open_lids.keys():
-		if not open.has(id):
-			lids[id].rotate_object_local(Vector3.RIGHT, LID_OPEN)
-			_open_lids.erase(id)
-	for id: int in open:
-		if id < lids.size() and not _open_lids.has(id):
-			lids[id].rotate_object_local(Vector3.RIGHT, -LID_OPEN)
-			_open_lids[id] = true
+	for id in chests.size():
+		chests[id].set_open(open.has(id))
 
 
 ## Décor d'un lieu : la collision est la boîte que connaît la simulation.
 func _prop(chunk: Dictionary, xf: Transform3D, b: Dictionary) -> void:
 	var box := BuildingPlan.prop_box(b)
+	_collide_box(chunk.body, xf, box.position, box.end)
+	var model := PropLooks.of(b.kind, Styles.at(data, b.pos.x, b.pos.z))
+	if model != "":
+		props.add(model, xf)
+		return
 	var look := _look(b)
 	if is_same(look, COMMON):
 		look = TownMesh.PLAIN
 	HomeMesh.build_prop(chunk.mb, xf, PlaceCatalog.PROPS[b.kind].shape, b.size, b.tint, look)
 	if b.has("span"): # porte de ville : l'arche au-dessus du passage
 		HomeMesh.gate_arch(chunk.mb, xf, b.size, b.span, look)
-	_collide_box(chunk.body, xf, box.position, box.end)
 
 
 func _well(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, depth: float) -> void:
@@ -1205,7 +1201,7 @@ func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 			CastleDress.slit(mb, turned, x, 3.4, OUTER, look.dark)
 		if side == 0:
 			continue # le mur de la porte n'a pas de bannières intérieures
-		for x: float in [-9.0, 9.0]:
+		for x in ThroneHall.BANNERS:
 			mb.box(turned, Vector3(x - 1.0, 3.2, HALF - 0.12), Vector3(x + 1.0, 8.6, HALF - 0.02), look.banner)
 	const TILE_SIDE := 3.0
 	var count := roundi(HALF * 2.0 / TILE_SIDE)
@@ -1218,6 +1214,10 @@ func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, dep
 					(look.stone as Color).darkened(0.28 if (ix + iz) % 2 == 0 else 0.4))
 	_throne(mb, xf, throne, look)
 	_collide_box(body, xf, throne.position, throne.end)
+	var rack: Vector3 = PlaceCatalog.PROPS[ThroneHall.RACK].size
+	for at in ThroneHall.racks():
+		_collide_box(body, xf * at, Vector3(-rack.x * 0.5, 0, -rack.z * 0.5), Vector3(rack.x * 0.5, rack.y, rack.z * 0.5))
+		props.add(PropLooks.of(ThroneHall.RACK, Styles.CASTLE), xf * at)
 	# Braseros aux quatre coins : des repères pour s'orienter pendant le combat.
 	for x: float in [-HALF + 0.9, HALF - 0.9]:
 		for z: float in [-HALF + 0.9, HALF - 0.9]:

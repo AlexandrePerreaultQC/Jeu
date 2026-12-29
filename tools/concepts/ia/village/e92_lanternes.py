@@ -76,7 +76,7 @@ def lanterne_1(b, rng):
 
 def torche_1(b, rng):
     block(b, 'forge', (0, -0.05, 0.010), (0.15, 0.36, 0.020), FER, None, 0.010)
-    signe(b, 1, 'triquetra', (0, 0.055, 0.0205), Z, 0.12, tint=ARGENT)
+    signe(b, 1, 'noeud', (0, 0.055, 0.0205), Z, 0.12, tint=ARGENT)
     for x in (-0.055, 0.055):
         for y in (-0.21, 0.11):
             rivet(b, (x, y, 0.020), Z, 0.009)

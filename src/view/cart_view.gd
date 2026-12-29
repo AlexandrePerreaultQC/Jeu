@@ -4,13 +4,16 @@ extends Node3D
 ## Même interface que les autres vues de créatures (creatures_view.gd).
 
 const AnimalView := preload("res://src/view/animal_view.gd")
+const ChestView := preload("res://src/view/chest_view.gd")
 const Data := preload("res://src/creatures/convoy_catalog.gd")
+const Styles := preload("res://src/world/island_styles.gd")
 
 const WOOD := Color(0.45, 0.30, 0.17)
 const DARK := Color(0.24, 0.16, 0.10)
 const IRON := Color(0.30, 0.31, 0.33)
-const GOLD := Color(0.93, 0.72, 0.22)
 const WHEEL := 0.55
+const CHEST_SIZE := Vector3(1.0, 0.6, 0.7)
+const CHEST_AT := Vector3(0, 0.77, 0.45) ## sur le plancher, tourné vers l'arrière
 
 var delay := 0.15 ## retard d'affichage, en secondes
 
@@ -44,9 +47,9 @@ func setup(info: Dictionary) -> void:
 			_box(wheel, Vector3(0.12, 0.09, (WHEEL - 0.08) * TAU / 16.0 + 0.02), out * (WHEEL - 0.085), DARK).rotation.x = a
 			_box(wheel, Vector3(0.13, 0.045, WHEEL * TAU / 16.0 + 0.01), out * (WHEEL - 0.022), IRON).rotation.x = a
 		_box(wheel, Vector3(0.2, 0.2, 0.2), Vector3.ZERO, IRON)
-	_box(self, Vector3(0.95, 0.5, 0.7), Vector3(0, 1.02, 0.45), Color(0.55, 0.24, 0.12)) # coffre
-	_box(self, Vector3(1.0, 0.16, 0.75), Vector3(0, 1.33, 0.45), DARK)
-	_box(self, Vector3(0.14, 0.2, 0.04), Vector3(0, 1.18, 0.83), GOLD)
+	var chest := ChestView.make(Styles.GUILD, CHEST_SIZE)
+	chest.position = CHEST_AT
+	add_child(chest)
 	for x: float in [-0.32, 0.3]:
 		_box(self, Vector3(0.5, 0.45, 0.5), Vector3(x, 0.99, -0.5), Color(0.66, 0.56, 0.36)) # sacs
 	_harness(int(info.id))

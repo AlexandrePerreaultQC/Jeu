@@ -4,22 +4,43 @@ extends SceneTree
 ##   godot --headless --path . -s tools/blender/graver_lieu.gd -- --lieu=<sans extension> [--images=<dossier>]
 ## Écrit assets/decor/lieux/<nom>.res et, avec --images, assets/decor/lieux/matieres_<famille>.res.
 ## Lu par src/view/site_model.gd.
+## De même pour les objets préparés par tools/concepts/ia/village/alleger_objet.py, tous ceux d'un dossier :
+##   -- --objets=<dossier> [--images=<dossier>]      -> assets/decor/objets/<nom>.res (src/view/prop_model.gd)
 
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
 const FineMesh := preload("res://tools/blender/maille_fine.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
+const PropModel := preload("res://src/view/prop_model.gd")
 
 const SIDE := 512          ## côté d'une couche (points)
+const RELIEF := {"village": 256} ## côté du relief d'une famille, sinon le même : il se lit bien à la moitié, et pèse quatre fois moins à l'affichage
 const QUALITY := [0.80, 0.84] ## du WebP : couleur, relief
 const FLAT := Color(0.5, 0.5, 1.0) ## relief d'une matière qui n'en a pas
 
 
 func _initialize() -> void:
-	var args := {"lieu": "", "images": ""}
+	var args := {"lieu": "", "objets": "", "images": ""}
 	for arg in OS.get_cmdline_user_args():
 		args[arg.get_slice("=", 0).trim_prefix("--")] = arg.substr(arg.find("=") + 1)
-	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args.lieu + ".json"))
-	var data := FileAccess.get_file_as_bytes(args.lieu + ".bin")
+	var sources := PackedStringArray()
+	if args.objets != "":
+		for file in DirAccess.get_files_at(args.objets):
+			if file.ends_with(".json"):
+				sources.append("%s/%s" % [args.objets, file.trim_suffix(".json")])
+	else:
+		sources.append(args.lieu)
+	var plan := {}
+	for source in sources:
+		plan = _engrave(source, PropModel.FOLDER if args.objets != "" else SiteModel.FOLDER)
+	if args.images != "":
+		_pictures(plan, args.images)
+	quit()
+
+
+## Range le modèle « source » (.json et .bin) à sa place ; rend son plan.
+static func _engrave(source: String, folder: String) -> Dictionary:
+	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(source + ".json"))
+	var data := FileAccess.get_file_as_bytes(source + ".bin")
 	var cells: Array[Resource] = []
 	for piece: Dictionary in plan.pieces:
 		var file: Resource = PackedMesh.pack(_mesh(piece, data))
@@ -30,10 +51,8 @@ func _initialize() -> void:
 	out.set_meta("cases", cells)
 	out.set_meta("feux", plan.fires)
 	out.set_meta("famille", plan.family)
-	_save(out, SiteModel.FOLDER % String(args.lieu).get_file())
-	if args.images != "":
-		_pictures(plan, args.images)
-	quit()
+	_save(out, folder % source.get_file())
+	return plan
 
 
 static func _save(file: Resource, path: String) -> void:
@@ -64,13 +83,14 @@ static func _mesh(piece: Dictionary, data: PackedByteArray) -> ArrayMesh:
 static func _pictures(plan: Dictionary, folder: String) -> void:
 	var out := Resource.new()
 	for k in 2:
+		var side: int = RELIEF.get(plan.family, SIDE) if k == 1 else SIDE
 		var layers: Array[PackedByteArray] = []
 		for paint: Dictionary in plan.paints:
 			var path := "%s/%s_%s.png" % [folder, paint.name, "an"[k]]
 			var image: Image
 			if FileAccess.file_exists(path):
 				image = Image.load_from_file(path)
-				image.resize(SIDE, SIDE, Image.INTERPOLATE_LANCZOS)
+				image.resize(side, side, Image.INTERPOLATE_LANCZOS)
 			else:
 				image = Image.create(8, 8, false, Image.FORMAT_RGB8)
 				image.fill(FLAT)

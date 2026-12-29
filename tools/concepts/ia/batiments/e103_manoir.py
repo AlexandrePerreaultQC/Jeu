@@ -112,7 +112,7 @@ def corbeaux(e):
             block(t, 'taille', m.at(D / 2 + sg * (D / 2 + 0.06), H - 0.12, -0.08), np.abs(m.d) * 0.46 + np.abs(m.n) * 0.58 + UP * 0.34, CLE * 0.86, None, 0.04, 0.004, rng, 0.2)
             sculpture(t, 'loup', 'taille', m.at(D / 2 + sg * (D / 2 + 0.20), H - 0.16, 0.02), m.d * sg + UP * 0.10, UP, 0.66, CLE * 0.86, 900)
         epi(t, m.at(D / 2, c.faite + 0.30, -0.10), 0.9, rng, 'fer', 1.1)
-    signe(b, 1, 'triquetra', c.droite.at(D / 2, 8.35, 0.045), c.droite.n, 1.05, UP, (0.82, 0.84, 0.88), 0.006)
+    signe(b, 1, 'noeud', c.droite.at(D / 2, 8.35, 0.045), c.droite.n, 1.05, UP, (0.82, 0.84, 0.88), 0.006)
     a_ = np.linspace(0, 2 * np.pi, 29)
     tube(b, 'taille', c.droite.at(D / 2 + np.cos(a_) * 0.66, 8.35 + np.sin(a_) * 0.66, np.full(29, 0.04)), 0.060, 7, tint=CLE * 0.92, caps=False)
     for s_ in (D / 2 - 2.55, D / 2 + 2.55):

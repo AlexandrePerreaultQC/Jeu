@@ -94,10 +94,12 @@ Deux sortes, et pas d'autre :
 | Pour changer | Modifier |
 |---|---|
 | Quel décor selon la richesse, combien, distances à respecter | `src/world/decor_catalog.gd` |
-| Taille (collision) d'un décor, nouvelle sorte | `PROPS` dans `src/world/place_catalog.gd`, forme dans `src/world/decor_mesh.gd`, nom dans `build_prop` (`home_mesh.gd`) |
+| Taille (collision) d'un décor, nouvelle sorte | `PROPS` dans `src/world/place_catalog.gd`, modèles dans `src/view/prop_looks.gd` |
+| Quel modèle va où (plage, riche, château, ailleurs), pour les objets comme pour les coffres | styles et limites dans `src/world/island_styles.gd`, modèles dans `src/view/prop_looks.gd` et `src/view/chest_view.gd` |
+| Râteliers de la salle du trône | `BANNERS`, `RACK` et `RACK_GAP` dans `src/world/throne_hall.gd` |
 | Pavés | `COBBLE_*` et `SQUARE_RADIUS` dans `src/world/ground_style.gd` |
 
-Images : `tools/capture_villages.gd`. Les îles ont changé : version 3 du protocole réseau (5 depuis les maisons à ailes et les toits praticables).
+Images : `tools/capture_villages.gd`, et `tools/capture_props.gd` pour chaque objet et chaque coffre à sa place. Les îles ont changé : version 3 du protocole réseau (5 depuis les maisons à ailes et les toits praticables).
 
 ## Escaliers, remparts, tours et étages
 

@@ -127,7 +127,7 @@ def portillon_1(b, rng):
             rivet(b, (x, y, 0.026), Z, 0.011)
         anneau(b, 'forge', (-0.035, y, 0.010), Y, 0.022, 0.010, FER, 12, 6)
     poignee(b, (L - 0.13, 0.60, 0.018), Z, 0.050)
-    signe(b, 1, 'triquetra', (L * 0.52, 0.55, 0.0175), Z, 0.30, tint=(0.66, 0.68, 0.70))
+    signe(b, 1, 'noeud', (L * 0.52, 0.55, 0.0175), Z, 0.30, tint=(0.66, 0.68, 0.70))
 
 
 def auge_1(b, rng):

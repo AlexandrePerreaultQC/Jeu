@@ -49,7 +49,7 @@ const OFF := "non"
 ## opaques (mist_puffs.gd).
 ## « people_pictures » : part de leur côté que gardent les images peintes des personnes (decor.gd) ;
 ## à la moitié, elles prennent quatre fois moins de mémoire graphique ; « place_pictures » : de même
-## pour les matières des villages côtiers (site_model.gd), 49 Mo entières.
+## pour les matières des villages côtiers et des objets du décor (site_model.gd), 49 et 60 Mo entières.
 const PRESETS := {
 	"normal": {"name": "normal", "shadows": true, "msaa": Viewport.MSAA_4X, "shadow_splits": 2, "shadow_range": 220.0, "shadow_atlas": 4096, "scale": 1.0,
 			"facade_range": 130.0, "fill_light": true, "water_detail": true, "surface_detail": true, "screen_effects": true, "interior_range": 60.0, "dressing_range": 150.0,

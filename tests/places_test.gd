@@ -335,26 +335,34 @@ func _test_network() -> void:
 	_check(not client.open_chests.has(chest.id), "coffre lointain transmis")
 
 
-## L'affichage a un couvercle par coffre, au même numéro.
+## L'affichage a un coffre par coffre des règles, au même numéro, au modèle du lieu, et chacun s'ouvre seul.
 func _test_lids() -> void:
 	var view := IslandView.new()
 	root.add_child(view)
 	view.build(_data)
 	var sim := MatchSim.new()
 	sim.setup(_data, 1, 0)
-	_check(view.lids.size() == sim.chests.list.size(), "%d couvercles, %d coffres" % [
-			view.lids.size(), sim.chests.list.size()])
-	for k in mini(view.lids.size(), sim.chests.list.size()):
+	_check(view.chests.size() == sim.chests.list.size(), "%d coffres dessinés, %d coffres" % [
+			view.chests.size(), sim.chests.list.size()])
+	for k in mini(view.chests.size(), sim.chests.list.size()):
 		var at: Vector3 = sim.chests.list[k].pos
-		if view.lids[k].position.distance_to(at) > 1.0:
-			_check(false, "couvercle %d à côté de son coffre" % k)
+		if view.chests[k].global_position.distance_to(at) > 1.0:
+			_check(false, "coffre %d dessiné à côté de sa place" % k)
 			break
-	var before: Transform3D = view.lids[0].transform
+	var before := _drawn(view.chests[0])
+	var others := _drawn(view.chests[1])
 	view.set_open_chests({0: true})
-	_check(not view.lids[0].transform.is_equal_approx(before), "couvercle immobile")
+	_check(view.chests[0].is_open() and _drawn(view.chests[0]) != before, "couvercle immobile")
+	_check(not view.chests[1].is_open() and _drawn(view.chests[1]) == others, "un autre coffre s'est ouvert")
 	view.set_open_chests({})
-	_check(view.lids[0].transform.is_equal_approx(before), "couvercle mal refermé")
+	_check(not view.chests[0].is_open() and _drawn(view.chests[0]) == before, "couvercle mal refermé")
 	view.free()
+
+
+## Ce qu'un coffre montre : ses mailles visibles, et où elles sont.
+func _drawn(chest: Node3D) -> Array:
+	return chest.find_children("*", "MeshInstance3D", true, false).filter(func(node: MeshInstance3D) -> bool: return node.visible).map(
+			func(node: MeshInstance3D) -> Array: return [node.mesh, node.global_transform])
 
 
 # --- Ruines, épaves et camps ------------------------------------------------

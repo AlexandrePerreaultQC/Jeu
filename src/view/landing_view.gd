@@ -7,11 +7,10 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const LandingRules := preload("res://src/game/landing_rules.gd")
 const BoatView := preload("res://src/view/boat_view.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
-const HomeMesh := preload("res://src/world/home_mesh.gd")
+const ChestView := preload("res://src/view/chest_view.gd")
+const Styles := preload("res://src/world/island_styles.gd")
 
-const WOOD := Color(0.42, 0.27, 0.15)
-const CHEST_BOX := Vector3(1.0, 0.45, 0.6)
-const LID_OPEN := 1.9
+const CHEST_SIZE := Vector3(1.0, 0.6, 0.65)
 const SEA_RUN := 34.0        ## mètres parcourus par la barque
 const RUN_SPEED := 6.2       ## m/s, une fois à terre
 const ASHORE := 3.6          ## secondes gardées, à la fin, pour sauter et courir
@@ -28,11 +27,10 @@ var boat := BoatView.new()
 var _data: IslandData
 var _client: MatchClient
 var _player: Node3D
-var _chests := {} ## numéro -> {node, lid, open}
+var _chests := {} ## numéro -> ChestView
 var _seen: Dictionary = {}
 var _left := 0.0
 var _sailing := false
-var _wood := _material(WOOD)
 var _me: FighterView      ## moi, à bord puis courant sur le sable
 var _ferryman: FighterView ## le passeur, qui reste à la barre
 
@@ -44,23 +42,6 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	boat.visible = false
 	add_child(boat)
 	add_child(camera)
-
-
-static func _material(color: Color) -> StandardMaterial3D:
-	var out := StandardMaterial3D.new()
-	out.albedo_color = color
-	out.roughness = 1.0
-	return out
-
-
-func _box(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> void:
-	var node := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = material
-	node.mesh = mesh
-	node.position = at
-	parent.add_child(node)
 
 
 func _process(delta: float) -> void:
@@ -156,29 +137,9 @@ func _dry(at: Vector3) -> Vector3:
 func _show_chests() -> void:
 	for info: Dictionary in _client.beach_chests:
 		if not _chests.has(info.id):
-			_chests[info.id] = _build_chest(info.pos)
-		var chest: Dictionary = _chests[info.id]
-		if info.open and not chest.open:
-			chest.open = true
-			chest.lid.rotate_object_local(Vector3.RIGHT, -LID_OPEN)
-
-
-func _build_chest(top: Vector3) -> Dictionary:
-	var node := Node3D.new()
-	node.position = top - Vector3.UP * LandingRules.CHEST_HEIGHT
-	node.rotation.y = atan2(-top.x, -top.z) + PI # ouvert vers la mer
-	add_child(node)
-	_box(node, Vector3(0, CHEST_BOX.y * 0.5, 0), CHEST_BOX, _wood)
-	var lid := MeshInstance3D.new()
-	lid.mesh = HomeMesh.chest_lid(AABB(Vector3.ZERO, CHEST_BOX), _wood_paint())
-	lid.position = Vector3(0, CHEST_BOX.y, -CHEST_BOX.z * 0.5)
-	node.add_child(lid)
-	return {"node": node, "lid": lid, "open": false}
-
-
-## Le couvercle porte ses couleurs dans ses sommets.
-func _wood_paint() -> StandardMaterial3D:
-	var out := _material(Color.WHITE)
-	out.vertex_color_use_as_albedo = true
-	out.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return out
+			var chest := ChestView.make(Styles.SEA, CHEST_SIZE)
+			chest.position = info.pos - Vector3.UP * LandingRules.CHEST_HEIGHT
+			chest.rotation.y = atan2(-info.pos.x, -info.pos.z) + PI # ouvert vers la mer
+			add_child(chest)
+			_chests[info.id] = chest
+		_chests[info.id].set_open(info.open)

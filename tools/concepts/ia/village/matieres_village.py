@@ -26,7 +26,7 @@ HAUT_FRISE = 0.12
 FRISES = {1: ('tresse', 'runes', 'anneaux', 'spirales', 'torsade', 'entailles', 'corbeaux', 'cable'),
           2: ('merlons', 'quatrefeuilles', 'losanges', 'pampre', 'arcs', 'tours', 'rosettes', 'perles'),
           3: ('vagues', 'ecailles', 'cordage', 'baleines', 'coquilles', 'mailles', 'ronds', 'poissons')}
-SIGNES = {1: ('corbeau', 'betes', 'triquetra', 'serpent'), 2: ('tour', 'cles', 'balance', 'soleil'), 3: ('baleine', 'ancre', 'rose', 'poissons')}
+SIGNES = {1: ('corbeau', 'betes', 'noeud', 'serpent'), 2: ('tour', 'cles', 'balance', 'soleil'), 3: ('baleine', 'ancre', 'rose', 'poissons')}
 
 M.TILE.update(vitrail=(0.8, 0.8), chene=(2.4, 0.6), bout=(1.0, 1.0), paille=(1.0, 1.0), chaume=(1.2, 1.2), fetus=(1.0, 0.5), fourrure=(0.5, 0.5), poils=(1.0, 0.5),
               osier=(0.32, 0.32), laine=(0.5, 0.5), brocart=(0.6, 0.6), lisse=(0.5, 0.5), glacis=(0.5, 0.5), croute=(0.4, 0.4), laiton=(0.5, 0.5), dorure=(0.6, 0.6),
@@ -736,9 +736,11 @@ def signe1():
             _bete(d, s, 1.25, (s * 0.010, 0.0))
         d.stroke([(0, -0.17), (0, 0.17)], 0.0085)
 
-    def knot(d):
-        P = De.triquetra(0.205, 90) - (0, 0.012)
-        d.knot([P, De.arc(0, -0.010, 0.122, 0, 360, 120)[:-1]], 0.026, 0.008)
+    def knot(d):                                                          # cinq boucles d'un seul brin, inventé : pas de nœud d'une religion ou d'un groupe
+        a = np.linspace(0, 2 * math.tau, 320, endpoint=False)
+        r = 0.128 + 0.062 * np.cos(2.5 * a)
+        P = np.stack([r * np.sin(a), r * np.cos(a)], 1)
+        d.knot([P, De.arc(0, 0, 0.128, 0, 360, 140)[:-1]], 0.022, 0.007)
 
     def serpent(d):
         a = np.linspace(0, math.tau * 1.0, 160)

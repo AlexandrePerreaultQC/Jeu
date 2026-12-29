@@ -62,7 +62,7 @@ def forgeron(e):
     # une caisse basse, un rouleau de chaîne, une hache plantée
     o = caisse(0.60, 0.40, 0.56, rng, 'chene', np.asarray(FUME) * 1.08, 3, 0.003)
     ferrures(o, 0.60, 0.40, 0.56, (-0.17, 0.17))
-    signe(o, 1, 'triquetra', (0, 0.20, 0.283), Z, 0.22, tint=ARGENT)
+    signe(o, 1, 'noeud', (0, 0.20, 0.283), Z, 0.22, tint=ARGENT)
     h0, h1 = np.array((-0.03, 0.455, 0.03)), np.array((0.20, 0.80, -0.10))
     tube(o, 'chene', spline([h0, (h0 + h1) / 2 + (0.012, 0, 0), h1], 6), (0.018, 0.015, 0.019), 8, flat=0.75, up=Z, tint=(0.86, 0.86, 0.88), rng=rng)
     d = unit(h1 - h0)
