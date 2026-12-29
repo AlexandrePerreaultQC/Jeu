@@ -7,6 +7,7 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const LandingRules := preload("res://src/game/landing_rules.gd")
 const BoatView := preload("res://src/view/boat_view.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
+const Offing := preload("res://src/view/voyage/offing.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 
 const WOOD := Color(0.42, 0.27, 0.15)
@@ -24,6 +25,7 @@ const CAMERA_LAND := Vector3(4.6, 2.4, 0.6)
 
 var camera := Camera3D.new()
 var boat := BoatView.new()
+var offing := Offing.new() ## notre navire, au large de la plage
 
 var _data: IslandData
 var _client: MatchClient
@@ -43,6 +45,8 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	_player = player
 	boat.visible = false
 	add_child(boat)
+	add_child(offing)
+	offing.setup(data)
 	add_child(camera)
 
 
@@ -71,19 +75,23 @@ func _process(delta: float) -> void:
 	var sailing: bool = state.get("phase") == "sail"
 	if sailing != _sailing:
 		_sailing = sailing
-		boat.visible = sailing
 		_player.visible = not sailing
 		if sailing:
 			camera.make_current()
+			offing.anchor(state.spot)
+			boat.visible = true
 			# À terre, il regarde vers l'intérieur de l'île.
 			_player.place(state.spot + Vector3.UP * 0.3, Vector3(0, _data.castle_y, 0))
 		else:
 			camera.clear_current()
 			if _me != null:
 				_me.queue_free()
-				_ferryman.queue_free()
 				_me = null
+				offing.recall(boat)
+	offing.advance(delta)
 	if not sailing:
+		if offing.rowing():
+			_steer_home(delta)
 		return
 	if not is_same(state, _seen):
 		_seen = state
@@ -92,15 +100,22 @@ func _process(delta: float) -> void:
 	_play(state.spot, LandingRules.SAIL_SECONDS - _left, delta)
 
 
+## Où la barque s'échoue, devant ce départ : là où l'eau devient trop basse.
+static func stranding(data: IslandData, spot: Vector3) -> Vector3:
+	var out := Vector3(spot.x, 0, spot.z).normalized()
+	var shore := Vector3(spot.x, 0, spot.z)
+	for k in 60: # jusqu'à l'eau
+		if data.height_at(shore.x, shore.z) < -DRAFT:
+			break
+		shore += out
+	return shore
+
+
 ## La scène, « t » secondes après le départ : la barque approche, s'échoue, je saute et je
 ## cours vers l'endroit où la partie commence.
 func _play(spot: Vector3, t: float, delta: float) -> void:
 	var out := Vector3(spot.x, 0, spot.z).normalized()
-	var shore := Vector3(spot.x, 0, spot.z)
-	for k in 60: # jusqu'à l'eau
-		if _data.height_at(shore.x, shore.z) < -DRAFT:
-			break
-		shore += out
+	var shore := stranding(_data, spot)
 	var landed := LandingRules.SAIL_SECONDS - ASHORE
 	var sail := clampf(t / landed, 0.0, 1.0)
 	var way := 1.0 - (1.0 - sail) * (1.0 - sail) # elle ralentit en touchant le fond
@@ -123,7 +138,7 @@ func _play(spot: Vector3, t: float, delta: float) -> void:
 		_me = _sailor(info, _client.my_look)
 		_ferryman = _sailor(info, "")
 	_pose(_me, info, delta)
-	_pose(_ferryman, {"id": 1, "heading": boat.rotation.y, "speed": 0.0, "weapon": "fists", "pos": boat.seat(HELM)}, delta)
+	_steer(delta)
 	# La caméra quitte la barque pour se placer derrière moi, comme en partie.
 	var k := smoothstep(leap + 0.1, leap + BoatView.HOP_SECONDS + 1.1, t)
 	var watched := (boat.position + Vector3.UP * 1.2).lerp(_me.position + Vector3.UP * 1.5, k)
@@ -131,6 +146,20 @@ func _play(spot: Vector3, t: float, delta: float) -> void:
 	camera.position = watched + out * seen.x + Vector3.UP * seen.y + out.cross(Vector3.UP) * seen.z
 	camera.position.y = maxf(camera.position.y, _data.height_at(camera.position.x, camera.position.z) + 0.8)
 	camera.look_at(watched - out * 4.0, Vector3.UP)
+
+
+func _steer(delta: float) -> void:
+	_pose(_ferryman, {"id": 1, "heading": boat.rotation.y, "speed": 0.0, "weapon": "fists", "pos": boat.seat(HELM)}, delta)
+
+
+## Le passeur ramène la barque à notre navire ; rendus, ils montent à bord.
+func _steer_home(delta: float) -> void:
+	offing.row(delta)
+	_steer(delta)
+	if not offing.rowing():
+		boat.visible = false
+		_ferryman.queue_free()
+		_ferryman = null
 
 
 func _sailor(info: Dictionary, look: String) -> FighterView:

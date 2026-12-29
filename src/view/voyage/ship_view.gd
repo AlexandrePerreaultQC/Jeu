@@ -9,6 +9,7 @@ const Settings := preload("res://src/view/voyage/voyage_settings.gd")
 var deck := Node3D.new() ## la coque, qui tangue
 
 var _flag := Node3D.new()
+var _wake := MeshInstance3D.new()
 var _clock := 0.0
 
 
@@ -21,10 +22,9 @@ func _init(lights := true) -> void:
 	_flag.position = Settings.FLAG.at
 	deck.add_child(_flag)
 	_piece(Settings.FLAG.piece, paint, _flag)
-	var wake := MeshInstance3D.new()
-	wake.mesh = BoatView.wake_mesh(Settings.WAKE)
-	wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(wake)
+	_wake.mesh = BoatView.wake_mesh(Settings.WAKE)
+	_wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_wake)
 	if not lights:
 		return
 	for lantern in Settings.LANTERNS:
@@ -44,8 +44,11 @@ func _piece(piece: String, paint: Material, parent: Node3D) -> void:
 	parent.add_child(node)
 
 
-func advance(delta: float) -> void:
+## way : part de son allure, pour le sillage ; 0 : à l'arrêt.
+func advance(delta: float, way := 1.0) -> void:
 	_clock += delta
+	_wake.visible = way > 0.02
+	_wake.transparency = 1.0 - way
 	deck.position.y = _swell(Settings.HEAVE)
 	deck.rotation = Vector3(_swell(Settings.PITCH), 0.0, _swell(Settings.ROLL))
 	_flag.rotation.y = float(Settings.FLAG.cap) + sin(_clock * TAU * float(Settings.FLAG.speed)) * float(Settings.FLAG.swing)

@@ -43,6 +43,13 @@ static func _coast(data: IslandData, way: Vector2) -> float:
 	return r
 
 
+## La distance à parcourir pour être au large de cet endroit, dans la direction du centre.
+func abreast(place: Vector3) -> float:
+	var part := fposmod(Vector2(place.x, place.z).angle(), TAU) / TAU * _points.size()
+	var k := int(part) % _points.size()
+	return _marks[k] + _points[k].distance_to(_points[(k + 1) % _points.size()]) * (part - floorf(part))
+
+
 ## Où est le navire après cette distance (m) : posé sur l'eau, la proue vers la suite.
 func at(distance: float) -> Transform3D:
 	var here := _point(distance)
