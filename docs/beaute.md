@@ -98,7 +98,7 @@ immobiles. Vues : `tools/capture_ground.gd`.
 | Maisons | lierre au coin des murs, jardinières sous les fenêtres : `greenery` de chaque sorte dans `home_catalog.gd`, dessin dans `home_greenery.gd` ; près de la caméra seulement |
 | Vêtements | tissu qui fonce vers le bas, ourlet, emmanchures, plis, genoux |
 | Armures | pièces à pans : plastron bombé, épaulières à lames, casque arrondi ; le devant reste à 0,20 m pour les blasons |
-| Accueil | le vrai château du jeu la nuit, sous l'aurore : `assets/menu/accueil.jpg`, prise par `tools/capture_menu.gd` (à refaire quand les graphismes changent) ; brume et respiration dans `shaders/menu_backdrop.gdshader` |
+| Accueil | le vrai château du jeu la nuit : `assets/menu/accueil.jpg` (sans aurore) et `ciel.png` (où est le ciel), prises par `tools/capture_menu.gd`, à refaire quand les graphismes changent ; l'aurore qui ondule et la brume qui dérive sont dans `shaders/menu_backdrop.gdshader` |
 
 Coût (rendu logiciel, village2, île 1, affichage normal) : triangles +14 %, appels de dessin
 +2 %, temps par image 538 puis 594 ms (+10 %, pour 15 % de variation habituelle).

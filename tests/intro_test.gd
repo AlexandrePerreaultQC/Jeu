@@ -5,7 +5,7 @@ extends "res://tests/run_tests.gd"
 const Film := preload("res://src/intro/film.gd")
 const Intro := preload("res://src/intro/intro.gd")
 const Opening := preload("res://src/intro/opening.gd")
-const SoundLibrary := preload("res://src/audio/sound_library.gd")
+const Titles := preload("res://src/intro/titles.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 
 const BoatView := preload("res://src/view/boat_view.gd")
@@ -52,8 +52,7 @@ func _run() -> void:
 	intro.queue_free()
 	await process_frame
 	_test_choice()
-	await _test_opening(false)
-	await _test_opening(true)
+	await _test_opening()
 	for problem in _problems:
 		print("ÉCHEC intro : ", problem)
 	print("RÉSUMÉ intro_test : %d échec(s), %d erreur(s) de script" % [_problems.size(), _errors.count])
@@ -114,7 +113,7 @@ func _test_lively(shot: Dictionary) -> void:
 
 
 func _test_skip(intro: Intro, ends: Array) -> void:
-	for key: Key in Intro.SKIP_KEYS:
+	for key: Key in Titles.SKIP_KEYS:
 		intro._playing = true
 		var before: int = ends[0]
 		var event := InputEventKey.new()
@@ -140,26 +139,22 @@ func _test_choice() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
-## Au lancement : passée dès l'attente, ou attendue jusqu'à l'image puis passée.
-func _test_opening(wait: bool) -> void:
+## Le film tourné d'avance dure ce que dit le scénario ; il démarre tout de suite et se passe.
+func _test_opening() -> void:
+	_expect(Film.at(0.0)[0] == Film.SHOTS[0] and Film.at(Film.seconds() + 9.0)[0] == Film.SHOTS[-1], "plan du film mal trouvé")
 	var opening := Opening.new()
 	var ends := [0]
 	opening.finished.connect(func() -> void: ends[0] += 1)
-	opening.setup(DisplaySettings.resolve("minimal"), SoundLibrary.new())
 	root.add_child(opening)
+	_expect(opening._video.is_playing(), "la vidéo ne démarre pas tout de suite")
+	_expect(absf(opening._video.get_stream_length() - Film.seconds()) < 0.2,
+			"le film dure %.2f s, le scénario %.2f : relancer tools/filmer_intro.sh" % [opening._video.get_stream_length(), Film.seconds()])
 	await process_frame
-	while wait and opening.visible:
-		await process_frame
-	if wait:
-		_expect(opening._intro != null and opening._intro._playing, "la vidéo ne démarre pas")
-		_expect(opening._intro._t < 1.0, "elle démarre à %.1f s" % opening._intro._t)
 	var event := InputEventKey.new()
 	event.keycode = KEY_ESCAPE
 	event.pressed = true
 	root.push_input(event)
 	await process_frame
 	_expect(ends[0] == 1, "au lancement, Échap la termine %d fois" % ends[0])
-	while is_instance_valid(opening):
-		await process_frame
 	await process_frame
 	_expect(root.find_children("*", "CanvasLayer", false, false).is_empty(), "la vidéo reste après coup")
