@@ -254,12 +254,13 @@ func _test_step_sounds() -> void:
 func _test_path_end() -> void:
 	var nav := NavGrid.new()
 	nav.setup(_data)
+	var reached := _data.walk_field() # un départ relié au reste de l'île : au pied d'un arbre, une case libre peut n'avoir aucune issue
 	for b: Dictionary in _data.buildings:
 		if not b.has("crates"):
 			continue
 		var way := _way(b)
 		var to := Vector2(way[0].x, way[0].z)
-		var from := nav.data.cell_pos(nav.nearest_walkable(to + (to - Vector2(b.pos.x, b.pos.z)) * 2.0))
+		var from := nav.data.cell_pos(nav.nearest_walkable(to + (to - Vector2(b.pos.x, b.pos.z)) * 2.0, reached))
 		var path := nav.path(from, to)
 		_check(not path.is_empty() and path[-1].distance_to(to) < 0.1,
 				"chemin fini à côté de %s : %s" % [to, path.slice(-1)])

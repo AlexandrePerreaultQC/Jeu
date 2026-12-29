@@ -74,6 +74,11 @@ var spawns := PackedVector3Array()
 var churches: Array[Dictionary] = [] ## {pos, y, rot, altar: Vector2 (parvis), village} (church_plan.gd)
 
 
+## Le puits d'un village, avec sa cloche.
+static func well_of(village: Dictionary) -> Vector2:
+	return village.get("well", (village.pos as Vector2) + WELL_OFFSET)
+
+
 func index_at(x: float, z: float) -> int:
 	var ix := clampi(roundi((x + HALF) / CELL), 0, N - 1)
 	var iz := clampi(roundi((z + HALF) / CELL), 0, N - 1)

@@ -12,6 +12,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const Decor := preload("res://src/view/decor.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const Catalog := preload("res://src/view/wildlife_catalog.gd")
@@ -139,8 +140,8 @@ func _place_houses(rng: RandomNumberGenerator) -> void:
 				for dz in range(-1, 2):
 					_footprints.get_or_add(key + Vector2i(dx, dz), []).append(
 							{"inv": xf.affine_inverse(), "half": Vector2(b.size.x, b.size.z) * 0.5 + Vector2.ONE * 0.6})
-		if not b.has("village") or not BuildingPlan.enterable(b.kind):
-			continue
+		if not b.has("village") or not BuildingPlan.enterable(b.kind) or HomeCatalog.HOMES[b.kind].get("made", false):
+			continue # un toit fait par un modèle a sa propre fumée (site_view.gd)
 		var plan := BuildingPlan.make(b)
 		_plans[k] = plan
 		var parts := RoofPlan.chimney(plan, b.size.y)

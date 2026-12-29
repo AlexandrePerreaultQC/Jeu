@@ -15,13 +15,13 @@ const TREAD := 0.06 ## dalle claire au bord de chaque marche, pour la voir
 
 static func build(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, stone: Color = LOOKS.stone) -> void:
 	for part: Dictionary in plan.floors + plan.rails:
-		if part.draw != "":
+		if part.draw != "" and part.draw != DeckPlan.MADE:
 			var box: AABB = part.box
 			mb.box(xf, box.position, box.end, stone if part.draw == "stone" else LOOKS[part.draw])
 	for box: AABB in plan.trim:
 		mb.box(xf, box.position, box.end, stone.darkened(0.2))
 	for ramp: Dictionary in plan.ramps:
-		if ramp.draw == "":
+		if ramp.draw == "" or ramp.draw == DeckPlan.MADE:
 			continue
 		if ramp.draw == "crate":
 			CrateMesh.build(mb, xf, ramp)

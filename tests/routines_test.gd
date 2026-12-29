@@ -176,7 +176,7 @@ func _test_day() -> void:
 	for c in people:
 		if c.day.has("tavern") and c.day.tavern.place == "tavern" and c.place == "tavern":
 			var home := sim.ground.homes.at(c.pos.x, c.pos.z)
-			_check(not home.is_empty() and _data.buildings[home.index].kind == "tavern", "%s hors de la taverne le soir" % c.kind)
+			_check(not home.is_empty() and home.plan.has("stage"), "%s hors de la taverne le soir" % c.kind)
 			drinking += 1
 		if c.kind in ["pedlar", "merchant"]:
 			_check(c.place == "stall", "marchand parti avant la nuit")

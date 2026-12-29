@@ -441,6 +441,6 @@ func _hit_roof(home: Dictionary, from: Vector3, to: Vector3) -> float:
 		var t := d0 / (d0 - d1)
 		var p := from.lerp(to, t)
 		var off: float = absf(p[2 - k] - float(gable.at[1 - axis]))
-		if off <= gable.half and p.y >= gable.base and p.y <= gable.base + gable.rise * (1.0 - off / gable.half):
+		if off <= gable.half and p.y >= gable.base and p.y <= RoofPlan.gable_top(gable, off):
 			best = minf(best, t)
 	return best

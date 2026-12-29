@@ -418,6 +418,15 @@ func _test_views() -> void:
 	view.free()
 
 
+## Combien de temps attendre la fin (s) : que la brume ait tout couvert, puis de quoi achever un combattant intact.
+func _last_mist() -> float:
+	var gate := _server.sim.gate_time
+	var after := 0.0
+	while Rules.mist_at(gate + after, gate).radius > 0.0:
+		after += 1.0
+	return after + 20.0
+
+
 ## Personne ne le combat : la brume finit tout de même la partie.
 func _test_ending() -> void:
 	var f := _arena()
@@ -426,7 +435,7 @@ func _test_ending() -> void:
 	other.human = false
 	_put(other, Vector2(0, 40))
 	_put(f, Vector2(0, -40))
-	var limit := roundi(400.0 / Rules.TICK)
+	var limit := roundi(_last_mist() / Rules.TICK)
 	while _server.sim.winner_id == 0 and limit > 0:
 		_server.tick()
 		limit -= 1

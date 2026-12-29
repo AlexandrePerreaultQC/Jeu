@@ -959,6 +959,7 @@ func _test_human_respite() -> void:
 	_give(bot, "sword")
 	_put(sim, h, 30.0, LINE_Z)
 	_put(sim, bot, 32.0, LINE_Z)
+	h.heading = -PI * 0.5 # face au bot : dans le dos, le coup vaudrait plus (techniques.gd)
 	bot.awake = true
 	bot.intent.aim = Vector3.LEFT
 	bot.intent.attack = true

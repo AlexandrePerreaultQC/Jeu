@@ -325,7 +325,7 @@ func _test_surfaces() -> void:
 	for v in _data.villages:
 		if v.tier != 2:
 			continue
-		var well: Vector2 = v.pos + IslandData.WELL_OFFSET
+		var well: Vector2 = IslandData.well_of(v)
 		for k in 16:
 			for reach: float in [3.0, 8.0, 14.0]:
 				var p := well + Vector2.from_angle(k * TAU / 16.0) * reach

@@ -9,6 +9,7 @@ const Weather := preload("res://src/world/weather.gd")
 const Player := preload("res://src/player/player.gd")
 const Rules := preload("res://src/game/rules.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const Homes := preload("res://src/world/homes.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const BotDirector := preload("res://src/bots/bot_director.gd")
@@ -196,8 +197,26 @@ func _test_reach() -> void:
 		for spot: Vector2 in home.plan.spots:
 			# Le plus proche point du dehors où tient un corps.
 			var gap := minf(half.x - absf(spot.x), half.y - absf(spot.y)) + 0.35
-			through += int(gap <= Rules.PICKUP_RANGE)
+			var made: bool = HomeCatalog.HOMES[_data.buildings[home.index].kind].get("made", false)
+			through += int(gap <= Rules.PICKUP_RANGE and (not made or _reached(home, spot)))
 	_check(through == 0, "%d objets à portée du dehors" % through)
+
+
+## Un corps tient-il vraiment dehors, contre le mur, à portée de ce point ? Pour les maisons au modèle d'un seul
+## tenant (« made ») : un talus ou une poupe pleine en écartent.
+func _reached(home: Dictionary, spot: Vector2) -> bool:
+	var goal: Vector3 = home.xf * Vector3(spot.x, 0, spot.y)
+	const STEP := 0.2
+	var wall: Vector2 = home.half + Vector2.ONE * (Homes.BODY - 0.01)
+	var around := ceili(Rules.PICKUP_RANGE / STEP)
+	for ix in range(-around, around + 1):
+		for iz in range(-around, around + 1):
+			var p := Vector2(goal.x + ix * STEP, goal.z + iz * STEP)
+			var local: Vector3 = home.inv * Vector3(p.x, 0, p.y)
+			if p.distance_to(Vector2(goal.x, goal.z)) <= Rules.PICKUP_RANGE and _sim.ground.is_free(p.x, p.y) \
+					and (absf(local.x) > wall.x or absf(local.z) > wall.y):
+				return true
+	return false
 
 
 func _test_hiding() -> void:
