@@ -59,7 +59,6 @@ var _frame := Transform3D()      ## repère du plan (colonnes : droite, haut, av
 var _actors: Array[Dictionary] = [] ## {node, role, cue}
 var _places := {}
 var _t := 0.0
-var _dry := false
 var _said := 0                   ## bruits du plan (« noises ») déjà faits
 var _struck := 0                 ## coups déjà partis
 var _landing: Array = []         ## coups en route : [seconde du choc, entrée de « strikes »]
@@ -101,9 +100,7 @@ func setup(island: IslandData, display: Dictionary) -> void:
 	add_child(ink)
 
 
-## dry : pour charger le plan seulement ; ni bruits, ni portes qui s'ouvrent.
-func start(shot: Dictionary, dry := false) -> void:
-	_dry = dry
+func start(shot: Dictionary) -> void:
 	for actor in _actors:
 		actor.node.queue_free()
 	_actors.clear()
@@ -132,7 +129,7 @@ func start(shot: Dictionary, dry := false) -> void:
 func advance(delta: float) -> void:
 	_t += delta
 	var noises: Array = _shot.get("noises", [])
-	while not _dry and _said < noises.size() and _t >= float(noises[_said][0]):
+	while _said < noises.size() and _t >= float(noises[_said][0]):
 		noise.emit(noises[_said][1], _ground(Vector2(noises[_said][2], noises[_said][3])), noises[_said][4])
 		_said += 1
 	_fight()
@@ -149,7 +146,7 @@ func advance(delta: float) -> void:
 		_rituals.sync([{"pos": _ground(Vector2.ZERO), "left": ReviveRules.SECONDS * (1.0 - part)}] \
 				if part >= 0.0 and part < 1.0 else [])
 		_rituals.advance(delta)
-	if not _dry and _shot.has("gates") and _t >= float(_shot.gates):
+	if _shot.has("gates") and _t >= float(_shot.gates):
 		_view.open_gates()
 	var keys: Array = Film.between(_shot.camera, _t)
 	var k := smoothstep(0.0, 1.0, keys[2])

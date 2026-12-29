@@ -38,6 +38,8 @@ func _run() -> void:
 			Language.apply(arg.get_slice("=", 1))
 	var intro := Intro.new()
 	root.add_child(intro)
+	if "--nu" in OS.get_cmdline_user_args(): # sans textes : le jeu les pose lui-même, dans sa langue
+		intro.bare()
 	intro.finished.connect(quit)
 	var library := Library.new()
 	library.build()

@@ -103,6 +103,8 @@ const TEXTS := {
 	"Rejoindre le groupe": "Join group",
 	"Quitter le groupe": "Leave group",
 	"Quitter le serveur": "Leave server",
+	"Serveurs": "Servers",
+	"Quitter": "Leave",
 	"Ce serveur ne correspond pas à l'identité annoncée": "This server does not match its announced identity",
 	"Annuler la recherche": "Cancel search",
 	"Départ dans %d s au plus": "Starts within %d s",

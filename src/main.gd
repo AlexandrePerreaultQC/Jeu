@@ -311,21 +311,23 @@ func _ready() -> void:
 		_start_seed = seed_value
 		var resume := Resume.take() if _keep_saves else {}
 		# Ni après un plantage (elle en est peut-être la cause), ni en revenant d'une mise à jour.
-		if _keep_saves and not crashed and resume.is_empty() and Opening.enabled() \
+		if _keep_saves and not crashed and resume.is_empty() \
+				and Opening.enabled() and not Opening.shown \
 				and not Opening.SKIP_ARGUMENT in OS.get_cmdline_user_args():
-			await _play_opening()
+			await _play_opening(seed_value)
 		_welcome(seed_value, resume, crashed)
 	else:
 		new_island(seed_value)
 
 
-func _play_opening() -> void:
+func _play_opening(seed_value: int) -> void:
 	_loading.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	_sound.director.held = true
 	_opening = Opening.new()
-	_opening.setup(DisplaySettings.resolve(quality, shadows), _sound.library)
 	add_child(_opening)
+	if prepare_ahead: # l'île de la première partie se fait pendant la vidéo
+		_prepare_next(seed_value)
 	await _opening.finished
 	_opening = null
 	_sound.director.held = false

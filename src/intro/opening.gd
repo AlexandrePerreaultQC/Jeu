@@ -1,31 +1,30 @@
 extends CanvasLayer
-## La vidéo d'intro au lancement du jeu : prépare l'île du tournage derrière un écran noir,
-## joue intro.gd, puis dit finished (terminée ou passée). On peut passer dès l'attente.
+## La vidéo d'intro au lancement du jeu : un film tourné d'avance (tools/filmer_intro.sh), qui
+## démarre donc tout de suite. La musique, la phrase et le titre sont posés par-dessus : ils
+## suivent les réglages et la langue du joueur. finished : terminée ou passée.
 ## Aussi le réglage « au démarrage : oui / non », gardé dans user://.
 
 signal finished
 
 const Film := preload("res://src/intro/film.gd")
-const Intro := preload("res://src/intro/intro.gd")
-const IslandGenerator := preload("res://src/world/island_generator.gd")
+const Titles := preload("res://src/intro/titles.gd")
 const Language := preload("res://src/text/language.gd")
-const Library := preload("res://src/audio/sound_library.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
-const MenuTheme := preload("res://src/ui/menu_theme.gd")
+const SoundSettings := preload("res://src/audio/sound_settings.gd")
 
 const PATH := "user://intro.json"
 const MAX_BYTES := 256
 const SKIP_ARGUMENT := "--sans-intro" ## ligne de commande : droit à l'écran de départ
-const SETTLE := 3 ## images : un temps d'arrêt compté dans la vidéo la décalerait de sa musique
-const BACK := Color(0.02, 0.03, 0.05)
+const VOLUME := -2.0 ## dB de la musique, avant le réglage du joueur
+const RATIO := 16.0 / 9.0
+const BACK := Color.BLACK
 
-var _display: Dictionary
-var _library: Library
-var _intro: Intro
-var _thread := Thread.new()
-var _stop := []      ## non vide : la génération s'interrompt
-var _rehearsed := -1 ## dernier plan montré une fois derrière l'écran noir
+var _video := VideoStreamPlayer.new()
+var _music := AudioStreamPlayer.new()
+var _titles := Titles.new()
 var _over := false
+
+static var shown := false ## une fois par lancement : changer de langue recharge la scène
 
 
 static func enabled(path := PATH) -> bool:
@@ -40,68 +39,54 @@ static func label(play: bool) -> String:
 	return Language.t("Vidéo d'intro au démarrage : ") + Language.t("oui" if play else "non")
 
 
-## display : DisplaySettings.resolve(…) ; library : les sons du jeu.
-func setup(display: Dictionary, library: Library) -> void:
-	_display = display
-	_library = library
-
-
-func _ready() -> void:
-	layer = 30 # au-dessus de la vidéo, le temps de la préparer
+func _init() -> void:
+	layer = 30
 	var back := ColorRect.new()
 	back.color = BACK
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE # un clic passe la vidéo
 	add_child(back)
-	var wait := MenuTheme.label(26, MenuTheme.FADED)
-	wait.text = "La vidéo se prépare…"
-	wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	wait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	wait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(wait)
-	add_child(Intro.skip_label())
-	_thread.start(func() -> RefCounted: return IslandGenerator.generate(Film.ISLAND, {}, _stop))
+	var frame := AspectRatioContainer.new() # écran plus large ou plus haut : bandes noires
+	frame.ratio = RATIO
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(frame)
+	_video.expand = true
+	_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_video.bus = SoundSettings.EFFECTS
+	frame.add_child(_video)
+	add_child(_titles)
+	add_child(_music)
+
+
+func _ready() -> void:
+	shown = true
+	_video.stream = load(Film.REEL)
+	_video.finished.connect(_finish)
+	_music.stream = load(Film.MUSIC)
+	_music.volume_db = VOLUME
+	_music.bus = SoundSettings.MUSIC
+	_video.play()
+	if not _video.is_playing(): # film absent ou illisible : le jeu continue sans lui
+		_finish.call_deferred()
+		return
+	_music.play()
 
 
 func _process(_delta: float) -> void:
-	if _thread.is_started():
-		if _thread.is_alive():
-			return
-		var data: RefCounted = _thread.wait_to_finish()
-		if not _over:
-			_intro = Intro.new()
-			_intro.finished.connect(_finish)
-			get_parent().add_child(_intro)
-			_intro.prepare(data, _display, _library)
-	if _over:
-		queue_free()
-	elif visible: # chaque plan une fois, caché : les modèles sont chargés avant la musique
-		_rehearsed += 1
-		if _rehearsed < Film.SHOTS.size():
-			_intro.rehearse(_rehearsed)
-		elif _rehearsed >= Film.SHOTS.size() + SETTLE:
-			visible = false
-			_intro.begin()
+	var now := Film.at(_video.stream_position)
+	_titles.pose(now[0], now[1])
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and not _over and Intro.skips(event):
+	if not _over and Titles.skips(event):
 		get_viewport().set_input_as_handled()
 		_finish()
 
 
-## Le fil de génération finit seul, caché : l'écran de départ ne l'attend pas.
 func _finish() -> void:
 	if _over:
 		return
 	_over = true
-	_stop.append(true)
-	visible = false
-	if _intro != null:
-		_intro.queue_free()
 	finished.emit()
-
-
-func _exit_tree() -> void:
-	_stop.append(true)
-	if _thread.is_started():
-		_thread.wait_to_finish()
+	queue_free()
