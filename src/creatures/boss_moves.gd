@@ -222,7 +222,8 @@ static func zones_for(sim: RefCounted, c: RefCounted, move: Dictionary, target: 
 				centres.append(_floor(sim, p))
 		"target":
 			# Contre un groupe, il en vise davantage.
-			if c.get("boss") != null:
+			# Pas les sauts : il ne retombe que dans une zone.
+			if c.get("boss") != null and move.get("effect", "") != "leap":
 				count = maxi(count, BossStrength.size(c))
 			centres.append(target.pos)
 			if move.get("effect", "") == "leap" and c.stats.get("penned", false):
