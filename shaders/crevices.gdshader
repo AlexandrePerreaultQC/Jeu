@@ -51,5 +51,9 @@ void fragment() {
 		}
 		shade = min(each.x, min(each.y, each.z)) * strength * 2.0 / float(TAPS) * (1.0 - smoothstep(far * 0.5, far, away));
 	}
+	// Chaque point de l'image a tiré ses essais au hasard : la moyenne des quatre que la carte calcule ensemble efface la trame.
+	vec2 side = mod(floor(FRAGCOORD.xy), 2.0) - 0.5;
+	shade -= dFdx(shade) * side.x;
+	shade -= dFdy(shade) * side.y;
 	ALBEDO = mix(vec3(1.0), vec3(0.20, 0.20, 0.30), clamp(shade, 0.0, 0.85));
 }
