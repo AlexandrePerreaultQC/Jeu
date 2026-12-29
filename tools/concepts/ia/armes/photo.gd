@@ -10,6 +10,9 @@ extends SceneTree
 ## Dans la main d'un joueur du jeu, avec ses gestes à lui :
 ##   {"out", "glb", "png", "piece", "main": "dagger" (clé de rules.gd) ou "bouclier": 1..3, "armure": 0..3, "qui": numéro du joueur (sa tenue),
 ##    "cap": degrés, "geste": "repos|marche|coup|bande|joue" (joue : il joue de l'instrument), "instant": images après le coup, "look": [x, y, z], "half"}
+##   "porte": {"torso": "armure_1", "head": …, "back": "carquois"} : des pièces du .glb portées par lui (clés de BodyRig.gear ;
+##   back : au dos ; "" : rien), "corps": "torse_nu" : le buste qu'il a dessous
+## Plusieurs pièces d'un même .glb posées côte à côte : "pieces": [[nom, [x, y, z], [tangage, lacet, roulis]], …].
 ## Sans "glb" : l'objet tel qu'il est dans le jeu ("jeu": clé de rules.gd, ou "decor": pièce, "image": sa peinture).
 
 const Body := preload("res://src/view/body_parts.gd")
@@ -89,8 +92,8 @@ func _alone(shot: Dictionary) -> void:
 	_sun.rotation_degrees = Vector3(-42, -35, 0)
 	var node := MeshInstance3D.new()
 	node.mesh = _mesh(shot)
-	if shot.has("jeu"):
-		node.material_override = null
+	if shot.has("decor"):
+		node.material_override = Body.own_paint({}, shot.image)
 	var pose: Array = POSES[shot.get("pose", "plat")]
 	var turn: Array = shot.get("turn", [0, 0, 0])
 	var stand := Basis(pose[0], pose[1], pose[2])
@@ -219,10 +222,25 @@ func _settle(actor: Node3D, info: Dictionary, mesh: Mesh, shot: Dictionary, fram
 				actor._weapon_node.material_override = null
 			if shot.main == "crossbow" and shot.has("corde"):
 				_child(actor._weapon_node, "Corde").mesh = _string("crossbow")
-		elif mesh != null:
+		elif mesh != null and int(shot.get("bouclier", 0)) > 0:
 			actor._shield.mesh = mesh
 			actor._shield.material_override = null
+		if shot.has("porte"):
+			_wear(actor, shot)
 		await process_frame
+
+
+## Habille le joueur des pièces demandées ("" : rien) ; une clé absente garde ce que le jeu y met.
+func _wear(actor: Node3D, shot: Dictionary) -> void:
+	var pieces: Dictionary = _pieces(shot)
+	for slot: String in shot.porte:
+		if slot != "back":
+			for node: MeshInstance3D in actor._rig.gear[slot]:
+				node.mesh = pieces.get(shot.porte[slot])
+				node.material_override = null
+	_child(actor._rig.torso, "Dos").mesh = pieces.get(shot.porte.get("back", ""))
+	if shot.has("corps"):
+		actor._rig.torso.mesh = Body.piece(shot.corps)
 
 
 ## L'arc du jeu refait sa corde à chaque image : on cache le sien, on garde sa corde.
@@ -268,11 +286,32 @@ func _snap(path: String) -> void:
 ## La maille demandée : une proposition (glb et png), ou ce que le jeu montre aujourd'hui.
 func _mesh(shot: Dictionary) -> Mesh:
 	if shot.has("jeu"):
-		return LootView.weapon_mesh(shot.jeu)
+		var now: String = shot.jeu # "bouclier:2", ou la clé d'une arme
+		return LootView.shield_mesh(int(now.get_slice(":", 1))) if now.begins_with("bouclier") else LootView.weapon_mesh(now)
+	if shot.has("decor"):
+		return Body.piece(shot.decor)
+	var pieces := _pieces(shot)
+	if not shot.has("pieces"):
+		return pieces[shot.piece] if shot.has("piece") else pieces.values()[0]
+	var out := ArrayMesh.new()
+	for one: Array in shot.pieces:
+		var turn: Array = one[2] if one.size() > 2 else [0, 0, 0]
+		var place := Transform3D(Basis.from_euler(Vector3(deg_to_rad(turn[0]), deg_to_rad(turn[1]), deg_to_rad(turn[2]))), Vector3(one[1][0], one[1][1], one[1][2]))
+		var mesh: ArrayMesh = pieces[one[0]]
+		for k in mesh.get_surface_count():
+			var arrays := mesh.surface_get_arrays(k)
+			for i in arrays[Mesh.ARRAY_VERTEX].size():
+				arrays[Mesh.ARRAY_VERTEX][i] = place * arrays[Mesh.ARRAY_VERTEX][i]
+				arrays[Mesh.ARRAY_NORMAL][i] = place.basis * arrays[Mesh.ARRAY_NORMAL][i]
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			out.surface_set_material(out.get_surface_count() - 1, mesh.surface_get_material(k))
+	return out
+
+
+func _pieces(shot: Dictionary) -> Dictionary:
 	if not _known.has(shot.glb):
 		_known[shot.glb] = _load(shot.glb, shot.png)
-	var pieces: Dictionary = _known[shot.glb]
-	return pieces[shot.piece] if shot.has("piece") else pieces.values()[0]
+	return _known[shot.glb]
 
 
 ## Les pièces du .glb, chaque sommet marqué de la zone de sa matière comme dans le jeu.

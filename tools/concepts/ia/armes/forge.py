@@ -528,6 +528,107 @@ def flotteur(bag, c, r, axis=Z, ribs=6, cord=0.0023, sides=5):
         anneau(bag, 'corde', c - a * r * math.cos(q), a, r * math.sin(q), cord, 14, sides)
 
 
+def bomber(bag, f, mats=None):
+    """Bombe ce que contient le sac : z += f(x, y) (une planche plate devient la joue d'un bouclier)."""
+    for mat, (vs, _, _, _) in bag.parts.items():
+        if mats is None or mat in mats:
+            for v in vs:
+                v[:, 2] += np.asarray(f(v[:, 0].astype(float), v[:, 1].astype(float)), F)
+    return bag
+
+
+def tranches(outline, cuts):
+    """Un contour fermé coupé en bandes debout aux abscisses cuts : [contour…] (des planches)."""
+    P = np.asarray(outline, float)
+
+    def moitie(P, x, way):
+        out = []
+        for a, b in zip(P, np.roll(P, -1, 0)):
+            ia, ib = way * (a[0] - x) >= 0, way * (b[0] - x) >= 0
+            if ia:
+                out.append(a)
+            if ia != ib:
+                out.append(a + (b - a) * (x - a[0]) / (b[0] - a[0]))
+        return np.array(out)
+    return [moitie(moitie(P, a, 1), b, -1) for a, b in zip(cuts, cuts[1:])]
+
+
+def bande(bag, mat, points, out, wide, thick=0.0026, n=0):
+    """Sangle : une ligne, sa normale en chaque point (ou une seule), demi-largeur (seule ou par point). S le long, V en travers."""
+    P_ = np.asarray(points, float)
+    N_ = np.broadcast_to(np.asarray(out, float), P_.shape)
+    if n:
+        s = L.arc_length(P_)
+        q = np.linspace(0, s[-1], n)
+        P_, N_ = L.spline(points, n), np.stack([np.interp(q, s, N_[:, k]) for k in range(3)], 1)
+    T_ = L.unit(np.gradient(P_, axis=0))
+    N_ = L.unit(N_ - T_ * (N_ * T_).sum(1, keepdims=True))
+    B_ = np.cross(T_, N_)
+    w = np.broadcast_to(np.asarray(wide, float), len(P_))[:, None]
+    h = thick / 2
+    G = np.stack([P_ - B_ * w - N_ * h, P_ - B_ * w + N_ * h * 0.4, P_ - B_ * w * 0.86 + N_ * h, P_ + B_ * w * 0.86 + N_ * h, P_ + B_ * w + N_ * h * 0.4, P_ + B_ * w - N_ * h], 1)
+    m = float(w.mean())
+    bag.grid(mat, G, L.arc_length(P_), np.array([-m, -m, -m * 0.86, m * 0.86, m, m, 3 * m]), closed=True, caps=True)
+
+
+def enarmes(e, piece, cuir_, metal, dos, corde=None, x=(-0.078, 0.104)):
+    """Ce qui tient un bouclier au bras : une boucle de cuir pour l'avant-bras, une poignée pour la main, deux pattes
+    rivées et une boucle. dos(x, y) : le z de l'envers. Avec corde : tout en cordage."""
+    bag = L.Kitbag()
+    a = np.linspace(0, math.pi, 9)
+    for x0, w, r, h in ((x[0], 0.0230, 0.070, 0.092),):
+        z0 = max(dos(x0, 0.08), dos(x0, -0.08))
+        arc_ = np.stack([0 * a + x0, r * np.cos(a), z0 + h * np.sin(a) ** 0.8], 1)
+        nrm = np.stack([0 * a, np.cos(a), np.sin(a)], 1)
+        for sg, i in ((1, 0), (-1, -1)):                                   # les pattes couchées sur l'envers
+            tab = np.array([[x0, sg * (r + 0.052), dos(x0, sg * (r + 0.052)) + 0.0014], [x0, sg * (r + 0.026), dos(x0, sg * (r + 0.026)) + 0.0014], [x0, sg * (r + 0.004), z0 + 0.0030]])
+            arc_ = np.vstack([tab, arc_]) if i == 0 else np.vstack([arc_, tab[::-1]])
+            nrm = np.vstack([[[0, 0, 1.0]] * 2 + [[0, 0.7, 0.7]], nrm]) if i == 0 else np.vstack([nrm, [[0, -0.7, 0.7]] + [[0, 0, 1.0]] * 2])
+        if corde:
+            for dx in (-0.0140, -0.0047, 0.0047, 0.0140):
+                L.tube(bag, corde, L.spline(arc_ + [dx, 0, 0.0030], 13), 0.0052, 4, ref=K.CORD)
+        else:
+            bande(bag, cuir_, arc_, nrm, w, 0.0040)
+            for sg in (-1, 1):
+                for dx in (-0.010, 0.010):
+                    y0 = sg * (r + 0.040)
+                    rivet(bag, metal, (x0 + dx, y0, dos(x0 + dx, y0) + 0.0040), Z, 0.0048, 0.6, 7)
+    x0 = x[1]
+    z0 = max(dos(x0, 0.075), dos(x0, -0.075))
+    grip = [(x0, -0.0860, z0 - 0.002), (x0, -0.0800, z0 + 0.030), (x0, -0.0560, z0 + 0.058), (x0, 0.0, z0 + 0.066), (x0, 0.0560, z0 + 0.058), (x0, 0.0800, z0 + 0.030), (x0, 0.0860, z0 - 0.002)]
+    if corde:
+        L.tube(bag, corde, L.spline(grip, 18), 0.0105, 6, ref=K.CORD)
+    else:
+        L.tube(bag, cuir_, L.spline(grip, 17), np.interp(np.linspace(0, 1, 17), [0, 0.2, 0.5, 0.8, 1], [0.0085, 0.0105, 0.0135, 0.0105, 0.0085]), 8)
+        for sg in (-1, 1):
+            O.lathe(bag, metal, (x0, sg * 0.0860, z0 - 0.003), Z, [(0.0190, 0.0), (0.0185, 0.0040), (0.0120, 0.0062), (0.0090, 0.0120)], 10, X)
+    e.add(piece, bag, 'enarmes', 44)
+
+
+def peint(t, bois, teinte, seed=0, eclat=0.35, joints=None):
+    """Peinture posée sur du bois : elle s'écaille dans le fil, sur les arêtes et le long des joints. Rend (couleur, usure)."""
+    n = bruit(t, 34, 4, seed) + 0.55 * bruit(t, 110, 2, seed + 1)
+    use = L.step(0.62 - eclat, 0.92 - eclat, n + 0.55 * t.E + (0 if joints is None else joints * 0.45))
+    c = np.asarray(teinte, F) * (1 + 0.13 * bruit(t, 11, 3, seed + 2) + 0.05 * bruit(t, 240, 1, seed + 3))[:, None]
+    bord_ = L.step(0.02, 0.35, use) * L.step(1.0, 0.65, use)
+    return L.mix(c * (1 - 0.25 * bord_)[:, None], bois, use), use
+
+
+def etoile(bag, mat, at, normal, r, up=Y, turn=0.3, seed=1):
+    """Une étoile de mer collée à plat : cinq bras un peu tordus."""
+    rnd = np.random.default_rng(seed)
+    n = L.unit(np.asarray(normal, float))
+    u = L.unit(np.asarray(up, float) - n * (np.asarray(up, float) @ n))
+    v = np.cross(n, u)
+    o = np.asarray(at, float)
+    for k in range(5):
+        a = turn + math.tau * k / 5 + rnd.uniform(-0.10, 0.10)
+        b = a + rnd.uniform(-0.35, 0.35)
+        d0, d1 = u * math.cos(a) + v * math.sin(a), u * math.cos(b) + v * math.sin(b)
+        J.section(bag, mat, [tuple(o + n * r * 0.10), tuple(o + d0 * r * 0.42 + n * r * 0.10), tuple(o + d0 * r * 0.58 + d1 * r * 0.24 + n * r * 0.07), tuple(o + d0 * r * 0.58 + d1 * r * 0.44 + n * r * 0.03)],
+                  np.array([0.24, 0.17, 0.11, 0.02]) * r, np.array([0.15, 0.12, 0.08, 0.02]) * r, tuple(n), 7)
+
+
 def verre_marin(u, v):
     """Verre soufflé vert de mer : fond sombre, bulles, reflet du ciel (un échantillon, une boule)."""
     P_ = np.stack([np.cos(u * math.tau) * np.sin(v * math.pi), np.sin(u * math.tau) * np.sin(v * math.pi), np.cos(v * math.pi)], 1).astype(F)
@@ -667,6 +768,37 @@ def pelage_fer(t, truffe=None, low=(44, 47, 55), high=(102, 108, 120), seed=7, f
     if truffe is not None:
         c = L.mix(c, (20, 21, 26), L.step(truffe[1] * 1.24, truffe[1], L.seg_dist(t.P, np.array(truffe[0]))[0]) * 0.8)
     return L.mix(c, np.minimum(np.asarray(high, F) * 1.62 + 12, 255), L.step(500, 1900, t.C1) * 0.30), h * 0.5 + 0.00006 * poil
+
+
+def col_de_poil(bag, mat, rayon, y0, y1, rangs=4, n=24, long=0.042, wide=0.0082, out=0.012, plat=1.0, seed=7, axes=None):
+    """Un col de fourrure autour d'un tube : un bourrelet, puis des rangs de mèches fines qui retombent. rayon(y) ; axes : (x, y, z) du tube."""
+    X_, Y_, Z_ = np.eye(3) if axes is None else np.asarray(axes, float)
+    rnd = np.random.default_rng(seed)
+    ys = np.linspace(y0, y1, 5)
+    rr = np.array([float(rayon(y)) for y in ys]) + np.array([0.0015, 0.55, 0.75, 0.80, 0.35]) * out
+    J.section(bag, mat, [tuple(Y_ * y) for y in ys[::-1]], rr[::-1], rr[::-1] * plat, Z_, 18)
+    for q in range(rangs):
+        y = y0 + (y1 - y0) * (q + 1.0) / rangs
+        for k in range(n):
+            a = math.tau * (k + 0.5 * (q % 2) + rnd.uniform(-0.22, 0.22)) / n
+            u = X_ * math.cos(a) + Z_ * math.sin(a) * plat
+            v = (-X_ * math.sin(a) + Z_ * math.cos(a)) * rnd.uniform(-0.30, 0.30)
+            lg, w = long * rnd.uniform(0.80, 1.22), wide * rnd.uniform(0.75, 1.20)
+            foot = u * (float(rayon(y)) + out * 0.30) + Y_ * y
+            lift = out * rnd.uniform(0.75, 1.25)
+            J.section(bag, mat, [tuple(foot), tuple(foot + u * lift - Y_ * lg * 0.45 + v * lg * 0.5), tuple(foot + u * lift * 0.55 - Y_ * lg + v * lg * 1.25)],
+                      np.array([w * 0.75, w, w * 0.06]), np.array([w * 0.40, w * 0.48, w * 0.05]), tuple(L.unit(u)), 4)
+
+
+def poil(t, low=(52, 50, 50), high=(132, 126, 118), clair=(176, 168, 154), long=0.042, seed=0, fin=520.0):
+    """Du poil peint dans le sens des mèches (t.S le long, t.V autour) : racines sombres, jarres claires, pointes brunies."""
+    g = np.floor(bruit(t, 9, 1, seed + 4) * 3)
+    q = L.gnoise(np.stack([t.V * fin, t.S * 24, g], 1).astype(F), seed + 1)
+    q2 = L.gnoise(np.stack([t.V * fin * 2.3, t.S * 40, g + 7], 1).astype(F), seed + 2)
+    c = L.mix(low, high, np.clip(0.42 + 0.62 * q + 0.35 * q2 + 0.25 * bruit(t, 22, 2, seed + 3), 0, 1))
+    c = L.mix(c, clair, np.clip(L.step(0.12, 0.55, q2 + 0.4 * q), 0, 1) * 0.65)
+    c = L.mix(c, np.asarray(low, F) * 0.62, L.step(0.72, 1.05, t.S / long) * 0.55 + np.clip((1 - t.O) * 0.5, 0, 0.5))
+    return c, 0.00018 * (q + q2)
 
 
 def volume(lo, hi, step):

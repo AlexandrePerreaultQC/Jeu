@@ -54,9 +54,34 @@ def laid(path, size):
     return rgb
 
 
+def rangees(mod, k):
+    """Les rangées d'images d'un choix quand l'élément les décrit lui-même : VUES['rangs'] = [(hauteur, [photo…]), …] ;
+    une photo : les clés de photo.gd, plus 'large' (sa part de la rangée)."""
+    v = {**mod.VUES, **mod.CHOIX['choix'][k].get('vues', {})}
+    out = []
+    for i, (tall, row) in enumerate(v['rangs']):
+        total = sum(p.get('large', 1.0) for p in row)
+        room, x = WIDE - GAP * (len(row) - 1), 0
+        for j, p in enumerate(row):
+            wide = int(round(room * p.get('large', 1.0) / total)) if j < len(row) - 1 else WIDE - x
+            out.append((i, x, wide, tall, 'r%d_%d' % (i, j), p))
+            x += wide + GAP
+    return out
+
+
 def plan(mod, models, shots, choices, scale):
     v, c = mod.VUES, mod.CHOIX
     out = []
+    if 'rangs' in v:
+        n = c['numero']
+        for k in choices:
+            for _, _, wide, tall, name, p in rangees(mod, k):
+                base = {} if 'jeu' in p or 'decor' in p else {'glb': os.path.join(models, '%s-%d.glb' % (n, k)), 'png': os.path.join(models, '%s-%d.png' % (n, k))}
+                out.append({**base, 'out': os.path.join(shots, '%s-%d_%s.png' % (n, k, name)), 'size': [wide * scale, tall * scale], **p})
+        if v.get('jeu'):
+            now = v['jeu'] if isinstance(v['jeu'], dict) else {'jeu': v['jeu'], 'marge': 1.06, 'pose': v.get('pose', 'plat')}
+            out.append({'out': os.path.join(shots, '%s-actuel.png' % n), 'size': [760 * scale, 190 * scale], **now})
+        return out
     tall = v.get('haut', 330)
     n = c['numero']
     for k in choices:
@@ -92,7 +117,7 @@ def board(mod, shots, dest, choices, scale=1):
     v, c = mod.VUES, mod.CHOIX
     n, tall = c['numero'], v.get('haut', 330)
     head, line = 104, 62
-    row = line + tall + GAP + CELL + GAP
+    row = line + (sum(h + GAP for h, _ in v['rangs']) if 'rangs' in v else tall + GAP + CELL + GAP)
     sheet = Image.new('RGB', (WIDE, head + row * len(choices)), PAPER)
     draw = ImageDraw.Draw(sheet)
     title = '%d. %s : trois choix' % (n, c['element'])
@@ -113,6 +138,16 @@ def board(mod, shots, dest, choices, scale=1):
         x = 152 + draw.textlength(one['titre'], font=f) + 24
         draw.text((x, y + line // 2), one['texte'], font=fitted(draw, one['texte'], WIDE - x - 18, 25, False), fill=SOFT, anchor='lm')
         y += line
+        if 'rangs' in v:
+            last = 0
+            for i, x, wide, high, name, p in rangees(mod, k):
+                if i != last:
+                    y, last = y + v['rangs'][last][0] + GAP, i
+                path = os.path.join(shots, '%s-%d_%s.png' % (n, k, name))
+                scene = any(q in p for q in ('main', 'bouclier', 'porte', 'sol'))
+                sheet.paste(Image.open(path).convert('RGB').resize((wide, high), Image.LANCZOS) if scene else laid(path, (wide, high)), (x, y))
+            y += v['rangs'][last][0] + GAP
+            continue
         whole = ['entier'] + (['entier2'] if 'autre' in {**v, **one.get('vues', {})} else [])
         for q, view in enumerate(whole):
             wide = (WIDE - GAP * (len(whole) - 1)) // len(whole)
