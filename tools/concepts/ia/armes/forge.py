@@ -39,6 +39,7 @@ class Etabli:
     def add(self, piece, bag, name='metal', angle=40, sheets=()):
         """Un sac de pièces paramétrées (opus_lib.Kitbag) ; angle : au-delà, une arête reste vive."""
         parts, obs = bag.parts, []
+        sheets = set(sheets) | getattr(bag, 'droit', set())
         for loose in (False, True):
             some = L.Kitbag()
             some.parts = {m: v for m, v in parts.items() if (m in sheets) == loose}
@@ -171,7 +172,7 @@ def bague(bag, mat, z, profile, sides=16, flat=1.0, y=0.0, x=0.0):
     O.lathe(bag, mat, (x, y, z), (0, 0, 1.0), profile, sides, (1.0, 0, 0), wobble=(lambda t, k: 1 / np.sqrt(np.cos(t) ** 2 + (np.sin(t) / flat) ** 2)) if flat != 1.0 else None)
 
 
-def ruban(bag, mat, z0, z1, wide, thick, radius, sides=12, flat=1.0, way=1, tilt=0.0):
+def ruban(bag, mat, z0, z1, wide, thick, radius, sides=12, flat=1.0, way=1, tilt=0.0, x=0.0, y=0.0):
     """Lanière de cuir enroulée en biais : chaque tour couvre le bord du précédent. radius(z) : demi-largeur de
     l'âme ; flat : son épaisseur, en part ; wide : largeur de la lanière."""
     pitch = wide * 0.80
@@ -184,8 +185,8 @@ def ruban(bag, mat, z0, z1, wide, thick, radius, sides=12, flat=1.0, way=1, tilt
     for k, (w, h) in enumerate(cols):
         z = np.clip(mid + w * wide, z0, z1)
         r = np.asarray(radius(z), float)
-        G[:, k, 0] = np.cos(way * a) * (r + h * thick)
-        G[:, k, 1] = np.sin(way * a) * (r * flat + h * thick)
+        G[:, k, 0] = x + np.cos(way * a) * (r + h * thick)
+        G[:, k, 1] = y + np.sin(way * a) * (r * flat + h * thick)
         G[:, k, 2] = z
     S = L.arc_length(G[:, 1])
     bag.grid(mat, G, S, np.array([w * wide for w, _ in cols]))
@@ -217,6 +218,83 @@ def fil(bag, mat, z0, z1, cord, radius, sides=12, flat=1.0, y=0.0, x=0.0, smooth
     G[..., 1] = y + (r - radius(z) * (1 - flat))[:, None] * np.sin(a)
     G[..., 2] = z[:, None]
     bag.grid(mat, G, z - z0, np.linspace(0, 1, sides + 1) * math.tau * float(np.mean(r)), closed=True, caps=True)
+
+
+class Branche:
+    """Une pièce longue et courbe, de section ovale : bois d'arc, côte de baleine, crosse. wide et thick : demi-largeur
+    et demi-épaisseur à l'abscisse s (m, depuis le premier point) ; up : le côté mince."""
+
+    def __init__(self, points, wide, thick, up=(0, 1.0, 0), sides=12, power=2.2, n=240):
+        self.P = L.spline(points, n)
+        self.S = L.arc_length(self.P)
+        self.long = float(self.S[-1])
+        self.wide, self.thick, self.up, self.sides, self.power = wide, thick, up, sides, power
+
+    def at(self, s, x=0.0, y=0.0):
+        """Le point à l'abscisse s, décalé de x en travers et de y dans l'épaisseur."""
+        s = np.asarray(s, float)
+        o = np.stack([np.interp(s, self.S, self.P[:, k]) for k in range(3)], -1)
+        n, b = self.sens(s)
+        return o + n * np.asarray(y, float)[..., None] + b * np.asarray(x, float)[..., None]
+
+    def way(self, s):
+        s = np.asarray(s, float)
+        a, b = np.clip(s - 0.004, 0, self.long), np.clip(s + 0.004, 0, self.long)
+        return L.unit(np.stack([np.interp(b, self.S, self.P[:, k]) - np.interp(a, self.S, self.P[:, k]) for k in range(3)], -1))
+
+    def sens(self, s):
+        """(épaisseur, travers) à l'abscisse s."""
+        t = self.way(s)
+        up = np.broadcast_to(np.asarray(self.up, float), t.shape)
+        n = L.unit(up - t * (up * t).sum(-1, keepdims=True))
+        return n, np.cross(t, n)
+
+    def anneaux(self, bag, mat, s, grow, sides=0, power=0.0, size=1.0, caps=True):
+        """Des sections de plus en plus loin, grossies de grow (m) ; size : à l'échelle (près de 0 pour fermer un bout)."""
+        s, grow = np.asarray(s, float), np.broadcast_to(np.asarray(grow, float), np.shape(s))
+        sides, power = sides or self.sides, power or self.power
+        q = np.arange(sides) / sides * math.tau
+        x, y = np.sign(np.cos(q)) * np.abs(np.cos(q)) ** (2 / power), np.sign(np.sin(q)) * np.abs(np.sin(q)) ** (2 / power)
+        n, b = self.sens(s)
+        W, H = (self.wide(s) + grow) * size, (self.thick(s) + grow) * size
+        o = np.stack([np.interp(s, self.S, self.P[:, k]) for k in range(3)], -1)
+        G = o[:, None] + b[:, None] * (x[None] * W[:, None])[..., None] + n[:, None] * (y[None] * H[:, None])[..., None]
+        V = np.linspace(0, 1, sides + 1) * math.tau * float(np.max((W + H) / 2))
+        S = s - s[0] + np.concatenate([[0], np.cumsum(np.abs(np.diff(W)))]) * (0 if caps else 1)
+        bag.grid(mat, G if caps else np.roll(G[:, ::-1], 1, 1), S, V if caps else -V, closed=True, caps=caps)
+
+    def tronc(self, bag, mat, a=0.0, b=None, n=16, grow=0.0, sides=0, cut=0.42):
+        """Le corps de la pièce ; cut : longueur au-delà de laquelle son image est coupée en morceaux (une longue
+        bande à elle seule gaspille l'image)."""
+        s = np.linspace(a, self.long if b is None else b, n)
+        k = max(int(math.ceil((s[-1] - s[0]) / cut)), 1)
+        marks = np.unique(np.round(np.linspace(0, n - 1, k + 1)).astype(int))
+        bag.droit = getattr(bag, 'droit', set()) | {mat}                     # des tubes ouverts : déjà tournés du bon côté
+        for i, j in zip(marks, marks[1:]):
+            q, size = s[i:j + 1], np.ones(j + 1 - i)
+            if i == 0:
+                q, size = np.concatenate([[q[0], q[0]], q[1:]]), np.concatenate([[0.02], size])
+            if j == n - 1:
+                q, size = np.append(q, q[-1]), np.append(size, 0.02)
+            self.anneaux(bag, mat, q, grow, sides, size=size, caps=False)
+
+    def helice(self, bag, mat, a, b, turns, wire, way=1, over=0.0, sides=4, per=14, start=0.0):
+        """Fil enroulé lâche de a à b, posé sur la pièce (over : ce qui l'en sépare)."""
+        q = np.linspace(0, turns * math.tau, max(int(turns * per), 4) + 1)
+        s = a + (b - a) * q / q[-1]
+        co, si = np.cos(start + way * q), np.sin(start + way * q)
+        e = 2 / self.power
+        L.tube(bag, mat, self.at(s, np.sign(co) * np.abs(co) ** e * (self.wide(s) + over), np.sign(si) * np.abs(si) ** e * (self.thick(s) + over)), wire, sides)
+
+    def ligature(self, bag, mat, a, b, cord=0.0022, sides=0):
+        """Ficelle serrée de a à b (recette torons, pas de 2 fois cord)."""
+        m = max(int((b - a) / 0.030), 1)
+        s = np.concatenate([[a, a + cord], np.linspace(a + cord, b - cord, m + 1)[1:-1], [b - cord, b]])
+        self.anneaux(bag, mat, s, np.concatenate([[cord * 0.4], np.full(len(s) - 2, cord * 1.5), [cord * 0.4]]), sides)
+
+    def virole(self, bag, mat, s, profile, sides=0):
+        """Bague moulurée : [(ce qui dépasse, distance depuis s)…]."""
+        self.anneaux(bag, mat, [s + d for _, d in profile], [g for g, _ in profile], sides)
 
 
 def octo(a, sides=8):
@@ -433,7 +511,7 @@ def balanes(e, piece, spots, seed=4):
         side = X if abs(L.unit(w)[0]) < 0.8 else Y
         O.lathe(bag, 'balane', at, w, [(size, -0.2 * size), (size * 0.86, size * 0.40), (size * 0.62, size * 0.80), (size * 0.50, size * 0.84), (size * 0.34, size * 0.45)], 7, side, wobble=lambda t, j: 1 + 0.10 * np.cos(t * 4 + 1))
     e.add(piece, bag, 'balanes', 40)
-    e.swatches['balane'] = T.Swatch(M.barnacle_tile((214, 206, 188), (128, 118, 104), (34, 30, 30), 2), 1.0, 1.0, 0.6, unit=True, lie='across')
+    e.swatches['balane'] = T.Swatch(M.barnacle_tile((214, 206, 188), (128, 118, 104), (34, 30, 30), 2), 0.016, 0.045, 1.3, unit=True, lie='across')
 
 
 def flotteur(bag, c, r, axis=Z, ribs=6, cord=0.0023, sides=5):
@@ -461,7 +539,7 @@ def verre_marin(u, v):
     return L.mix(c, (236, 250, 244), ciel * 0.85)
 
 
-VERRE_MARIN = lambda: T.Swatch(verre_marin, 1.0, 1.0, 2.0, unit=True, lie='across')
+VERRE_MARIN = lambda: T.Swatch(verre_marin, 0.10, 0.16, 1.2, unit=True, lie='across')
 
 
 def chaine(bag, mat, points, long, wire, sides=5, n=10):
@@ -492,6 +570,103 @@ def houppe(bag, mat, z0, long, r0, r1, n=22, flat=1.0, seed=3):
         rows.append(np.stack([np.cos(a) * q, np.sin(a) * q * flat, np.broadcast_to(z, (n,))], 1))
     G = np.array(rows)
     bag.grid(mat, G, np.array([0, 0.10, 0.55, 1.0, 1.10, 1.7]) * long, np.linspace(0, 1, n + 1) * math.tau * r1, closed=True, caps=False)
+
+
+def loup(g, o, fwd, side, up, k=1.0, garde=0.0):
+    """Sculpte une tête de loup à la gueule entrouverte dans le volume g. o : le milieu du crâne ; fwd : vers le museau ;
+    up : vers le dessus du crâne ; k : échelle (1 : un pommeau, 8 cm du museau à la nuque) ; garde : longueur du cou.
+    Rend at(f, s, h), un point dans le repère de la tête."""
+    o, fwd, side, up = (np.asarray(v, float) for v in (o, fwd, side, up))
+    at = lambda f, s, h: tuple(o + k * (fwd * f + side * s + up * h))
+    plat = lambda part: (tuple(side), part)
+    path = lambda pts, rr, bl, n, **kw: g.path(pts, [r * k for r in rr], bl * k, n, **kw)
+    ell = lambda c, r, bl, **kw: g.ell(c, tuple(np.abs(fwd) * r[0] * k + np.abs(side) * r[1] * k + np.abs(up) * r[2] * k), bl * k, **kw)
+    path([at(0.002, 0, -0.0270), at(0.001, 0, -0.0200), at(-0.002, 0, -0.008)], [0.0232, 0.0230, 0.0226], 0.006, 10, flat=plat(0.93))
+    if garde:
+        path([at(-0.002, 0, -0.002), at(-0.002 - garde, 0, -0.004)], [0.0222, 0.0225], 0.006, 12, flat=plat(0.95))
+    ell(at(-0.002, 0, 0.004), (0.0245, 0.0225, 0.0200), 0.007)
+    path([at(0.012, 0, 0.0065), at(0.028, 0, 0.0050), at(0.043, 0, 0.0040)], [0.0135, 0.0112, 0.0092], 0.0050, 14, flat=plat(0.90))
+    ell(at(0.0480, 0, 0.0085), (0.0046, 0.0066, 0.0044), 0.0012)
+    path([at(0.002, 0, -0.0170), at(0.020, 0, -0.0215), at(0.037, 0, -0.0220)], [0.0125, 0.0088, 0.0062], 0.0040, 12, flat=plat(0.92))
+    for s in (-1, 1):
+        path([at(0.004, s * 0.0085, 0.0205), at(0.013, s * 0.0110, 0.0180), at(0.021, s * 0.0085, 0.0135)], [0.0050, 0.0058, 0.0030], 0.0030, 8)
+        ell(at(0.0165, s * 0.0150, 0.0100), (0.0058, 0.0040, 0.0036), 0.0010, op='sub')
+        ell(at(0.0050, s * 0.0175, -0.0060), (0.0120, 0.0075, 0.0100), 0.0040)
+        path([at(-0.006, s * 0.0130, 0.0170), at(-0.018, s * 0.0185, 0.0290), at(-0.029, s * 0.0200, 0.0370)], [0.0088, 0.0066, 0.0008], 0.0030, 40, flat=(tuple(fwd * 0.6 - up * 0.8), 0.50))
+        path([at(-0.006, s * 0.0170, 0.0235), at(-0.019, s * 0.0220, 0.0330)], [0.0036, 0.0010], 0.0010, 30, op='sub')
+    return at
+
+
+def drake(g, o, fwd, side, up, k=1.0, garde=0.0):
+    """Sculpte une tête de dragon de proue : gueule ouverte, nez et menton en volute, gros œil cerné, crinière en
+    boucles (mêmes réglages que loup ; 7 cm de la nuque au nez à l'échelle 1)."""
+    o, fwd, side, up = (np.asarray(v, float) for v in (o, fwd, side, up))
+    at = lambda f, s, h: tuple(o + k * (fwd * f + side * s + up * h))
+    plat = lambda part: (tuple(side), part)
+    path = lambda pts, rr, bl, n, **kw: g.path(pts, [r * k for r in rr], bl * k, n, **kw)
+    ell = lambda c, r, bl, **kw: g.ell(c, tuple(np.abs(fwd) * r[0] * k + np.abs(side) * r[1] * k + np.abs(up) * r[2] * k), bl * k, **kw)
+    boucle = lambda c, r, a0, a1, n=30: [at(c[0] + r(t) * math.cos(math.radians(a0 + (a1 - a0) * t)), 0, c[1] + r(t) * math.sin(math.radians(a0 + (a1 - a0) * t))) for t in np.linspace(0, 1, 9)]
+    if garde:
+        path([at(0, 0, -0.002), at(-garde, 0, -0.004)], [0.0160, 0.0165], 0.005, 12, flat=plat(0.92))
+    path([at(-0.008, 0, 0.000), at(0.004, 0, 0.0020), at(0.016, 0, 0.0030)], [0.0168, 0.0162, 0.0120], 0.005, 14, flat=plat(0.90))
+    # le haut de la gueule : un pont creusé, puis le nez qui s'enroule vers l'arrière
+    path([at(0.012, 0, 0.0050), at(0.028, 0, 0.0016), at(0.043, 0, 0.0024), at(0.0530, 0, 0.0068)], [0.0112, 0.0088, 0.0078, 0.0066], 0.0040, 24, flat=plat(0.92))
+    path(boucle((0.0490, 0.0150), lambda t: 0.0092 - 0.0052 * t, -62, 250), [0.0064, 0.0060, 0.0054, 0.0048, 0.0042, 0.0037, 0.0033, 0.0030, 0.0030], 0.0009, 34, flat=plat(0.98))
+    # le bas : une mâchoire mince, un menton qui s'enroule vers le bas
+    path([at(0.004, 0, -0.0130), at(0.022, 0, -0.0180), at(0.038, 0, -0.0190), at(0.0460, 0, -0.0186)], [0.0086, 0.0062, 0.0050, 0.0046], 0.0030, 24, flat=plat(0.90))
+    path(boucle((0.0450, -0.0245), lambda t: 0.0064 - 0.0034 * t, 88, -210), [0.0046, 0.0042, 0.0038, 0.0033, 0.0029, 0.0026, 0.0024, 0.0022, 0.0022], 0.0007, 30, flat=plat(0.98))
+    for s in (-1, 1):
+        path([at(0.0010, s * 0.0118, 0.0112), at(0.0090, s * 0.0132, 0.0150), at(0.0180, s * 0.0118, 0.0128), at(0.0235, s * 0.0086, 0.0068)], [0.0024, 0.0034, 0.0032, 0.0012], 0.0014, 22)
+        ell(at(0.0116, s * 0.0116, 0.0076), (0.0068, 0.0044, 0.0050), 0.0007)
+        path([at(0.0185, s * 0.0086, -0.0040), at(0.032, s * 0.0086, -0.0058), at(0.046, s * 0.0076, -0.0036)], [0.0012, 0.0021, 0.0014], 0.0010, 16)
+        # une oreille en feuille, plaquée vers l'arrière, et une boucle de crinière dessous
+        path([at(-0.002, s * 0.0110, 0.0100), at(-0.013, s * 0.0158, 0.0170), at(-0.025, s * 0.0170, 0.0190), at(-0.0350, s * 0.0150, 0.0150)], [0.0050, 0.0056, 0.0042, 0.0005], 0.0020, 26, flat=plat(0.50))
+        path([at(0.0020, s * 0.0130, -0.0060), at(-0.008, s * 0.0166, -0.0040), at(-0.018, s * 0.0170, -0.0060), at(-0.0200, s * 0.0162, -0.0120), at(-0.0150, s * 0.0160, -0.0130)], [0.0044, 0.0038, 0.0032, 0.0026, 0.0018], 0.0012, 30, flat=plat(0.62))
+    return at
+
+
+def sculpte(t, low=(112, 80, 52), high=(154, 114, 76), seed=0, axis=2, wax=0.5):
+    """Bois taillé au couteau : grain fin, creux noircis, arêtes polies par les mains."""
+    c, h = M.timber(t, low, high, seed, axis=axis, rings=250, crack=0.12)
+    c = L.mix(c, np.asarray(low, F) * 0.36, np.clip(L.step(-40, -340, t.C1) * 0.72 + L.step(0.80, 0.30, t.O) * 0.62, 0, 0.90))
+    c = L.mix(c, np.minimum(np.asarray(high, F) * 1.30 + 10, 255), np.clip(L.step(120, 640, t.C1) * 0.50 + t.E * 0.30, 0, 0.7))
+    return c * (1 - 0.10 * wax * np.clip(bruit(t, 14, 3, seed + 8) + 0.3, 0, 1))[:, None], h
+
+
+def epicea(t, low=(168, 124, 74), high=(214, 176, 118), seed=0, across=0, pace=0.0021):
+    """Bois de table d'harmonie : deux planches jointes, des lignes fines et droites, plus serrées au milieu."""
+    u = t.P[:, across] + 0.0011 * bruit(t, 5, 2, seed)
+    k = np.abs(u) / pace
+    k = np.where(k < 14, k, 14 + (k - 14) * 0.62)
+    f, n = k % 1, np.floor(k) * np.where(u < 0, -1, 1)
+    tone = L.gnoise(np.stack([n * 1.37, 0 * n + seed, t.P[:, 2] * 1.6], 1).astype(F), seed + 1)
+    ligne = L.step(0.35, 0.86, f) * L.step(1.0, 0.93, f)
+    soie = np.clip(bruit(t, 420, 1, seed + 2), 0, 1) * L.step(0.1, 0.5, bruit(t, 18, 2, seed + 3))
+    c = L.mix(high, low, np.clip(0.60 * ligne + 0.30 * tone + 0.10, 0, 1))
+    c = c * (1 + 0.10 * soie + 0.09 * bruit(t, 7, 3, seed + 4))[:, None]
+    c = L.mix(c, np.asarray(low, F) * 0.55, L.step(0.0009, 0.0004, np.abs(u)) * 0.7)
+    return c * (1 - 0.35 * t.D)[:, None], 0 * u
+
+
+def pelage(g, at, k, side, tufts, back=()):
+    """Les mèches d'une collerette : tufts = [(f, h, s, longueur, vers où en f, vers où en h)…], des deux côtés ; back : [(f, h, vers f, vers h, longueur)…] au milieu."""
+    side = np.asarray(side, float)
+    for s in (-1, 1):
+        for f, h, w, ln, df, dh in tufts:
+            g.path([at(f, s * w, h), at(f + df * ln * 0.6, s * (w + 0.0030), h + dh * ln * 0.6), at(f + df * ln, s * (w + 0.0010), h + dh * ln)], [0.0056 * k, 0.0036 * k, 0.0003 * k], 0.0014 * k, 20, flat=(tuple(side), 0.60))
+    for f, h, df, dh, ln in back:
+        g.path([at(f, 0, h), at(f + df * ln * 0.55, 0, h + dh * ln * 0.55), at(f + df * ln, 0, h + dh * ln)], [0.0056 * k, 0.0036 * k, 0.0003 * k], 0.0014 * k, 20)
+
+
+def pelage_fer(t, truffe=None, low=(44, 47, 55), high=(102, 108, 120), seed=7, fx=(900, 900, 70)):
+    """Fer sculpté en poil : creux noirs, mèches claires ; truffe : (deux points, rayon)."""
+    c, h = fer(t, low, high, seed, rust=0.0, hammer=0.0)
+    poil = strie(t, *fx, seed + 1)
+    c = c * (1 + 0.16 * poil)[:, None]
+    c = L.mix(c, (22, 24, 30), np.clip(L.step(-60, -500, t.C1) * 0.7 + (1 - t.O) * 0.45, 0, 0.85))
+    if truffe is not None:
+        c = L.mix(c, (20, 21, 26), L.step(truffe[1] * 1.24, truffe[1], L.seg_dist(t.P, np.array(truffe[0]))[0]) * 0.8)
+    return L.mix(c, np.minimum(np.asarray(high, F) * 1.62 + 12, 255), L.step(500, 1900, t.C1) * 0.30), h * 0.5 + 0.00006 * poil
 
 
 def volume(lo, hi, step):

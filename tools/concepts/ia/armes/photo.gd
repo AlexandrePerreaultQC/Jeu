@@ -4,11 +4,12 @@ extends SceneTree
 ##   xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path <jeu> \
 ##     -s tools/concepts/ia/armes/photo.gd -- plan.json
 ## Plan : {"photos": [ {…}, … ]}. Une photo d'objet sur fond transparent :
-##   {"out", "glb", "png", "piece", "size": [l, h], "pose": "plat|profil|debout", "turn": [tangage, lacet, roulis],
-##    "look": [x, y, z] (point regardé, repère de l'objet), "half": demi-hauteur de l'image (m), "nuit": 0|1}
+##   {"out", "glb", "png", "piece", "size": [l, h], "pose": "plat|profil|crosse|debout|dos", "turn": [tangage, lacet, roulis],
+##    "look": [x, y, z] (point regardé, repère de l'objet), "half": demi-hauteur de l'image (m), "nuit": 0|1,
+##    "corde": "bow|crossbow" (ajoute la corde que le jeu tend lui-même)}
 ## Dans la main d'un joueur du jeu, avec ses gestes à lui :
 ##   {"out", "glb", "png", "piece", "main": "dagger" (clé de rules.gd) ou "bouclier": 1..3, "armure": 0..3, "qui": numéro du joueur (sa tenue),
-##    "cap": degrés, "geste": "repos|marche|coup|bande", "instant": images après le coup, "look": [x, y, z], "half"}
+##    "cap": degrés, "geste": "repos|marche|coup|bande|joue" (joue : il joue de l'instrument), "instant": images après le coup, "look": [x, y, z], "half"}
 ## Sans "glb" : l'objet tel qu'il est dans le jeu ("jeu": clé de rules.gd, ou "decor": pièce, "image": sa peinture).
 
 const Body := preload("res://src/view/body_parts.gd")
@@ -24,6 +25,7 @@ const NIGHT := {"ambient": 0.17, "tint": Color(0.50, 0.62, 0.88), "sun": 0.12, "
 const SCENE := {"day": Color(0.56, 0.68, 0.76), "night": Color(0.045, 0.06, 0.085), "grass": Color(0.45, 0.55, 0.33), "dark": Color(0.30, 0.31, 0.33)}
 ## Objet couché pointe vers -z : vu à plat (son dos +y vers nous) ou de profil (son côté +x vers nous), pointe à droite.
 const POSES := {"plat": [Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)], "profil": [Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)],
+		"crosse": [Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0)], # l'arbalète, vue de son côté droit
 		"debout": [Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)], "dos": [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)]}
 
 var _vp := SubViewport.new()
@@ -95,22 +97,57 @@ func _alone(shot: Dictionary) -> void:
 	var spin := Basis.from_euler(Vector3(deg_to_rad(turn[0]), deg_to_rad(turn[1]), deg_to_rad(turn[2])))
 	node.basis = spin * stand
 	_vp.add_child(node)
+	if shot.has("corde"):
+		_child(node, "Corde").mesh = _string(shot.corde)
 	var look: Array = shot.get("look", [])
 	var half: float = shot.get("half", 0.0)
 	var target := Vector3.ZERO
 	if look.is_empty():
-		var box := Transform3D(node.basis) * node.mesh.get_aabb()
+		var box := _bounds(node.mesh, node.basis)
 		target = box.get_center()
 		half = maxf(box.size.y, box.size.x * shot.size[1] / shot.size[0]) * 0.5 * float(shot.get("marge", 1.06))
 	else:
 		target = node.basis * Vector3(look[0], look[1], look[2])
 	_cam.far = 200.0
 	# un objet long vu de biais : reculer et zoomer, sinon le bout proche sort de l'image
-	var away := maxf(half / tan(deg_to_rad(FOV) / 2.0), (Transform3D(node.basis) * node.mesh.get_aabb()).size.x * 2.4 if look.is_empty() else 0.0)
+	var away := half / tan(deg_to_rad(FOV) / 2.0)
+	if look.is_empty():
+		away = maxf(away, _bounds(node.mesh, node.basis).size.x * 2.4)
+		for k in 2: # recentrer sur ce que la caméra voit vraiment, bout proche compris
+			var seen := _seen(node.mesh, node.basis, target, away)
+			target += Vector3(seen.get_center().x, seen.get_center().y, 0) * away
+			half = maxf(seen.size.y, seen.size.x * shot.size[1] / shot.size[0]) * 0.5 * float(shot.get("marge", 1.06)) * away
 	_cam.fov = rad_to_deg(2.0 * atan(half / away))
 	_cam.look_at_from_position(target + Vector3(0, 0, away), target)
 	await _snap(shot.out)
 	node.queue_free()
+
+
+## Le cadre d'une maille tournée vue d'une caméra à « away » de « target », en tangentes d'angle.
+func _seen(mesh: Mesh, turned: Basis, target: Vector3, away: float) -> Rect2:
+	var low := Vector2(INF, INF)
+	var high := -low
+	for surface in mesh.get_surface_count():
+		for v: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			var from := turned * v - target
+			var at := Vector2(from.x, from.y) / (away - from.z)
+			low = low.min(at)
+			high = high.max(at)
+	return Rect2(low, high - low)
+
+
+## La boîte au plus juste d'une maille tournée, sommet par sommet.
+func _bounds(mesh: Mesh, turned: Basis) -> AABB:
+	var box := AABB()
+	var first := true
+	for surface in mesh.get_surface_count():
+		for v: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			if first:
+				box = AABB(turned * v, Vector3.ZERO)
+				first = false
+			else:
+				box = box.expand(turned * v)
+	return box
 
 
 func _in_hand(shot: Dictionary, night: bool) -> void:
@@ -139,6 +176,7 @@ func _in_hand(shot: Dictionary, night: bool) -> void:
 	info.heading = deg_to_rad(float(shot.get("cap", -40)))
 	info.speed = 0.0
 	info.erase("draw")
+	info.erase("air")
 	actor.rotation.y = info.heading
 	RenderingServer.render_loop_enabled = false
 	await _settle(actor, info, mesh, shot, 45)
@@ -151,6 +189,9 @@ func _in_hand(shot: Dictionary, night: bool) -> void:
 			await _settle(actor, info, mesh, shot, int(shot.get("instant", 11)))
 		"bande":
 			info.draw = 5.0
+			await _settle(actor, info, mesh, shot, 40)
+		"joue":
+			info.air = 0
 			await _settle(actor, info, mesh, shot, 40)
 	var look: Array = shot.get("look", [0, 0.95, 0])
 	var target := Basis(Vector3.UP, info.heading) * Vector3(look[0], look[1], look[2]) if shot.get("suit", 1) > 0 else Vector3(look[0], look[1], look[2])
@@ -171,9 +212,13 @@ func _settle(actor: Node3D, info: Dictionary, mesh: Mesh, shot: Dictionary, fram
 		if mesh != null and shot.has("main") and not shot.has("portebouclier"):
 			if shot.main == "bow":
 				_bow(actor, mesh)
+			elif String(shot.get("geste", "")) == "joue":
+				_instead(actor._lute, "Instrument", mesh)
 			else:
 				actor._weapon_node.mesh = mesh
 				actor._weapon_node.material_override = null
+			if shot.main == "crossbow" and shot.has("corde"):
+				_child(actor._weapon_node, "Corde").mesh = _string("crossbow")
 		elif mesh != null:
 			actor._shield.mesh = mesh
 			actor._shield.material_override = null
@@ -182,17 +227,26 @@ func _settle(actor: Node3D, info: Dictionary, mesh: Mesh, shot: Dictionary, fram
 
 ## L'arc du jeu refait sa corde à chaque image : on cache le sien, on garde sa corde.
 func _bow(actor: Node3D, mesh: Mesh) -> void:
-	var hand: MeshInstance3D = actor._weapon_node
+	_instead(actor._weapon_node, "Arc", mesh)
+	_child(actor._weapon_node, "Corde").mesh = _string("bow", actor.anim.string_pull())
+
+
+## Un objet que le jeu refait à chaque image : on cache le sien et on montre le nôtre à la même place.
+func _instead(hand: MeshInstance3D, name: String, mesh: Mesh) -> void:
 	hand.layers = 0
 	hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var drawn: Mesh = LootView.weapon_mesh("bow", actor.anim.string_pull())
+	_child(hand, name).mesh = mesh
+
+
+## La corde que le jeu tend lui-même à l'arc et à l'arbalète, sans l'arme.
+func _string(weapon: String, pull := 0.0) -> ArrayMesh:
+	var drawn: Mesh = LootView.weapon_mesh(weapon, pull)
 	var string := ArrayMesh.new()
 	string.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, drawn.surface_get_arrays(1))
 	var thread := StandardMaterial3D.new()
-	thread.albedo_color = Color(0.40, 0.35, 0.27)
+	thread.albedo_color = Color(0.62, 0.55, 0.42)
 	string.surface_set_material(0, thread)
-	_child(hand, "Arc").mesh = mesh
-	_child(hand, "Corde").mesh = string
+	return string
 
 
 func _child(parent: Node3D, name: String) -> MeshInstance3D:

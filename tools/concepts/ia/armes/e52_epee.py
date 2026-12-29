@@ -255,8 +255,8 @@ def queue(e):
 
     e.recipes = {'metal_lame': lame_, 'os_queue': palme, 'os_soie': lambda t: os_(t, seed=34), 'corde_noire': lambda t: torons(t, (38, 32, 28), (104, 88, 68), 0.0064, 0.0074, 35)}
     e.cord('corde', (92, 78, 54), (190, 170, 128))
-    e.swatches['verre_flotteur'] = T.Swatch(verre_marin, 1.0, 1.0, 2.0, unit=True, lie='across')
-    e.swatches['balane'] = T.Swatch(M.barnacle_tile((214, 206, 188), (128, 118, 104), (34, 30, 30), 2), 1.0, 1.0, 0.6, unit=True, lie='across')
+    e.swatches['verre_flotteur'] = T.Swatch(verre_marin, 0.10, 0.16, 1.2, unit=True, lie='across')
+    e.swatches['balane'] = T.Swatch(M.barnacle_tile((214, 206, 188), (128, 118, 104), (34, 30, 30), 2), 0.016, 0.045, 1.3, unit=True, lie='across')
     e.fine = {'os_queue': 1.2}
 
 

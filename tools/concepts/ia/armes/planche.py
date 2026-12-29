@@ -1,7 +1,8 @@
 """Photographie les trois choix d'un élément dans le moteur du jeu, puis monte sa planche : pour chaque choix, l'objet
 entier, deux gros plans, l'autre côté et l'objet en main ; en haut à droite, ce que le jeu montre aujourd'hui.
 python planche.py <script eNN_nom> <dossier des modèles> <dossier des planches> [choix,…] [brouillon]
-Le script de l'élément dit ses vues : VUES = {'pose', 'jeu', 'main', 'pres': [(regard, demi-hauteur, tours)…], …}."""
+Le script de l'élément dit ses vues : VUES = {'pose', 'jeu', 'main', 'pres': [(regard, demi-hauteur, tours)…], …} ;
+'autre' : les tours d'une seconde vue entière, à côté de la première."""
 import importlib
 import json
 import os
@@ -60,10 +61,13 @@ def plan(mod, models, shots, choices, scale):
     n = c['numero']
     for k in choices:
         one = {**v, **c['choix'][k].get('vues', {})}
-        base = {'glb': os.path.join(models, '%s-%d.glb' % (n, k)), 'png': os.path.join(models, '%s-%d.png' % (n, k))}
+        base = {'glb': os.path.join(models, '%s-%d.glb' % (n, k)), 'png': os.path.join(models, '%s-%d.png' % (n, k)), **({'corde': one['corde']} if one.get('corde') else {})}
         name = lambda s: os.path.join(shots, '%s-%d_%s.png' % (n, k, s))
         pose = one.get('pose', 'plat')
-        out.append({**base, 'out': name('entier'), 'size': [WIDE * scale, tall * scale], 'pose': pose, 'turn': one.get('tour', [0, 0, 0]), 'marge': one.get('marge', 1.10)})
+        # une pièce ramassée (arbalète, bouclier) se montre deux fois côte à côte ; une pièce longue, une seule fois
+        whole = [('entier', one.get('tour', [0, 0, 0]))] + ([('entier2', one['autre'])] if 'autre' in one else [])
+        for shot, turn in whole:
+            out.append({**base, 'out': name(shot), 'size': [WIDE // len(whole) * scale, tall * scale], 'pose': pose, 'turn': turn, 'marge': one.get('marge', 1.10)})
         for q, (look, half, turn) in enumerate(one['pres']):
             out.append({**base, 'out': name('pres%d' % (q + 1)), 'size': [CELL * scale, CELL * scale], 'pose': pose, 'turn': turn, 'look': look, 'half': half})
         hand = dict(one['main'])
@@ -109,7 +113,10 @@ def board(mod, shots, dest, choices, scale=1):
         x = 152 + draw.textlength(one['titre'], font=f) + 24
         draw.text((x, y + line // 2), one['texte'], font=fitted(draw, one['texte'], WIDE - x - 18, 25, False), fill=SOFT, anchor='lm')
         y += line
-        sheet.paste(laid(os.path.join(shots, '%s-%d_entier.png' % (n, k)), (WIDE, tall)), (0, y))
+        whole = ['entier'] + (['entier2'] if 'autre' in {**v, **one.get('vues', {})} else [])
+        for q, view in enumerate(whole):
+            wide = (WIDE - GAP * (len(whole) - 1)) // len(whole)
+            sheet.paste(laid(os.path.join(shots, '%s-%d_%s.png' % (n, k, view)), (WIDE // len(whole), tall)).crop((0, 0, wide, tall)), (q * (wide + GAP), y))
         y += tall + GAP
         views = ['pres%d' % (q + 1) for q in range(len(one.get('vues', {}).get('pres', v['pres'])))] + ['main']
         for q, view in enumerate(views):
