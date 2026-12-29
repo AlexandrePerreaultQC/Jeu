@@ -1,9 +1,10 @@
 shader_type spatial;
-// Feu d'un foyer : des langues mêlées de bruit et quelques étincelles, sur un pan tourné vers la caméra.
+// Feux d'un lieu : des langues mêlées de bruit et quelques étincelles, chacun sur un pan tourné vers la caméra.
+// INSTANCE_CUSTOM : taille (1 : 2,4 m), graine (aucun ne bouge comme son voisin), 1 pour un feu bleu.
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, world_vertex_coords;
-uniform float size = 1.0;
-uniform float seed = 0.0;
-uniform float cold = 0.0;                                       // 1 : feu bleu
+#include "res://shaders/site_wake.gdshaderinc"
+varying flat float seed;
+varying flat float cold;
 varying vec2 at;
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -16,6 +17,9 @@ float noise(vec2 p) {
 }
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
+	float size = INSTANCE_CUSTOM.x * clamp(woken(o), 0.0, 1.25); // il naît petit et meurt petit
+	seed = INSTANCE_CUSTOM.y;
+	cold = INSTANCE_CUSTOM.z;
 	vec3 to = CAMERA_POSITION_WORLD - o;
 	vec3 right = normalize(cross(vec3(0, 1, 0), vec3(to.x, 0, to.z)));
 	at = vec2(UV.x * 2.0 - 1.0, (1.0 - UV.y) * 2.4);

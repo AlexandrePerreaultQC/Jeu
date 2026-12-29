@@ -18,11 +18,15 @@ const DeckPlan := preload("res://src/world/deck_plan.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const DeckMesh := preload("res://src/world/deck_mesh.gd")
 const CoastPlan := preload("res://src/world/coast_plan.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
 const SiteView := preload("res://src/view/site_view.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
+## D'aussi loin vers le soleil, une montagne fait encore de l'ombre près de l'œil (m) ; moins, et une ligne entre
+## l'ombre et le soleil suit le joueur à son pied.
+const SHADOW_FROM := 260.0
 const LID_SIGHT := 90.0  ## au-delà, un couvercle n'est pas dessiné (à ciel ouvert)
 const LID_OPEN := 1.45   ## angle d'un couvercle relevé
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -77,7 +81,6 @@ const TREE_TINTS := {
 const OAK_FAR := Color(0.40, 0.47, 0.24)
 const PINE_FAR := Color(0.19, 0.33, 0.24)
 const TREE_GROVE := 45.0 ## mètres : les arbres voisins tirent vers la même teinte
-const HEIGHT_SCALE := 4.0      ## échelle uniforme de la collision du relief
 const TownPlan := preload("res://src/world/town_plan.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
 const TownMesh := preload("res://src/world/town_mesh.gd")
@@ -242,10 +245,16 @@ func _build_sites() -> void:
 	sites.clear()
 	for v in data.villages:
 		if v.has("coast"):
-			var site := SiteView.new()
-			add_child(site)
-			site.setup(v.coast, CoastPlan.frame(v), display)
-			sites.append(site)
+			_build_site(v.coast, CoastPlan.frame(v))
+	if not data.dragon.is_empty(): # ce qui y change : view/dragon_site_view.gd
+		_build_site(data.dragon.layout, DragonPlan.frame(data.dragon))
+
+
+func _build_site(place: String, xf: Transform3D) -> void:
+	var site := SiteView.new()
+	add_child(site)
+	site.setup(place, xf, display)
+	sites.append(site)
 
 
 ## À chaque image : night de 0 à 1 (weather.gd), eye la caméra.
@@ -293,6 +302,7 @@ func _build_sky() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS \
 			if display.shadow_splits > 1 else DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = display.shadow_range
+	sun.directional_shadow_pancake_size = SHADOW_FROM
 	RenderingServer.directional_shadow_atlas_set_size(display.shadow_atlas, true)
 	add_child(sun)
 	var sky_material := ProceduralSkyMaterial.new()
@@ -467,7 +477,7 @@ static func _normal(island: IslandData, i: int) -> Vector3:
 
 func _build_terrain() -> void:
 	var marks := _ground_marks(data)
-	var h := data.heights
+	var h := data.drawn_heights()
 	var tones := PackedColorArray()
 	for row: PackedColorArray in _spread(N, func(iz: int) -> PackedColorArray:
 			var line := PackedColorArray()
@@ -493,7 +503,7 @@ func _build_terrain() -> void:
 	var chunks := (N - 1) / TERRAIN_CHUNK
 	var built := _spread(chunks * chunks, func(k: int) -> MeshBuilder:
 			@warning_ignore("integer_division")
-			return _terrain_chunk(k % chunks, k / chunks, tones, covers, marks))
+			return _terrain_chunk(k % chunks, k / chunks, h, tones, covers, marks))
 	for k in built.size():
 		var mb: MeshBuilder = built[k]
 		if mb.is_empty():
@@ -503,18 +513,24 @@ func _build_terrain() -> void:
 		@warning_ignore("integer_division")
 		node.position = _terrain_centre(k % chunks, k / chunks)
 		root.add_child(node)
-	var shape := HeightMapShape3D.new()
-	shape.map_width = N
-	shape.map_depth = N
-	var scaled := h.duplicate()
-	for i in scaled.size():
-		scaled[i] /= HEIGHT_SCALE
-	shape.map_data = scaled
 	var body := _body(root)
+	body.add_child(_ground_shape(data.solid_heights(), N, CELL, Transform3D.IDENTITY))
+	if data.peak != null:
+		body.add_child(_ground_shape(data.peak.solid_heights(), data.peak.side(), data.peak.step, data.peak.centre()))
+
+
+## Un carré de sol de « side » points de côté, tous les « step » mètres, autour de « at » ; NAN : un trou.
+static func _ground_shape(heights: PackedFloat32Array, side: int, step: float, at: Transform3D) -> CollisionShape3D:
+	var shape := HeightMapShape3D.new()
+	shape.map_width = side
+	shape.map_depth = side
+	for i in heights.size():
+		heights[i] /= step
+	shape.map_data = heights
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
-	collision.scale = Vector3.ONE * HEIGHT_SCALE
-	body.add_child(collision)
+	collision.transform = at.scaled_local(Vector3.ONE * step)
+	return collision
 
 
 static func _terrain_centre(cx: int, cz: int) -> Vector3:
@@ -522,9 +538,8 @@ static func _terrain_centre(cx: int, cz: int) -> Vector3:
 
 
 ## Un morceau de relief. Plusieurs se calculent à la fois : ne fait que lire l'île.
-func _terrain_chunk(cx: int, cz: int, tones: PackedColorArray, covers: Dictionary,
+func _terrain_chunk(cx: int, cz: int, h: PackedFloat32Array, tones: PackedColorArray, covers: Dictionary,
 		marks: PackedByteArray) -> MeshBuilder:
-	var h: PackedFloat32Array = data.heights
 	var mb := MeshBuilder.new()
 	var centre := _terrain_centre(cx, cz)
 	for iz in range(cz * TERRAIN_CHUNK, (cz + 1) * TERRAIN_CHUNK):

@@ -1,6 +1,6 @@
 """47.2 Le Glacier aux ossements : la montagne a gelé autour du squelette d'un dragon ancêtre.
 
-    python montagne_2.py <terrain-47.json> <images> <sortie> <mailles>
+    python montagne_2.py <terrain-47.json.gz> <images> <sortie> <mailles>
 Sa gueule ouverte est la porte ; on monte entre ses côtes, son échine borde le sentier jusqu'au sommet. Une aile
 immense, dont la peau est devenue glace, couvre la falaise. La nuit, la moelle de ses os brisés luit en bleu.
 """
@@ -11,10 +11,11 @@ from scipy import ndimage
 from scipy.spatial import ConvexHull, HalfspaceIntersection
 
 from chantier import TILE, UP, Bag, block, boulder, grid, mix, shield, spline, step, tints, tube, turn, unit
+from colonnes import ancestor, stand
 from gardiens import beast, load
 from glacier import basis, burst, cascade, egg, fringe, glaze, icicle, shard
 from montagne import COURT, PLATEAU, RAMP_HALF, Mountain
-from montagne_1 import blade, polar, wild
+from montagne_1 import blade, polar, settle, wild
 from ossements import IVORY, bone, marrow, rib, shaft
 from pierres import ribbon, rune, spiral
 from roche import SNOW, Cliffs, wave
@@ -67,7 +68,7 @@ def trail(M, rng):
             if rng.random() < 0.5:
                 icicle(bag, P[i, -2], rng.uniform(0.5, 1.9), rng.uniform(0.07, 0.13), rng)
     for q in np.arange(1.2, M.foot - 7.0, 1.24):                                                  # marches : des os, à demi enfouis
-        if np.any([np.linalg.norm(M.path(q, wander(q)) - p) < r * 0.8 for p, r in M.ice]) or rng.random() < 0.10:
+        if rng.random() < 0.10:
             continue
         w = rng.uniform(1.3, 2.4)
         o = wander(q) + rng.uniform(-0.3, 0.3)
@@ -190,9 +191,10 @@ def heart(M, rng, cage, P, S):
     for k in range(9):
         icicle(b, c + O * rng.uniform(-0.8, 0.8) + D * rng.uniform(-0.7, 0.7) - UP * rng.uniform(1.6, 2.3), rng.uniform(0.8, 2.4), 0.13, rng)
     b.halos += [[*c, GLOW, 8.5], [*c, 'bfeaff', 3.0]]
+    M.home(b).lights.append([*(c - UP * 0.4), '6cc8ff', 27.0, 5.4])
+    M.home(b).pools.append([p[0], y + 1.0, p[1], GLOW, 10.0, 0.42])
     M.objects['coeur'] = b
-    M.lights.append([*(c - UP * 0.4), '6cc8ff', 27.0, 5.4])
-    M.pools.append([p[0], y + 1.0, p[1], GLOW, 10.0, 0.42])
+    M.pivots['coeur'] = (c, 0.0)
 
 
 def facets(b, at, size, seed, tone, rng, planes=30):
@@ -367,10 +369,11 @@ def breath(M, rng, put):
         b.halos.append([*(foot + O * x * 7 + U * 2.6 + D * 2.6), GLOW, 4.6])
     b.halos += [[*(foot + U * 1.6), 'bfeaff', 3.6], [*(path[3]), 'bfeaff', 2.4]]
     M.objects['souffle'] = b
-    M.lights.append([*(foot + D * 6.4 + UP * 2.6), '78ccff', 16.0, 3.4])
-    M.lights.append([*(foot - D * 4.5 + UP * 4.5), '78ccff', 13.0, 2.8])
-    M.lights.append([*(path[4] + D * 3.0), '78ccff', 10.0, 2.4])
-    M.pools.append([*(foot + D * 6.5 + UP * 0.6), GLOW, 9.0, 0.38])
+    at = M.home(b)
+    at.lights.append([*(foot + D * 6.4 + UP * 2.6), '78ccff', 16.0, 3.4])
+    at.lights.append([*(foot - D * 4.5 + UP * 4.5), '78ccff', 13.0, 2.8])
+    at.lights.append([*(path[4] + D * 3.0), '78ccff', 10.0, 2.4])
+    at.pools.append([*(foot + D * 6.5 + UP * 0.6), GLOW, 9.0, 0.38])
 
 
 def crackle(b, q, y, wide, mat, tint, rng, forks=0.35):
@@ -440,7 +443,7 @@ def guardians(M, rng, g, folder):
     foot = [M.path(M.foot + 0.8, t) for t in (3.0, 0.0, -3.0)]
     for k, (name, q) in enumerate(zip(('renard', 'corbeau', 'loup'), M.statues)):
         yaw = float(np.degrees(np.arctan2(M.gate[0] - q[0], M.gate[1] - q[1])))
-        on = k == 1
+        on = k == 1 or M.game
         b = Bag()
         boulder(b, (0, 0.40, 0), (3.9, 1.9, 3.7), 40 + k, 2, 'glace', ICE * (1.0 if on else 0.85), rough=0.05, cuts=9, soft=0.25)
         block(b, 'glace', (0, 0.92, 0.05), (2.6, 0.5, 2.7), ICE, turn(8 * (k - 1)), 0.12, 0.08, rng)
@@ -468,14 +471,19 @@ def guardians(M, rng, g, folder):
         way = foot[k] - start
         side = np.array((-way[1], way[0])) / np.linalg.norm(way)
         q = [start + way * t + side * rng.uniform(-0.5, 0.5) * (0 < t < 1) for t in np.linspace(0, 1, 7)]
-        q = crackle(crack, q, M.court_y + 0.155, 0.26 if on else 0.12, 'cristal' if on else 'givre', (0.72, 0.95, 1.0) if on else (0.86, 0.95, 1.0), rng, 0.55)
+        if M.game:                                                                                                # la fente éteinte, et la lueur à part
+            crackle(crack, q, M.court_y + 0.152, 0.12, 'givre', (0.86, 0.95, 1.0), np.random.default_rng(850 + k), 0.55)
+            M.objects['fente_%s' % name], crack = crack, Bag()
+            M.objects['feu_%s' % name] = crack
+            rng = np.random.default_rng(850 + k)                                                                    # le même tracé
+        q = crackle(crack, q, M.court_y + (0.165 if M.game else 0.155), 0.26 if on else 0.12, 'cristal' if on else 'givre', (0.72, 0.95, 1.0) if on else (0.86, 0.95, 1.0), rng, 0.55)
         if on:                                                                                                    # allumée : des cristaux y poussent
             for i, p in enumerate(q):
                 burst(crack, 'cristal', (p[0], M.court_y + 0.05, p[1]), rng.uniform(0.20, 0.62), rng, 4, (0.66, 0.93, 1.0), unit(UP + rng.normal(0, 0.25, 3)), 0.9)
                 if i % 4 == 1:
                     crack.halos.append([p[0], M.court_y + 0.5, p[1], GLOW, 1.7])
                     crack.pools.append([p[0], M.court_y + 0.4, p[1], GLOW, 3.0, 0.34])
-        M.objects['fente_%s' % name] = crack
+        M.objects.setdefault('fente_%s' % name, crack)
 
 
 def stele(M, rng, g, folder):
@@ -518,7 +526,7 @@ def stele(M, rng, g, folder):
         pz = 1.75 - 0.25 * (q == 1)
         b.merge(drum, (px, 0.34, pz), scale=1.12, matrix=up)
         boulder(b, (px, 1.10, pz - 0.02), (1.06, 0.26, 1.02), q, 2, 'neige', SNOW, cuts=2, rough=0.04, soft=1.0)                 # un coussin de neige comble le creux de l'os
-        b.merge(beast(folder, name + '_petit', 'givre', (0.82, 0.93, 0.99), (1, 1, 1), (0.40, 0.62, 0.78), None, 0, BLUE * 0.8, size=0.46, seed=q), (px, 1.20, pz))
+        M.sign(b, q, name, beast(folder, name + '_petit', 'givre', (0.82, 0.93, 0.99), (1, 1, 1), (0.40, 0.62, 0.78), None, 0, BLUE * 0.8, size=0.46, seed=q), (px, 1.20, pz), x, y, z, yaw)
         for t in range(q + 1):
             c = np.array((px + (t - q / 2) * 0.24, 0.34, pz + 0.38))
             ring = np.array([c + (np.sin(e) * 0.085, np.cos(e) * 0.085, 0) for e in np.arange(8) * np.pi / 4])
@@ -541,7 +549,8 @@ def stele(M, rng, g, folder):
         w = rng.uniform(4.5, 9.5)
         n = unit((-gx, 1, -gz))                                                                                          # la congère se couche sur la pente
         x = unit(np.cross(n, (0, 0, 1.0)))
-        boulder(drifts, (q[0], float(M.ground(*q)) - 0.10, q[1]), (w, rng.uniform(0.7, 1.5), w * rng.uniform(0.6, 0.9)), k, 2, 'neige', SNOW, np.stack([x, n, np.cross(x, n)], 1) @ turn(rng.uniform(0, 360)), cuts=2, rough=0.05, soft=1.0)
+        high = rng.uniform(0.7, 1.5) * (0.6 if M.game else 1.0)                                                            # dans le jeu, on y marche
+        boulder(drifts, (q[0], float(M.ground(*q)) - 0.10, q[1]), (w, high, w * rng.uniform(0.6, 0.9)), k, 2, 'neige', SNOW, np.stack([x, n, np.cross(x, n)], 1) @ turn(rng.uniform(0, 360)), cuts=2, rough=0.05, soft=1.0)
     M.objects['congeres'] = drifts
 
 
@@ -571,6 +580,8 @@ def summit(M, rng, g, folder):
     r = np.interp(t, (0, 0.05, 0.42, 0.62, 0.80, 1), (24.6, 22.4, 21.6, 14.5, 8.2, 6.4))
     P = np.stack([np.sin(phi) * r, np.full(len(t), top + 0.25), np.cos(phi) * r], 1)
     size = np.interp(t, (0, 1), (0.80, 0.34))
+    if M.game:                                                                                                    # prise dans la neige : le dragon et les joueurs passent dessus
+        P[:, 1] = top + 0.40 - (max(v[:, 1].max() for parts in small.mats.values() for v, *_ in parts) - 0.22) * size
     L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
     at = 0.0
     while at < L[-1]:
@@ -599,7 +610,7 @@ def nest(M, rng, top, folder):
     b = Bag()
     for k in range(15):
         a = k * 2 * np.pi / 15 + rng.uniform(-0.07, 0.07)
-        if k == 3:
+        if k == 3 or M.arrival(a, 0.26):
             continue
         h = rng.uniform(4.2, 5.6)
         out, side = polar(1, a), polar(1, a + np.pi / 2)
@@ -612,32 +623,28 @@ def nest(M, rng, top, folder):
         a = k * 2.39996
         r = rng.uniform(3.5, 4.9)
         long = rng.uniform(0.5, 0.95)
+        if M.arrival(a, 0.20 + 0.4 * long):
+            continue
         shaft(b, [polar(r, a - long * 0.4, rng.uniform(0.1, 0.5)), polar(r + 0.1, a, rng.uniform(0.3, 0.8)), polar(r, a + long * 0.4, rng.uniform(0.15, 0.7))], rng.uniform(0.10, 0.19), rng, 8, 6)
     for k in range(18):
         a, r = k * 2.4, 0.62 * np.sqrt(k)
         boulder(b, polar(r, a, 0.12 + 0.05 * r), rng.uniform(0.8, 1.3, 3) * (1, 0.45, 1), k, 1, 'neige', SNOW, soft=0.9, cuts=3)
     for k in range(9):
         a = k * 0.71 + 0.2
+        if M.arrival(a, 0.36):
+            continue
         shield(b, polar(5.3 + rng.uniform(-0.1, 0.3), a, 0.55), unit(polar(1, a) + UP * rng.uniform(0.3, 0.8)), rng.uniform(0.62, 0.78), rng, (((0.20, 0.36, 0.50), (0.86, 0.86, 0.80)), ((0.56, 0.18, 0.15), (0.86, 0.82, 0.72)), ((0.24, 0.26, 0.30), (0.62, 0.70, 0.76)))[k % 3], (4, 8, 6)[k % 3])
     for k in range(12):
         a = k * 0.53 + 0.4
+        if M.arrival(a, 0.36):
+            continue
         blade(b, polar(rng.uniform(4.9, 6.6), a, -0.2), unit(UP * 2.2 + polar(1, a) * rng.uniform(-0.3, 0.9) + polar(1, a + 1.57) * rng.uniform(-0.6, 0.6)), rng.uniform(1.6, 2.1), rng)
-    egg(b, (0, 0.25, 0), 3.5, (0.42, 0.80, 1.0), rng, (0.80, 0.90, 0.98), 'givre', open_=0.20)
-    b.halos.append([0, 2.3, 0, GLOW, 5.6])
-    M.put(b, 0, 0, 0, y=top, name='nid')
-    M.lights.append([0, top + 5.0, 0, '78ccff', 17.0, 3.6])
-    M.pools.append([0, top + 0.5, 0, GLOW, 10.0, 0.36])
+    settle(M, b, lambda bag: egg(bag, (0, 0.25, 0), 3.5, (0.42, 0.80, 1.0), rng, (0.80, 0.90, 0.98), 'givre', open_=0.20), top,
+        [0, 2.3, 0, GLOW, 5.6], [0, 5.0, 0, '78ccff', 17.0, 3.6], [0, 0.5, 0, GLOW, 10.0, 0.36])
 
 
 def frozen(M, cliffs, rng):
-    """Plaques de verglas du sentier et cascades gelées."""
-    ice = Bag()
-    for k, (p, r) in enumerate(M.ice):
-        def height(x, z):
-            s, a = M.locate(x, z)
-            return M.path_y(s) + 0.16
-        glaze(ice, p, r * 0.92, height, np.random.default_rng(50 + k), (0.84, 0.95, 1.0), rings=7, sides=34, lobes=0.13)
-    M.objects['verglas'] = ice
+    """Cascades gelées au-dessus du sentier, et langues de glace qui débordent du sommet."""
     for k, (s, wide, back) in enumerate(((120.0, 6.0, -17.0), (62.0, 6.5, -14.5), (106.0, 4.0, -17.0), (40.0, 5.0, -13.0))):
         b = Bag()
         cascade(b, cliffs.surface, M.path(s, back), M.out(s), wide, -back - 6.4, rng, lobes=6, thick=0.8)
@@ -653,11 +660,9 @@ def frozen(M, cliffs, rng):
         M.objects['langue_%d' % k] = b
 
 
-def mountain(survey, folder):
-    M = Mountain(survey, 'montagne-2')
-    M.widen()
-    M.dig(DUG)
-    M.pave()
+def mountain(survey, folder, M=None):
+    M = M or Mountain(survey, 'montagne-2')
+    M.prepare(DUG)
     g = lambda x, z: float(M.floor(x, z))
     rng = np.random.default_rng(472)
     cliffs = Cliffs(M, 5.4, 2, uneven=0.62, follow=(0.08, 0.45))
@@ -673,6 +678,7 @@ def mountain(survey, folder):
         return None
     cliffs.build(lambda k: M.objects.setdefault('falaise_%d' % k, Bag()), base=ROCK, snow=(42.0, 84.0), tile=1.4, thick=0.62, other=ice, moss=False, kerbs=True)
     trail(M, rng)
+    stand(M, ancestor(M, folder), 6200)
     carcass(M, np.random.default_rng(81), folder)
     wing(M, cliffs, np.random.default_rng(82))
     gate(M, np.random.default_rng(83), g, folder)
@@ -702,6 +708,10 @@ def mountain(survey, folder):
     M.view('profil', (-50, 84, 112), (-11, 94, 30), 70, hour=10.0, cloud=0.25)
     M.view('profil2', (-50, 84, 112), (-11, 94, 30), 70, hour=22.5, night=1.0)
     M.view('coeur', at(116, 2.5, 1.9), at(101, -0.3, 7.6), 74, hour=22.5, night=1.0)
+    M.view('abri', at(33.0, 0.5, 1.8), at(26.0, 2.6, 2.6), 66, hour=9.0, cloud=0.25)
+    M.view('abri2', at(74.0, -0.5, 1.9), at(64.0, -2.4, 2.8), 70, hour=9.0, cloud=0.25)
+    M.view('abri3', at(74.0, -0.5, 1.9), at(64.0, -2.4, 2.8), 70, hour=22.5, night=1.0)
+    M.view('abri4', at(105.0, 0.5, 2.0), at(92.0, 0.5, 3.4), 72, hour=9.0, cloud=0.25)
     M.host('mist_dragon')
     M.person('militia', -7.5, 77.0, 234, 1)
     M.person('militia', *map(float, M.path(108.0, 1.2)), float(np.degrees(np.arctan2(*-np.asarray(M.down(108.0))))), 4, y=float(M.path_y(108.0)) + 0.05)

@@ -13,12 +13,14 @@ uniform float near_strength = 1.0; // part de l'éclat tout près de la caméra
 uniform float near_from = 0.0; // m : en deçà, near_strength
 uniform float near_to = 1.0; // m : au-delà, plein éclat
 
+#include "res://shaders/site_wake.gdshaderinc"
 varying float power;
 
 void vertex() {
 	vec4 c = INSTANCE_CUSTOM;
 	power = smoothstep(c.x, c.x + fade, hour) * (1.0 - smoothstep(c.y, c.y + fade, hour));
 	power *= 1.0 + c.w * (0.6 * sin(TIME * 9.0 + c.z) + 0.4 * sin(TIME * 23.0 + c.z * 2.3));
+	power *= max(woken(MODEL_MATRIX[3].xyz), 0.0);
 	float away = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	power *= exp(-away * fog) * mix(near_strength, 1.0, smoothstep(near_from, near_to, away));
 	if (power <= 0.001) {

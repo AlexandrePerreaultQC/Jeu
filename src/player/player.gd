@@ -18,7 +18,7 @@ const Controls := preload("res://src/player/controls.gd")
 const Pad := preload("res://src/player/pad_rules.gd")
 const Interaction := preload("res://src/player/interaction.gd")
 const PingRules := preload("res://src/game/ping_rules.gd")
-const DragonPlan := preload("res://src/world/dragon_plan.gd")
+const DragonWind := preload("res://src/world/dragon_wind.gd")
 
 ## Geste demandé : « pickup », « slot », « heal », « roll », « swap », « drop », « mount », « trade » ou « power ».
 signal ping_requested(pos: Vector3)
@@ -93,7 +93,8 @@ var swimming := false
 var leaping: bool: ## en plein grand saut (lu par la vue)
 	get:
 		return _leap_left > 0.0
-var slipping := false      ## le verglas m'emporte en ce moment
+var clock := 0.0           ## heure de la partie (main.gd) : le vent de la montagne du dragon en dépend
+var blown := false         ## une rafale m'emporte en ce moment
 var heading := 0.0 ## rotation Y du personnage ; l'avant est -Z
 var rescue_count := 0
 
@@ -704,14 +705,12 @@ func _walk_or_swim(delta: float) -> void:
 	elif _camera != null and ride.is_empty() and flat != Vector3.ZERO: # reculer est plus lent
 		speed *= Rules.pace_factor(flat, aim_direction())
 	var pace := Vector2(flat.x, flat.z) * speed
-	if data != null: # le verglas de la montagne emporte qui s'y tient debout
-		var slip := DragonPlan.slide(data, p, crouching)
-		slipping = slip != Vector3.ZERO
-		pace += Vector2(slip.x, slip.z)
 	if not ride.is_empty(): # une monture a de l'élan
 		pace = Vector2(velocity.x, velocity.z).move_toward(pace, float(ride.grip) * delta)
-	if slipping: # debout sur le verglas, rien ne remonte : ni bottes, ni monture
-		pace = DragonPlan.no_climb(data, p, pace)
+	if data != null: # contre une rafale, rien ne remonte : ni bottes, ni monture, ni roulade
+		var gust := DragonWind.push(data.dragon, p, clock)
+		blown = gust != Vector3.ZERO
+		pace = DragonWind.blown(gust, pace)
 	velocity.x = pace.x
 	velocity.z = pace.y
 	if swimming:

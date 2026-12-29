@@ -1,6 +1,6 @@
 """47.3 Les Orgues de l'aurore : une montagne de basalte dont les colonnes montent comme des tuyaux d'orgue.
 
-    python montagne_3.py <terrain-47.json> <images> <sortie> <mailles>
+    python montagne_3.py <terrain-47.json.gz> <images> <sortie> <mailles>
 Le sentier est une chaussée de colonnes usées ; une grande faille de cristal fend la montagne du sommet à la
 placette et rend la lumière des aurores. Autour du sommet flottent des colonnes arrachées ; en haut, de grandes
 griffes noires se referment sur une géode où dort l'œuf.
@@ -10,9 +10,11 @@ import sys
 import numpy as np
 
 from chantier import TILE, UP, Bag, grid, mix, spline, step, sweep, tints, unit
+from colonnes import organ, stand
 from gardiens import beast
-from glacier import basis, burst, egg, glaze, shard
+from glacier import basis, burst, egg, shard
 from montagne import COURT, PLATEAU, RAMP_HALF, Mountain
+from montagne_1 import settle
 from roche import SNOW, Cliffs, wave
 
 GREEN, TEAL, VIOLET = np.array((0.36, 0.84, 0.60)), np.array((0.36, 0.74, 0.82)), np.array((0.60, 0.44, 0.88))
@@ -323,13 +325,14 @@ def court(M, rng, g):
     keep &= ~(open_ & (d > COURT - 2.2) & (rng.random(len(C)) < 0.30))
     C, P, d = C[keep], P[keep], d[keep]
     y = np.maximum(M.court_y - 0.04, M.ground(P[:, 0], P[:, 1])) + rng.uniform(0.03, 0.12, len(P))
-    way = np.full(len(P), 9.0)
+    way, whose = np.full(len(P), 9.0), np.zeros(len(P), int)
     for k, q in enumerate(M.statues + [M.stele]):                                               # chemins des échos
         e = M.gate + unit(M.court - M.gate) * 4.2
         mid = M.court * 0.5 + (q + e) * 0.25
         line = spline([(q[0], 0, q[1]), (mid[0], 0, mid[1]), (e[0], 0, e[1])], 40)[:, (0, 2)]
         if k < 3:
-            way = np.minimum(way, np.linalg.norm(P[:, None] - line[None], axis=2).min(1))
+            near = np.linalg.norm(P[:, None] - line[None], axis=2).min(1)
+            whose, way = np.where(near < way, k, whose), np.minimum(way, near)
     lit = (way < 0.60) & (np.linalg.norm(P - M.statues[1], axis=1) > 2.2)
     bag = M.objects.setdefault('placette', Bag())
     tone = WORN * (np.where((np.abs(d - 5.6) < 0.7) | (np.abs(d - 11.4) < 0.6), 0.66, 1.0) * np.where(d < 1.2, 0.6, 1.0))[:, None]
@@ -344,12 +347,20 @@ def court(M, rng, g):
         ring = np.stack([P[i, 0] + np.cos(j) * 0.40, np.full(6, y[i] + 0.015), P[i, 1] + np.sin(j) * 0.40], 1)
         v = np.vstack([ring, [[P[i, 0], y[i] + 0.075, P[i, 1]]]])
         f = np.stack([np.arange(6), np.full(6, 6), (np.arange(6) + 1) % 6], 1)
-        bag.boxed('cristal', v, f, np.clip(tone_i * 0.9, 0, 1), 0, rng)
+        if M.game:                                                                              # éteint, un cristal noir ; sa lumière est à part
+            bag.boxed('basalte', v - UP * 0.012, f, 0.34, 0, rng)
+            b = M.objects.setdefault('feu_%s' % ('renard', 'corbeau', 'loup')[whose[i]], Bag())
+            b.halos.append([P[i, 0], y[i] + 0.35, P[i, 1], hexa(tone_i), 0.9])
+            if i % 3 == 0:
+                b.pools.append([P[i, 0], y[i] + 0.3, P[i, 1], hexa(tone_i), 2.6, 0.30])
+            b.boxed('cristal', v, f, np.clip(tone_i * 1.1, 0, 1), 0, rng)
+        else:
+            bag.boxed('cristal', v, f, np.clip(tone_i * 0.9, 0, 1), 0, rng)
     edge = Bag()                                                                                # tronçons de colonnes au bord du vide, vers l'ouest et le sud
     for t in np.arange(0.62, 3.0, 0.115):
         r = COURT + rng.uniform(0.3, 1.4)
         x, z = M.court + r * np.array((np.cos(t + 0.0), np.sin(t + 0.0)))
-        if -16 < x < -9 and z > 76 or rng.random() < 0.3:
+        if -16 < x < -9 and z > 76 or rng.random() < 0.3 or M.game and M.way_out(x, z) > 0.05:
             continue
         h = rng.uniform(0.3, 1.0) if rng.random() < 0.7 else rng.uniform(1.2, 2.6)
         prism(edge, (x, g(x, z) - 0.6, z), (x + rng.uniform(-0.1, 0.1), g(x, z) + h, z), rng.uniform(0.50, 0.72), rng)
@@ -383,20 +394,26 @@ def guardians(M, rng, g, folder):
         b = Bag()
         y = g(*q)
         fwd, side = pipes(b, (q[0], y, q[1]), yaw, rng)
-        on = k == 1                                                                             # un écho a déjà répondu
+        on = k == 1 or M.game                                                                   # un écho a déjà répondu
         tone = aurora((0.05, 0.5, 0.95)[k])
         body = beast(folder, name, 'roc', (0.98, 0.99, 1.0), (1.0, 1.0, 1.0), (0.52, 0.56, 0.66), mark=np.clip(tone * (1.0 if on else 0.55), 0, 1), size=1.42, seed=k)
         b.merge(body, (q[0], y + 0.88, q[1]), yaw)
         at = np.array((q[0], y, q[1]))
         for s in (-1, 1):
             burst(b, 'cristal', at + side * s * 1.75 + fwd * 0.55 + UP * 0.1, rng.uniform(0.7, 1.15), rng, 6, tone * (1.0 if on else 0.6), unit(side * s * 0.4 + fwd * 0.5 + UP), 0.8)
+        light = (LIGHTS['vert'], LIGHTS['bleu'], LIGHTS['violet'])[k]
         if on:
-            burst(b, 'cristal', at + UP * 5.3, 0.95, rng, 1, (0.92, 1.0, 0.97), UP, 0.0, thin=0.24)
-            shard(b, 'cristal', at + UP * 5.32, -UP * 0.5, 0.21, rng, (0.92, 1.0, 0.97), foot=1.0)
-            b.halos.append([*(at + UP * 5.5), LIGHTS['bleu'], 2.4])
+            top = Bag() if M.game else b
+            burst(top, 'cristal', at + UP * 5.3, 0.95, rng, 1, (0.92, 1.0, 0.97), UP, 0.0, thin=0.24)
+            shard(top, 'cristal', at + UP * 5.32, -UP * 0.5, 0.21, rng, (0.92, 1.0, 0.97), foot=1.0)
+            top.halos.append([*(at + UP * 5.5), LIGHTS['bleu'], 2.4])
+            if M.game:                                                                          # il tourne sur lui-même
+                M.objects['cristal_%s' % name] = top
+                M.pivots['cristal_%s' % name] = (at + UP * 5.5, 0.0)
+                M.lights.append([*(at + fwd * 2.4 + UP * 2.6), light, 8.0, 0.9])
         M.objects['gardien_%s' % name] = b
-        M.lights.append([*(at + fwd * 2.4 + UP * 2.6), (LIGHTS['vert'], LIGHTS['bleu'], LIGHTS['violet'])[k], 9.0, 2.6 if on else 1.5])
-        M.pools.append([*(at + fwd * 1.9 + UP * 1.0), hexa(tone), 3.6, 0.34])
+        M.home(b).lights.append([*(at + fwd * 2.4 + UP * 2.6), light, 9.0, 2.6 if on else 1.5])
+        M.home(b).pools.append([*(at + fwd * 1.9 + UP * 1.0), hexa(tone), 3.6, 0.34])
 
 
 def gate(M, rng, g):
@@ -419,8 +436,8 @@ def gate(M, rng, g):
         b.halos.append([*(base + O * t * 6 + UP * 3.4 + D * 1.2), hexa(aurora((t + 1) / 2)), 4.6])
     M.objects['porte'] = b
     for t, col in ((-0.62, 'vert'), (0.62, 'violet')):
-        M.lights.append([*(base + O * t * 6.5 + D * 3.6 + UP * 2.4), LIGHTS[col], 13.0, 3.0])
-    M.pools.append([*(base + D * 5.0 + UP * 0.3), LIGHTS['bleu'], 7.0, 0.30])
+        M.home(b).lights.append([*(base + O * t * 6.5 + D * 3.6 + UP * 2.4), LIGHTS[col], 13.0, 3.0])
+    M.home(b).pools.append([*(base + D * 5.0 + UP * 0.3), LIGHTS['bleu'], 7.0, 0.30])
     b = Bag()
     for side in (-1, 1):                                                                        # les deux faisceaux
         for k in range(15 if side < 0 else 8):                                                 # côté vide, on doit pouvoir passer
@@ -453,7 +470,7 @@ def stele(M, rng, g, folder):
     for k, name in enumerate(('corbeau', 'renard', 'loup')):
         px, pz = (k - 1) * 1.42, 1.62 - 0.12 * (k == 1)
         prism(b, (px, -0.6, pz), (px, 0.82, pz), 0.68, rng, spin=0, slant=0, rough=0.01)
-        b.merge(beast(folder, name, 'roc', (0.98, 0.99, 1.0), (1, 1, 1), (0.52, 0.56, 0.66), mark=TEAL * 0.9, size=0.42, seed=k), (px, 0.82, pz - 0.02))
+        M.sign(b, k, name, beast(folder, name + ('_petit' if M.game else ''), 'roc', (0.98, 0.99, 1.0), (1, 1, 1), (0.52, 0.56, 0.66), mark=TEAL * 0.9, size=0.42, seed=k), (px, 0.82, pz - 0.02), x, y, z, yaw)
         for q in range(k + 1):
             dot = np.array((px + (q - k / 2) * 0.22, 0.50, pz + 0.68 * np.cos(np.pi / 6) + 0.02))
             v = np.vstack([dot + np.stack([np.cos(np.arange(6) * np.pi / 3), np.sin(np.arange(6) * np.pi / 3), np.zeros(6)], 1) * 0.078, [dot + (0, 0, 0.05)]])
@@ -587,18 +604,13 @@ def geode(M, rng, top):
             burst(b, 'cristal', p, rng.uniform(0.3, 0.75), rng, 4, aurora(rng.random()), unit(p * 0.25 + UP), 0.7)
         else:
             prism(b, p - UP * 0.3, p + UP * rng.uniform(0.15, 0.55), rng.uniform(0.25, 0.42), rng)
-    egg(b, (0, 0.10, 0), 2.25, (0.50, 0.92, 0.88), rng, (0.80, 0.86, 0.98), 'roc')
-    b.halos.append([0, 1.5, 0, LIGHTS['violet'], 3.6])
-    M.put(b, 0, 0, 0, y=top, name='nid')
-    M.lights.append([0, top + 2.9, 0, 'b088ff', 12.0, 3.2])
-    M.pools.append([0, top + 0.5, 0, LIGHTS['violet'], 6.5, 0.34])
+    settle(M, b, lambda bag: egg(bag, (0, 0.10, 0), 2.25, (0.50, 0.92, 0.88), rng, (0.80, 0.86, 0.98), 'roc'), top,
+        [0, 1.5, 0, LIGHTS['violet'], 3.6], [0, 2.9, 0, 'b088ff', 12.0, 3.2], [0, 0.5, 0, LIGHTS['violet'], 6.5, 0.34])
 
 
-def mountain(survey, folder):
-    M = Mountain(survey, 'montagne-3')
-    M.widen()
-    M.dig(0.9)
-    M.pave()
+def mountain(survey, folder, M=None):
+    M = M or Mountain(survey, 'montagne-3')
+    M.prepare(0.9)
     g = lambda x, z: float(M.floor(x, z))
     rng = np.random.default_rng(473)
 
@@ -608,6 +620,7 @@ def mountain(survey, folder):
     split(cliffs, RIFT)
     cliffs.build(lambda k: M.objects.setdefault('orgues_%d' % k, Bag()), 'basalte', base=CLIFF, rough=0.0, thick=0.35, bevel=0.07, paint=veined)
     causeway(M, rng)
+    stand(M, organ(M), 6300)
     crystals(M, cliffs, np.random.default_rng(31))
     drifting(M, cliffs, np.random.default_rng(37))
     skirting(M, cliffs, np.random.default_rng(38))
@@ -616,13 +629,6 @@ def mountain(survey, folder):
     guardians(M, np.random.default_rng(34), g, folder)
     stele(M, np.random.default_rng(35), g, folder)
     summit(M, np.random.default_rng(36), g)
-    ice = Bag()
-    for k, (p, r) in enumerate(M.ice):
-        def height(x, z):
-            s, a = M.locate(x, z)
-            return M.path_y(s) + 0.13
-        glaze(ice, p, r, height, np.random.default_rng(50 + k))
-    M.objects['verglas'] = ice
     sp = lambda s, a, up: (*M.path(s, a), up)
     at = lambda s, a, up: (float(M.path(s, a)[0]), float(M.path_y(s)) + up, float(M.path(s, a)[1]))
     M.view('haut', (-50, 98, 98), (-8, 114, 14), 78, hour=8.3, cloud=0.25)
@@ -640,6 +646,10 @@ def mountain(survey, folder):
     M.view('nuit3', (-12.0, 153.2, 9.0), (1.5, 156.6, -1.1), 74, hour=22.5, night=1.0)
     M.view('nuit4', (3.2, 56.4, 77.8), (-12, 61.6, 71.8), 66, hour=22.5, night=1.0)
     M.view('nuit5', at(101, 1.5, 1.9), at(66, -1.5, 4.5), 66, hour=22.5, night=1.0)
+    M.view('abri', at(33.0, 0.5, 1.8), at(26.0, 2.6, 2.6), 66, hour=9.0, cloud=0.25)
+    M.view('abri2', at(74.0, -0.5, 1.9), at(64.0, -2.4, 2.8), 70, hour=9.0, cloud=0.25)
+    M.view('abri3', at(74.0, -0.5, 1.9), at(64.0, -2.4, 2.8), 70, hour=22.5, night=1.0)
+    M.view('abri4', at(105.0, 0.5, 2.0), at(92.0, 0.5, 3.4), 72, hour=9.0, cloud=0.25)
     M.host('aurora_dragon')
     M.person('militia', -7.5, 77.0, 234, 1)
     M.person('militia', *map(float, M.path(93.0, 1.0)), float(np.degrees(np.arctan2(*-np.asarray(M.down(93.0))))), 4, y=float(M.path_y(93.0)) + 0.05)

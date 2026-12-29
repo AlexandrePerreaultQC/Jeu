@@ -15,6 +15,7 @@ const LairRoom := preload("res://src/view/lair_room.gd")
 const Sky3D := preload("res://src/view/sky_settings.gd")
 const BreedLooks := preload("res://src/view/breed_looks.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
+const WindView := preload("res://src/view/wind_view.gd")
 
 const DROPS := 1500
 const SHELTERS := 12 ## boîtes à l'abri de la pluie (voir shaders/rain.gdshader)
@@ -28,6 +29,7 @@ const NEAR_EVERY := 0.25     ## et entre deux recherches des maisons proches
 
 var haze := 1.0 ## part de la brume de l'air qu'on garde : moins, vu de très haut
 var sky_now := {}            ## dernier état appliqué (Weather.at)
+var clock := 0.0             ## heure de la partie, au dernier appel de update()
 var wetness := 0.0           ## sol : 0 sec, 1 trempé
 
 var _frozen := {}
@@ -38,6 +40,7 @@ var _sky: ShaderMaterial
 var _fill: DirectionalLight3D ## appoint sans ombre ; null en affichage léger
 var _rain: MeshInstance3D
 var _rain_material: ShaderMaterial
+var _gusts: WindView    ## sur la montée du dragon
 var _lamps: Array[OmniLight3D] = []
 var _data: IslandData
 var _ambient := 0.0     ## lumière ambiante du moment, à ciel ouvert
@@ -80,6 +83,9 @@ func setup(data: IslandData, view: IslandView, weather: Weather) -> void:
 	_rain.custom_aabb = AABB(Vector3.ONE * -20000.0, Vector3.ONE * 40000.0)
 	_rain.visible = false
 	add_child(_rain)
+	_gusts = WindView.new()
+	add_child(_gusts)
+	_gusts.setup(data)
 	for k in int(view.display.house_lamps): # feux des maisons les plus proches
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color(1.0, 0.62, 0.28)
@@ -129,6 +135,8 @@ func update(time: float, delta: float, viewer: Vector3, eye: Vector3) -> void:
 		_hall.light_energy = lerpf(0.45, 1.6, night)
 	_view.set_viewer(viewer)
 	_view.light_sites(night, eye, delta)
+	clock = time
+	_gusts.update(time, night)
 
 
 func _apply(state: Dictionary, time: float) -> void:

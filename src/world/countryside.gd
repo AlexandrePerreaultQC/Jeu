@@ -6,6 +6,7 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const Catalog := preload("res://src/world/countryside_catalog.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 
 const CELL := IslandData.CELL
 const SINK := 0.15   ## un tronc s'enfonce d'autant
@@ -33,7 +34,7 @@ static func place(gen: RefCounted) -> void:
 
 ## Le disque est-il libre ? Rend {} sinon, ou {mean, spread} des altitudes.
 static func _survey(d: IslandData, p: Vector2, radius: float, outer: float, road: float) -> Dictionary:
-	if p.length() < radius + 130.0:
+	if p.length() < radius + 130.0 or DragonPlan.covers(d, p, outer + 4.0):
 		return {}
 	for k in 9:
 		var q := p if k == 8 else p + Vector2.from_angle(k * TAU / 8.0) * radius

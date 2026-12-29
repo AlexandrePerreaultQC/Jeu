@@ -1,6 +1,7 @@
 extends RefCounted
 ## La quête du Dragon de brume pour un bot : lire la stèle, frapper les statues, gravir la
-## corniche, briser l'œuf, puis redescendre. La grille des chemins ne connaît pas la corniche :
+## corniche d'une colonne à l'autre entre deux rafales (world/dragon_wind.gd), briser l'œuf, puis
+## redescendre. La grille des chemins ne connaît pas la corniche :
 ## le bot la suit point par point (world/dragon_plan.gd). Le combat lui-même est celui de
 ## bot_brain.gd. N'écrit que fighter.intent.
 ##
@@ -11,6 +12,8 @@ const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const NavGrid := preload("res://src/bots/nav_grid.gd")
 const DragonPlan := preload("res://src/world/dragon_plan.gd")
+const DragonWind := preload("res://src/world/dragon_wind.gd")
+const Layouts := preload("res://src/world/dragon_layouts.gd")
 const DragonQuest := preload("res://src/game/dragon_quest.gd")
 const Catalog := preload("res://src/world/dragon_catalog.gd")
 
@@ -25,24 +28,35 @@ const REACH := 450.0         ## m de la placette
 const HP := 70.0             ## pour partir ; sous LEAVE_HP sans bandage, on renonce
 const LEAVE_HP := 35.0
 const HEAL_UNDER := 55.0       ## blessé sous cela, avec un soin : derrière un rocher
-const COVER := 2.6           ## m derrière le rocher
-const ROCK_GAP := 2.1        ## un trajet qui passe plus près d'un rocher le contourne
-const ROCK_TURN := 0.9       ## radians gagnés à chaque pas autour du rocher
+const COVER := 1.2           ## m derrière un rocher (de son bord le plus loin : rock_reach, dragon_plan.gd)
+const ROCK_GAP := 0.8        ## m entre un rocher et lui quand il en fait le tour
+const ROCK_SLACK := 0.2      ## m de moins : son trajet passe assez loin, il file droit
+const ROCK_TURN := 0.6       ## radians gagnés à chaque pas autour du rocher
+const ROCK_BACK := 1.3       ## radians de part et d'autre du bord où un rocher fermé (rock_closed) ne cache personne
 const ARMOR := 1
 const PATIENCE := 200.0      ## s pour arriver au bout, avant de renoncer
 const MARGIN := 60.0         ## la brume doit laisser la placette d'au moins autant
 ## --- Gestes ---
 const READ_SECONDS := 4.0    ## le temps de comprendre la stèle
+const READ_FROM := 6.0       ## m de son milieu : elle est large, la grille s'arrête avant
 const STRIKE_GAP := 1.8      ## distance au bord d'une statue ou de l'œuf
 const STRIKE_EVERY := 1.6    ## s entre deux coups sur la pierre
 const LOOK := 9.0            ## m visés en avant sur la corniche
-const LANE := 3.5            ## écart au milieu pour contourner une petite plaque
+const HOP := 32.0            ## m : pas plus de deux colonnes d'un coup
+const CARE := 0.35           ## s gardées avant que la rafale y soit
+const DETOUR := 1.5          ## m de plus : contourner la colonne qu'on quitte
+const BREATH := 12.0         ## sous ce souffle, il compte à la marche
+const ELBOW := 0.7           ## m entre lui et une colonne qu'il longe
+const SPREAD := 0.8          ## m entre deux bots derrière la même
+const ARRIVED := 0.5         ## m : plus près, il attend sur place
+const CREST := 1.0           ## m du haut de la pente : là seulement, il entre sur le plateau
 const LOOT_SECONDS := 25.0   ## au sommet, après la chute du dragon
 const FOOT_STAND := 4.0      ## au pied du sentier : on le prend ou on le quitte là
 
 enum Step {NONE, READ, ECHOES, CLIMB, NEST, DOWN}
 
 var step := Step.NONE
+var _bound := INF            ## l'abri vers lequel il est parti (m du plateau) ; INF : il attend
 var _party := {}             ## id -> true, commun à tous les bots de la partie
 var _asked := false          ## le tirage de ce bot est fait
 var _since := 0.0
@@ -105,10 +119,13 @@ func _shelter(sim: MatchSim, brain: RefCounted) -> bool:
 	var pos := _flat(f.pos)
 	var beast := _flat(quest.beast.pos)
 	var best := Vector2.INF
-	for rock: Vector2 in sim.data.dragon.rocks:
-		var spot := rock + beast.direction_to(rock) * COVER
-		if pos.distance_squared_to(spot) < pos.distance_squared_to(best):
+	var site: Dictionary = sim.data.dragon
+	for k: int in site.rocks.size():
+		var spot := cover(site, k, beast)
+		if open_at(site, k, spot) and pos.distance_squared_to(spot) < pos.distance_squared_to(best):
 			best = spot
+	if best == Vector2.INF:
+		return false
 	if pos.distance_to(best) > 1.5 and f.heal_left <= 0.0:
 		_cross(sim, brain, best)
 	else:
@@ -194,7 +211,7 @@ func _riddle(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, site:
 	if step != Step.ECHOES:
 		step = Step.READ
 		var stele: Vector2 = site.stele
-		if pos.distance_to(stele) > 4.0:
+		if pos.distance_to(stele) > READ_FROM:
 			_walk(brain, nav, pos, stele)
 			return
 		if _read_from < 0.0:
@@ -253,18 +270,37 @@ func _nest(sim: MatchSim, brain: RefCounted, pos: Vector2, site: Dictionary) -> 
 ## Sur le plateau, hors de la grille des chemins : tout droit, en contournant le rocher qui
 ## barre la route. Sans cela, il poussait contre lui en voulant passer derrière.
 func _cross(sim: MatchSim, brain: RefCounted, target: Vector2) -> void:
-	brain.quest_direct(around(sim.data.dragon.rocks, _flat(brain.f.pos), target))
+	brain.quest_direct(around(sim.data.dragon, _flat(brain.f.pos), target))
 
 
-static func around(rocks: Array, pos: Vector2, target: Vector2) -> Vector2:
-	for rock: Vector2 in rocks:
-		if Geometry2D.get_closest_point_to_segment(rock, pos, target).distance_to(rock) >= ROCK_GAP:
+static func around(site: Dictionary, pos: Vector2, target: Vector2) -> Vector2:
+	for k: int in site.rocks.size():
+		var rock: Vector2 = site.rocks[k]
+		var clear: float = float(site.rock_reach[k]) + ROCK_GAP
+		if Geometry2D.get_closest_point_to_segment(rock, pos, target).distance_to(rock) >= clear - ROCK_SLACK:
 			continue
 		var from := (pos - rock).angle()
 		var turn := angle_difference(from, (target - rock).angle())
-		if absf(turn) > ROCK_TURN:
-			return rock + Vector2.from_angle(from + signf(turn) * ROCK_TURN) * (COVER + 0.4)
+		if site.rock_closed[k]: # entre lui et le bord, on ne passe pas : l'autre côté, même plus long
+			var back := angle_difference(from, (rock - (site.pos as Vector2)).angle())
+			if back * turn > 0.0 and absf(back) < absf(turn):
+				turn -= signf(turn) * TAU
+		var step := minf(absf(turn), ROCK_TURN)
+		# Vers ce point-là, on tourne à « clear » du rocher : plus près, chaque pas y ramenait.
+		return rock + Vector2.from_angle(from + signf(turn) * step) * (clear / cos(step))
 	return target
+
+
+## Peut-on se tenir là, contre ce rocher ? Pas entre lui et la pierre du bord qui le touche presque.
+static func open_at(site: Dictionary, k: int, spot: Vector2) -> bool:
+	var rock: Vector2 = site.rocks[k]
+	return not site.rock_closed[k] or absf((rock - (site.pos as Vector2)).angle_to(spot - rock)) > ROCK_BACK
+
+
+## Où se cacher d'une bête derrière ce rocher du sommet.
+static func cover(site: Dictionary, k: int, beast: Vector2) -> Vector2:
+	var rock: Vector2 = site.rocks[k]
+	return rock + beast.direction_to(rock) * (float(site.rock_reach[k]) + COVER)
 
 
 ## Loin : par un chemin court, sinon par le champ partagé.
@@ -276,7 +312,7 @@ func _walk(brain: RefCounted, nav: NavGrid, pos: Vector2, target: Vector2) -> vo
 		brain.mode = brain.Mode.QUEST
 
 
-## À chaque tic : la corniche, l'accroupissement sur le verglas, les coups sur la pierre.
+## À chaque tic : la corniche et son vent, les coups sur la pierre.
 func steer(sim: MatchSim, f: Fighter) -> void:
 	if _attack:
 		_attack = false
@@ -288,9 +324,8 @@ func steer(sim: MatchSim, f: Fighter) -> void:
 		return
 	var site: Dictionary = sim.data.dragon
 	var pos := _flat(f.pos)
-	var foot: float = site.foot
-	var where := DragonPlan.locate(site, pos)
 	var target: Vector2
+	var arrived := false
 	if DragonPlan.on_plateau(site, f.pos):
 		if _ledge < 0:
 			return
@@ -299,38 +334,76 @@ func steer(sim: MatchSim, f: Fighter) -> void:
 		if pos.distance_to(target) < 4.0:
 			target = DragonPlan.point(site, LOOK, 0.0)
 	else:
-		var s := where.x if where.x >= 0.0 else foot
-		var aim_s := s + _ledge * LOOK
-		if _ledge < 0 and aim_s <= 0.0:
-			target = site.pos
+		var where := DragonPlan.locate(site, pos)
+		if where.x < 0.0:
+			where = Vector2(site.foot, 0.0)
+		var goal := _climb(site, f, where, sim.time) if _ledge < 0 else Vector2(where.x + LOOK, 0.0)
+		if goal.x <= 0.0:
+			# Couper vers le milieu plus tôt buterait sur la falaise qui borde la pente.
+			target = DragonPlan.point(site, 0.0, -2.0) if where.x > CREST else site.pos
 		else:
-			aim_s = clampf(aim_s, 0.0, foot + FOOT_STAND)
-			target = DragonPlan.point(site, aim_s, _lane(site, s, aim_s))
-	var to := pos.direction_to(target)
-	f.intent.move_dir = Vector3(to.x, 0.0, to.y)
-	f.intent.run = true
+			arrived = where.distance_to(goal) <= ARRIVED # du but : le pas de côté d'une colonne est parfois plus court
+			var next := round_columns(where, goal)
+			target = DragonPlan.point(site, minf(next.x, float(site.foot) + FOOT_STAND), next.y)
 	f.intent.crouch = false
-	for patch: Dictionary in site.ice:
-		if patch.radius >= Catalog.RAMP_HALF and pos.distance_to(patch.pos) < float(patch.radius) + 2.0:
-			f.intent.crouch = true
-			f.intent.run = false
-	f.intent.aim = f.intent.move_dir
+	f.intent.run = not arrived
+	var to := pos.direction_to(target) if f.intent.run else Vector2.ZERO
+	f.intent.move_dir = Vector3(to.x, 0.0, to.y)
+	if f.intent.run:
+		f.intent.aim = f.intent.move_dir
 
 
-## De quel côté passer entre « s » et « aim_s » : à l'opposé de la plus proche des petites
-## plaques (une plus lointaine ne doit pas ramener le bot sur celle qu'il longe).
-static func _lane(site: Dictionary, s: float, aim_s: float) -> float:
-	var lane := 0.0
-	var nearest := INF
-	for patch: Dictionary in site.ice:
-		if patch.radius >= Catalog.RAMP_HALF:
+## En montée : jusqu'où aller maintenant, (s, across). De colonne en colonne : il ne quitte son abri que s'il
+## peut atteindre le prochain, ou celui d'après, avant que la rafale y souffle. Pris dehors, il gagne le plus
+## proche, même plus bas.
+func _climb(site: Dictionary, f: Fighter, where: Vector2, time: float) -> Vector2:
+	var wind := DragonWind.WIND
+	if where.x <= float(wind.from):
+		return Vector2(where.x - LOOK, 0.0)
+	var aside := (f.id % 3 - 1) * SPREAD # à plusieurs derrière la même colonne
+	# Elle retombe d'abord plus haut : tant qu'elle souffle ici, il ne lâche pas sa colonne.
+	var held := DragonWind.sheltered(where) and DragonWind.wait(site, where.x, time) <= 0.0
+	var best := Vector2.INF
+	var near := Vector2(float(wind.to) + 1.5, where.y) # au pied, hors du vent
+	for k in range(Layouts.COLUMNS.size() - 1, -2, -1):
+		# Après la dernière colonne, le bord du plateau.
+		var there := DragonWind.shelter(k) + Vector2(0.0, aside) if k >= 0 else Vector2(float(wind.from) - 2.0, 0.0)
+		var far := where.distance_to(there)
+		if far < where.distance_to(near):
+			near = there
+		# Une fois parti, il y va tant qu'il peut y arriver : hésiter en chemin le laisserait sur place.
+		var needs := _seconds(f, far) if there.x == _bound else _seconds(f, far + DETOUR) + CARE
+		if not held and there.x < where.x - 1.0 and there.x > where.x - HOP \
+				and DragonWind.wait(site, maxf(there.x, float(wind.from) + 0.1), time) > needs:
+			best = there
+	_bound = best.x
+	return best if best != Vector2.INF else near
+
+
+## Le temps (s) de faire ce chemin (m) : à la course tant qu'il a du souffle, puis à la marche.
+static func _seconds(f: Fighter, far: float) -> float:
+	var running := 0.0 if f.winded else minf(far / Rules.RUN_SPEED, maxf(f.stamina - BREATH, 0.0) / Rules.RUN_DRAIN)
+	return running + (far - running * Rules.RUN_SPEED) / Rules.walk_speed(f.boots)
+
+
+## Le prochain pas vers « goal » le long du sentier, en passant à côté des colonnes. Tout en (s, across).
+static func round_columns(where: Vector2, goal: Vector2) -> Vector2:
+	var way := signf(goal.x - where.x)
+	var clear := Layouts.COLUMN.x * 0.5 + ELBOW
+	for column: Array in Layouts.COLUMNS:
+		var ahead: float = (float(column[0]) - where.x) * way
+		if way == 0.0 or ahead < -Layouts.COLUMN.z or ahead > minf(absf(goal.x - where.x), LOOK):
 			continue
-		var at := DragonPlan.locate(site, patch.pos)
-		if absf(at.x - s) < nearest \
-				and at.x >= minf(s, aim_s) - patch.radius - 2.0 and at.x <= maxf(s, aim_s) + patch.radius + 2.0:
-			nearest = absf(at.x - s)
-			lane = -signf(at.y) * LANE
-	return lane
+		var middle: float = column[1]
+		var crossing := lerpf(where.y, goal.y, clampf(ahead / absf(goal.x - where.x), 0.0, 1.0))
+		if absf(crossing - middle) >= clear and absf(where.y - middle) >= clear:
+			continue
+		var edge := middle - signf(middle) * (clear + 0.2) # du côté du milieu du sentier
+		# Contre elle, d'abord de côté ; plus loin, en biais.
+		var room := ahead > Layouts.COLUMN.z * 0.5 + ELBOW + absf(edge - where.y)
+		return Vector2(where.x + way * (ahead if room else 0.0), edge) if absf(where.y - edge) > 0.4 \
+				else Vector2(where.x + way * LOOK * 0.5, edge)
+	return goal if absf(goal.x - where.x) <= LOOK else where + (goal - where) * (LOOK / absf(goal.x - where.x))
 
 
 ## Compagnon d'expédition : on ne s'en prend pas à lui là-haut tant qu'il n'a pas frappé.

@@ -41,6 +41,7 @@ const Warmup := preload("res://src/view/warmup.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
 const WildlifeView := preload("res://src/view/wildlife_view.gd")
 const Weather := preload("res://src/world/weather.gd")
+const DragonWind := preload("res://src/world/dragon_wind.gd")
 const MainMenu := preload("res://src/ui/main_menu.gd")
 const Crown := preload("res://src/game/crown.gd")
 const Spectator := preload("res://src/player/spectator.gd")
@@ -158,6 +159,8 @@ var _restarting := false
 var _frames := 0
 var _controls_panel: ControlsPanel
 var _pause: PauseMenu ## Échap en partie
+const CLOCK_JUMP := 0.5 ## s d'écart au serveur : au-delà, l'heure saute ; en deçà, elle le rejoint
+const CLOCK_PULL := 1.0 ## part de l'écart rattrapée par seconde
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
 var _loading_label: Label
@@ -1293,8 +1296,10 @@ func _update_ambience(delta: float) -> void:
 	if _ambience == null or player == null:
 		return
 	_clock += delta
-	if client != null and client.winner_id == 0 and absf(client.time - _clock) > 0.5:
-		_clock = client.time
+	if client != null and client.winner_id == 0: # l'écart se rattrape : le vent de la montagne se joue à la demi-seconde
+		var late: float = client.time - _clock
+		_clock += late * (1.0 if absf(late) > CLOCK_JUMP else minf(delta * CLOCK_PULL, 1.0))
+	player.clock = _clock
 	var camera := get_viewport().get_camera_3d()
 	var eye := camera.global_position if camera != null else player.global_position
 	_ambience.update(_clock, delta, player.global_position, eye)
@@ -1326,8 +1331,8 @@ func _physics_process(delta: float) -> void:
 			if player.global_position.distance_squared_to(at) < 9.0:
 				near.append(at)
 	player.blockers = near
-	if player.slipping:
-		_hud.tell_slip()
+	if player.controls_enabled and DragonWind.threatens(data.dragon, player.global_position, _clock):
+		_hud.tell_gust()
 	if _island_warning and player.controls_enabled: # pas sous l'écran d'arrivée, qui le masquerait
 		_island_warning = false
 		_hud.warn_island()

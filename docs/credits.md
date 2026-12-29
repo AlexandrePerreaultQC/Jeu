@@ -53,7 +53,7 @@ les huit ci-dessous.
 ## Enregistrements sonores (`assets/sounds/`)
 
 Licence de tous : **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/), relevée
-sur la page de chaque paquet le 2026-12-26 (sons des pouvoirs : le 2026-12-27). Les fichiers du jeu sont des découpes et des
+sur la page de chaque paquet le 2026-12-26 (sons des pouvoirs : le 2026-12-27 ; rafales du dragon : le 2026-12-29). Les fichiers du jeu sont des découpes et des
 mélanges de ces originaux (`tools/sounds/build_sounds.py`). Aucun ne vient d'un jeu.
 
 | Titre (auteur) | Page | Fichiers d'origine | Sons du jeu |
@@ -106,6 +106,7 @@ mélanges de ces originaux (`tools/sounds/build_sounds.py`). Aucun ne vient d'un
 | SSE Library: FIRE (USC Cinema, Sunset Editorial) | https://archive.org/details/SSE_Library_FIRE | `FIREWhsh_Flare whoosh_CS_USC.flac` | `fire_throw` |
 | SSE Library: SWOOSHES (USC Cinema, Sunset Editorial) | https://archive.org/details/SSE_Library_SWOOSHES | `SWSH_Processed swishes_CS_USC.flac` | `dash`, `fire_throw`, `leap`, `sprint` |
 | SSE Library: WIND (USC Cinema, Sunset Editorial) | https://archive.org/details/SSE_Library_WIND | `WINDDsgn_Stormy wind made from overlapping sped up_CS_USC.flac`, `WINDTonl_Spooky singing ghost wind_CS_USC.flac` | `altar_hum`, `dash`, `power_gain`, `prayer`, `sprint` |
+| Storm Arwen (2022) (Tsorthan Grove) | https://opengameart.org/content/storm-arwen-2022 | `storm_arwen_2022.flac` | `gust`, `howl` |
 | Swishes Sound Pack (artisticdude) | https://opengameart.org/content/swishes-sound-pack | `swish-1.wav`, `swish-10.wav`, `swish-11.wav`, `swish-13.wav`, `swish-2.wav`, `swish-3.wav`, `swish-4.wav`, `swish-5.wav`, `swish-6.wav`, `swish-7.wav`, `swish-8.wav`, `swish-9.wav` | `bow_release`, `dragon_tail`, `dragon_wings`, `swing_heavy`, `swing_light`, `swing_medium`, `swing_thrust` |
 | The Designer's Choice UCS Collection - BELLS (Nicholas A. Judy) | https://archive.org/details/Designers-Choice-Collection-Bells | `BELLGong-CU_Soft Crash_The Designers Choice_GNRL1.flac`, `BELLMisc-Blue Snowball Microphone, CU_Meditation Chime, Ring_Nicholas Judy_TDC.flac` | `altar_hum`, `power_gain`, `prayer` |
 | Their Coming (generic horn sound) (StumpyStrust) | https://opengameart.org/content/their-coming-generic-horn-sound | `theircoming3_0.ogg`, `theircoming_0.ogg` | `horn` |

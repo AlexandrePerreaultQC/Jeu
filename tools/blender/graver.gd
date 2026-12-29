@@ -19,7 +19,7 @@ const LARGE := 1024 ## côté à partir duquel une image est compressée (points
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
 ## « betes » n'est qu'une bête à l'essai, le temps d'une photo (tools/concepts/ia/betes/photos.sh).
-const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "sommet", "perso", "barque", "navire", "autels",
+const DRESSED := ["corps", "equipement", "armes", "betes", "monstres", "gobelins", "perso", "barque", "navire", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers",
 		# Les boss 22 à 25 (tools/concepts/ia/integrer_boss.py) et les épées des trois chevaliers.

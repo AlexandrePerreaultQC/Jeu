@@ -8,6 +8,7 @@ const Catalog := preload("res://src/world/stable_catalog.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const StartPlaces := preload("res://src/world/start_places.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const BUCKET := 32.0 ## m : côté des cases de rangement
 
 
@@ -107,7 +108,7 @@ static func _try(gen: RefCounted, rng: RandomNumberGenerator, around_all: Dictio
 	var ways: Dictionary = around_all.ways
 	var centre := d.index_at(p.x, p.y) # rejet rapide avant tout le reste
 	if d.heights[centre] < 2.0 or d.blocked[centre] != 0 or d.road_dist[centre] < Catalog.ROAD_GAP \
-			or d.river_dist[centre] < Catalog.RIVER_GAP or ways.has(centre):
+			or d.river_dist[centre] < Catalog.RIVER_GAP or ways.has(centre) or DragonPlan.covers(d, p, around):
 		return false
 	var near := _nearby(around_all.buildings, p, around + float(around_all.widest)).filter(func(b: Dictionary) -> bool:
 			return Vector2(b.pos.x, b.pos.z).distance_to(p) < around + Vector2(b.size.x, b.size.z).length() * 0.5)

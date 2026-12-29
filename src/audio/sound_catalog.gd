@@ -7,7 +7,7 @@ extends RefCounted
 ## grand passe d'abord quand tous les lecteurs sont pris ; limit : autant à la fois, au
 ## plus ; len : durée (s) ; peak ou rms : niveau dans le fichier.
 ## Ambiances (LOOPS) : loop, et « level » : nom de la mesure qui en dose le volume
-## (ambient_sounds.gd, levels()).
+## (ambient_sounds.gd, measure()) ; fade : secondes pour passer de rien à plein, si ce n'est pas AMBIENCE.fade.
 
 const VoiceRules := preload("res://src/dialogue/voice_rules.gd")
 
@@ -533,6 +533,15 @@ const LOOPS := {
 			{"src": "tri", "f": 93.0, "gain": 0.2, "am": [0.375, 0.9]},
 			{"bp": [[310.0, 9.0]], "am": [0.25, 0.85], "gain": 1.6},
 			{"bp": [[465.0, 11.0]], "am": [0.5, 0.95], "gain": 1.2}]},
+	# Les rafales de la montée du dragon (world/dragon_wind.gd) : leur souffle, et le hurlement qui les annonce.
+	"gust": {"volume": -6.0, "level": "gust", "fade": 0.3, "loop": true, "len": 8.0, "rate": 22050, "rms": 0.15,
+			"layers": [
+				{"hp": 90.0, "lp": 1500.0, "am": [0.375, 0.5]},
+				{"bp": [[720.0, 1.6]], "am": [0.625, 0.6], "gain": 0.6}]},
+	"howl": {"volume": -12.0, "level": "howl", "fade": 0.3, "loop": true, "len": 8.0, "rate": 22050, "rms": 0.1,
+			"layers": [
+				{"bp": [[540.0, 14.0]], "am": [0.25, 0.7], "gain": 1.5},
+				{"bp": [[810.0, 16.0]], "am": [0.375, 0.9], "gain": 0.7}]},
 }
 
 ## Gouttes des cavernes (cave_drips.gd). every : secondes entre deux ; around : distance à

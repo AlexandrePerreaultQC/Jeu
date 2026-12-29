@@ -44,6 +44,14 @@ note de `ALTAR.notes` (`_ring_stones` dans `game_sounds.gd`) ; interrompue, elle
 pouvoir reçu a son accord (`power_gain`). La boule de feu a trois sons : l'incantation
 (`fire_cast`), le lancer (`fire_throw`), l'explosion (`fire_boom`).
 
+## Les rafales de la montée du dragon
+
+Deux boucles tirées d'une vraie tempête, dosées à chaque image par `DragonWind.heard()` : `gust`,
+le souffle, et `howl`, le hurlement qui monte quand une rafale se lève (`WIND.rise` secondes avant
+qu'elle emporte) et prévient donc qui lui tourne le dos. Derrière une colonne, tout baisse
+(`WIND.hear_lee`). Réglages : `WIND` (`dragon_catalog.gd`), `LOOPS` ; recette : `climb()`
+(`build_sounds.py`, `--only=montee`). Pas encore écouté par un humain.
+
 ## Boss et chocs d'armes
 
 Recettes dans `bosses()` (`build_sounds.py`) : cris de gorille, chameau, ours et troll

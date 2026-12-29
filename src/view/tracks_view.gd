@@ -27,6 +27,7 @@ const CRUSHED := {"kinds": ["foot", "hoof"], "color": Color(0.66, 0.70, 0.30, 0.
 		"length": 0.5, "width": 0.07, "lift": 0.06}
 const GRASS_CELL := 8.0      ## côté des cases où l'on cherche les touffes
 const LIFT := 0.04           ## au-dessus du sol, pour ne pas scintiller
+const SOLE := 0.15           ## demi-longueur d'une semelle (m)
 const REFRESH := 0.2         ## secondes entre deux mises à jour
 const LIMIT := 400           ## marques affichées par sorte, au plus
 const OLD_ALPHA := 0.35      ## opacité d'une trace près de disparaître
@@ -149,6 +150,12 @@ static func ground_transform(data: IslandData, pos: Vector3, way: float) -> Tran
 		dx = h[i + IslandData.N + 1] - h[i + IslandData.N]
 		dz = h[i + IslandData.N + 1] - h[i + 1]
 		y = h[i + IslandData.N + 1] - (1.0 - tx) * dx - (1.0 - tz) * dz
+	if data.peak_box.has_point(Vector2(pos.x, pos.z)): # le sol exact de la montagne, plus fin que la grille
+		y = data.surface_at(pos.x, pos.z)
+		dx = data.surface_at(pos.x + SOLE, pos.z) - data.surface_at(pos.x - SOLE, pos.z)
+		dz = data.surface_at(pos.x, pos.z + SOLE) - data.surface_at(pos.x, pos.z - SOLE)
+		dx *= IslandData.CELL / (2.0 * SOLE)
+		dz *= IslandData.CELL / (2.0 * SOLE)
 	var up := Vector3(-dx, IslandData.CELL, -dz).normalized()
 	var ahead := Vector3(-sin(way), 0, -cos(way))
 	ahead = (ahead - up * ahead.dot(up)).normalized()

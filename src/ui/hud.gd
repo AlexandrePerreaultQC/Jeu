@@ -44,8 +44,8 @@ const DRAGON_NEWS := {"echo_wake": ["L'écho se brise : quelque chose s'éveille
 		"egg": ["La coquille se fissure…", false],
 		"dragon_cry": ["Un cri déchire le ciel : un dragon s'est éveillé sur la montagne !", true]}
 const ECHO_NEWS := "Un écho répond : %d sur %d"
-const ICE_HINT := "Verglas : accroupissez-vous pour ne pas glisser"
-const ICE_HINT_EVERY := 6.0
+const GUST_HINT := "Rafale : abritez-vous derrière une colonne"
+const GUST_HINT_EVERY := 14.0 ## s
 const Controls := preload("res://src/player/controls.gd")
 const Interaction := preload("res://src/player/interaction.gd")
 const Language := preload("res://src/text/language.gd")
@@ -150,7 +150,7 @@ var replay_hint := "{restart} : rejouer" ## à l'écran de fin (en réseau : la 
 var _controls_seen := -1 ## Controls.revision du texte d'aide affiché
 var extra_choices: Array = [] ## à l'écran de fin, après les modes : des [clé, nom]
 var _din_told := -INF
-var _slip_told := -INF
+var _gust_told := -INF
 var training := false   ## entraînement : ni aide des touches, ni compteurs de partie
 var show_results := false ## mort et spectateur : l'écran de fin est demandé
 var records_text := ""    ## records personnels, hors ligne (records.gd)
@@ -897,11 +897,11 @@ func _on_dragon_news(what: String, info: Dictionary) -> void:
 			_show_banner(DRAGON_NEWS[what][0])
 
 
-## Le joueur glisse sur le verglas de la montagne (main.gd le dit) : un conseil, de temps en temps.
-func tell_slip() -> void:
-	if _client.time - _slip_told >= ICE_HINT_EVERY:
-		_slip_told = _client.time
-		_call(ICE_HINT, DANGER)
+## Une rafale de la montagne arrive sur le joueur (main.gd le dit) : un conseil, de temps en temps.
+func tell_gust() -> void:
+	if _client.time - _gust_told >= GUST_HINT_EVERY:
+		_gust_told = _client.time
+		_call(GUST_HINT, DANGER)
 
 
 ## Un combat de boss au loin : où aller pour s'en mêler.

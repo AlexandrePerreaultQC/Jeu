@@ -7,8 +7,8 @@ extends Node3D
 ## derrière l'écran de chargement (warmup.gd), pour que rien ne s'arrête au premier regard.
 
 const SiteModel := preload("res://src/view/site_model.gd")
+const SiteGlows := preload("res://src/view/site_glows.gd")
 const Settings := preload("res://src/view/site_settings.gd")
-const FireShader := preload("res://shaders/site_fire.gdshader")
 const SmokeShader := preload("res://shaders/site_smoke.gdshader")
 const MirrorShader := preload("res://shaders/site_mirror.gdshader")
 
@@ -27,11 +27,7 @@ func setup(name_: String, xf: Transform3D, display: Dictionary) -> void:
 	transform = xf
 	SiteModel.build(self, name_)
 	var fires := SiteModel.fires(name_)
-	for f: Array in fires.flames:
-		var paint := _paint(FireShader, f, 2)
-		paint.set_shader_parameter("size", float(f[3]))
-		paint.set_shader_parameter("cold", float(f[4]) if f.size() > 4 else 0.0)
-		_banner(paint, f, float(Settings.FLAME.high) * float(f[3]), Settings.FLAME.reach)
+	SiteGlows.flames(self, fires.flames)
 	for k in mini(fires.smokes.size(), display.smoke_max):
 		var f: Array = fires.smokes[k]
 		var paint := _paint(SmokeShader, f, 1)
@@ -73,7 +69,9 @@ func update(night: float, eye: Vector3, delta: float) -> void:
 
 static func sample(parent: Node3D, at: Vector3) -> void:
 	var paints: Array[Material] = []
-	for shader: Shader in [FireShader, SmokeShader, MirrorShader]:
+	for node in SiteGlows.flames(parent, [[0.0, 0.0, 0.0, 0.1]]):
+		node.global_position = at
+	for shader: Shader in [SmokeShader, MirrorShader]:
 		paints.append(_paint(shader, [0.0, 0.0, 0.0], 1))
 	var pieces := SiteModel.samples()
 	for k in paints.size() + pieces.size():
@@ -133,7 +131,7 @@ static func _paint(shader: Shader, at: Array, rank: int) -> ShaderMaterial:
 	return paint
 
 
-## Pan de feu ou de fumée : son shader le tourne vers la caméra et lui donne sa taille (high au plus).
+## Pan de fumée : son shader le tourne vers la caméra et lui donne sa taille (high au plus).
 func _banner(paint: ShaderMaterial, at: Array, high: float, reach: float) -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE

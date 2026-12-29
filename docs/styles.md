@@ -34,7 +34,7 @@ Images : `battle-royale/designs/lot5-*.jpg` et `lot6-*.jpg` du dossier partagé 
 | Repaires des boss | 49.1 carcasse du colosse et 49.2 arène des anciens |
 | Lieux isolés | les trois (50) |
 
-Choix du 28 décembre 2026 : villages côtiers 39.1 « Les Coques renversées » et 39.3 « La Grande Baleine » (dans le jeu, `docs/monde.md`) ; montagnes 47.1 « L'Escalier des géants », 47.2 « Le Glacier aux ossements » et 47.3 « Les Orgues de l'aurore », une par dragon : 25.3, 25.1 et 25.2.
+Choix du 28 décembre 2026 : villages côtiers 39.1 « Les Coques renversées » et 39.3 « La Grande Baleine » (dans le jeu, `docs/monde.md`) ; montagnes 47.1 « L'Escalier des géants », 47.2 « Le Glacier aux ossements » et 47.3 « Les Orgues de l'aurore », une par dragon : 25.3, 25.1 et 25.2 (dans le jeu, `docs/dragon.md`).
 
 ## Boss (choix du 27 décembre 2026)
 

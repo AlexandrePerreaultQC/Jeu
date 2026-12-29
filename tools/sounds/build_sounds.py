@@ -13,6 +13,7 @@ import argparse, glob, json, os, re, subprocess, wave
 import numpy as np
 
 RATE = 22050
+TAU = 2.0 * np.pi
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "assets", "sounds")
 
@@ -72,6 +73,7 @@ SOURCES = {
     "film_boom": ("https://archive.org/details/SSE_Library_EXPLOSIONS", "USC Cinema, Sunset Editorial", "SSE Library: EXPLOSIONS"),
     "impacts": ("medieval-sound-effects-weapon-impacts", "StillNorthMedia / FreeFirearmsSFX", "Medieval Sound Effects: Weapon Impacts"),
     "gorilla": ("gorilla-sounds", "AntumDeluge", "Gorilla Sounds"),
+    "storm": ("storm-arwen-2022", "Tsorthan Grove", "Storm Arwen (2022)"),
     "camel": ("camel-groan", "craigsmith (extrait : AntumDeluge)", "Camel Groan"),
 }
 
@@ -372,6 +374,29 @@ def build():
     for at in (0.5, 4.6):
         np.add.at(mist, (np.arange(len(sigh)) + int(at * RATE)) % size, sigh * 0.5)
     loop("mist", mist, 0.09)
+    climb(mix)
+
+
+def climb(_mix):
+    """Les rafales de la montée du dragon : une vraie tempête, puis ce qu'elle hurle entre les colonnes."""
+    storm = load("storm", "*.flac")[50 * RATE:59 * RATE]
+    f = np.fft.rfftfreq(len(storm), 1 / RATE)
+    spec = np.fft.rfft(storm)
+    # Son souffle : sans le grondement du micro, et plus clair, comme quand on est dedans.
+    body = spec / np.sqrt(1 + (90.0 / np.maximum(f, 1.0)) ** 6)
+    loop("gust", np.fft.irfft(body * (1.0 + 3.0 * np.exp(-(np.log2(np.maximum(f, 1.0) / 750.0) / 0.9) ** 2)), len(storm)), 0.15)
+    # Son hurlement : la même tempête dans des résonances, dont la hauteur monte et descend en 8 s.
+    storm = load("storm", "*.flac")[50 * RATE:59 * RATE]
+    t = np.arange(len(storm)) / RATE * TAU / CATALOG["howl"]["len"]
+    glide = 0.22 * np.sin(t) + 0.10 * np.sin(3 * t + 1.0)  # octaves autour de la note
+    out = np.zeros(len(storm))
+    for note, loud in ((540.0, 1.0), (810.0, 0.4)):
+        for step in np.arange(-0.4, 0.41, 0.1):
+            hz = note * 2.0 ** step
+            band = np.fft.irfft(spec / (1 + (18.0 * (f / hz - hz / np.maximum(f, 1.0))) ** 2), len(storm))
+            band /= np.sqrt(np.mean(band ** 2))
+            out += band * np.exp(-((glide - step) / 0.07) ** 2) * loud
+    loop("howl", out, 0.1)
 
 
 # Une syllabe par entrée : (source, fichier). Des cris et des grognements : aucun mot.
@@ -652,7 +677,8 @@ def read_catalog():
 
 
 # Ce que --only peut refaire seul.
-PARTS = {"tout": lambda: build(), "pouvoirs": lambda: powers(mix), "gouttes": lambda: drips(mix)}
+PARTS = {"tout": lambda: build(), "pouvoirs": lambda: powers(mix), "gouttes": lambda: drips(mix),
+         "montee": lambda: climb(mix)}
 
 if __name__ == "__main__":
     args = argparse.ArgumentParser()

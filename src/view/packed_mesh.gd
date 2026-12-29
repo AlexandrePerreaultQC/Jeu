@@ -5,7 +5,7 @@ extends RefCounted
 ## tools/blender/graver.gd, dépliée une fois par body_parts.gd : environ 1 ms pour mille sommets.
 
 const DATA := "maille"          ## nom de la donnée dans la ressource
-const PLACE := 4095             ## crans d'une position sur chaque côté de la boîte de la pièce
+const PLACE := 4095             ## crans d'une position sur chaque côté de la boîte de la pièce, au moins
 const TURN := 127               ## crans d'une normale (deux mesures, Vector3.octahedron_encode)
 const SPOT := 4095              ## crans d'un point de l'image
 const KEYS := ["x", "y", "z", "normal_u", "normal_v", "u", "v", "r", "g", "b", "a"]
@@ -13,7 +13,8 @@ const AWAY := "away"            ## mesure de plus, facultative : UV2.x de 0 à 1
 
 
 ## mesh : une seule surface. Les sommets doivent déjà suivre l'ordre des triangles (maille_fine.gd).
-static func pack(mesh: ArrayMesh) -> Resource:
+## finest : le cran d'une position ne dépasse pas cette longueur (m), même dans une très grande boîte.
+static func pack(mesh: ArrayMesh, finest := INF) -> Resource:
 	var arrays := mesh.surface_get_arrays(0)
 	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
@@ -24,7 +25,7 @@ static func pack(mesh: ArrayMesh) -> Resource:
 	for i in at.size():
 		box = box.expand(at[i])
 		frame = frame.expand(uvs[i])
-	var step := (box.size / PLACE).maxf(0.0000001)
+	var step := (box.size / PLACE).clampf(0.0000001, finest)
 	var grain := (frame.size / SPOT).maxf(0.0000001)
 	var columns := {}
 	for key: String in KEYS:

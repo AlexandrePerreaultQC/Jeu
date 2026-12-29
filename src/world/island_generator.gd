@@ -26,6 +26,7 @@ const MatchSettings := preload("res://src/game/match_settings.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
 const HALF := IslandData.HALF
+const PEAK_CLEAR := 16.0 ## entre un lieu et la montagne du dragon : le raccord de son replat
 const FAR := IslandData.FAR
 
 const STEP := 4                       ## la grille grossière saute 4 points (16 m)
@@ -164,7 +165,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 		_ensure_roads(true)
 		ways = d.walk_obstacles()
 		next = d.walk_field(ways)
-	var redone := DragonPlan.place(d, next) # sans tirage, loin des rivages : rien d'autre ne change
+	var redone := DragonPlan.place(d) # sans tirage, loin des rivages : rien d'autre ne change
 	if not redone.is_empty():
 		ways = redone[0]
 		next = redone[1]
@@ -1553,6 +1554,8 @@ func _place_fits(p: Vector2, spec: Dictionary, zone: Array) -> bool:
 	for other in d.places:
 		if p.distance_to(other.pos) < gap.place:
 			return false
+	if DragonPlan.covers(d, p, Vector2(spec.pad).length() * 0.5 + PEAK_CLEAR):
+		return false
 	if spec.get("late", false): # les départs sont déjà là
 		for s in d.spawns:
 			if Vector2(s.x, s.z).distance_to(p) < gap.spawn:

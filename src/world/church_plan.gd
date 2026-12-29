@@ -5,6 +5,7 @@ extends RefCounted
 
 const CaveNet := preload("res://src/world/cave_net.gd")
 const IslandData := preload("res://src/world/island_data.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 
 const TIERS := [3]                        ## niveaux de village qui ont leur église
 const SIZE := Vector3(8.0, 6.0, 12.0)
@@ -16,6 +17,7 @@ const TURNS := 32                         ## directions essayées
 const SLOPE := 0.35
 const WAY_GAP := 9.0                      ## des routes et des rivières
 const BUILDING_GAP := 11.0
+const MOUNTAIN_GAP := 16.0                 ## de la montagne du dragon
 const GATE_GAP := 26.0                    ## des portes de ville : le terrain aplani les creuserait
 const PLANT_CLEAR := 11.0                 ## rayon sans arbre ni buisson
 
@@ -52,9 +54,9 @@ static func _place_one(generator: RefCounted, d: IslandData, field: PackedInt32A
 
 
 static func _fits(d: IslandData, p: Vector2, altar: Vector2, rot: float) -> bool:
-	if p.length() < IslandData.CASTLE_HALF + 60.0:
-		return false
 	var reach := Vector2(SIZE.x, SIZE.z).length() * 0.5
+	if p.length() < IslandData.CASTLE_HALF + 60.0 or DragonPlan.covers(d, p, reach + MOUNTAIN_GAP):
+		return false
 	for x: float in [-1.0, 0.0, 1.0]:
 		for z: float in [-1.0, 0.0, 1.0]:
 			var q := p + Vector2(x * (SIZE.x * 0.5 + 3.0), z * (SIZE.z * 0.5 + 5.0)).rotated(-rot)

@@ -20,7 +20,6 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `gobelins.py` | les anciens gobelins, remplacés par les gens (plus bas ; `DROPPED` dans `graver.gd` ne les range plus) | |
 | `autels.py` | les trois autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
 | `navire.py` | le grand navire de la salle d'attente : coque, pont, voile, flamme (image `navire`) | `src/view/voyage/ship_view.gd` |
-| `sommet.py` | statues, stèle, porte de glace, nid, œuf (image `sommet`) ; sa lame de givre est refaite avec le butin des boss, plus bas | `dragon_site_view.gd` |
 
 ## Les trois trolls
 
@@ -128,6 +127,17 @@ Ce qui change de loin (réglages en tête de `alleger_lieu.py`) :
 La couleur d'un sommet est son ton (rouge) et ses parts de rouge et de vert (vert, bleu) ; l'alpha est le numéro de sa matière. L'intérieur d'une maison garde 35 % de l'ombre peinte (`DIM`, `jeu.py`), sinon il y fait noir. L'affichage léger réduit de moitié les images des matières (`place_pictures`, `display_settings.gd`).
 
 Une matière de plus : son image dans `matieres.py`, son nom à la fin de sa famille dans `SETS` (`alleger_lieu.py`), puis refaire tous les lieux de cette famille. Le modèle d'origine est un `.glb` ordinaire, avec des matières nommées : il s'ouvre aussi dans un autre moteur.
+
+### Les montagnes du dragon
+
+47.1 l'Escalier des géants (`escalier`), 47.2 le Glacier aux ossements (`glacier`) et 47.3 les Orgues de l'aurore (`orgues`) : même principe, mais le lieu se joue. Le sentier, ses douze colonnes, la placette et le plateau sont à la même place sur les trois ; le reste de chacune est à elle. Dossiers : `images` (`matieres.py`), `os` (`ossements.py`, `gardiens.py`) et `T`, un dossier de travail.
+
+1. `python jeu_montagne.py <escalier|glacier|orgues> terrain-47.json.gz <images> <os> T` : le modèle et ses pièces à part (gardiens, feux, porte, bêtes de la stèle, nid, œuf, cœur, roches qui flottent), une minute chacune. `terrain-47.json.gz` est le relief d'origine, relevé une fois pour toutes ; il ne se refait pas.
+2. `python jeu_montagne.py plan terrain-47.json.gz T <copie du jeu>/src/world/dragon_layouts.gd`, puis `godot --headless --path . -s tools/blender/graver_sol.gd -- --dossier=T` : le plan commun aux trois et le sol exact de chacune. À refaire dès qu'une montagne change.
+3. `python alleger_lieu.py montagne T/<nom>.glb T/<nom>.json <sortie>/<nom>`, puis `graver_lieu.gd` comme plus haut.
+4. `tests/peak_test.gd` et `tests/climb_test.gd`, puis `tools/capture_dragon.gd` pour comparer aux planches `designs/ia/47-montagne/`.
+
+Une pièce à part passe par les mêmes étapes, seule et dans son propre repère (`parts`) : `src/view/site_part.gd` l'éveille, la tourne, l'étire ou y fait courir un feu. Dans l'image d'un rocher ou de la neige, le motif se pose d'après l'endroit (`laid`), pas d'après la maille : elle s'allège sans que rien ne glisse. Vue du pied, une montagne compte 70 000 à 175 000 triangles et une centaine d'appels de dessin, soit moins que l'île autour d'elle.
 
 ## Le poids des pièces
 

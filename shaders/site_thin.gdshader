@@ -15,7 +15,7 @@ void fragment() {
 	vec4 skin = texture(skins, vec3(uv, float(layer)));
 	vec3 color = skin.rgb * tint_of(COLOR.rgb);
 	if (m.w > 0.0) {
-		NORMAL = relief(normalize(NORMAL), VERTEX, uv, texture(reliefs, vec3(uv, float(layer))).xyz, m.w);
+		NORMAL = relief(normalize(NORMAL), VERTEX, dFdx(uv), dFdy(uv), texture(reliefs, vec3(uv, float(layer))).xyz, m.w);
 	}
 	ALBEDO = color;
 	BACKLIGHT = color * w.w;

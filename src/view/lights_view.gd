@@ -71,7 +71,8 @@ func setup(data: IslandData, display: Dictionary) -> void:
 	var flat := Basis(Vector3.RIGHT, -PI * 0.5)
 	for p: Dictionary in plan.pools:
 		var set_up: Dictionary = Settings.POOLS[p.kind]
-		pools.append([Transform3D(flat.scaled(Vector3.ONE * p.get("radius", set_up.radius)), p.pos),
+		var lying := Basis(Quaternion(Vector3.UP, p.get("up", Vector3.UP))) * flat
+		pools.append([Transform3D(lying.scaled(Vector3.ONE * p.get("radius", set_up.radius)), p.pos),
 				p.get("color", set_up.color), p.at, p.phase, set_up.flicker])
 	_scatter("Taches", pools, _quad(2.0), pool, reach, true)
 

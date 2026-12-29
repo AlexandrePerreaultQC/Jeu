@@ -202,7 +202,7 @@ const TEXTS := {
 	"La coquille se fissure…": "The shell is cracking…",
 	"Un cri déchire le ciel : un dragon s'est éveillé sur la montagne !": "A scream tears the sky: a dragon has awoken on the mountain!",
 	"Un écho répond : %d sur %d": "An echo answers: %d of %d",
-	"Verglas : accroupissez-vous pour ne pas glisser": "Black ice: crouch so you don't slide",
+	"Rafale : abritez-vous derrière une colonne": "Gust: take cover behind a column",
 	"Les portes du château s'ouvrent !\n%s": "The castle gates are opening!\n%s",
 	"La couronne a disparu": "The crown is gone",
 	"Votre couronne est perdue": "Your crown is lost",

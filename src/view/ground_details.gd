@@ -7,6 +7,7 @@ extends Node3D
 const IslandData := preload("res://src/world/island_data.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const Style := preload("res://src/world/ground_style.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const Decor := preload("res://src/view/decor.gd")
 
 const MOVE_STEP := 6.0 ## mètres marchés avant de chercher les morceaux à faire
@@ -131,8 +132,10 @@ func _floors_near(middle: Vector2, side: float) -> Array[Dictionary]:
 					< side * 0.71 + Vector2(b.size.x, b.size.z).length() * 0.5)
 
 
-## Sous un plancher, ou dans un rond nu ?
+## Sous un plancher, dans un rond nu ou sur la montagne du dragon, que son modèle habille ?
 func _covered(p: Vector2) -> bool:
+	if _data.peak_box.has_point(p) and DragonPlan.covers(_data, p):
+		return true
 	for c in _rounds:
 		if p.distance_to(Vector2(c.x, c.y)) < c.z * (BARE_EDGE[0] + BARE_EDGE[1] * fposmod(p.x * 7.13 + p.y * 3.71, 1.0)):
 			return true

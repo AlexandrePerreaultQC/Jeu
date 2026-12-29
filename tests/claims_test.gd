@@ -1,7 +1,7 @@
 extends SceneTree
 ## Un joueur honnête n'est jamais repoussé par le contrôle des positions : le vrai
 ## personnage, avec ses collisions, court, saute et longe les maisons, les remparts et le
-## château ; le serveur reçoit sa position 20 fois par seconde.
+## château ; le serveur reçoit sa position 20 fois par seconde. La montée du dragon : climb_test.gd.
 ## godot --headless --fixed-fps 60 --path . -s tests/claims_test.gd -- --seed=1
 
 const IslandData := preload("res://src/world/island_data.gd")
@@ -13,7 +13,7 @@ const MatchServer := preload("res://src/net/match_server.gd")
 const Rules := preload("res://src/game/rules.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const Massif := preload("res://src/world/massif.gd")
-const DragonPlan := preload("res://src/world/dragon_plan.gd")
+const DragonCatalog := preload("res://src/world/dragon_catalog.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PER_KIND := 6        ## bâtiments essayés de chaque sorte
@@ -57,6 +57,8 @@ func _run() -> void:
 	for b: Dictionary in data.buildings:
 		if done.get(b.kind, 0) >= PER_KIND or b.kind == "field":
 			continue
+		if b.kind == DragonCatalog.SOLID: # porte close, personne n'est au sommet pour en sortir
+			sim.dragon.open(sim)
 		done[b.kind] = done.get(b.kind, 0) + 1
 		var centre: Vector3 = b.pos
 		var reach: float = Vector2(b.size.x, b.size.z).length() * 0.5 + 2.0
@@ -122,8 +124,7 @@ func _run() -> void:
 	print("courses bottées : %d, à la vitesse des bottes : %d" % [booted, fast])
 	var stalls := await _stalls(sim, data)
 	var mountain := _mountain()
-	var summit := await _summit(sim, data)
-	var ok := summit and mountain and survived and stalls and sent > 2000 and refused == 0 and booted > 0 and fast == booted and _errors.count == 0
+	var ok := mountain and survived and stalls and sent > 2000 and refused == 0 and booted > 0 and fast == booted and _errors.count == 0
 	if not ok:
 		print("ÉCHEC : %d positions honnêtes refusées %s" % [refused, places])
 	print("RÉSUMÉ : joueur honnête, île %d, %d positions, %d refusée(s), sortes %s, %d erreur(s) de script" % [
@@ -275,112 +276,6 @@ func _mountain() -> bool:
 	print("montagnes des îles 4 et 7 : %d entrées acceptées, %d sorties refusées sur %d" % [entered, stuck, walls])
 	print("sol plat au pied de la roche : %d pas, %d refusé(s)" % [flats, flat_refused])
 	return walls > 50 and entered == 0 and stuck == 0 and flats > 50 and flat_refused == 0
-
-
-## La montagne du dragon, porte ouverte : le vrai personnage monte la corniche jusqu'au
-## sommet et la redescend sans un refus ; par la falaise, personne n'entre sur le plateau.
-func _summit(sim: MatchSim, data: IslandData) -> bool:
-	var site: Dictionary = data.dragon
-	var f := sim.fighters[0]
-	sim.dragon.open(sim)
-	var player := Player.new()
-	player.local_control = false
-	player.data = data
-	root.add_child(player)
-	var refused := 0
-	var sent := 0
-	var arrived := 0
-	for across: float in [-1.0, 0.0, 2.0]:
-		var foot: float = site.foot
-		var start := DragonPlan.point(site, foot + 2.0, across)
-		var at := Vector3(start.x, sim.ground.ground_y(start.x, start.y) + 0.2, start.y)
-		player.place(at, Vector3(site.pos.x, at.y, site.pos.y))
-		for i in 10:
-			await physics_frame
-		f.pos = player.global_position
-		sim._budget.erase(f.id)
-		sim._footing.erase(f.id)
-		var goals: Array[Vector2] = []
-		var s := foot - 4.0
-		while s > 0.0:
-			goals.append(DragonPlan.point(site, s, across))
-			s -= 4.0
-		# Le plateau jusqu'à son milieu, puis le retour par la corniche.
-		goals.append_array([DragonPlan.point(site, 0.0, -5.0)])
-		var up := goals.size()
-		s = 6.0
-		while s < 40.0:
-			goals.append(DragonPlan.point(site, s, across))
-			s += 4.0
-		var next := 0
-		for i in 20000:
-			if next >= goals.size():
-				break
-			var here := Vector2(player.global_position.x, player.global_position.z)
-			if here.distance_to(goals[next]) < 2.0:
-				next += 1
-				continue
-			var to := (goals[next] - here).normalized()
-			var dir := Vector3(to.x, 0.0, to.y)
-			# Debout, le verglas l'emporterait : on ne s'accroupit que dessus.
-			var icy := DragonPlan.slide(data, player.global_position, false) != Vector3.ZERO
-			for patch: Dictionary in site.ice:
-				icy = icy or here.distance_to(patch.pos) < float(patch.radius) + 1.0
-			player.wants_crouch = icy
-			player.set_intent(dir, false, false)
-			await physics_frame
-			if i % 3 == 2:
-				f.intent.aim = dir
-				f.intent.crouch = player.crouching
-				f.intent.run = false
-				f.intent.has_claim = true
-				f.intent.claim = player.global_position
-				f.hp = Rules.MAX_HP
-				sim.refused.clear()
-				sim.step()
-				sent += 1
-				if f.id in sim.refused:
-					refused += 1
-					if refused < 6:
-						var w := DragonPlan.locate(site, here)
-						print("sommet du dragon, refus : s %.1f écart %.1f y %.1f haut %s porte %s monte %s" % [w.x, w.y,
-								player.global_position.y, DragonPlan.at_top(site, f.pos), DragonPlan.beyond_gate(site, f.pos),
-								sim.dragon.claim_ok(sim, f, player.global_position)])
-					f.pos = player.global_position
-		arrived += int(next >= up)
-		if next < goals.size():
-			var w := DragonPlan.locate(site, Vector2(player.global_position.x, player.global_position.z))
-			var g := DragonPlan.locate(site, goals[next])
-			print("corniche : arrêté au point %d sur %d (%.0f à côté), en s %.1f écart %.1f y %.1f, but s %.1f écart %.1f" % [
-					next, goals.size(), across, w.x, w.y, player.global_position.y, g.x, g.y])
-	player.queue_free()
-	# Par la falaise, de tout autour, en montant par petits pas.
-	var climbed := 0
-	for k in 72:
-		var out := Vector2.from_angle(k * TAU / 72.0)
-		var r := 44.0
-		var p: Vector2 = site.pos + out * r
-		if DragonPlan.beyond_gate(site, Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)):
-			continue
-		f.pos = Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)
-		sim._footing.erase(f.id)
-		while r > 10.0:
-			r -= 0.25
-			p = site.pos + out * r
-			var claim := Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y)
-			# La corniche, en passant, est un chemin permis : ce cas-là ne juge pas la falaise.
-			if DragonPlan.beyond_gate(site, claim) and not DragonPlan.on_plateau(site, claim):
-				break
-			sim._budget[f.id] = 100.0
-			if not sim.dragon.claim_ok(sim, f, claim):
-				break
-			f.pos = claim
-			if DragonPlan.on_plateau(site, claim):
-				climbed += 1
-				break
-	print("sommet du dragon : %d positions honnêtes, %d refusée(s), %d/3 montées ; %d entrées par la falaise" % [
-			sent, refused, arrived, climbed])
-	return sent > 500 and refused == 0 and arrived == 3 and climbed == 0
 
 
 func _claim(sim: MatchSim, f: RefCounted, p: Vector2) -> bool:

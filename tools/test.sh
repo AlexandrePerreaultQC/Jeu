@@ -45,6 +45,8 @@ declare -A CMD=(
 	[essai]="-s tests/boss_lab_test.gd"
 	[lairs]="-s tests/lairs_test.gd"
 	[dragon]="-s tests/dragon_test.gd"
+	[montagne]="-s tests/peak_test.gd"
+	[montee]="--fixed-fps 60 -s tests/climb_test.gd"
 	[meteor]="-s tests/meteor_test.gd"
 	[caves]="-s tests/caves_test.gd"
 	[sol]="-s tests/grounded_test.gd"
@@ -95,7 +97,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire lobby lobbyfil finder autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones)
+	want=(arrivee fluide chemins sol emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire lobby lobbyfil finder autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon montagne montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -110,7 +112,7 @@ elif [ "$MODE" = rapide ]; then
 	for f in $changed; do
 		# À part : ces fichiers tombent aussi dans les grands cas qui suivent.
 		case $f in
-			src/world/dragon_*|src/game/dragon_*|src/view/dragon_*|src/view/mist_puffs.gd) sel[dragon]=1 ;;
+			src/world/dragon_*|src/game/dragon_*|src/view/dragon_*|src/view/mist_puffs.gd|src/world/peak_ground.gd|src/view/site_part.gd|src/view/site_glows.gd|src/view/wind_*.gd|src/bots/dragon_hunt.gd|src/bots/nav_grid.gd) sel[dragon]=1; sel[montagne]=1; sel[montee]=1 ;;
 			src/bots/lair_raid.gd|src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/world/massif.gd|src/world/cave_mesh.gd|src/view/boss_*) sel[lairs]=1 ;;
 			src/game/meteor*|src/creatures/boss_*|src/view/meteor_view.gd|src/bots/bot_brain.gd) sel[meteor]=1 ;;
 		esac
@@ -119,6 +121,9 @@ elif [ "$MODE" = rapide ]; then
 		esac
 		case $f in
 			src/game/rules.gd|src/game/match_sim.gd|src/world/island_data.gd|tests/move_test.gd) sel[allure]=1 ;;
+		esac
+		case $f in
+			src/game/match_sim.gd|src/player/player.gd|tests/climb_test.gd) sel[montee]=1 ;;
 		esac
 		case $f in
 			src/world/cave_*|src/world/massif.gd|src/world/lair_plan.gd|src/game/cave_loot.gd|src/view/cave_beast_view.gd|src/ui/map_marks.gd|src/creatures/creature_catalog.gd|tests/caves_test.gd) sel[caves]=1 ;;
@@ -212,7 +217,9 @@ elif [ "$MODE" = rapide ]; then
 			tests/routines_test.gd) sel[routines]=1 ;;
 			tests/boss_test.gd) sel[boss]=1 ;;
 			tests/lairs_test.gd) sel[lairs]=1 ;;
-			tests/dragon_test.gd) sel[dragon]=1 ;;
+			tests/dragon_test.gd) sel[dragon]=1; sel[montagne]=1 ;;
+			tests/peak_test.gd) sel[montagne]=1 ;;
+			tests/climb_test.gd) sel[montee]=1 ;;
 			tests/meteor_test.gd) sel[meteor]=1 ;;
 			tests/caves_test.gd) sel[caves]=1 ;;
 			tests/team_test.gd) sel[team]=1 ;;

@@ -209,14 +209,19 @@ func open_dragon() -> void:
 		for dx in range(-reach, reach + 1):
 			var n := centre + dz * N + dx
 			var p := data.cell_pos(n)
+			var up := p.distance_to(dragon.pos) <= DragonCatalog.PLATEAU + CELL * 0.5
+			var where := DragonPlan.locate(dragon, p)
+			var along := where.x >= 0.0 and where.x <= float(dragon.foot) and absf(where.y) <= LEDGE_HALF
+			if not up and not along:
+				continue
+			# Une pierre qui n'en prend qu'un coin ne ferme pas la case : les traits l'évitent (_ledge_clear).
+			if _blocked[n] == 2 and homes.is_free(p.x, p.y):
+				_blocked[n] = 0
 			# Le bord du plateau aussi : la corniche doit s'y raccorder.
-			if p.distance_to(dragon.pos) <= DragonCatalog.PLATEAU + CELL * 0.5:
-				if _blocked[n] == 0 and homes.touch[n] == 0:
+			if up:
+				if _blocked[n] == 0 and homes.is_free(p.x, p.y):
 					_walk[n] = 1
 					ledge[n] = true
-				continue
-			var where := DragonPlan.locate(dragon, p)
-			if where.x < 0.0 or where.x > float(dragon.foot) or absf(where.y) > LEDGE_HALF:
 				continue
 			if DragonPlan.in_gate(dragon, p):
 				_blocked[n] = 0
@@ -231,13 +236,22 @@ func open_dragon() -> void:
 			if k >= 4 and (_blocked[c + (1 if posmod(n, N) > posmod(c, N) else -1)] != 0
 					or _blocked[c + (N if n > c else -N)] != 0):
 				continue
-			if _walk[n] == 1 and _blocked[c] == 0 and _blocked[n] == 0 and homes.touch[n] == 0 \
+			if _walk[n] == 1 and _blocked[c] == 0 and _blocked[n] == 0 and _ledge_clear(c, n) \
 					and absf(heights[n] - heights[c]) <= flat * (1.0 if k < 4 else 1.41421):
 				_moves[c] |= 1 << k
 				_moves[n] |= 1 << _offsets.find(c - n)
 	# Tout champ calculé porte close ignore ce passage.
 	_fields.clear()
 	_building = false
+
+
+## D'une case de la corniche à l'autre : rien autour, ou des pierres que le trait évite.
+func _ledge_clear(from: int, to: int) -> bool:
+	if homes.touch[from] == 0 and homes.touch[to] == 0:
+		return true
+	var a := data.cell_pos(from)
+	var b := data.cell_pos(to)
+	return homes.is_free(a.x, a.y) and homes.is_free(b.x, b.y) and homes.walk_clear(a, b, true)
 
 
 func is_walkable(cell: int) -> bool:

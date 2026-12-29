@@ -11,6 +11,7 @@ const Settings := preload("res://src/view/light_settings.gd")
 const LairCatalog := preload("res://src/world/lair_catalog.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const CoastPlan := preload("res://src/world/coast_plan.gd")
+const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
 const SiteSettings := preload("res://src/view/site_settings.gd")
 
@@ -29,7 +30,8 @@ static func power(at: Vector2, late: float) -> float:
 
 
 ## {panes: [{pos, out: Vector3, size: Vector2, at: Vector2, color, home}],
-##  halos: [{kind, pos, at, phase}], pools: [{kind, pos, at, phase}] (et radius, color s'ils sont à eux),
+##  halos: [{kind, pos, at, phase}], pools: [{kind, pos, at, phase}] (et radius, color s'ils sont à eux ; up : vers où
+##  regarde le sol, s'il penche),
 ##  torches: [{xf, pos (flamme), at, phase}], fires: [{pos (au sol), at, phase}]}
 static func make(data: IslandData) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
@@ -52,6 +54,8 @@ static func make(data: IslandData) -> Dictionary:
 	for v: Dictionary in data.villages:
 		if v.has("coast"):
 			_site(out, rng, data, SiteModel.fires(v.coast), CoastPlan.frame(v))
+	if not data.dragon.is_empty():
+		_site(out, rng, data, SiteModel.fires(data.dragon.layout), DragonPlan.frame(data.dragon))
 	for lair: Dictionary in data.lairs:
 		if LairCatalog.LAIRS[lair.kind].has("fires"):
 			continue # les siens brûlent jour et nuit (cave_mesh.gd)
@@ -76,21 +80,30 @@ static func _nightfire(rng: RandomNumberGenerator) -> Vector2:
 ## Les lanternes d'un lieu au modèle d'un seul tenant : leurs halos, et la lueur au sol de celles qui en sont près.
 static func _site(out: Dictionary, rng: RandomNumberGenerator, data: IslandData, fires: Dictionary, xf: Transform3D) -> void:
 	for h: Array in fires.halos:
-		out.halos.append({"kind": "site", "pos": xf * Vector3(h[0], h[1], h[2]), "at": _nightfire(rng), "phase": rng.randf() * TAU,
-				"radius": float(h[4]), "color": Color(Color(String(h[3])), Settings.HALOS.site.color.a)})
+		var spot := Vector3(h[0], h[1], h[2])
+		var crowd := -1 # lui-même
+		for other: Array in fires.halos:
+			crowd += int(spot.distance_squared_to(Vector3(other[0], other[1], other[2])) < float(h[4]) * float(h[4]))
+		out.halos.append({"kind": "site", "pos": xf * spot, "at": _nightfire(rng), "phase": rng.randf() * TAU, "radius": float(h[4]),
+				"color": Color(Color(String(h[3])), Settings.HALOS.site.color.a / (1.0 + SiteSettings.HALO_CROWD * crowd))})
 	for p: Array in fires.pools: # [x, y, z, couleur, rayon, force], puis le plancher : [hauteur, x0, x1, z0, z1]
 		var at := xf * Vector3(p[0], p[1], p[2])
 		var radius: float = p[4]
-		var ground := data.height_at(at.x, at.z)
+		var ground := data.surface_at(at.x, at.z)
+		var up := Vector3.UP
 		if p.size() > 7:
 			radius = minf(radius, minf(p[8] - p[7], p[10] - p[9]) * 0.5 * float(SiteSettings.POOL.spill))
-			ground = p[6]
-			at = xf * Vector3(_inside(p[0], p[7], p[8], radius), 0, _inside(p[2], p[9], p[10], radius))
-		if ground < 0.0 or p[1] - ground > float(SiteSettings.POOL.high):
+			ground = p[6] + xf.origin.y
+			at = xf * Vector3(_inside(p[0], p[7], p[8], radius), p[1], _inside(p[2], p[9], p[10], radius))
+		elif not data.dragon.is_empty() and data.peak_box.has_point(Vector2(at.x, at.z)): # sur la corniche, le sol penche
+			var reach := radius * 0.6
+			up = Vector3(data.surface_at(at.x - reach, at.z) - data.surface_at(at.x + reach, at.z), reach * 2.0,
+					data.surface_at(at.x, at.z - reach) - data.surface_at(at.x, at.z + reach)).normalized()
+		if ground < 0.0 or at.y - ground > float(SiteSettings.POOL.high):
 			continue
 		at.y = ground + float(SiteSettings.POOL.lift)
 		out.pools.append({"kind": "site", "pos": at, "at": _nightfire(rng), "phase": rng.randf() * TAU,
-				"radius": radius, "color": Color(Color(String(p[3])), p[5])})
+				"radius": radius, "color": Color(Color(String(p[3])), p[5]), "up": up})
 
 
 ## x, assez loin des bords pour qu'un rond de ce rayon n'en déborde pas ; le milieu s'il est trop grand.
