@@ -250,8 +250,8 @@ def appareiller(b, m, y0, y1, rng, rang=0.26, long=(0.42, 0.82), mat='taille', t
     Y_ = np.linspace(y0, haut, k + 1)
     if inegal and k > 2:
         Y_[1:-1] += rng.uniform(-inegal, inegal, k - 1) * rang
-    if fond is not None:
-        crepir(b, m, fond, 'crepi', y0, haut, rng, 0.004, 0.8, 0.3, -0.006, trous, s0, s1)
+    if fond is not None:                                                                                           # sur un mur rond, une pierre droite rentre un peu : le mortier recule d'autant
+        crepir(b, m, fond, 'crepi', y0, haut, rng, 0.004, 0.8, 0.3, -0.006 - (long[1] ** 2 / (7.0 * m.r) if hasattr(m, 'r') else 0.0), trous, s0, s1)
     R, C, D_ = [], [], []
     une = choix or (lambda r: tints(r, tint, spread, hue))
     for r in range(k):

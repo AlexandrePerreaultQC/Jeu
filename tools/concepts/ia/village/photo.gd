@@ -10,6 +10,7 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ou d'aujourdhui.gd ; "avec": [[clé ou .json, x, y, z, cap, parties à taire, échelle], …] : d'autres choses à côté ;
 ##   d'où : "cap" (degrés, 0 : de face, 90 : de son côté droit), "plongee" (degrés vers le bas), "look": [x, y, z], "half" : demi-hauteur de l'image (m) ;
 ##     sans « look », la photo se cadre toute seule sur l'objet, avec "marge" ;
+##   "loin": 4 : pour un château, le pré et son horizon s'éloignent d'autant ; "clarte": 1.6 : une nuit plus claire, pour une pierre noire ;
 ##   "scene": 1 : dans un coin de cour, 2 : dans un pré (../nature/pre.py, « pre » du plan), 3 : sur le sable, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] et "betes": [[sorte, x, z, cap, race]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
 
 const Aujourdhui := preload("res://tools/concepts/ia/village/aujourdhui.gd")
@@ -59,6 +60,7 @@ uniform vec3 haze : source_color;
 uniform float bare = 1.9;           // rayon de la terre battue
 uniform vec2 fade = vec2(4.0, 17.0); // où le sol se perd dans la brume
 uniform vec3 soil = vec3(0.86, 0.82, 0.77);
+uniform float wide = 1.0;            // vu de loin (un château) : les taches grandissent, le dessin de l'herbe s'efface
 varying vec2 p;
 void vertex() {
 	p = VERTEX.xz;
@@ -69,14 +71,18 @@ void fragment() {
 	float k = clamp((r - bare) / 0.75, 0.0, 1.0);
 	vec3 d = texture(dirt, p / 1.7).rgb;
 	vec3 g = texture(grass, p / 1.5).rgb;
+	if (wide > 1.5) {
+		g = mix(g, vec3(0.5) * (texture(grass, p / 23.0).rgb + textureLod(grass, p, 9.0).rgb), 0.86) * vec3(0.74, 0.80, 0.84);
+	}
+	vec2 q = p / wide;
 	float bite = smoothstep(0.15, 0.85, k + (dot(g, vec3(0.33)) - dot(d, vec3(0.33))) * 0.9);
-	float patches = 0.88 + 0.12 * sin(p.x * 1.3 + 0.7) * sin(p.y * 1.7 + 2.0);
+	float patches = 0.88 + 0.12 * sin(q.x * 1.3 + 0.7) * sin(q.y * 1.7 + 2.0);
 	ALBEDO = mix((bare > 50.0 ? mix(vec3(0.30), vec3(dot(d, vec3(0.33))), 0.42) : d) * soil, g * vec3(0.62, 0.70, 0.58), bite) * patches;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.1;
 	NORMAL_MAP = mix(texture(dirt_n, p / 1.7).xyz, texture(grass_n, p / 1.5).xyz, bite);
 	if (bare <= 0.0) {                                                // le pré : de grandes taches plus sèches
-		float dry = 0.5 + 0.5 * sin(p.x * 0.41 + 1.1) * sin(p.y * 0.53 + 0.4) + 0.2 * sin(p.x * 0.17 - p.y * 0.23);
+		float dry = 0.5 + 0.5 * sin(q.x * 0.41 + 1.1) * sin(q.y * 0.53 + 0.4) + 0.2 * sin(q.x * 0.17 - q.y * 0.23);
 		ALBEDO = mix(vec3(dot(ALBEDO, vec3(0.3, 0.59, 0.11))), ALBEDO, 0.62) * mix(vec3(1.02, 1.05, 1.04), vec3(1.24, 1.16, 0.98), clamp(dry, 0.0, 1.0));
 	}
 	float far = smoothstep(fade.x, fade.y, length(p));
@@ -159,6 +165,13 @@ func _photo(shot: Dictionary) -> void:
 	if _field != null:
 		_field.set_shader_parameter("bare", 100.0 if where == 3 else -100.0)
 		_field.set_shader_parameter("soil", Vector3(1.30, 1.20, 1.02) if where == 3 else Vector3(0.86, 0.82, 0.77))
+		var off := maxf(1.0, float(shot.get("loin", 1.0)))
+		_field.set_shader_parameter("fade", Vector2(16.0, 62.0) * off)
+		_field.set_shader_parameter("wide", off)
+		_cam.far = 400.0 * off
+		for node in _meadow:
+			if node.has_meta("lointain"):
+				node.scale = Vector3.ONE * off
 	var shown: Array[MeshInstance3D] = []
 	if shot.has("modele"):
 		var slid: Array = shot.get("glisse", [0, 0, 0])
@@ -186,9 +199,9 @@ func _light(turned: Basis, night: float, scene: bool) -> void:
 	for key: String in DAY:
 		mood[key] = lerp(DAY[key], NIGHT[key], night)
 	_env.ambient_light_color = mood.ambient
-	_env.ambient_light_energy = mood.energy * (1.0 if scene else 1.18)
+	_env.ambient_light_energy = mood.energy * (1.0 if scene else 1.18) * float(_view.get("clarte", 1.0))
 	_sun.light_color = mood.sun
-	_sun.light_energy = mood.force
+	_sun.light_energy = mood.force * float(_view.get("clarte", 1.0))
 	_rim.light_energy = mood.rim
 	var heading := turned.get_euler().y
 	var side := (floorf(heading / (PI / 2.0)) + 0.5) * PI / 2.0      # entre les deux faces que l'on voit : les deux sont éclairées
@@ -361,6 +374,8 @@ func _someone(p: Array) -> void:
 	var who := ResidentView.new()
 	_vp.add_child(who)
 	var info := {"id": int(p[4]), "kind": p[0], "pos": Vector3(p[1], p[6] if p.size() > 6 else 0.0, p[2]), "heading": deg_to_rad(p[3]) + PI, "health": 1.0}
+	if p.size() > 7:                                             # ce que le serveur dirait de plus de lui : {"wake": 0} assoit le seigneur sur son trône
+		info.merge(p[7], true)
 	who.setup(info)
 	who.apply(info)
 	if p.size() > 5 and p[5] != "":
@@ -441,7 +456,7 @@ func _set_meadow() -> void:
 	_field = _haze.duplicate()
 	_field.set_shader_parameter("bare", -100.0)
 	_field.set_shader_parameter("fade", Vector2(16.0, 62.0))
-	_ground(_meadow, _field, 260.0)
+	_ground(_meadow, _field, 1600.0)
 	_horizon(_meadow, 3.6)
 	for node in _model(_plan_of.pre + "/pre.json", Transform3D.IDENTITY, [], {}, false):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -505,5 +520,6 @@ func _horizon(into: Array[Node3D], scale: float) -> void:
 	far.mesh = st.commit()
 	far.material_override = _back
 	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	far.set_meta("lointain", true)
 	_vp.add_child(far)
 	into.append(far)

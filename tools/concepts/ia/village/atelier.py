@@ -1032,10 +1032,10 @@ def signe_sur(bag, fam, nom, P, tint=1.0):
     return grid(bag, 'signe%d' % fam, P, np.stack(np.meshgrid(u, v, indexing='ij'), -1), np.broadcast_to(teinte(tint), P.shape), n)
 
 
-def sculpture(bag, nom, mat, at, avant=X, haut=Y, long=0.14, tint=FUME, triangles=900, miroir=False):
-    """Une tête ou une bête de sculptures.py ; long : sa longueur le long de « avant » ; at : la nuque (ou les pattes)."""
+def sculpture(bag, nom, mat, at, avant=X, haut=Y, long=0.14, tint=FUME, triangles=900, miroir=False, taille=None):
+    """Une tête ou une bête de sculptures.py ; long : sa longueur le long de « avant » (ou taille : le nombre de fois sa taille de réserve) ; at : la nuque (ou les pattes)."""
     v, t, n, c = sculptures.prendre(nom, triangles)
-    size = long / (v[:, 0].max() - v[:, 0].min()) if nom != 'queue' else long / v[:, 1].max()
+    size = taille or (long / (v[:, 0].max() - v[:, 0].min()) if nom != 'queue' else long / v[:, 1].max())
     f = unit(avant)
     u = unit(np.asarray(haut, float) - f * np.dot(haut, f))
     m = np.stack([f, u, np.cross(f, u)], 1)
@@ -1070,6 +1070,8 @@ class Objet(Studio):
         self.rng = np.random.default_rng(graine)
         self.arret = {}                                                                         # ce qu'un script veut dire à photo.gd
         self.separees = False                                                                   # des parties posées loin l'une de l'autre : chacune son ombrage, à sa taille
+        self.finesse = 130                                                                      # l'ombrage : combien de petits cubes sur la plus grande longueur
+        self.pose = True                                                                        # posé sur le pré, il y fait son ombre ; faux quand il apporte son propre sol
 
     def partie(self, nom='corps'):
         return self.objects.setdefault(nom, Bag())
@@ -1125,7 +1127,7 @@ class Objet(Studio):
 
     def finir(self, dossier, brouillon=False, cube=0.045, force=0.80, au_moins=0.22):
         lo, hi = self.boite()
-        gros = lambda size: max(cube, float(size.max()) / 130) * (1.8 if brouillon else 1.0)
+        gros = lambda size: max(cube, float(size.max()) / self.finesse) * (1.8 if brouillon else 1.0)
         if self.separees:
             for nom, bag in self.objects.items():
                 v = np.concatenate([q[0] for parts in bag.mats.values() for q in parts])
@@ -1133,8 +1135,9 @@ class Objet(Studio):
         else:
             self.shade(cell=gros(hi - lo), strength=force, least=au_moins)
         os.makedirs(dossier, exist_ok=True)
-        plus = dict(boite=[[round(float(x), 3) for x in lo], [round(float(x), 3) for x in hi]], triangles=sum(b.triangles() for b in self.objects.values()),
-                    ombre=self.ombre(os.path.join(dossier, self.name + '_ombre.png')))
+        plus = dict(boite=[[round(float(x), 3) for x in lo], [round(float(x), 3) for x in hi]], triangles=sum(b.triangles() for b in self.objects.values()))
+        if self.pose:
+            plus['ombre'] = self.ombre(os.path.join(dossier, self.name + '_ombre.png'))
         return self.write(dossier, IMAGES, {}, {**plus, **self.arret})
 
 

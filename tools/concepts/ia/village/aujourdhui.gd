@@ -16,6 +16,9 @@ const TownMesh := preload("res://src/world/town_mesh.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const DeckMesh := preload("res://src/world/deck_mesh.gd")
+const CastleDress := preload("res://src/world/castle_dress.gd")
+const TownCatalog := preload("res://src/world/town_catalog.gd")
+const ThroneHall := preload("res://src/world/throne_hall.gd")
 ## Les bâtiments d'aujourd'hui (« maison:hut ») : la taille où les propositions sont dessinées (longueur, murs, profondeur).
 const HOMES := {
 	"hut": Vector3(7.2, 2.8, 6.2), "house": Vector3(9.6, 3.8, 7.6), "house_two": Vector3(10.0, 6.1, 7.8), "manor": Vector3(12.0, 6.5, 9.6),
@@ -61,6 +64,10 @@ static func build(key: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
 			TownMesh.belfry(mb, glow, id, Vector3(6.4, 7.2, 9.6), 0.0, TownMesh.look(TOWN))
 		"rempart":
 			_rampart(mb)
+		"chateau":
+			_castle(mb, glow)
+		"trone":
+			_throne(mb, id)
 		"cloture": # countryside_view.gd (_fence)
 			for x: float in [-2.4, 0.0, 2.4]:
 				mb.box(id, Vector3(x - 0.08, -0.2, -0.08), Vector3(x + 0.08, 1.05, 0.08), WOOD.darkened(0.2))
@@ -198,3 +205,83 @@ static func _grass() -> ArrayMesh:
 	for i in mb.normals.size():
 		mb.normals[i] = Vector3.UP
 	return mb.mesh(_plants())
+
+
+## Le château d'aujourd'hui (island_view.gd : _wall, _gate, _keep, _merlons ; town_mesh.gd), l'enceinte rapprochée et raccourcie comme dans
+## e109_chateau.py : la porte à z = 20, la salle du trône à z = 0, le donjon derrière. Le plateau dépasse du pré de 4,6 m.
+static func _castle(mb: MeshBuilder, glow: MeshBuilder) -> void:
+	const UP := 4.6
+	const FRONT := 20.0
+	var spec := TownCatalog.CITADEL
+	var look := TownMesh.look(spec.walls)
+	var id := Transform3D(Basis.IDENTITY, Vector3(0, UP, 0))
+	var stone: Color = look.stone
+	var ground: Color = Color(spec.paving, Surface.STONE)
+	mb.box(id, Vector3(-37.5, -UP, -56.0), Vector3(37.5, 0, FRONT + 5.0), ground)
+	mb.box(id, Vector3(-37.5, -UP, FRONT + 5.0), Vector3(37.5, -3.2, FRONT + 15.0), Color(0.30, 0.09, 0.07))
+	mb.box(id, Vector3(-2.6, -0.45, FRONT + 4.0), Vector3(2.6, 0.0, FRONT + 18.0), ground)
+	var gate := id * Transform3D(Basis.IDENTITY, Vector3(0, 0, FRONT))
+	for side: float in [-1.0, 1.0]:
+		mb.box(gate, Vector3(minf(side * 3.2, side * 7.0), 0, -3), Vector3(maxf(side * 3.2, side * 7.0), 14, 3), stone)
+		mb.box(gate, Vector3(side * 3.2 - 0.45, 0, 2.9), Vector3(side * 3.2 + 0.45, 8, 3.3), look.dark)
+		TownMesh.round_tower(mb, gate, Vector3(side * 7.0, 0, 0), 3.6, 17.5, 9.0, 0.0, look)
+		TownMesh.banner(mb, gate, side * 7.0, 12.5, 3.72, 1.9, 6.0, look.banner)
+		TownMesh.brazier(mb, glow, gate * Transform3D(Basis.IDENTITY, Vector3(side * 7.5, 0, 6.0)), spec.braziers.size, look)
+		CastleDress.lantern(mb, gate, side * 4.0, 4.6, 3.0)
+		mb.box(gate, Vector3(side * 3.2 - 0.25, 0, -3.2), Vector3(side * 3.2 + 0.25, 8, 0.2), WOOD)
+		var wall := id * Transform3D(Basis.IDENTITY, Vector3(side * 18.0, 0, FRONT))
+		mb.box(wall, Vector3(-7.6, 0, -2), Vector3(7.6, 11, 2), stone)
+		CastleDress.buttresses(mb, wall, 7.6, 2.0, 11.0, 0.0, look.dark)
+		CastleDress.corbels(mb, wall, 7.6, 2.0, 10.65, look.dark)
+		_teeth(mb, wall, 7.6, 1.8, 11.0, stone, 1.2)
+		TownMesh.round_tower(mb, id, Vector3(side * 31.0, 0, FRONT), 6.0, 21.0, 12.0, 0.0, look)
+	mb.box(gate, Vector3(-3.2, 8, -3), Vector3(3.2, 14, 3), stone)
+	mb.box(gate, Vector3(-3.65, 8, 2.9), Vector3(3.65, 8.8, 3.3), look.dark)
+	mb.box(gate, Vector3(-7.3, 13.2, -3.3), Vector3(7.3, 14, 3.3), look.dark)
+	_teeth(mb, gate, 7.3, 2.95, 14.0, stone, 1.1)
+	CastleDress.grate(mb, gate, 3.2, 8.0, 2.5)
+	var hall := id * Transform3D(Basis.IDENTITY, Vector3(0, 0, -22))
+	var boxes := ThroneHall.walls()
+	boxes.pop_back()
+	for box: AABB in boxes:
+		mb.box(hall, box.position, box.end, stone)
+	for turn in 4:
+		var face := hall * Transform3D(Basis(Vector3.UP, turn * PI * 0.5), Vector3.ZERO)
+		_teeth(mb, face, 22.0, 21.6, 11.0, stone, 1.2)
+		CastleDress.corbels(mb, face, 22.0, 22.0, 11.0, look.dark)
+		for x: float in [-11.0, 11.0]:
+			CastleDress.slit(mb, face, x, 3.4, 22.0, look.dark)
+	for side: float in [-1.0, 1.0]:
+		CastleDress.lantern(mb, hall, side * 4.6, 4.4, 22.0)
+		mb.box(hall, Vector3(side * 3.5 - 0.45, 0, 21.9), Vector3(side * 3.5 + 0.45, 7, 22.35), look.dark)
+		mb.box(hall, Vector3(minf(0.02 * side, side * 3.48), 0.05, 19.8), Vector3(maxf(0.02 * side, side * 3.48), 7, 20.3), WOOD.darkened(0.3))
+		for z: float in [-22.0, 22.0]:
+			TownMesh.round_tower(mb, hall, Vector3(side * 22.0, 0, z), 4.0, 20.0, 12.0, 0.0, look)
+		TownMesh.crystal(mb, glow, id * Transform3D(Basis.IDENTITY, Vector3(side * 13.5, 0, 9.5)), spec.crystals.size, 0.5, look)
+	mb.box(hall, Vector3(-3.95, 7, 21.9), Vector3(3.95, 7.8, 22.35), look.dark)
+	TownMesh.donjon(mb, glow, hall * Transform3D(Basis.IDENTITY, Vector3(0, 0, -25.5)), spec.donjon.size, 0.0, look, spec)
+
+
+## Les créneaux (island_view.gd, _merlons) : une rangée de blocs au bord d'un mur.
+static func _teeth(mb: MeshBuilder, xf: Transform3D, hx: float, z: float, y: float, color: Color, size: float) -> void:
+	var count := maxi(int(hx / size), 1)
+	for k in count:
+		var x := -hx + (k + 0.5) * hx * 2.0 / count
+		mb.box(xf, Vector3(x - size * 0.5, y, z - 0.35), Vector3(x + size * 0.5, y + size * 1.1, z + 0.35), color)
+
+
+## Le trône d'aujourd'hui (island_view.gd, _throne), contre un bout de son mur ; le dossier à z = 0.
+static func _throne(mb: MeshBuilder, id: Transform3D) -> void:
+	var look := TownMesh.look(TownCatalog.CITADEL.walls)
+	var size := ThroneHall.THRONE
+	var at := Vector3(-size.x * 0.5, 0, 0)
+	var arm := (size.x - float(ThroneHall.SEAT.wide)) * 0.5
+	var high := float(ThroneHall.SEAT.high)
+	var arms := float(ThroneHall.SEAT.arms)
+	var back := float(ThroneHall.SEAT.back)
+	mb.box(id, at + Vector3(arm, 0, back), at + Vector3(size.x - arm, high, size.z), look.dark)
+	mb.box(id, at, at + Vector3(size.x, size.y, back), look.dark)
+	mb.box(id, at + Vector3(arm, high, back), at + Vector3(size.x - arm, size.y - 0.3, back + 0.02), look.banner)
+	for x: float in [0.0, size.x - arm]:
+		mb.box(id, at + Vector3(x, 0, back), at + Vector3(x + arm, arms - 0.07, size.z), look.dark)
+		mb.box(id, at + Vector3(x, arms - 0.07, back), at + Vector3(x + arm, arms, size.z), WOOD.darkened(0.3))

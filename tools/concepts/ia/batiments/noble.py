@@ -60,6 +60,12 @@ def toit_rond(b, centre, profil, rng, mat='ardoise', tint=ARDOISE, rang=0.22, la
     m = len(v) // (2 * k + 2)
     F = (f[None] + (np.arange(m) * (2 * k + 2))[:, None, None]).reshape(-1, 3)
     b.add(mat, v, F, np.concatenate(U_), np.clip(np.concatenate(C_), 0, 1), np.concatenate(N_))
+    s_, a_ = np.linspace(0, L, 9), A0 + np.linspace(0, tour, 25)                                                  # dessous, un cône sombre bouche les jours
+    r_, y_ = ici(s_)
+    r_ = np.maximum(r_ - 0.6 * epais - 0.004, 0.002)
+    P = np.stack([np.stack([np.sin(q) * r_ + cx, y_, np.cos(q) * r_ + cz], -1) for q in a_], 0)
+    no = np.stack([np.stack([np.sin(q) * np.ones(9), np.full(9, 0.4), np.cos(q) * np.ones(9)], -1) for q in a_], 0)
+    grid(b, mat, P, P[..., :2] / np.asarray(TILE[mat]), np.broadcast_to(teinte(tint) * 0.38, P.shape), unit(no), False)
     if mur is not None:                                                                                           # l'envers : un anneau de planches entre le mur et l'égout
         r1, y1 = P_[0]
         a = np.linspace(A0, A0 + tour, max(9, int(tour * r1 / 0.35)))
