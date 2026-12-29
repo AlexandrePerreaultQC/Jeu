@@ -73,6 +73,10 @@ def board(mod, shots, dest, choices):
     sheet = Image.new('RGB', (WIDE, head + row * len(choices)), A.PAPER)
     draw = ImageDraw.Draw(sheet)
     title = '%d. %s : trois choix' % (n, c['element'])
+    if min(choices) > 3 and 'suite' in c:                                                       # une seconde série de choix
+        title = '%d. %s' % (n, c['suite'])
+    if len(choices) == 1 and 'entete' in c['choix'][choices[0]]:                                # une planche pour un seul choix
+        title = c['choix'][choices[0]]['entete']
     draw.text((28, head // 2), title, font=A.fitted(draw, title, 1300, 50), fill=A.INK, anchor='lm')
     now = os.path.join(shots, '%s-actuel.png' % n)
     if os.path.exists(now):

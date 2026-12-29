@@ -176,13 +176,15 @@ def straighten(about, data):
 
 
 def told_by(number):
-    """Ce que le script de l'élément dit de ses trois choix : {'element', 'choix': {k: (titre, texte)}}."""
+    """Ce que les scripts de l'élément disent de ses choix : {'element', 'choix': {k: (titre, texte)}}."""
+    told = None
     for shop in SHOPS:
-        for path in glob.glob(os.path.join(HERE, shop, 'e%s_*.py' % number)):
+        for path in sorted(glob.glob(os.path.join(HERE, shop, 'e%s_*.py' % number))):
             sys.path[:0] = [os.path.join(HERE, s) for s in SHOPS if s != 'armes' or shop == 'armes']
             sheet = importlib.import_module(os.path.basename(path)[:-3]).CHOIX
-            return {'element': sheet['element'], 'choix': {k: (c['titre'], c.get('texte', '')) for k, c in sheet['choix'].items()}}
-    return None
+            told = told or {'element': sheet['element'], 'choix': {}}
+            told['choix'].update({k: (c['titre'], c.get('texte', '')) for k, c in sheet['choix'].items()})
+    return told
 
 
 def keep(source, path, told=None):

@@ -154,6 +154,10 @@ dans `meubles/`. Pour `armes/` :
 - Le butin au sol (76 à 81) : `butin.py` (verre, liquides, toiles, flammes) et `menuiserie.py` (planches, pentures). Le
   coffre est en deux pièces, `coffre` et `couvercle`, dont l'origine est la charnière. Une matière `lueur…` s'ajoute à la
   lumière du jour : la peindre sombre, sinon elle devient toute blanche.
+- La nature : une version de plus d'un élément est un script de plus au même numéro (`e124_plus.py`, `e124_realiste.py`) ;
+  `garder.py` réunit leurs choix. Les rochers réalistes (124.4 à 124.6) viennent de `nature/roches.py` : un volume de petits cubes
+  taillé selon les cassures de la pierre, sa peau allégée et dépliée, puis une image peinte d'après le volume (couches, usure,
+  lichens, mousse). Il faut en plus `pip install scikit-image xatlas fast-simplification`.
 - `photo.gd` sait poser un objet dans la main (`main`), au sol comme dans une partie (`sol`), sur un corps proposé
   (`personne`), ou montrer ce que le jeu a aujourd'hui (`jeu`, `decor`, `meuble`).
 - Le moteur éclaircit et bleuit : peindre les gris, les rouges et les laitons plus sombres et plus chauds que voulu.
