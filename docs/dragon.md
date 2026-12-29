@@ -82,6 +82,7 @@ Alexandre, le 29 décembre 2026 : « Quand les dragons arrivent dans l'arène il
 - **En vol**, il vient de plus haut que tout et descend au milieu, là où rien ne dépasse. Aux Orgues, l'espace entre les aiguilles n'est assez large que dans un sens (`NARROW`) : il s'y tourne avant de monter ou de plonger.
 - **Au sol**, long de quinze mètres, il toucherait les rochers, qui commencent à treize mètres du milieu. Il reste donc à moins de `arena` mètres du milieu ; `penned` limite aussi ses bonds, et il ne bondit que si ce bond atteint quelqu'un : c'est donc une attaque contre qui est tout près, à moins de huit mètres du milieu (`near` de `dragon_pounce`). `dragon_quest.hold`, après les déplacements et les attaques, l'y ramène : il ne tombe donc plus sur la corniche, d'où il ne remontait jamais (chasse aux bogues du 26 décembre).
 - Reste : sur 480 envols tirés au hasard, quatre frôlent un rocher du bout de l'aile, moins d'un vingtième de seconde.
+- Reste aussi : aux Orgues, quand il se dresse au bord de sa zone en tournant le côté au milieu, le bout d'une aile touche une aiguille à 7 ou 8 mètres du sol (6 placements sur 160, moins d'une demi-seconde). Une zone encore plus petite n'y changerait presque rien.
 
 ## Règles ajoutées à la relecture
 
