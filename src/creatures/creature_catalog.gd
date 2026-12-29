@@ -345,6 +345,8 @@ const KINDS := {
 			"strength": 0.9, "roam": 0.0, "leash": 120.0, "pursuit": 60.0, "arena": 30.0,
 			"keep": 2.4, "domain": 18.0, "still": true, "reset": 8.0, "fierce": true,
 			"entry": 3.0, "heal_after": 1.5, "heal": 0.12,
+			# Déjà très dur seul : renforcé moins que les autres (boss_strength.gd).
+			"strength_hp": 1.2, "strength_pace": 1.04, "strength_cooldown": 0.95,
 			"sleep": {"how": "seated", "range": 35.0, "sneak": 12.0, "rise": 1.4, "seat": Vector2(0, -16.2)},
 			"tall": 2.3, "girth": 0.3,
 			"drops": [["weapon", "lordblade", 0, 1.0], ["armor", "", 3, 1.0], ["shield", "", 2, 1.0],

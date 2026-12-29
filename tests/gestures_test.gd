@@ -27,6 +27,7 @@ const BossGestures := preload("res://src/view/boss_gestures.gd")
 const BossPath := preload("res://src/view/boss_path.gd")
 const BossFlex := preload("res://src/view/boss_flex.gd")
 const Hinges := preload("res://src/view/hinges.gd")
+const BossStrength := preload("res://src/creatures/boss_strength.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const ZoneThings := preload("res://src/view/zone_things.gd")
@@ -1706,7 +1707,7 @@ func _dragons() -> void:
 		var view := _dragon(kind, false)
 		_check(view._shins[0].material_override.shader == DragonLimbs.DragonShader and view._thighs[0].material_override.shader == Body.BodyShader,
 				"%s : une pièce a la matière d'une autre" % kind)
-		_dragon_walks(view, kind + " au pas", float(Catalog.KINDS[kind].pace) * Rules.WALK_SPEED, 0.0)
+		_dragon_walks(view, kind + " au pas", float(BossStrength.stats(Catalog.KINDS[kind]).pace) * Rules.WALK_SPEED, 0.0)
 		_dragon_walks(view, kind + " qui tourne sur place", 0.0, 1.2)
 		for frame in 90:
 			view._process(1.0 / 60.0)

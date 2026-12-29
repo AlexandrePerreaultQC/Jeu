@@ -3,6 +3,7 @@ extends "res://src/game/fighter.gd"
 ## donc avec les mêmes règles que les joueurs.
 
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
+const BossStrength := preload("res://src/creatures/boss_strength.gd")
 
 const Routine := preload("res://src/creatures/routine_catalog.gd")
 
@@ -60,6 +61,8 @@ func setup(number: int, name_key: String, at: Vector3) -> void:
 	id = number
 	kind = name_key
 	stats = Catalog.KINDS[kind]
+	if stats.get("boss", false):
+		stats = BossStrength.stats(stats)
 	climbs = stats.get("climbs", false)
 	pos = at
 	home = Vector2(at.x, at.z)

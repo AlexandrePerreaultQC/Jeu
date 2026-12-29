@@ -3,6 +3,7 @@ extends RefCounted
 ## impact sur ceux qui sont encore dans la zone. boss_brain.gd demande (`boss.want`).
 
 const Catalog := preload("res://src/creatures/boss_catalog.gd")
+const BossStrength := preload("res://src/creatures/boss_strength.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 const BossWake := preload("res://src/creatures/boss_wake.gd")
@@ -40,6 +41,7 @@ static func step(sim: RefCounted) -> void:
 		if not c.alive:
 			continue
 		var m: Dictionary = c.boss
+		BossStrength.muster(sim, c)
 		if m.has("hazards"):
 			_linger(sim, c)
 		if BossWake.busy(c):
@@ -80,10 +82,11 @@ static func _start(sim: RefCounted, c: RefCounted, key: String, locked := Vector
 	m.cast = {"key": key, "at": sim.time + windup, "zones": zones, "dir": dir, "from": c.pos,
 			"struck": {}, "done": {}}
 	# Des vagues : il reste pris jusqu'à la dernière.
-	m.busy_until = sim.time + windup + last_delay(zones) + float(move.recover)
+	var haste := BossStrength.haste(c)
+	m.busy_until = sim.time + windup + last_delay(zones) + float(move.recover) * haste
 	if not m.has("ready"):
 		m.ready = {}
-	m.ready[key] = m.busy_until + float(move.cooldown) * rage
+	m.ready[key] = m.busy_until + float(move.cooldown) * rage * haste
 	c.engaged_until = m.busy_until
 	m.count = int(m.get("count", 0)) + 1
 	var recent: Array = m.get("recent", [])
@@ -218,6 +221,10 @@ static func zones_for(sim: RefCounted, c: RefCounted, move: Dictionary, target: 
 				var p := aim + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * SCATTER_NEAR
 				centres.append(_floor(sim, p))
 		"target":
+			# Contre un groupe, il en vise davantage.
+			# Pas les sauts : il ne retombe que dans une zone.
+			if c.get("boss") != null and move.get("effect", "") != "leap":
+				count = maxi(count, BossStrength.size(c))
 			centres.append(target.pos)
 			if move.get("effect", "") == "leap" and c.stats.get("penned", false):
 				centres[0] = _floor(sim, leaps_at(c, aim)) # les autres bondissent jusqu'à elle, même perchée
@@ -327,7 +334,7 @@ static func _within_reach(sim: RefCounted, c: RefCounted, zone: Dictionary) -> A
 static func _hurt(sim: RefCounted, c: RefCounted, f: RefCounted, damage: float, cause: String) -> void:
 	f.engaged_until = sim.time + Rules.ENGAGED_SECONDS
 	var from := Vector2(c.pos.x - f.pos.x, c.pos.z - f.pos.z)
-	sim._hit(Riding.part(sim, f, CHEST * 0.6), c.id, damage, cause, from)
+	sim._hit(Riding.part(sim, f, CHEST * 0.6), c.id, damage * BossStrength.fury(c), cause, from)
 
 
 ## Les zones qui restent (ronces, feu, glace) : qui s'y trouve est blessé, moins fort que par
