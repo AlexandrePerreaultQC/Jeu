@@ -58,6 +58,7 @@ const IN_BODY := 0.12 ## longueur d'arme permise contre le ventre (m)
 const ONE_EDGED: Array[String] = ["cutlass", "leech_blade"] ## lames à un seul tranchant, vers +x dans leur maille
 const EDGE_AT: Array[float] = [0.5, 0.65, 0.8, 0.9] ## où leur fil est vérifié, de la main (0) à la pointe (1)
 const EDGE_BAND := 0.2 ## largeur du bord mesuré, en part de la lame
+const EDGE_GAP := 0.02 ## mètre : un vide plus large que ça sépare la lame du bout de son crochet
 const ELBOW_STEP := 0.26 ## chemin d'un coude en une image d'un coup à deux mains (m)
 const NECK := 0.13 ## au-dessus des épaules, un coude reste au moins à cette distance de l'axe du corps (m)
 const BEHIND := Vector2(0.3, 0.2) ## le haut d'un bras ne pointe pas plus haut (y) et plus en arrière (z) que cela
@@ -487,14 +488,15 @@ func _held() -> void:
 
 
 ## Une lame à un seul tranchant : son fil, le côté mince, est vers +x, qui mène les coups ; son dos, épais, de
-## l'autre. Vérifié à plusieurs hauteurs, car une pointe peut se rejeter en arrière (sabre).
+## l'autre. Vérifié à plusieurs hauteurs, car une pointe peut se rejeter en arrière (sabre). Un bec crochu
+## (lame-sangsue) y est coupé deux fois : la lame est le plus large des morceaux, l'autre est le bout du crochet.
 func _edges() -> void:
 	for weapon in ONE_EDGED:
 		var mesh := LootView.weapon_mesh(weapon)
 		var faces := mesh.get_faces()
 		var tip := mesh.get_aabb().position.z
 		for share: float in EDGE_AT:
-			var cut := _slice(faces, tip * share)
+			var cut := _widest(_slice(faces, tip * share))
 			var wide: Vector2 = cut.reduce(func(at: Vector2, p: Vector2) -> Vector2:
 					return Vector2(minf(at.x, p.x), maxf(at.y, p.x)), Vector2(INF, -INF))
 			var thick := [0.0, 0.0] # du côté -x, du côté +x : la plus grande épaisseur près du bord
@@ -504,6 +506,21 @@ func _edges() -> void:
 						thick[side] = maxf(thick[side], absf(p.y))
 			_check(thick[1] < thick[0] * 0.75, "%s, à %.2f de la pointe : fil de %.1f mm, dos de %.1f mm (lame à l'envers ?)" % [
 					weapon, share, thick[1] * 2000.0, thick[0] * 2000.0])
+
+
+## Le plus large morceau d'une coupe : deux morceaux sont séparés par un vide de plus de EDGE_GAP mètre selon x.
+func _widest(cut: Array[Vector2]) -> Array[Vector2]:
+	cut.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	var best: Array[Vector2] = []
+	var first := 0
+	for k in cut.size():
+		if k + 1 < cut.size() and cut[k + 1].x - cut[k].x < EDGE_GAP:
+			continue
+		var piece := cut.slice(first, k + 1)
+		if best.is_empty() or piece[-1].x - piece[0].x > best[-1].x - best[0].x:
+			best = piece
+		first = k + 1
+	return best
 
 
 ## Points (x, y) où un plan z = at coupe une maille.

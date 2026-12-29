@@ -33,7 +33,6 @@ RAVEN = W.script(os.path.join(W.ROOT, 'sorcier', 'opus_3.py'))
 TOMB = W.script(os.path.join(W.ROOT, 'chevalier', 'opus_1.py'))
 KING = W.script(os.path.join(W.ROOT, 'dragon', 'opus_1.py'))
 WISP = ((14, 92, 46), (56, 214, 104), (206, 255, 190))      # feu follet : bord, corps, cœur
-HALF_TURN = np.diag([-1.0, 1.0, -1.0])                      # un demi-tour autour du manche
 
 
 def plane(line, z=0.0):
@@ -54,17 +53,18 @@ def ribbon(bag, mat, P, half, up):
 
 # --- Lame-sangsue ---------------------------------------------------------------------------------------
 
-# Dos et tranchant du bec, du crâne à la pointe. Le tranchant a la dent des faucons, juste avant le crochet.
+# Le dessus et le dessous du bec, du crâne à la pointe. C'est le dessus qui coupe, comme le ventre d'un sabre : la
+# lame se tient le bec vers le haut (demande d'Alexandre). Le dessous a la dent des faucons, juste avant le crochet.
 BACK = L.spline(np.array(((0.044, 0.222), (0.066, 0.290), (0.077, 0.365), (0.078, 0.465), (0.070, 0.585), (0.050, 0.700), (0.014, 0.808), (-0.040, 0.896), (-0.104, 0.946), (-0.168, 0.940), (-0.214, 0.900), (-0.234, 0.838)), float), 90)
 EDGE = np.concatenate([L.spline(np.array(part, float), 60) for part in (
     ((-0.028, 0.222), (-0.043, 0.295), (-0.050, 0.390), (-0.051, 0.500), (-0.048, 0.615), (-0.055, 0.712), (-0.080, 0.782), (-0.126, 0.822)),
     ((-0.126, 0.822), (-0.124, 0.858), (-0.146, 0.884), (-0.190, 0.882), (-0.234, 0.838)))])
-THICK = ((0.0, 0.0265), (0.25, 0.0205), (0.60, 0.0150), (0.88, 0.0095), (1.0, 0.0030))   # demi-épaisseur au dos, le long du bec
-BEVEL = ((0.0, 0.03), (0.10, 0.20), (0.28, 0.58), (0.50, 0.86), (0.72, 1.0), (0.90, 0.88), (1.0, 0.34))   # et du tranchant au dos
+THICK = ((0.0, 0.0265), (0.25, 0.0205), (0.60, 0.0150), (0.88, 0.0095), (1.0, 0.0030))   # demi-épaisseur, le long du bec
+BEVEL = ((0.0, 0.34), (0.10, 0.88), (0.28, 1.0), (0.50, 0.86), (0.72, 0.58), (0.90, 0.20), (1.0, 0.03))   # et du dessous au dessus, qui coupe
 
 
 def on_beak(q, t):
-    """Point du bec : q du crâne (0) à la pointe (1), t du tranchant (0) au dos (1)."""
+    """Point du bec : q du crâne (0) à la pointe (1), t du dessous (0) au tranchant (1)."""
     q, t = np.atleast_1d(q).astype(float), np.atleast_1d(t).astype(float)
 
     def at(line):
@@ -74,16 +74,16 @@ def on_beak(q, t):
 
 
 def across_beak(P):
-    """Où tombe chaque point : (part du tranchant au dos, part du crâne à la pointe, distance au tranchant)."""
+    """Où tombe chaque point : (part du dessous au tranchant, part du crâne à la pointe, distance au tranchant)."""
     flat = np.stack([P[:, 0], P[:, 1], P[:, 0] * 0], 1).astype(F)
     db, along = L.seg_dist(flat, plane(BACK))
     de, _ = L.seg_dist(flat, plane(EDGE))
-    return de / (de + db + 1e-6), along / L.arc_length(BACK)[-1], de
+    return de / (de + db + 1e-6), along / L.arc_length(BACK)[-1], db
 
 
 def leech():
     """Un crâne de corbeau pour garde, bec ouvert : le long bec crochu est la lame. La vie bue remonte
-    par ses veines jusqu'à la fiole que serre une patte d'oiseau. Dessinée le bec vers -x, puis tournée."""
+    par ses veines jusqu'à la fiole que serre une patte d'oiseau. Le bec est vers -x, son tranchant vers +x."""
     print('sangsue', flush=True)
     g = random.Random(12)
     s_ = 0.0028 * STEP
@@ -96,8 +96,8 @@ def leech():
     zz = np.abs(f.ax[2])[None, None, :]
     f.d = np.maximum(away.reshape(shape), (zz - half.reshape(shape)) * F(0.8))
     for q0 in (0.235, 0.41, 0.445, 0.63):                                                          # brèches du tranchant
-        x, y = on_beak(q0, 0.0)[0]
-        f.ell((x - 0.003, y, 0), (0.0075, g.uniform(0.005, 0.010), 0.02), 0.002, None, 'cut')
+        x, y = on_beak(q0, 1.0)[0]
+        f.ell((x + 0.003, y, 0), (0.0075, g.uniform(0.005, 0.010), 0.02), 0.002, None, 'cut')
     big = 1.17                                                                                     # le crâne, agrandi depuis la nuque
     at = lambda x, y, z=0.0: (x * big, 0.088 + (y - 0.088) * big, z * big)
     fat = lambda *r: tuple(v * big for v in r)
@@ -123,12 +123,12 @@ def leech():
     for s in (-1, 1):
         g = random.Random(40)                                                                       # les mêmes des deux côtés
         run = np.linspace(0.075, 0.955, 26)
-        main = np.interp(run, (0.07, 0.5, 0.8, 0.96), (0.66, 0.60, 0.50, 0.40)) + 0.030 * np.sin(run * 25 + 1) + 0.014 * np.sin(run * 61)
+        main = np.interp(run, (0.07, 0.5, 0.8, 0.96), (0.50, 0.40, 0.48, 0.60)) + 0.030 * np.sin(run * 25 + 1) + 0.014 * np.sin(run * 61)
         main_t = lambda q: float(np.interp(q, run, main))
         course = [(run, main, (0.0036, 0.0032, 0.0024, 0.0008))]
         for k in range(9):
             q0 = 0.125 + 0.089 * k + g.uniform(-0.016, 0.016)
-            reach, end = g.uniform(0.060, 0.120), g.uniform(0.13, 0.27)
+            reach, end = g.uniform(0.060, 0.120), 1 - g.uniform(0.13, 0.27)
             u = np.linspace(1, 0, 8)                                                                # du tranchant à la grande veine
             sway = g.uniform(0.007, 0.016) * g.choice((-1, 1)) * np.sin(u * math.tau * 0.9)
             way = q0 + reach * u ** 0.75 + sway, main_t(q0) + (end - main_t(q0)) * u ** 1.25
@@ -136,7 +136,7 @@ def leech():
             if k % 3 != 2:                                                                          # une fourche, vers le crâne ou vers la pointe
                 u = np.linspace(1, 0, 6)
                 i, to = 4, g.choice((-1.0, 0.7))
-                far = way[0][i] + to * g.uniform(0.030, 0.045), g.uniform(0.14, 0.24)
+                far = way[0][i] + to * g.uniform(0.030, 0.045), 1 - g.uniform(0.14, 0.24)
                 course.append((way[0][i] + (far[0] - way[0][i]) * u ** 0.8, way[1][i] + (far[1] - way[1][i]) * u ** 1.3, (0.0005, 0.0011, 0.0014)))
         for q_, t_, r in course:
             P = np.column_stack([on_beak(q_, t_), s * np.interp(q_, *zip(*THICK)) * np.interp(t_, *zip(*BEVEL))])
@@ -203,7 +203,7 @@ def leech():
 
     def beak(t):
         c, h = M.ossuary(t, (134, 116, 88), (224, 212, 184), 4, crack=0.9)
-        P = t.P @ HALF_TURN.astype(F)                                                              # retour au dessin
+        P = t.P.astype(F)
         x, y, z = P[:, 0] / big, 0.088 + (P[:, 1] - 0.088) / big, P[:, 2] / big                     # repère du crâne
         part, along, edge = across_beak(P)
         n = L.pmap(lambda p: L.fbm(p, 24, 4, 8), P)
@@ -242,8 +242,6 @@ def leech():
         c = L.mix(c, WISP[1], throat * L.step(0.9, 0.5, t.O) * 0.5)
         return c, h * (1 - 0.6 * horny) + horny * (0.0016 + 0.0004 * fibre)
     everything = [skull] + feather.objects('sangsue_plume', 70) + bone.objects('sangsue_os', 60) + metal.objects('sangsue_bronze', 50) + cords.objects('sangsue_corde', 60) + grip_.objects('sangsue_cuir', 60) + claw.objects('sangsue_patte', 60) + glow.objects('sangsue_lueur', 60) + light.objects('sangsue_veine', 60, fix=False)
-    for ob in everything:
-        L.place(ob, (0, 0, 0), matrix=HALF_TURN)
     return everything, {'os_bec': beak}
 
 
