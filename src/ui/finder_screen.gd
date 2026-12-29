@@ -94,7 +94,7 @@ func _search(choosing: bool) -> void:
 		_button("Adresse personnalisée").pressed.connect(show_custom)
 	else:
 		_button("Changer de serveur").pressed.connect(show_choices)
-	_button("Retour").pressed.connect(left.emit)
+	_button("Retour", _foot).pressed.connect(left.emit)
 	search = ServerSearch.new()
 	add_child(search)
 	search.changed.connect(_on_search_changed)
@@ -172,7 +172,7 @@ func _show_closed(why: String, changed_key: String) -> void:
 	_wrap(line)
 	_button("Réessayer").pressed.connect(func() -> void: _search(false))
 	_button("Changer de serveur").pressed.connect(show_choices)
-	_button("Retour").pressed.connect(left.emit)
+	_button("Retour", _foot).pressed.connect(left.emit)
 	if changed_key != "":
 		_button("Le serveur a été réinstallé : oublier l'ancienne identité").pressed.connect(
 				func() -> void:
@@ -190,7 +190,7 @@ func show_custom() -> void:
 	_button("Se connecter").pressed.connect(connect_to_server)
 	for field: LineEdit in [_name_field, _server_field]:
 		field.text_submitted.connect(func(_text: String) -> void: connect_to_server())
-	_button("Retour").pressed.connect(show_choices)
+	_button("Retour", _foot).pressed.connect(show_choices)
 
 
 func connect_to_server() -> void:
@@ -335,25 +335,25 @@ func _build(waiting: bool) -> void:
 					func() -> void: client.join_group(_join_field.text))
 		else:
 			_button("Quitter le groupe").pressed.connect(func() -> void: client.leave_group())
-		var bottom := _row() # côte à côte : tout doit tenir à l'écran
-		_button("Personnaliser", bottom, _wide(3)).pressed.connect(wardrobe_requested.emit)
-		_button("Changer de serveur", bottom, _wide(3)).pressed.connect(show_choices)
-		_button("Quitter le serveur", bottom, _wide(3)).pressed.connect(left.emit)
+		var bottom := _row(_foot) # côte à côte : tout doit tenir à l'écran
+		_button("Tenue", bottom, _wide(3)).pressed.connect(wardrobe_requested.emit)
+		_button("Serveurs", bottom, _wide(3)).pressed.connect(show_choices)
+		_button("Quitter", bottom, _wide(3)).pressed.connect(left.emit)
 	elif client.state != "starting":
 		if client.leader:
 			_button("Annuler la recherche").pressed.connect(func() -> void: client.cancel())
 		if client.code != "":
 			_button("Quitter le groupe").pressed.connect(func() -> void: client.leave_group())
-		_button("Quitter le serveur").pressed.connect(left.emit)
+		_button("Quitter le serveur", _foot).pressed.connect(left.emit)
 	_note = _line("", 20, DANGER)
 	_wrap(_note)
 
 
-func _row() -> HBoxContainer:
+func _row(parent: Node = _box) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
-	_box.add_child(row)
+	parent.add_child(row)
 	return row
 
 

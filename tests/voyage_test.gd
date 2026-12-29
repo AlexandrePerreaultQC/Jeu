@@ -12,6 +12,7 @@ const BoatView := preload("res://src/view/boat_view.gd")
 const LandingView := preload("res://src/view/landing_view.gd")
 const LandingRules := preload("res://src/game/landing_rules.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
+const Isle := preload("res://src/net/isle.gd")
 const CrewView := preload("res://src/view/voyage/crew_view.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
@@ -199,15 +200,26 @@ func _test_game() -> void:
 	_guest = RoomClient.new(link, "Zoé", "lagon/lune/alezan")
 	_guest.secret = invite.secret
 	await _wait(func() -> bool: return _main.session.players.size() == 2, "l'amie est dans la salle")
+	await _wait(func() -> bool: return Isle.fits(_main._around.get("data"), _main.room.isle),
+			"le navire fait le tour de l'île de la prochaine partie")
+	await _wait(func() -> bool: return _guest.isle == _main.room.isle and not _guest.isle.is_empty(), "l'invitée connaît la même île")
+	var island: RefCounted = _main._around.data
+	var view: Node = _main._voyage._view
+	var asked := Time.get_ticks_msec()
 	_check(_main._voyage.crew.count() == 1, "en solo, une adversaire ne se voit pas")
 	_main.session.send({"k": "mode", "v": "duo"})
 	await _wait(func() -> bool: return _main._voyage.crew.count() == 2, "en duo, l'amie monte à bord")
 	_main.session.send({"k": "start"})
 	await _wait(func() -> bool: return _main._voyage == null and _main.client != null and _main.player != null, "partie")
+	print("lancement en %.1f s" % ((Time.get_ticks_msec() - asked) / 1000.0))
+	_check(_main.data == island and _main._view == view, "la partie reprend l'île et sa vue, déjà prêtes")
 	_guest.send({"k": "ready"})
 	_main.room.finish()
 	await _wait(func() -> bool: return _main._voyage != null and _main.client == null, "retour à bord")
 	_check(_main._voyage != null and _main._voyage.crew.count() == 2, "les deux sont revenus")
+	_check(_main._around.data == island and _main.room.isle.seed != island.seed_value, "une autre île est annoncée")
+	await _wait(func() -> bool: return Isle.fits(_main._around.get("data"), _main.room.isle), "cap sur la nouvelle île")
+	_test_isle()
 	_guest.close()
 	_guest = null
 	await _wait(func() -> bool: return _main._voyage.crew.count() == 1, "l'amie est partie")
@@ -215,6 +227,13 @@ func _test_game() -> void:
 	_check(_main._voyage == null and _main.lobby == null, "le navire part avec la salle")
 	_main.queue_free()
 	await process_frame
+
+
+func _test_isle() -> void:
+	_check(Isle.clean({"seed": 12, "size": 95}) == {"seed": 12, "size": 95}, "île annoncée")
+	for bad: Variant in [null, 3, {}, {"seed": "a", "size": 100}, {"seed": 0, "size": 100}, {"seed": 1000000, "size": 100}, {"seed": 5}]:
+		_check(Isle.clean(bad) == {}, "île refusée : %s" % [bad])
+	_check(Isle.clean({"seed": 5, "size": 9000}).size == 100, "taille bornée")
 
 
 func _wait(ready: Callable, what: String) -> bool:

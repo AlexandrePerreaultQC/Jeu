@@ -5,9 +5,12 @@ Demande d'Alexandre (28 décembre) : un lobby où les joueurs se rejoignent, où
 - Vaut pour les deux salles : « Trouver une partie » (le groupe) et « Héberger / Rejoindre » (16 joueurs). Les menus sont dans un cadre à gauche.
 - Chacun porte sa tenue et son nom (le mien en doré) ; un changement de tenue se voit tout de suite chez les autres. Qui arrive sort de la cabine et rejoint sa place à pied ; qui part disparaît. La caméra recule quand le groupe grandit.
 - Le pont ne montre que mon équipe (demande d'Alexandre, 28 décembre au soir), selon le mode choisi : seul en solo, à deux en duo, etc. (`team_ids()` de `room_client.gd` et `finder_client.gd`). Dans « Trouver une partie », tout le groupe se voit tant que la recherche n'est pas lancée, puis la liste ne nomme que l'équipe et compte les autres. Dans une salle d'amis, la liste écrite garde tout le monde, avec le numéro d'équipe.
-- Tout est chez le joueur : le serveur envoyait déjà les noms et les tenues. Aucun message nouveau, même protocole.
-- L'île derrière est une vraie île, mais pas celle de la partie qui vient (son numéro reste secret jusqu'au départ). Après une partie, c'est l'île où l'on vient de jouer.
-- Bâtir l'île fige l'image un moment, derrière l'écran « Le navire prend la mer… ». Elle est libérée dès que la partie se prépare.
+- Tout est chez le joueur : le serveur envoyait déjà les noms et les tenues. Seul ajout : l'île annoncée, ci-dessous.
+- L'île derrière est celle de la prochaine partie (demande d'Alexandre, 29 décembre : la générer pendant l'attente). La salle annonce son numéro et sa taille (`isle` dans le message `lobby`, `src/net/isle.gd`) ; chacun la génère dans un fil, le navire en fait le tour, et la partie reprend l'île et sa vue déjà bâties. Au lancement, il ne reste à l'hôte qu'à créer la partie. Le butin, tiré d'un numéro secret, n'est pas annoncé.
+- Après une partie, le navire part de l'île où l'on vient de jouer, puis met le cap sur la suivante dès qu'elle est prête. À l'accueil de « Trouver une partie », aucune partie n'est encore connue : l'île est au hasard.
+- Serveur de recherche : l'île d'une salle se génère pendant qu'elle se remplit. Celle d'une salle quittée avant de jouer sert à la suivante, pour qu'ouvrir et quitter des salles en boucle ne coûte rien.
+- Champ ajouté sans changer le protocole : un ancien serveur ne l'envoie pas, un ancien jeu l'ignore, et l'île se génère alors au lancement comme avant.
+- Bâtir l'île fige l'image un moment, derrière l'écran « Le navire prend la mer… ». 
 - `-- --sans-navire` garde le fond uni. Dans le code, l'option est `main.gd` `sail_lobby`, coupée par défaut pour les tests et les outils.
 
 | Pour changer | Fichier |

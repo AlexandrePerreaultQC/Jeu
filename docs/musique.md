@@ -82,3 +82,5 @@ repli. Choix des morceaux et raccords restent à juger à l'oreille.
 (CC0, `credits.md`), montée pour que ses temps forts tombent sur le premier combat (13,33 s) et le
 titre (43,2 s) de `src/intro/film.gd`. La vidéo se joue au lancement (`src/intro/opening.gd`) ; elle
 se passe d'une touche, se coupe dans les options, et `-- --sans-intro` la saute.
+C'est un film tourné d'avance, `assets/intro/intro.ogv` (images et bruitages, sans musique ni textes) :
+le retourner avec `tools/filmer_intro.sh` quand `film.gd` ou les graphismes changent (environ une heure).

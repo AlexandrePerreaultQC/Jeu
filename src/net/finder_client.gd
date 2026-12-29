@@ -212,6 +212,7 @@ func _read_lobby(msg: Dictionary) -> void:
 	friends = mates
 	fighters = clampi(count, 2, Rules.FIGHTERS)
 	start_in_ms = Time.get_ticks_msec() + clampi(left, 0, 3600) * 1000
+	isle = Isle.clean(msg.get("isle"))
 	in_match = false
 	_pending.clear()
 	lobby_changed.emit()

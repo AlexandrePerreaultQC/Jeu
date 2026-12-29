@@ -101,7 +101,7 @@ Ajouts du 2026-12-25 (fil de la finition) :
 - **Site de téléchargement** : version à regarder faite, rien en ligne sans l'accord d'Alexandre.
 - **Mise à jour automatique** : faite (`mise-a-jour.md`), par pack de données, le serveur sans couper ses parties (`serveur.md`). Allumée depuis la 0.2.1 ; à essayer sous un vrai Windows.
 - **Manette** : fait (`docs/manette.md`), détectée dès qu'on la branche. Restent : boutons au choix, vibrations.
-- **Vidéo d'intro en dessin animé** : troisième brouillon tourné le 26 décembre (plage stable vue du ciel, personne d’immobile, roulades, coups au contact, plans calés sur la musique). Depuis : bruitages du jeu (`noises.gd`, `noises` et `air` de chaque plan) et résurrection refaite (`src/view/ritual_view.gd`, la même en partie). Quatrième brouillon tourné le 26 décembre avec la nouvelle tenue de l'arc. Un plan se tourne seul avec `--only=` (`tools/film_intro.gd`). Avis d'Alexandre attendu ; ne pas brancher au démarrage avant son accord.
+- **Vidéo d'intro en dessin animé** : troisième brouillon tourné le 26 décembre (plage stable vue du ciel, personne d’immobile, roulades, coups au contact, plans calés sur la musique). Depuis : bruitages du jeu (`noises.gd`, `noises` et `air` de chaque plan) et résurrection refaite (`src/view/ritual_view.gd`, la même en partie). Quatrième brouillon tourné le 26 décembre avec la nouvelle tenue de l'arc. Un plan se tourne seul avec `--only=` (`tools/film_intro.gd`). Approuvée par Alexandre le 27 décembre ; le 29, tournée d'avance (`tools/filmer_intro.sh`) pour que le jeu s'ouvre sans attente.
 
 Ajouts du 2026-12-26 :
 

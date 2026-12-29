@@ -2,12 +2,14 @@ extends "res://src/net/enet_host.gd"
 ## Serveur de recherche de partie (docs/serveur.md) : joueurs, groupes, salles et parties,
 ## sans fin. Personne n'y a de pouvoir d'hôte. poll() à chaque image, puis tick_matches().
 
+const Isle := preload("res://src/net/isle.gd")
 const FinderRules := preload("res://src/net/finder_rules.gd")
 const FinderMatch := preload("res://src/net/finder_match.gd")
 const FinderNames := preload("res://src/net/finder_names.gd")
 const Names := preload("res://src/net/names.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
+const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 
@@ -36,6 +38,8 @@ var _bad := {}       ## adresse -> {count, until}
 var _rng := RandomNumberGenerator.new()
 var _thread: Thread
 var _preparing := {} ## la salle en préparation dans le fil
+var _digging := {}   ## l'île (isle.gd, et « data ») que le fil génère d'avance
+var _spare := {}     ## île prête d'une salle vidée avant de jouer : la prochaine salle la prend
 var _ticked_at := 0
 var _purged_at := 0
 
@@ -407,7 +411,7 @@ func _place(party: Array) -> bool:
 			return false
 		best = {"mode": mode, "state": State.WAITING, "peers": [], "bots": [], "teams": [],
 				"created": _now, "next_bot": 0, "game": null, "late": 0.0, "since": _now,
-				"end_left": NetRules.END_SECONDS}
+				"end_left": NetRules.END_SECONDS, "isle": _next_isle()}
 		best_teams = _with_party(mode, [], party) # un groupe tient toujours dans une salle vide
 		rooms.append(best)
 		log_line.call("Salle ouverte (%s), %d salle(s)" % [mode, rooms.size()])
@@ -422,6 +426,31 @@ func _place(party: Array) -> bool:
 		best.bots.remove_at(_rng.randi_range(0, best.bots.size() - 1))
 	_dirty_room(best)
 	return true
+
+
+## L'île d'une nouvelle salle. Ouvrir et quitter des salles en boucle ne fait rien générer de plus.
+func _next_isle() -> Dictionary:
+	var out := _spare if not _spare.is_empty() else Isle.draw(_rng, settings)
+	_spare = {}
+	return out
+
+
+## Une salle disparaît sans avoir joué : son île, si elle est prête, servira à la suivante.
+func _keep_isle(room: Dictionary) -> void:
+	if room.isle.has("data") and _spare.is_empty():
+		_spare = room.isle
+
+
+## Pendant que les joueurs attendent, le fil libre génère l'île d'une salle.
+func _dig_ahead() -> void:
+	if _thread != null or rooms.any(func(r: Dictionary) -> bool: return r.state == State.PREPARING):
+		return
+	for room in rooms:
+		if room.state == State.WAITING and not room.isle.has("data"):
+			_digging = room.isle
+			_thread = Thread.new()
+			_thread.start(IslandGenerator.generate.bind(room.isle.seed, settings.duplicate()), Thread.PRIORITY_LOW)
+			return
 
 
 ## Noms affichés dans la salle : même dédoublonnage pour tous, dans l'ordre d'arrivée.
@@ -652,13 +681,16 @@ func _prepare(room: Dictionary) -> void:
 	var seeds := MatchServer.draw_seeds() # secret, public
 	_preparing = room
 	_thread = Thread.new()
-	_thread.start(_generate.bind(game, _rng.randi_range(1, 999999), seeds, room.mode, chosen))
+	_thread.start(_generate.bind(game, room.isle, seeds, room.mode, chosen))
 
 
-## Dans le fil : l'île et la partie, sans toucher au reste du serveur.
-static func _generate(game: RefCounted, island_seed: int, seeds: Array[int], mode: String,
+## Dans le fil : l'île, si elle n'est pas déjà prête, et la partie, sans toucher au reste du serveur.
+static func _generate(game: RefCounted, isle: Dictionary, seeds: Array[int], mode: String,
 		chosen: Dictionary) -> RefCounted:
-	var island := IslandGenerator.generate(island_seed, chosen)
+	var island: IslandData = isle.get("data")
+	if island == null:
+		island = IslandGenerator.generate(isle.seed, chosen)
+	island.settings = MatchSettings.clean(chosen)
 	game.start(island, seeds[0], game.seats.size(), mode, "", seeds[1])
 	return game
 
@@ -733,19 +765,28 @@ func poll(now := -1) -> void:
 		elif _now - client.active_at > FinderRules.IDLE_MS:
 			kick(peer)
 	if _thread != null and not _thread.is_alive():
-		var game: RefCounted = _thread.wait_to_finish()
+		var made: Variant = _thread.wait_to_finish()
 		_thread = null
-		if _preparing in rooms:
-			_begin(_preparing, game)
-		_preparing = {}
+		if not _digging.is_empty():
+			_digging.data = made
+			if not rooms.any(func(r: Dictionary) -> bool: return is_same(r.isle, _digging)):
+				_keep_isle({"isle": _digging})
+			_digging = {}
+		else:
+			if _preparing in rooms:
+				_begin(_preparing, made)
+			_preparing = {}
 	for room: Dictionary in rooms.duplicate():
 		if room.peers.is_empty():
 			if room.state != State.PREPARING or _thread == null:
 				rooms.erase(room)
+				if room.state == State.WAITING:
+					_keep_isle(room)
 		elif room.state == State.WAITING:
 			_fill(room)
 		elif room.state == State.PREPARING and _thread == null:
 			_prepare(room) # une île à la fois
+	_dig_ahead()
 	for peer: int in clients:
 		var client: Dictionary = clients[peer]
 		if client.dirty and not client.get("moved", false) and _now - client.sent_at >= NetRules.ANNOUNCE_MS \
@@ -792,7 +833,8 @@ func _send_state(peer: int) -> void:
 			"looks": listed.map(func(m: Dictionary) -> String: return m.look),
 			"you": listed.find(client), "mode": client.mode, "fighters": capacity(),
 			"friends": party.map(func(p: int) -> int: return clients[p].id),
-			"code": client.group, "leader": party[0] == peer, "left": left})
+			"code": client.group, "leader": party[0] == peer, "left": left,
+			"isle": {} if room == null else {"seed": room.isle.seed, "size": room.isle.size}})
 
 
 ## Les parties avancent à 20 tics par seconde.
