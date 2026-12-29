@@ -8,7 +8,7 @@ set -eu
 cd "$(dirname "$0")/.."
 GODOT=${GODOT:-godot}
 SIZE=${SIZE:-1920x1080}
-QUALITY=${QUALITY:-7}   # Theora, 0 à 10
+RATE=${RATE:-6500k}     # débit de l'image : 45 s pèsent environ 37 Mo dans le téléchargement
 FPS=30                  # comme STEP dans film_intro.gd
 WORK=${1:-$(mktemp -d)}
 mkdir -p "$WORK" assets/intro
@@ -45,6 +45,11 @@ xvfb-run -a -s "-screen 0 64x64x24" "$GODOT" --audio-driver Dummy --rendering-dr
 total=$(awk '{ n += $2 } END { print n }' "$WORK/plans.txt")
 sed -E "s/^(\w+) .*/file '\1.mkv'/" "$WORK/plans.txt" > "$WORK/film.txt"
 length=$(awk -v n="$total" -v fps=$FPS 'BEGIN { print n / fps }')
-ffmpeg -loglevel error -y -f concat -safe 0 -i "$WORK/film.txt" -sseof "-$length" -i "$WORK/son.avi" \
-	-map 0:v -map 1:a -c:v libtheora -q:v "$QUALITY" -g 60 -c:a libvorbis -q:a 5 -t "$length" assets/intro/intro.ogv
+encode() { # passe, sortie…
+	ffmpeg -loglevel error -y -f concat -safe 0 -i "$WORK/film.txt" -sseof "-$length" -i "$WORK/son.avi" \
+		-map 0:v -map 1:a -r $FPS -c:v libtheora -b:v "$RATE" -g 60 -pass "$1" -passlogfile "$WORK/passe" \
+		-c:a libvorbis -q:a 5 -t "$length" "${@:2}" < /dev/null
+}
+encode 1 -f null /dev/null
+encode 2 assets/intro/intro.ogv
 ls -l assets/intro/intro.ogv
