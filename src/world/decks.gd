@@ -13,6 +13,7 @@ const HEAD := 1.8
 const STEP := 0.7     ## un plancher plus haut que cela au-dessus des pieds n'est pas le sien
 const ON := 0.8       ## écart de hauteur en deçà duquel on est « dessus »
 const OFF_LINK := 0.15       ## m : au-delà, on n'est plus sur le passage
+const REACHED := 0.12        ## m : un point plus proche est atteint, on vise plus loin
 const LINE_STEP := 0.1       ## pas de vérification d'une ligne sur un plancher
 const ON_STEPS := 0.2  ## au-delà du plancher du rez-de-chaussée : sur les marches
 const RAISED := 0.8   ## au-delà, au-dessus du relief : en hauteur
@@ -426,7 +427,7 @@ func route(from: Vector3, to: Vector3) -> Dictionary:
 		for k: int in [link.x, link.y]:
 			var far := nodes[k].distance_to(from)
 			# À coût égal, le plus loin : on ne piétine pas sur un point atteint.
-			if far > 0.12 and far + cost[k] - far * 0.001 < score:
+			if far > REACHED and far + cost[k] - far * 0.001 < score:
 				score = far + cost[k] - far * 0.001
 				target = nodes[k]
 	if target == Vector3.INF:
@@ -436,6 +437,11 @@ func route(from: Vector3, to: Vector3) -> Dictionary:
 	if float(close[1]) > OFF_LINK and not _walkable(from, target):
 		var link: Vector2i = close[0]
 		target = Geometry3D.get_closest_point_to_segment(from, nodes[link.x], nodes[link.y])
+		# Déjà au-dessus (l'escalier passe un peu plus bas que ses pieds) : il suit le passage jusqu'au
+		# bout, sinon un garde attendrait là pour toujours.
+		if Vector2(target.x - from.x, target.z - from.z).length() < REACHED:
+			var ahead := func(k: int) -> float: return nodes[k].distance_to(from) + cost[k]
+			target = nodes[link.x if ahead.call(link.x) < ahead.call(link.y) else link.y]
 	return {"step": Vector2(target.x, target.z)}
 
 
