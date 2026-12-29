@@ -305,7 +305,7 @@ def _tous(k):
     return faire
 
 
-CHOIX = {'numero': 127, 'element': "Le géant, l'arbre mort, le bouleau, l'érable, le pommier", 'boite': (60.0, 19.0, 14.0), 'choix': {
+CHOIX = {'numero': 127, 'element': "Les arbres particuliers", 'boite': (60.0, 19.0, 14.0), 'choix': {
     1: {'titre': 'Les anciens des brumes', 'texte': "géant creux et moussu, bois tors, érable de sang, gui dans le pommier", 'fait': _tous(1)},
     2: {'titre': 'Les beaux arbres des bourgs', 'texte': "géant droit au dôme doré, bouleau pleureur, verger bien taillé", 'fait': _tous(2)},
     3: {'titre': 'Les couchés du large', 'texte': "grand pin rouge à la cime cassée, bois blanchi, feuilles d'argent", 'fait': _tous(3)}}}
@@ -320,7 +320,7 @@ def rang(dx, haut=9.6, demi=10.8):
             (640, [vue('erable', 3.5, 3.95, dx[3], 1.0), vue('pommier', 2.35, 2.75, dx[4], 1.0), vue('geant', 2.6, 3.4, 0.0, 1.0, ((3.0, 2.6),))])]
 
 
-VUES = {'groupe_haut': 640, 'jeu': {'decor': 'campagne:giant', 'cap': 28, 'plongee': 4}, 'groupe': [('r0_0', 1.0)], 'rangs': rang((0.2, 0.0, 0.1, 0.0, 0.0))}
+VUES = {'groupe_haut': 640, 'jeu': {'decor': 'campagne:giant', 'cap': 28, 'plongee': 4}, 'groupe': [('r0_0', 0.6), ('r1_0', 0.4)], 'rangs': rang((0.2, 0.0, 0.1, 0.0, 0.0))}
 CHOIX['choix'][3]['vues'] = {'rangs': rang((1.2, 0.9, 1.2, 1.2, 0.7), 10.2, 11.5)}
 
 if __name__ == '__main__':

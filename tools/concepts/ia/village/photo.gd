@@ -7,7 +7,7 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ##   "out", "size": [l, h] ; "nuit": 1 : la nuit, lanternes allumées ;
 ##   "teintes": {matière de feuillage: [r, v, b]} : une autre saison ;
 ##   ce qu'on voit : "modele": NN-k.json d'atelier.py (devant vers +z, posé sur y = 0), "sans": [parties à taire], "ouvre": {partie: [x, y, z, tangage, cap, roulis]}, "glisse": [x, y, z] : tout le modèle déplacé ;
-##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ou d'aujourdhui.gd ; "avec": [[clé ou .json, x, y, z, cap], …] : d'autres choses à côté ;
+##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ou d'aujourdhui.gd ; "avec": [[clé ou .json, x, y, z, cap, parties à taire, échelle], …] : d'autres choses à côté ;
 ##   d'où : "cap" (degrés, 0 : de face, 90 : de son côté droit), "plongee" (degrés vers le bas), "look": [x, y, z], "half" : demi-hauteur de l'image (m) ;
 ##     sans « look », la photo se cadre toute seule sur l'objet, avec "marge" ;
 ##   "scene": 1 : dans un coin de cour, 2 : dans un pré (../nature/pre.py, « pre » du plan), 3 : sur le sable, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
@@ -164,9 +164,9 @@ func _photo(shot: Dictionary) -> void:
 	elif shot.has("decor"):
 		shown = [_today(shot.decor, Transform3D.IDENTITY, float(shot.get("teinte", 0.3)))]
 	for more: Array in shot.get("avec", []):
-		var place := Transform3D(Basis(Vector3.UP, deg_to_rad(more[4])), Vector3(more[1], more[2], more[3]))
+		var place := Transform3D(Basis(Vector3.UP, deg_to_rad(more[4])).scaled(Vector3.ONE * (float(more[6]) if more.size() > 6 else 1.0)), Vector3(more[1], more[2], more[3]))
 		if String(more[0]).ends_with(".json"):
-			shown.append_array(_model(more[0], place, [], {}, true))
+			shown.append_array(_model(more[0], place, more[5] if more.size() > 5 else [], {}, true))
 		else:
 			shown.append(_today(more[0], place, 0.3))
 	var turned := Basis(Vector3.UP, deg_to_rad(float(shot.get("cap", 25)))) * Basis(Vector3.RIGHT, -deg_to_rad(float(shot.get("plongee", 12))))
