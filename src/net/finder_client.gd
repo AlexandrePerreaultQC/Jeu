@@ -9,6 +9,7 @@ const UpdateRules := preload("res://src/update/update_rules.gd")
 
 var state := ""        ## "" (pas encore reçu), "home", "queued", "room", "starting"
 var code := ""         ## code de mon groupe, "" seul
+var friends: Array = [] ## numéros de mon groupe, moi compris, le chef d'abord
 var leader := true
 var note := ""         ## dernier avertissement du serveur (texte)
 var start_in_ms := 0   ## instant du départ au plus tard
@@ -160,6 +161,12 @@ func _read(msg: Dictionary) -> void:
 			lost_why = "Le serveur s'est arrêté"
 		_:
 			super._read(msg)
+
+
+## À l'accueil, tout mon groupe ; une fois le mode choisi, le bloc du groupe qui sera dans mon
+## équipe (finder_server.gd coupe un groupe trop grand dans cet ordre).
+func team_ids() -> Array:
+	return friends if state == "home" else _block(friends)
 
 
 func _read_lobby(msg: Dictionary) -> void:

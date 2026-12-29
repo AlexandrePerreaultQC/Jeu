@@ -31,7 +31,6 @@ class MatchLink extends RefCounted:
 
 var players: Array[Dictionary] = [] ## {id, name, look}
 var game := 0         ## numéro de la partie : augmente à chaque accueil
-var friends: Array = []  ## numéros de mon groupe ; vide : toute la salle est ensemble
 var me := -1          ## ma place dans « players »
 var mode := Rules.DEFAULT_MODE
 var fighters := Rules.FIGHTERS ## combattants réglés par l'hôte
@@ -63,6 +62,21 @@ func over() -> bool:
 ## Le départ est imminent : plus la peine de préparer la salle.
 func about_to_start() -> bool:
 	return false
+
+
+## Numéros de mon équipe, moi compris, si la partie partait maintenant.
+func team_ids() -> Array:
+	return _block(players.map(func(p: Dictionary) -> int: return p.id))
+
+
+## L'hôte forme les équipes dans l'ordre de la liste : le bloc où je suis, seul en solo.
+func _block(ids: Array) -> Array:
+	var size: int = Rules.MODES[mode].team_size
+	var at := ids.find(players[me].id) if me >= 0 else -1
+	if at < 0:
+		return []
+	at -= at % size
+	return ids.slice(at, at + size)
 
 
 ## À appeler à chaque image.

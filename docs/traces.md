@@ -4,7 +4,7 @@ Demande d'Alexandre : la météo et le pistage (« les joueurs, les chevaux et l
 
 ## Traces
 
-- Pas des combattants à pied (aucun accroupi), sabots des montures montées, gouttes de sang sous 50 PV, plus serrées sous 25 PV. Un blessé accroupi saigne toujours.
+- Pas des combattants à pied (aucun accroupi), sabots des montures montées, sang selon la blessure : une goutte de temps en temps sous 90 PV, des taches sous 50 PV, plus serrées sous 25 PV avec des flaques en plus (les taches varient de forme, de taille et de teinte). Un blessé accroupi saigne toujours.
 - Rien dans l'eau, sur un pont, dans une maison ni en l'air.
 - **Les animaux et les habitants n'en laissent pas** : ils sont des centaines, cela coûterait cher et noierait les pistes des joueurs. Une monture sans cavalier non plus.
 - Une trace dure 75 à 100 s au sec, cinq fois moins sous l'averse (moins sous une pluie faible). Elle pâlit avec l'âge et pointe dans le sens de marche.

@@ -828,7 +828,7 @@ func _board() -> void:
 func _show_crew() -> void:
 	lobby.scenery = _voyage != null
 	if _voyage != null and session.me >= 0:
-		_voyage.crew.show_crew(VoyageView.CrewView.aboard(session.players, session.me, session.friends),
+		_voyage.crew.show_crew(VoyageView.CrewView.aboard(session.players, session.me, session.team_ids()),
 				session.players[session.me].id)
 
 

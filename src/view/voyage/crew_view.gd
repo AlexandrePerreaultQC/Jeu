@@ -27,14 +27,14 @@ static func spots() -> Array[Vector3]:
 	return out
 
 
-## Qui se montre : moi au milieu, puis les autres dans l'ordre d'arrivée. friends : ids de mon
-## groupe ([] : tous) ; au-delà des places du pont, les derniers restent dans la liste écrite.
-static func aboard(players: Array, me: int, friends: Array) -> Array:
+## Qui se montre : moi au milieu, puis mon équipe dans l'ordre d'arrivée, jamais les adversaires.
+## team : ses numéros ; au-delà des places du pont, les derniers restent dans la liste écrite.
+static func aboard(players: Array, me: int, team: Array) -> Array:
 	var out: Array = []
 	for k in players.size():
 		if k == me:
 			out.push_front(players[k])
-		elif friends.is_empty() or players[k].id in friends:
+		elif players[k].id in team:
 			out.append(players[k])
 	return out.slice(0, spots().size())
 

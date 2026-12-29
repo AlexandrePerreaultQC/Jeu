@@ -14,9 +14,12 @@ const KINDS := {
 	"foot": {"life": 75.0, "gap": 2.2, "see": 25.0},
 	"hoof": {"life": 100.0, "gap": 2.8, "see": 25.0},
 	"blood": {"life": 90.0, "gap": 3.0, "see": 25.0},
+	"blood_light": {"life": 60.0, "gap": 8.0, "see": 20.0}, # une goutte de temps en temps
+	"blood_heavy": {"life": 100.0, "gap": 4.5, "see": 25.0}, # flaques, en plus des gouttes
 }
 const RAIN_FADE := 5.0        ## sous l'averse, les traces vieillissent tant de fois plus vite
 const CROUCH_GAP := 0.0       ## accroupi : facteur de l'écart des pas (0 : aucune trace)
+const BLOOD_LIGHT := 90.0     ## PV sous lesquels on perd quelques gouttes
 const BLOOD_UNDER := 50.0     ## PV sous lesquels on saigne en marchant
 const BLOOD_HEAVY := 25.0     ## PV sous lesquels on saigne beaucoup
 const HEAVY_GAP := 0.45       ## ... et l'écart des gouttes est ainsi réduit
@@ -66,8 +69,13 @@ func step(sim: RefCounted, moved: Array[Fighter]) -> void:
 			_walk(sim, f, "foot", spacing)
 		elif CROUCH_GAP > 0.0:
 			_walk(sim, f, "foot", spacing * CROUCH_GAP)
+		# Plus on est blessé, plus on saigne. Les bots ne suivent que « blood ».
 		if f.hp < BLOOD_UNDER:
 			_walk(sim, f, "blood", spacing * (HEAVY_GAP if f.hp < BLOOD_HEAVY else 1.0))
+		elif f.hp < BLOOD_LIGHT:
+			_walk(sim, f, "blood_light", spacing)
+		if f.hp < BLOOD_HEAVY:
+			_walk(sim, f, "blood_heavy", spacing)
 
 
 func _walk(sim: RefCounted, f: Fighter, kind: String, spacing: float) -> void:

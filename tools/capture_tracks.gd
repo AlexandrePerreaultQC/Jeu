@@ -42,7 +42,8 @@ func _run() -> void:
 
 	var flat := _spot(0.0, 0.04)
 	_far_away()
-	for pair: Array in [["pas", "foot"], ["sabots", "hoof"], ["sang", "blood"]]:
+	for pair: Array in [["pas", "foot"], ["sabots", "hoof"], ["sang", "blood"],
+			["sang_leger", "blood_light"], ["sang_grave", "blood_heavy"]]:
 		await _trail_shots(pair[0], pair[1], flat)
 	await _trail_shots("pente", "foot", _spot(0.25, 0.45))
 

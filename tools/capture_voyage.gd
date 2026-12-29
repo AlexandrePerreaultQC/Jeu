@@ -77,6 +77,7 @@ func _screen(players: Array) -> CanvasLayer:
 		var client := FinderClient.new(null, "", "")
 		client.state = "home"
 		client.code = "K7PM4X" if players.size() > 1 else ""
+		client.friends = players.map(func(p: Dictionary) -> int: return p.id)
 		screen.client = client
 	screen.show_room(players, 0, "quad", 0 if screen is FinderScreen else 7777)
 	screen.scenery = true
