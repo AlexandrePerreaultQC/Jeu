@@ -121,9 +121,10 @@ func _run() -> void:
 	f.boots = 0
 	print("courses bottées : %d, à la vitesse des bottes : %d" % [booted, fast])
 	var stalls := await _stalls(sim, data)
+	var bridges := _bridges(sim, data)
 	var mountain := _mountain()
 	var summit := await _summit(sim, data)
-	var ok := summit and mountain and survived and stalls and sent > 2000 and refused == 0 and booted > 0 and fast == booted and _errors.count == 0
+	var ok := summit and mountain and bridges and survived and stalls and sent > 2000 and refused == 0 and booted > 0 and fast == booted and _errors.count == 0
 	if not ok:
 		print("ÉCHEC : %d positions honnêtes refusées %s" % [refused, places])
 	print("RÉSUMÉ : joueur honnête, île %d, %d positions, %d refusée(s), sortes %s, %d erreur(s) de script" % [
@@ -208,6 +209,37 @@ func _stalls(sim: MatchSim, data: IslandData) -> bool:
 			tried, wrong, unexcused, expired])
 	sim.refused.clear()
 	return tried >= 9 and wrong == 0 and unexcused > 0 and expired
+
+
+## Au bord d'un pont bas, la tête d'un joueur debout sur la berge rase le tablier et le milieu de son corps passe un peu
+## dessous : la position est acceptée, au sol. Plus bas que la berge, elle reste refusée.
+func _bridges(sim: MatchSim, data: IslandData) -> bool:
+	const INSIDE := 0.02
+	var f := sim.fighters[0]
+	var tried := 0
+	var wrong := 0
+	var buried := 0
+	for bridge: Dictionary in data.bridges:
+		var xf := Transform3D(Basis(Vector3.UP, bridge.rot), bridge.pos)
+		for x: float in range(-int(bridge.length * 0.5) + 1, int(bridge.length * 0.5)):
+			for side: float in [-1.0, 1.0]:
+				var out := xf * Vector3(x, 0, side * (IslandData.BRIDGE_HALF_WIDTH + 0.2))
+				var under := xf * Vector3(x, 0, side * (IslandData.BRIDGE_HALF_WIDTH - INSIDE))
+				out.y = data.height_at(out.x, out.z)
+				under.y = data.height_at(under.x, under.z)
+				if bridge.pos.y - under.y < 2.0 or under.y < 0.0 or not sim.ground.is_free(out.x, out.z):
+					continue
+				tried += 1
+				for ends: Array in [[under, true], [under + Vector3.DOWN * 2.5, false]]:
+					f.pos = out
+					sim._budget.erase(f.id)
+					sim._footing.erase(f.id)
+					var taken: bool = sim._apply_claim(f, ends[0])
+					wrong += int(ends[1] and not taken)
+					buried += int(taken and not ends[1])
+	sim.refused.clear()
+	print("bord des ponts : %d places, %d refusée(s) à tort, %d acceptée(s) sous terre" % [tried, wrong, buried])
+	return tried > 0 and wrong == 0 and buried == 0
 
 
 ## Îles 4 et 7 : en marchant vers la montagne, de dehors comme de la salle, aucune position

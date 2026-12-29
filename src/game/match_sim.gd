@@ -1113,7 +1113,10 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 			and absf(claim.x) <= limit and absf(claim.z) <= limit
 	if ok:
 		var floor_y := maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y)
-		ok = claim.y >= floor_y - 2.0 - dragon.floor_slack(self, claim) and claim.y <= floor_y + 15.0
+		var low_y := floor_y
+		if claim.y < low_y - 2.0 and ground.on_bridge(claim.x, claim.z): # sous un pont, c'est le relief qui porte
+			low_y = maxf(data.height_at(claim.x, claim.z), SWIM_Y)
+		ok = claim.y >= low_y - 2.0 - dragon.floor_slack(self, claim) and claim.y <= floor_y + 15.0
 		# Un grand saut accordé monte plus haut que la marge, jamais plus que sa hauteur.
 		# Après un saut, on peut tenir et marcher sur un toit, un rocher ou des caisses que
 		# seul le client connaît au détail : la même hauteur reste permise au-dessus d'eux.
