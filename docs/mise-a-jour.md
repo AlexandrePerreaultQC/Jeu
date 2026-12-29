@@ -52,10 +52,12 @@ compte de la personne qui publie. Aucun nom de personne dans ce dépôt, auteur 
 
 ## Mac et Linux
 
-Le site offre aussi `BattleRoyale-Mac.zip` (préréglage « Mac », Intel et Apple, signature ad hoc
-seulement : macOS demande une autorisation) et `BattleRoyale-Linux.zip` (préréglage « Linux »).
+Le site offre aussi un zip par puce de Mac, pour rester sous la limite de taille de GitHub :
+`BattleRoyale-Mac-Apple.zip` (préréglage « Mac Apple ») et `BattleRoyale-Mac-Intel.zip`
+(préréglage « Mac Intel »), signature ad hoc seulement : macOS demande une
+autorisation. Et `BattleRoyale-Linux.zip` (préréglage « Linux »).
 L'annonce ne contient que Windows : sur Mac et Linux, la nouvelle version se reprend sur le site.
-Fabriquer les trois depuis le même commit, sinon les joueurs ne peuvent pas jouer ensemble.
+Fabriquer tous les zips depuis le même commit, sinon les joueurs ne peuvent pas jouer ensemble.
 
 ## Publier une version
 
