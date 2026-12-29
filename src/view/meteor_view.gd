@@ -10,6 +10,8 @@ const FlameCard := preload("res://src/view/flame_card.gd")
 
 # --- Réglages (mètres et secondes) ---
 const COME_FROM := Vector3(-400.0, 800.0, -260.0) ## d'où elle arrive, depuis le point visé
+const CATCH_UP := 0.15        ## part de l'écart avec le serveur rattrapée à chacune de ses nouvelles
+const RESYNC := 0.5           ## écart (s) au-delà duquel on suit le serveur d'un coup
 const SIZE := 10.0            ## rayon de la roche
 const TRAIL := 18             ## flammes de la traînée
 const TRAIL_STEP := 15.0     ## traînée longue : elle va vite
@@ -40,6 +42,8 @@ var _crater: Node3D
 var _burst: Node3D
 var _light: OmniLight3D
 var _since_impact := 0.0
+var _left := 0.0             ## secondes de chute affichées : comptées à chaque image
+var _heard := 0.0            ## dernier compte reçu du serveur
 var _clock := 0.0
 
 
@@ -70,7 +74,7 @@ func _process(delta: float) -> void:
 		_radius = mark.radius
 	var left: float = mark.left
 	if left > 0.0:
-		_show_fall(left / float(mark.fall), delta)
+		_show_fall(_glide(left, delta) / float(mark.fall), delta)
 	elif _crater == null:
 		# Vue tomber : éclat et onde ; arrivé après coup : le cratère seul.
 		var seen := _ball != null
@@ -80,6 +84,20 @@ func _process(delta: float) -> void:
 			_build_burst()
 	if _burst != null:
 		_animate_burst(delta)
+
+
+## Le serveur ne donne le compte que quelques fois par seconde : entre deux nouvelles, on
+## le fait courir à chaque image, et l'écart se rattrape en douceur.
+func _glide(left: float, delta: float) -> float:
+	if _ball == null or absf(left - _left) > RESYNC:
+		_left = left
+	else:
+		_left -= delta
+		if left != _heard:
+			_left = lerpf(_left, left, CATCH_UP)
+	_heard = left
+	_left = maxf(_left, 0.0)
+	return _left
 
 
 func _reset() -> void:

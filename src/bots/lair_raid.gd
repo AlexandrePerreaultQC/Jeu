@@ -105,6 +105,9 @@ func _check(sim: MatchSim, f: Fighter, safe: float, busy: bool) -> void:
 			_fell = sim.time
 		if sim.time - _fell > LOOT_SECONDS or sim.gate_time >= 0.0:
 			_leave(f)
+	elif (sim.team_size > 1 and _arrived >= 0.0 and sim.time - _arrived > RALLY_SECONDS
+			and int(_boss.get("foe")) == 0 and _gathered(sim) < _needed(sim)):
+		_leave(f) # trop peu pour un boss taillé pour une équipe
 	elif sim.gate_time >= 0.0 or sim.alive_count < STAY_ALIVE or home.length() > safe \
 			or sim.time - _since > PATIENCE * (1.0 + PATIENCE_PER * _extra(sim)) or f.armor < ARMOR \
 			or (f.hp < RETREAT_HP and Rules.bag_count(f.supplies) == 0):
@@ -122,12 +125,15 @@ func _extra(sim: MatchSim) -> int:
 	return clampi(sim.team_size, 1, BossStrength.CREW_MAX) - 1
 
 
-## Membres encore debout.
-func _size(sim: MatchSim, boss: int) -> int:
-	var count := 0
+## Debout dans cette troupe, coéquipiers des membres compris ; à moins de « near » de « at ».
+func _size(sim: MatchSim, boss: int, at := Vector2.ZERO, near := INF) -> int:
+	var found := {}
 	for id: int in parties.get(boss, {}):
-		count += int(sim.being(id).alive)
-	return count
+		for mate: int in sim.team_ids(sim.being(id)):
+			var f := sim.being(mate)
+			if f.alive and Vector2(f.pos.x, f.pos.z).distance_to(at) <= near:
+				found[mate] = true
+	return found.size()
 
 
 ## Le boss à attaquer maintenant : la troupe est là, ou il se bat déjà.
@@ -149,13 +155,20 @@ func _ready_for(sim: MatchSim, f: Fighter) -> Fighter:
 		return null
 	if _arrived < 0.0:
 		_arrived = sim.time
-	if int(_boss.get("foe")) != 0 or sim.time - _arrived > RALLY_SECONDS:
+	# En équipe on n'y va jamais trop peu (voir « _check ») : le boss est taillé pour une équipe.
+	if int(_boss.get("foe")) != 0 or (sim.team_size == 1 and sim.time - _arrived > RALLY_SECONDS):
 		return _boss
-	var present := 0
-	for id: int in parties[_boss.id]:
-		var mate := sim.being(id)
-		present += int(mate.alive and Vector2(mate.pos.x, mate.pos.z).distance_to(home) <= RALLY_NEAR)
-	return _boss if present >= RALLY_SIZE + _extra(sim) else null
+	return _boss if _gathered(sim) >= _needed(sim) else null
+
+
+## Présents devant le repaire : les membres de la troupe et leurs coéquipiers.
+func _gathered(sim: MatchSim) -> int:
+	return _size(sim, _boss.id, _boss.get("home"), RALLY_NEAR)
+
+
+## Présents qu'il faut pour attaquer.
+func _needed(sim: MatchSim) -> int:
+	return maxi(RALLY_SIZE, _extra(sim) + 1)
 
 
 ## Sous cette vie, on fuit ce mini-boss.

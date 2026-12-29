@@ -333,14 +333,14 @@ const SOUNDS := {
 				{"src": "sine", "f": 1408.0, "times": 2, "every": 0.85, "len": 0.6, "d": 6.0, "gain": 0.5},
 				{"src": "sine", "f": 293.0, "times": 2, "every": 0.85, "len": 0.9, "d": 2.8, "gain": 0.7},
 				{"hp": 2500.0, "times": 2, "every": 0.85, "len": 0.03, "d": 120.0, "gain": 0.6}]},
-	# --- La météorite et le golem de magma : toute l'île les entend -----------------
+	# --- La météorite et le golem de magma : entendus de loin, pas de toute l'île -----
 	# Un sifflement grave qui monte pendant la chute.
-	"meteor_fall": {"volume": -4.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+	"meteor_fall": {"volume": -4.0, "range": 450.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
 			"len": 6.0, "peak": 0.8, "layers": [
 				{"lp": [300.0, 2600.0], "a": 4.5, "r": 0.8, "gain": 0.9},
 				{"src": "saw", "f": [52.0, 130.0], "vib": [7.0, 0.04], "lp": 500.0, "a": 4.0, "r": 0.8, "gain": 0.6},
 				{"src": "sine", "f": [1500.0, 420.0], "a": 3.5, "r": 1.0, "gain": 0.12}]},
-	"meteor_impact": {"volume": 0.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+	"meteor_impact": {"volume": 0.0, "range": 550.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
 			"len": 3.5, "peak": 0.9, "layers": [
 				{"src": "sine", "f": [70.0, 24.0], "d": 1.6},
 				{"lp": [3000.0, 120.0], "d": 2.2, "gain": 1.1},
