@@ -8,6 +8,7 @@ const SimGround := preload("res://src/game/sim_ground.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const CratePlan := preload("res://src/world/crate_plan.gd")
+const DeckPlan := preload("res://src/world/deck_plan.gd")
 const GroundStyle := preload("res://src/world/ground_style.gd")
 
 const ROCK_HEIGHT := 82.0  ## au-delà : roche à nu
@@ -16,7 +17,7 @@ const SNOW_HEIGHT := 104.0 ## la neige crisse comme le sable
 const SAND_INLAND := 0.075
 const SAND_HEIGHT := 4.5
 ## Pas sur ce qu'on escalade (matière du plan, deck_plan.gd) -> clé de STEP_SURFACES.
-const CLIMBED := {"roof": RoofPlan.SURFACE, "crate": CratePlan.CRATES.floor}
+const CLIMBED := {"roof": RoofPlan.SURFACE, "crate": CratePlan.CRATES.floor, DeckPlan.MADE: "wood"}
 
 var ground := SimGround.new() ## la même géométrie que le serveur, sur ma propre île
 var homes := ground.homes

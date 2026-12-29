@@ -259,6 +259,27 @@ son propre hasard) ; dessin : `src/view/countryside_view.gd`. Maquettes 44 et 45
   collision : on les enjambe, personne n'y reste coincé.
 - Images : `tools/capture_countryside.gd`.
 
+## Villages côtiers
+
+Chaque île a deux villages au bord de la mer, choisis par Alexandre le 28 décembre 2026 : 39.1 « Les Coques renversées » (`coques`) et 39.3 « La Grande Baleine » (`baleine`). Chacun prend la place du hameau le plus proche ; les autres ne bougent pas.
+
+| Quoi | Où |
+|---|---|
+| Choix du rivage, habitants, pontons et taverne-navire | `src/world/coast_catalog.gd` |
+| Maisons où l'on entre : pièces, meubles, porte | `src/world/coast_homes.gd` |
+| Relief, chemins, places des maisons, murs et arbres | `src/world/coast_layouts.gd`, écrit par `tools/concepts/ia/lieux/plans.py` : ne pas le changer à la main |
+| Pose sur l'île | `src/world/coast_plan.gd` |
+| Modèle, feux, fumées, reflets | `src/view/site_model.gd`, `site_view.gd`, `site_settings.gd` |
+
+Un village regarde le sud, l'est, le nord ou l'ouest, pour que sa grève suive la grille de l'île. Son modèle dessine tout, murs et toits compris (`"made": true` dans une maison ou un ouvrage) ; le jeu y ajoute les meubles, le puits, les coffres et les gens, et calcule murs, planchers et flèches avec ses propres boîtes. Ces boîtes viennent du même script que le modèle : les deux vont toujours ensemble.
+
+- **Toits bombés** : `"knee"` (place de la cassure, ce qu'elle dépasse la pente droite, en parts de la demi-largeur) donne deux pans par versant, comme une coque retournée (`roof_plan.gd`). Les pignons montent jusqu'à ce toit (`gable_top`) : une flèche ne passe pas entre les deux.
+- **Talus de tourbe** : les ateliers de la Baleine s'adossent à un vrai talus ; on ne marche pas dans l'herbe (`P.banks`, `cote_3.py`).
+- **Coques amarrées** : `"moored"` d'un ponton, le pont où l'on peut sauter. Le navire du modèle a un vrai pont à la même hauteur (`deck` dans `marine.py`).
+- **Rochers** : ceux de plus d'un mètre au sec arrêtent pas et flèches (`cover` dans `cote_1.py`).
+
+Changer un village : modifier `cote_1.py` ou `cote_3.py`, puis suivre « Les lieux d'un seul tenant » dans `docs/modeles.md`. En ajouter un : une entrée dans `VILLAGES` et son plan dans `coast_layouts.gd`.
+
 ## Écuries
 
 Une par ferme et par village (`src/world/stable_plan.gd`, réglages dans `stable_catalog.gd`, bâtiment

@@ -8,6 +8,7 @@ const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
+const CoastHomes := preload("res://src/world/coast_homes.gd")
 const BotBrain := preload("res://src/bots/bot_brain.gd")
 
 const SAME_NEIGHBOUR := 0.2  ## part tolérée de maisons dont la plus proche a la même forme
@@ -17,6 +18,7 @@ func _tests() -> void:
 	_test_tiers()
 	_test_footprints()
 	_test_solid()
+	_test_gables()
 	_test_walk_in()
 
 
@@ -111,6 +113,27 @@ func _test_solid() -> void:
 			var above: Vector3 = home.xf * (mid + Vector3.UP * 1.5)
 			var below: Vector3 = home.xf * (mid - Vector3.UP * 0.6)
 			_check(not sim.ground.line_clear(above, below), "%s : la flèche traverse un toit" % b.kind)
+
+
+## Le pignon de chaque sorte de maison arrête une flèche jusque sous le toit, qu'il soit droit ou bombé.
+func _test_gables() -> void:
+	var sim := _arena_sim_bare()
+	var seen := {}
+	for home: Dictionary in sim.ground.homes.list:
+		var kind: String = _data.buildings[home.index].kind
+		if home.village < 0 or seen.has(kind):
+			continue
+		seen[kind] = true
+		for gable: Dictionary in home.plan.gables:
+			var outward := Vector3.RIGHT if gable.side >= 2 else Vector3.BACK
+			var along := Vector3.BACK if gable.side >= 2 else Vector3.RIGHT
+			for part: float in [-0.5, 0.0, 0.5]:
+				var high := RoofPlan.gable_top(gable, absf(part) * gable.half) - 0.2
+				var at: Vector3 = Vector3(gable.at.x, high, gable.at.y) + along * part * gable.half
+				_check(not sim.ground.line_clear(home.xf * (at + outward * 0.4), home.xf * (at - outward * 0.4)),
+						"%s : la flèche traverse un pignon" % kind)
+	for kind in CoastHomes.HOMES:
+		_check(seen.has(kind) or kind.ends_with("_bare"), "aucune maison « %s » à essayer" % kind)
 
 
 func _arena_sim_bare() -> RefCounted:

@@ -274,7 +274,7 @@ def longbone(bag, a, b, r=0.2, rng=None, sides=9, ends=1.30, flat=1.0):
     k = np.array((0.35, 0.86, 1.0, 0.74, 0.60, 0.74, 1.0, 0.86, 0.35)) * r * ends
     k[3:6] = k[3:6] / ends * (1 + 0.35 * (ends - 1))
     c = mix(tints(rng, IVORY, 0.05, 0.01), STAIN, np.array((0.5, 0.4, 0.25, 0.1, 0.0, 0.1, 0.25, 0.4, 0.5))[:, None])
-    return sweep(bag, 'os', a + (b - a) * t[:, None], round_section(sides, flat), None, c, rng, scale=np.stack([k, k], 1), caps=False)
+    return sweep(bag, 'os', a + (b - a) * t[:, None], round_section(sides, flat), None, c, rng, scale=np.stack([k, k], 1))
 
 
 def flipper(folder, rng, ground, base, way, scale=1.0, fan=52.0):

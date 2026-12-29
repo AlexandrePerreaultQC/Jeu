@@ -9,6 +9,7 @@ const Route := preload("res://src/view/voyage/voyage_route.gd")
 const CrewView := preload("res://src/view/voyage/crew_view.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
+const FinderClient := preload("res://src/net/finder_client.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
 const Invite := preload("res://src/net/invite.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -82,8 +83,26 @@ func _test_crew() -> void:
 	for k in 50:
 		players.append({"id": 100 + k, "name": "J%d" % k, "look": ""})
 	var ids := func(people: Array) -> Array: return people.map(func(p: Dictionary) -> int: return p.id)
-	_check(ids.call(CrewView.aboard(players, 7, [103, 107, 149])) == [107, 103, 149], "le groupe seul, moi d'abord")
-	_check(CrewView.aboard(players, 0, []).size() == spots.size(), "pont plein")
+	_check(ids.call(CrewView.aboard(players, 7, [103, 107, 149])) == [107, 103, 149], "mon équipe seule, moi d'abord")
+	_check(CrewView.aboard(players, 0, ids.call(players)).size() == spots.size(), "pont plein")
+	_check(ids.call(CrewView.aboard(players, 7, [])) == [107], "sans équipe : moi seul")
+	var room := RoomClient.new(null, "", "")
+	room.players.assign(players.slice(0, 5))
+	var finder := FinderClient.new(null, "", "")
+	finder.players = room.players
+	finder.friends = [104, 102, 100]
+	finder.state = "home"
+	for case: Array in [["solo", 2, [102], [102]], ["duo", 2, [102, 103], [104, 102]],
+			["duo", 4, [104], [104, 102]], ["duo", 0, [100, 101], [100]], ["trio", 4, [103, 104], [104, 102, 100]]]:
+		room.mode = case[0]
+		room.me = case[1]
+		_check(room.team_ids() == case[2], "équipe de la salle : %s" % [case])
+		finder.mode = case[0]
+		finder.me = case[1]
+		finder.state = "home"
+		_check(finder.team_ids() == finder.friends, "à l'accueil, tout le groupe : %s" % [case])
+		finder.state = "room"
+		_check(finder.team_ids() == case[3], "équipe de la recherche : %s" % [case])
 
 
 func _test_game() -> void:
@@ -102,7 +121,10 @@ func _test_game() -> void:
 	link.connect_invite(invite, "127.0.0.1")
 	_guest = RoomClient.new(link, "Zoé", "lagon/lune/alezan")
 	_guest.secret = invite.secret
-	await _wait(func() -> bool: return _main._voyage.crew.count() == 2, "l'amie monte à bord")
+	await _wait(func() -> bool: return _main.session.players.size() == 2, "l'amie est dans la salle")
+	_check(_main._voyage.crew.count() == 1, "en solo, une adversaire ne se voit pas")
+	_main.session.send({"k": "mode", "v": "duo"})
+	await _wait(func() -> bool: return _main._voyage.crew.count() == 2, "en duo, l'amie monte à bord")
 	_main.session.send({"k": "start"})
 	await _wait(func() -> bool: return _main._voyage == null and _main.client != null and _main.player != null, "partie")
 	_guest.send({"k": "ready"})

@@ -36,6 +36,7 @@ const Ambience := preload("res://src/view/ambience.gd")
 const Sharpness := preload("res://src/view/sharpness.gd")
 const MistPuffs := preload("res://src/view/mist_puffs.gd")
 const Decor := preload("res://src/view/decor.gd")
+const SiteModel := preload("res://src/view/site_model.gd")
 const Warmup := preload("res://src/view/warmup.gd")
 const LightsView := preload("res://src/view/lights_view.gd")
 const WildlifeView := preload("res://src/view/wildlife_view.gd")
@@ -824,7 +825,7 @@ func _board() -> void:
 func _show_crew() -> void:
 	lobby.scenery = _voyage != null
 	if _voyage != null and session.me >= 0:
-		_voyage.crew.show_crew(VoyageView.CrewView.aboard(session.players, session.me, session.friends),
+		_voyage.crew.show_crew(VoyageView.CrewView.aboard(session.players, session.me, session.team_ids()),
 				session.players[session.me].id)
 
 
@@ -1343,6 +1344,7 @@ func _build_view(island: IslandData) -> Node3D:
 	get_viewport().scaling_3d_scale = view.display.scale
 	MistPuffs.share = view.display.puff_share
 	Decor.size_people(view.display.people_pictures)
+	SiteModel.size_pictures(view.display.place_pictures)
 	if _keep_saves:
 		var sharpness := Sharpness.new()
 		sharpness.setup(view.display.scale)

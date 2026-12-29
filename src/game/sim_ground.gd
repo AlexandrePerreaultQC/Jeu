@@ -92,7 +92,8 @@ func setup(data: IslandData) -> void:
 			_add_field(b, CropPlan.CROPS[CropPlan.sort_of(data, index)].height)
 			continue
 		if b.kind == "town_tower" or b.kind == "castle_tower" or BuildingPlan.enterable(b.kind) \
-				or BuildingPlan.is_prop(b.kind): # les tours de rempart : voir decks, celles du château : _turrets
+				or BuildingPlan.is_prop(b.kind) or DeckPlan.CoastDecks.makes(b.kind):
+			# Les tours de rempart et les ouvrages de la côte : voir decks, celles du château : _turrets.
 			continue
 		if b.kind == "castle_keep":
 			_hall_y = b.pos.y

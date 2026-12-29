@@ -10,9 +10,9 @@ import numpy as np
 import baleine as W
 import tourbe as T
 from baleine import IVORY, longbone
-from chantier import (UP, Bag, Place, barrel, beam, block, boarding, boulder, coil, cord, crate, door, fish, flags, flat_at, lantern, lashing, lathe, lengths, mix, net, oar, plank,
+from chantier import (UP, Bag, Place, barrel, beam, block, boarding, boulder, coil, cord, crate, door, doorway, fish, flags, flat_at, lantern, lashing, lathe, lengths, mix, net, oar, plank,
                       quad, rope, rubble, sheet, spline, step, sweep, tints, tube, tufts, turn, unit, window)
-from cote_1 import CREAM, RED, banner, basket, boardwalk, brazier, grass, logs, stall, stones_tint, wheel
+from cote_1 import CREAM, RED, banner, basket, boardwalk, brazier, cover, grass, logs, stall, stones_tint, wheel
 from marine import boat, capstan, longship, pennant, pier, pole_net, rack
 from tourbe import AMBER, BONE, DRIFT, JADE, SEA, TAR, TEAL, bone_arch, fluke, glass, hide, house, turf, workshop
 
@@ -119,7 +119,7 @@ def mouth(P, rng, g):
             for q in (0.30, 0.62, 0.93):
                 lashing(b, foot + (top - foot) * q, top - foot, 0.215, width=0.24)
             block(b, 'roc', foot + (0, 0.38, 0), (0.95, 0.42, 0.95), stones_tint(rng), turn(rng.uniform(-9, 9)), 0.07, 0.04, rng)
-    y = FLAT + 0.12
+    y = FLAT + (0.03 if P.game else 0.12)
     for k in range(38):                                                              # plancher
         z = 45.6 + k * 0.29
         w = 3.15 + 0.10 * np.sin(k * 2.7)
@@ -192,8 +192,18 @@ def houses(P, rng):
             ends = tuple(free[::-1] if side > 0 else free)                                     # gauche, droite vu de la rue
             ends = ends if side < 0 else ends
             r = np.random.default_rng(900 + i + (50 if side > 0 else 0))
+            out = wide / 2                                                                         # les talus de tourbe : flancs, fond et butte
             if isinstance(how, str):
                 bag = workshop(r, how, W=wide, ends=ends)
+                if P.game:
+                    P.banks(p[0], p[2], yaw, [(-out, -3.1, -1.85, 0.1, 2.2), (1.85, -3.1, out, 0.1, 2.2), (-out, -8.4, out, -3.05, 2.2),
+                                              (-1.3, -8.0, 1.3, -3.05, 3.1), (-0.5, -7.6, 0.5, -3.05, 4.0), (-1.3, -1.2, 1.3, -0.4, 0.9)])
+            elif P.game:
+                bag = house(r, W=wide, wall=1.80, rise=1.45, ends=ends, **{**how, 'half': 1.72, 'open_': 95, 'door_wide': 1.20, 'door_high': 2.05, 'inside': True})
+                c = p + turn(yaw) @ (0, 0, -how['D'] / 2)
+                P.home('turf_house_%s' % ('west' if how.get('door_at', -0.55) < 0 else 'east'), c[0], c[2], yaw, (3.84, 2.15, how['D'] - 0.1), plain=(i + (side > 0)) % 2 == 1)
+                rear = -how['D'] - 1.9
+                P.banks(p[0], p[2], yaw, [(-out, rear, -1.94, 0.1, 1.9), (1.94, rear, out, 0.1, 1.9), (-1.92, rear, 1.92, -how['D'], 2.2)])
             else:
                 bag = house(r, W=wide, wall=1.75 + 0.05 * (i % 3), rise=1.40 + 0.06 * ((i * 2) % 3), ends=ends, **how)
             P.put(bag, p[0], p[2], yaw, name='maison_%s%d' % ('e' if side > 0 else 'o', i))
@@ -207,21 +217,27 @@ def great_hall(P, rng):
     R = ridge(0)
     rise = (R - wall) / half
     at = flat_at((-half, 0, 0), (0, 0, 1))
-    top = lambda s: wall + (half - abs(s - half)) * rise
+    top = T.under_roof(half, wall, R)
     holes = [(half - 0.85, half + 0.85, -1, 2.35), (0.75, 1.75, 0.95, 1.85), (2 * half - 1.75, 2 * half - 0.75, 0.95, 1.85)]
     boarding(b, at, (0, 0, 1), top, 2 * half, holes, 'goudron', TAR[1], 0.24, 0.05, 0.0, rng=rng, battens=True)
-    for s0, s1 in ((half - 0.85, half - 0.01), (half + 0.01, half + 0.85)):
-        door(b, at, (0, 0, 1), s0, s1, 0.10, 2.32, 'bleu', (0.66, 0.92, 0.90), rng, 0, frame_mat='blanc', frame_tint=BONE, wide=0.12)
+    for s0, s1, right in ((half - 0.85, half - 0.01, False), (half + 0.01, half + 0.85, P.game)):
+        door(b, at, (0, 0, 1), s0, s1, 0.10, 2.32, 'bleu', (0.66, 0.92, 0.90), rng, (85 if right else 95) if P.game else 0, frame_mat='blanc', frame_tint=BONE, wide=0.12, right=right, cased=not P.game)
+    if P.game:
+        doorway(b, at, (0, 0, 1), half - 0.85, half + 0.85, 0.10, 2.32, 'blanc', BONE, 0.12, rng=rng)   # un seul cadre : on passe entre les battants
+        T.room(b, rng, at, half, D, wall, ridge, [(0.0, half - 0.85, 0.0), (half - 0.85, half + 0.85, 2.35), (half + 0.85, 2 * half, 0.0)])
+        P.home('whale_hall', 0, z0 - D / 2, 0, (8.3, 2.5, D - 0.1))
+        P.banks(0, z0, 0, [(-5.1, -D - 2.6, -4.17, 0.3, 2.4), (4.17, -D - 2.6, 5.1, 0.3, 2.4), (-4.15, -D - 2.6, 4.15, -D, 3.0)])
     for h in holes[1:]:
         window(b, at, (0, 0, 1), *h, 'blanc', BONE, (3, 3), rng, shutters='rouge', shutter_tint=(0.94, 0.82, 0.78))
     wheel(b, (0, R - 1.05, 0.05), 0.42, rng, BONE)
-    turf(b, rng, half, Wd, D, wall, rise, over=0.7, back=2.6, ridge=ridge, ends=(True, True), nz=15, seed=2.4, tuft=90)
+    turf(b, rng, half, Wd, D, wall, rise, over=0.7, back=2.6, ridge=ridge, ends=(True, True), nz=15, seed=2.4, tuft=90, front=0.25)
     for s in (-1, 1):
         foot, apex = np.array((s * (half + 0.55), wall - 0.55 * rise + 0.02, 0.66)), np.array((0, R + 0.10, 0.66))
         plank(b, 'blanc', foot, apex + unit(apex - foot) * 0.12, 0.30, 0.06, (0, 0, 1), BONE, 0.015, rng, back=True)
         width = Wd / 2 - half
         x0 = half if s > 0 else -Wd / 2
         rubble(b, flat_at((x0, -0.2, 0.25), (0, 0, 1)), width, wall + 0.3, (0.42, 0.25), rng, tint=stones_tint(rng), top=lambda q, x0=x0: wall + 0.28 - 0.30 * abs(x0 + q) / (Wd / 2), depth=(0.04, 0.14))
+        quad(b, 'roc', *np.array([(s * half, -0.2, 0.30), (s * half, wall + 0.3, 0.30), (s * half, wall + 0.3, -0.2), (s * half, -0.2, -0.2)])[::-s], tint=0.55)       # la joue du mur, de la porte aux pierres
         block(b, 'roc', (s * (half + 0.10), 0.35, 1.05), (0.9, 0.9, 0.9), stones_tint(rng), turn(rng.uniform(-6, 6)), 0.07, 0.04, rng)
         lantern(b, (s * 1.35, 2.75, 0.42), 1.25, light=s > 0, force=1.3, reach=10, pool=3.0)
     bone_arch(b, -1.35, 1.35, 0.42, 2.95, 0.15, rng, 0.45)
@@ -381,6 +397,9 @@ def street(P, rng, g):
         P.put(brazier(np.random.default_rng(200 + k)), x, z, name='braseros')
 
 
+MAP = (20.6, 7.2, 24)          # la carte gravée : au bord du chemin, tournée vers qui arrive
+
+
 def map_stone(P, bones, rng, g):
     """L'omoplate dressée où la côte de l'île est gravée : on s'y donne rendez-vous."""
     b = Bag().merge(W.dress(*W.load(bones, 'omoplate'), 1, 0.35, 0.4, 6, 1.0), (0, -0.9, 0))
@@ -395,12 +414,12 @@ def map_stone(P, bones, rng, g):
         b.merge(dot, (x, y, 0.17), pitch=90)
     for k in range(5):
         boulder(b, (-0.8 + 0.4 * k, 0.05, rng.uniform(-0.3, 0.45)), (0.7, 0.5, 0.6), int(rng.integers(999)), 1, tint=stones_tint(rng))
-    P.put(b, 13.4, 16.9, -118, name='carte', scale=0.82)
+    P.put(b, *MAP, name='carte', scale=0.82)
 
 
 def shore(P, rng, g):
     """Ponton, arche d'os, barques de peau, séchoirs, cabestan."""
-    P.put(pier(P.ground, [(-18.5, 62), (-18.5, 92)], 2.5, 1.35, np.random.default_rng(5), rail=(-1,)), 0, 0, y=0, name='ponton')
+    P.put(pier(P.ground, [(-18.5, 63 if P.game else 62), (-18.5, 92)], 2.5, 1.35, np.random.default_rng(5), rail=(-1,)), 0, 0, y=0, name='ponton')
     P.floors.append([-19.8, -17.2, 62, 92, 1.40])
     b = Bag()
     y = g(-18.5, 60.6)
@@ -489,11 +508,14 @@ def greens(P, rng, g, marks):
     rocks, spots = Bag(), []
     for k in range(34):
         x = rng.uniform(-62, 48)
-        z = 62 + rng.uniform(-4, 14) + max(0, x - 12) * 0.62
+        z = 62 + rng.uniform(-4, 14) + (0 if P.game else max(0, x - 12) * 0.62)
         s = rng.uniform(0.5, 1.9)
         if abs(x) < 11 or -29 < x < -11 or (9 < x < 24 and z < 72):
             continue
+        if P.game and abs(x) > 44:                                                              # au-delà, l'île garde son relief : ils flotteraient
+            continue
         boulder(rocks, (x, g(x, z) + s * 0.10, z), (s * 1.3, s * 0.85, s * 1.1), int(rng.integers(9999)), 2 if s > 1 else 1, tint=tints(rng, (0.80, 0.82, 0.84), 0.06, 0.01), top=(0.56, 0.62, 0.47) if z < 68 else None)
+        cover(P, x, z, s)
         spots.append((x, z, s * 1.6))
     P.put(rocks, 0, 0, y=0, name='rochers')
     spots += [(s * (BELLY[i] + 9.6), RIBS[i], 3.0) for s in (-1, 1) for i in range(0, 11, 2)] + [(p[0], p[2], 1.8) for p, k in marks if p[2] < -26] + [(-10, 48, 3), (10, 47, 3), (-26, 44, 4), (25, 43, 4), (-12, -20, 4), (9, -20, 4), (-6, -28, 3)]
@@ -501,6 +523,29 @@ def greens(P, rng, g, marks):
     for x, z, s in ((-43, 12, 1.15), (-36, -4, 1.3), (-27, -14, 1.05), (-33, 24, 1.0), (13, -30, 1.3), (22, -20, 1.2), (28, -6, 1.25), (37, 0, 1.1), (47, 1, 1.3), (54, 26, 1.05), (-46, 28, 1.0), (58, 5, 1.2), (3, -40, 1.35), (31, -28, 1.25), (-40, -24, 1.2), (-38, 38, 0.95), (36, 34, 1.0),
                     (30, 26, 1.1), (-30, 4, 1.15)):
         P.tree('pine', x, z, s, rng.uniform(0, 360))
+
+
+def solids(P):
+    """Ce qui arrête les gens et les flèches, en boîtes : les os debout sont découpés d'après leur forme."""
+    for name in ('cotes_est', 'cotes_ouest', 'machoire', 'nageoire', 'cairns', 'echine'):                 # l'échine : le bout de la queue, près du sol
+        P.solid_from(name)
+    for s in (-1, 1):
+        P.solid(s * 3.7, 44.9, (1.6, 3.0, 1.6))
+        P.solid(s * 3.1, 55.6, (0.9, 2.6, 0.9))
+        P.solid(s * 2.3, 61.2, (0.9, 2.6, 0.9))
+    for x, z in ((-2.0, 48.6), (2.05, 48.9), (-2.1, 55.0), (2.2, 55.6)):                       # les tables de la gueule
+        P.solid(x, z, (1.2, 0.8, 1.2))
+    P.solid(-3.2, 51.8, (0.9, 1.15, 4.0))
+    P.solid(0.25, 52.3, (1.9, 0.6, 1.9))
+    P.solid(0.0, 14.4, (2.2, 1.4, 2.2))                                                       # le chaudron
+    P.solid(-4.0, 22.2, (3.0, 1.0, 1.0), 62)
+    P.solid(4.4, 26.6, (3.0, 1.0, 1.0), -78)
+    P.solid(*MAP[:2], (2.2, 2.6, 0.7), MAP[2])
+    P.solid(9.8, 66.0, (1.1, 1.5, 1.1))
+    P.solid(12.6, 60.5, (1.5, 1.1, 5.2), 64)
+    for x, z, yaw in ((-5.6, 74.4, 158), (5.8, 73.0, 196)):
+        P.solid(x, z, (1.5, 0.9, 4.8), yaw)
+    P.well = (3.5, 33.4)
 
 
 def people(P):
@@ -512,8 +557,8 @@ def people(P):
         P.person(*p)
 
 
-def village(survey, bones):
-    P = Place(survey, 'cote-3')
+def village(survey, bones, P=None):
+    P = P or Place(survey, 'cote-3')
     P.shape_ground(relief)
     P.mirror = lambda x, z: z > 66 or x < -13 and z > 60
     g = lambda x, z: float(P.ground(x, z))
@@ -534,6 +579,9 @@ def village(survey, bones):
     shore(P, np.random.default_rng(20), g)
     backs(P, np.random.default_rng(23), g)
     greens(P, rng, g, marks)
+    if P.game:
+        solids(P)
+        return P
     people(P)
     P.view('mer', (-10.5, 2.6, 83.5), (0.9, 7.0, 53), 57, hour=16.2, cloud=0.25)
     P.view('haut', (-44, 36, 88), (0.5, 1, 18), 47, hour=15.5, cloud=0.2)

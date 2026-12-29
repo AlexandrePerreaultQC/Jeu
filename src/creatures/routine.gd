@@ -31,7 +31,7 @@ func setup(sim: RefCounted, residents: Array, reach: PackedInt32Array) -> void:
 	for home: Dictionary in sim.ground.homes.list:
 		if home.vacant or home.village < 0 or sim.ground.homes.open_cell(data, home.outside, reach) < 0:
 			continue
-		if data.buildings[home.index].kind == "tavern":
+		if home.plan.has("stage"): # une taverne, ou la grande salle d'un village côtier
 			taverns.append(home)
 		else:
 			if not _homes.has(home.village):
@@ -88,7 +88,7 @@ func _spot(sim: RefCounted, c: Creature, place: String, reach: PackedInt32Array,
 		"stall":
 			return c.home
 		"square", "vigil":
-			var well: Vector2 = v.pos + IslandData.WELL_OFFSET
+			var well: Vector2 = IslandData.well_of(v)
 			return _open(sim, reach, func(k: int) -> Vector2:
 				return well + Vector2.from_angle(_roll(c, place + str(k)) * TAU) \
 						* lerpf(2.8, 9.0, _roll(c, place + "r" + str(k))))
