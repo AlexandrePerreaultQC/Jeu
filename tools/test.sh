@@ -119,7 +119,7 @@ elif [ "$MODE" = rapide ]; then
 			src/creatures/boss_*|src/view/zone_marks.gd|tests/zones_test.gd) sel[zones]=1 ;;
 		esac
 		case $f in
-			src/view/prop_*|src/view/chest_view.gd|src/world/island_styles.gd|src/world/place_catalog.gd|src/world/throne_hall.gd|assets/decor/objets/*|assets/decor/corps/coffre*|assets/decor/corps/couvercle*|tests/props_test.gd) sel[objets]=1 ;;
+			src/view/prop_*|src/view/home_fittings.gd|src/view/chest_view.gd|src/world/island_styles.gd|src/world/place_catalog.gd|src/world/throne_hall.gd|assets/decor/objets/*|assets/decor/corps/coffre*|assets/decor/corps/couvercle*|tests/props_test.gd) sel[objets]=1 ;;
 		esac
 		case $f in
 			src/game/rules.gd|src/game/match_sim.gd|src/world/island_data.gd|tests/move_test.gd) sel[allure]=1 ;;
