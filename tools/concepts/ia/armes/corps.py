@@ -1,6 +1,6 @@
 """Le corps d'essai des armures proposées (67 à 72) : un homme en tunique de laine, aux articulations du jeu, bâti avec
 la bibliothèque des habitants. Il n'est pas une proposition : le corps du joueur est l'élément 73.
-python corps.py <dossier> [brouillon]   écrit corps.glb, corps.png, corps.json, et surfaces.pkl : les volumes de ce qu'il
+python corps.py <dossier> [brouillon] [bas]   (bas : en chaussettes, pour essayer des bottes) ; écrit corps.glb, corps.png, corps.json, et surfaces.pkl : les volumes de ce qu'il
 porte, où les armures se posent (Mannequin)."""
 import os
 import pickle
@@ -18,7 +18,7 @@ FACE = {'age': 0.34, 'fat': -0.05, 'jaw': 2.5, 'chin': 1.0, 'chin_wide': 14, 'no
 BRUN = ((52, 38, 28), (92, 68, 48), (134, 104, 74))
 
 
-def bati(out, draft):
+def bati(out, draft, bas=False):
     h = B.Habitant('corps', {'muscle': 0.50, 'fat': 0.0, 'shoulders': 12, 'limb': 1.0}, FACE, 'mat', 301, draft)
     hd = h.head
     h.visage(red=0.6, tired=0.15, dirt=0.08, beard=0.8, beard_color=(78, 58, 44), brows=(62, 46, 34), brow_size=1.25, look=(0.0, 0.0), eyes=dict(iris=((86, 104, 112), (48, 60, 68), (118, 112, 88)), red=0.12))
@@ -35,16 +35,22 @@ def bati(out, draft):
     manche = h.arm_cloth((0.080, 0.075, 0.069, 0.063, 0.047), 'laine', to=-0.455, ease=0.09, stretch=1.08, seed=33)
     serre = W.cinch(manche, -0.070, -0.196, 0.0540, 0.0420, EL)
     h.sleeve(manche, 'laine_tunique', (820, 620), cuff=0.016, cuff_mat='laine_galon')
-    braie = h.leg_cloth((0.094, 0.089, 0.080, 0.073, 0.060), 'laine', to=-0.640, ease=0.10, stretch=1.08)
+    braie = h.leg_cloth((0.094, 0.089, 0.080, 0.073, 0.060), 'laine', to=-0.578 if bas else -0.640, ease=0.10, stretch=1.08)
     h.trousers(braie, 'laine_braie', (420, 460), cuff=0.0)
-    f = C.shoe(h, 'cuir_botte', 'botte', 0.200, (860, 440), width=1.00, loose=0.003, cuff=0.0, heel=0.006)
-    C.laces(h, f, 'lacet', count=4)
+    if bas:
+        f = C.field('botte', 0.200, step=0.0021 * h.step)
+        C.foot_sock(h, 'laine_bas', 0.0350, instep=False)
+        C.foot_sock(h, 'laine_bas', 0.0350, 'tibia_d', instep=False)
+    else:
+        f = C.shoe(h, 'cuir_botte', 'botte', 0.200, (860, 440), width=1.00, loose=0.003, cuff=0.0, heel=0.006)
+        C.laces(h, f, 'lacet', count=4)
     env = h.envelope([tunique])
     h.belt(env, 0.960, 0.036, 'cuir_ceinture', buckle={'mat': 'metal_boucle', 'x': 0.0}, thick=0.0055)
 
     h.recipes['laine_tunique'] = lambda t: Mt.cloth(t, (92, 90, 84), (70, 68, 64), 'serge', 0.0030, wear=0.45, dirt=0.30, dirt_at=Mt.low(0.60, 0.80), nap=0.4, seed=303)
     h.recipes['laine_galon'] = lambda t: Mt.cloth(t, (58, 56, 54), (44, 42, 42), 'serge', 0.0026, wear=0.4, seed=304)
     h.recipes['laine_braie'] = lambda t: Mt.cloth(t, (62, 56, 50), (48, 44, 40), 'serge', 0.0030, wear=0.5, dirt=0.4, seed=305)
+    h.recipes['laine_bas'] = lambda t: Mt.cloth(t, (70, 66, 60), (54, 50, 46), 'serge', 0.0026, wear=0.5, dirt=0.4, seed=306)
     h.recipes['cuir_botte'] = lambda t: Mt.boot(t, (42, 32, 26), (92, 68, 48), 4, mud=0.35, ground=C.GROUND)
     h.recipes['cuir_ceinture'] = lambda t: Mt.leather(t, (48, 34, 25), (100, 70, 46), 0.036, stitch=0.0, seed=8)
     h.recipes['metal_boucle'] = lambda t: Mt.metal(t, (92, 88, 82), (176, 170, 160), 11, polish=0.55, amount=0.25)
@@ -95,4 +101,4 @@ class Repere:
 
 if __name__ == '__main__':
     os.makedirs(sys.argv[1], exist_ok=True)
-    bati(os.path.join(sys.argv[1], 'corps'), 'brouillon' in sys.argv)
+    bati(os.path.join(sys.argv[1], 'corps'), 'brouillon' in sys.argv, 'bas' in sys.argv)

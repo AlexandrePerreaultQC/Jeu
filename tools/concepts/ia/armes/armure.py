@@ -268,6 +268,51 @@ def cubitiere(bag, mat, m, rim, y=-0.262, q0=2.35, haut=0.052, demi=1.15, ecart=
     return G
 
 
+def lame_de(bag, mat, G, r0, r1, off=0.002, lift=0.006, rows=4, cols=None, rim=None, r=0.0036, thick=0.0034, dedans=(0, 1.15, 0.0), c0=0.0, c1=None):
+    """Une lame taillée dans la surface d'une cuirasse (grille G) : du rang r0(u) au rang r1(u), u de -1 à 1 ; lift : ce dont son bas
+    s'écarte ; rim : le liseré du bas. Rend sa grille."""
+    c1 = G.shape[1] - 1 if c1 is None else c1
+    cols = cols or G.shape[1]
+    f = lambda q, u: float(q(u)) if callable(q) else float(q)
+    A_ = np.array([[sur_nappe(G, f(r0, u) + (f(r1, u) - f(r0, u)) * t, c0 + (c1 - c0) * (u + 1) / 2, off + lift * t ** 1.5) for u in np.linspace(-1, 1, cols)] for t in np.linspace(0, 1, rows)])
+    coque(bag, mat, A_, thick=thick, dedans=dedans)
+    if rim:
+        L.tube(bag, rim, A_[-1], r, 5)
+    return A_
+
+
+def ecaille_dure(bag, mat, at, q, p, dq, dp, off0=0.003, off1=0.012, arete=0.004, dedans=None, thick=0.0030, bout=0.05):
+    """Une écaille épaisse et pointue, à arête, posée sur at(q, p, écart) : de q (racine) à q + dq (pointe), large de 2 dp."""
+    G = np.array([[at(q + dq * t, p + dp * u * w, off0 + (off1 - off0) * t + arete * (u == 0) * (1 - 0.5 * t)) for u in (-1, 0, 1)] for t, w in ((0.0, 0.92), (0.55, 1.0), (0.82, 0.66), (1.0, bout))])
+    coque(bag, mat, G, thick=thick, dedans=dedans)
+
+
+def merlons(bag, mat, ring, n, wide, high, thick, evase=0.0, axe=(0, 0.012)):
+    """Des créneaux posés sur une ligne fermée (le haut d'un col, d'une couronne)."""
+    P_ = np.vstack([ring, ring[:1]])
+    s = L.arc_length(P_)
+    at = lambda q: np.array([np.interp(q % s[-1], s, P_[:, k]) for k in range(3)])
+    for j in range(n):
+        q = (j + 0.5) * s[-1] / n
+        a, c, b_ = at(q - wide / 2), at(q), at(q + wide / 2)
+        o = L.unit((c - [axe[0], 0, axe[1]]) * [1, 0, 1])
+        G = np.array([[a - Y * 0.004, c - Y * 0.004, b_ - Y * 0.004], [a + Y * high + o * evase, c + Y * high + o * evase, b_ + Y * high + o * evase]])
+        coque(bag, mat, G + o * thick / 2, thick=thick, dedans=(axe[0], float(c[1]), axe[1]))
+
+
+def museau(bag, mat, hd, stations, cols=9, thick=0.0040, plat=2.6):
+    """Le nez d'une bête au front d'un casque : stations (avant, demi-largeur, dessus, bord du bas) en mm, du crâne au bout. Rend sa grille."""
+    a = np.linspace(-1, 1, cols)
+    G = []
+    for f, w, top, low in stations:
+        x = np.sign(a) * w * np.clip(1.32 * np.abs(a), 0, 1) ** 0.9
+        y = np.where(np.abs(a) < 0.72, top - (top - low) * 0.42 * (np.abs(a) / 0.72) ** plat, low + (top - low) * 0.58 * np.clip((1 - np.abs(a)) / 0.28, 0, 1))
+        G.append(hd.pts(np.stack([x, y, np.full(cols, float(f)) - 3.0 * np.abs(a) ** 2], 1)))
+    G = np.array(G)
+    coque(bag, mat, G, thick=thick, dedans=hd.at(0, stations[0][3] - 30, stations[0][0]))
+    return G
+
+
 def lunettes(e, m, mat, bord_, bas=-23.0):
     """Le masque à lunettes d'un heaume : deux anneaux autour des yeux, de gros sourcils et un nasal."""
     bag = L.Kitbag()

@@ -51,7 +51,7 @@ var _actors := {}         ## « qui:armure:arme:bouclier » -> [acteur, fiche]
 
 ## Une personne proposée, sur les os du jeu à la place du voyageur.
 ## Ce qui rentre sous une armure : pièce -> [de combien (m), hauteurs où cela commence, est plein, faiblit, finit].
-const THIN := {"torse": [0.012, 0.86, 0.95, 1.50, 1.53], "bas": [0.012, 0.60, 0.72, 2.0, 2.1], "bras": [0.010, -0.17, -0.06, 2.0, 2.1]}
+const THIN := {"torse": [0.013, 0.50, 0.55, 1.50, 1.53], "bas": [0.012, 0.60, 0.72, 2.0, 2.1], "bras": [0.010, -0.17, -0.06, 2.0, 2.1]}
 
 
 class Porteur extends "res://src/view/fighter_view.gd":
