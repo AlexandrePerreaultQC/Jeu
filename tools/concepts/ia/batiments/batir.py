@@ -1046,7 +1046,7 @@ class Chaume:
 
 
 def couvrir(b, c, rng, debord=0.45, cote=0.45, mat='tuile', tint=TERRE_CUITE, rang=0.24, large=0.20, epais=0.018, forme='ecaille', mousse=0.0, spread=0.12, hue=0.014, recouvre=1.45, bois=('chene', FUME), chevrons=0.62,
-            coule=0.05, leve=0.07, dessous=True, irregulier=0.5, cotes=(1, -1), vert=(0.70, 0.76, 0.56), dessin=None):
+            coule=0.05, leve=0.07, dessous=True, irregulier=0.5, cotes=(1, -1), vert=(0.70, 0.76, 0.56), dessin=None, tuiles=True):
     """Un toit à deux pentes couvert pièce à pièce : tuiles, ardoises ou bardeaux, posés sur des voliges et des chevrons qui dépassent.
     Rend la hauteur du faîte fini. coule : flèche du faîte (le toit d'une vieille maison) ; dessin(x, montée, teinte) : un motif de couleurs."""
     t = Bag()
@@ -1059,7 +1059,8 @@ def couvrir(b, c, rng, debord=0.45, cote=0.45, mat='tuile', tint=TERRE_CUITE, ra
         n = np.array((0, 1, s * p)) / k
         g, d = (-xm, xm) if s > 0 else (xm, -xm)
         up = n * leve
-        bardeaux(t, (np.array((g, yr, 0)) + up, np.array((d, yr, 0)) + up), (np.array((g, ye, s * ze)) + up, np.array((d, ye, s * ze)) + up), rangs, mat, tint, rng, large, epais, recouvre, forme, irregulier, spread, hue, mousse, vert, dessin)
+        if tuiles:
+            bardeaux(t, (np.array((g, yr, 0)) + up, np.array((d, yr, 0)) + up), (np.array((g, ye, s * ze)) + up, np.array((d, ye, s * ze)) + up), rangs, mat, tint, rng, large, epais, recouvre, forme, irregulier, spread, hue, mousse, vert, dessin)
         if dessous:
             G, T_ = np.meshgrid(np.linspace(g, d, max(3, int(2 * xm / 0.9))), np.linspace(0, 1, 5), indexing='ij')                     # les voliges, vues de dessous
             Q = np.stack([G, ye + (yr - ye) * T_, s * ze * (1 - T_)], -1) + up * 0.9
@@ -1303,7 +1304,7 @@ def abouts(b, m, y, rng, pas=0.62, saillie=0.30, large=0.15, haut=0.17, tint=FUM
 
 def lucarne(b, vb, c, x, rng, w=1.25, h=1.05, cote=1, recul=0.55, pente=1.0, mur_=('crepi', CREME), bois=('chene', FUME), couverture=None, baie=(0.72, 0.72), plomb='losanges', debord=(0.16, 0.22), leve=0.07, arc=0.0,
             rive=None, volets=None, fronton=None, epaisseur=0.14, entrait=True):
-    """Une lucarne à fronton sur un pan du toit. recul : de combien sa face est en arrière du mur ; h : hauteur de ses joues devant ; baie : (large, haut).
+    """Une lucarne à fronton sur un pan du toit. recul : de combien sa face est en arrière du mur ; h : hauteur de ses joues devant ; baie : (large, haut) ou None.
     couverture : dict(mat, tint, rang, large, epais, forme) comme couvrir ; fronton(b, mur) : ce qui orne son triangle ; entrait : la barre à son pied."""
     p, k = c.pente, math.hypot(1, c.pente)
     cx, cz = c.centre
@@ -1313,10 +1314,10 @@ def lucarne(b, vb, c, x, rng, w=1.25, h=1.05, cote=1, recul=0.55, pente=1.0, mur
     ye, yr = fl(zf) + h, fl(zf) + h + pente * w / 2
     L = Bag()
     face_ = Mur((-w / 2, yf, zf), (w / 2, yf, zf), ye - yf, pente)
-    y_b = (ye - yf - baie[1]) * 0.62
     cv = {'mat': 'tuile', 'tint': TERRE_CUITE, 'rang': 0.18, 'large': 0.17, 'epais': 0.014, 'forme': 'ecaille', 'mousse': 0.0, **(couverture or {})}
     V_ = Bag()
-    fenetre(L, face_, w / 2, y_b, baie[0], baie[1], rng, bois, 0.07, 0.085, 0.045, (1, 0), 0.035, plomb, volets, arc=arc, mur_=mur_, vb=V_, plomb_pas=0.13)
+    if baie:
+        fenetre(L, face_, w / 2, (ye - yf - baie[1]) * 0.62, baie[0], baie[1], rng, bois, 0.07, 0.085, 0.045, (1, 0), 0.035, plomb, volets, arc=arc, mur_=mur_, vb=V_, plomb_pas=0.13)
     crepir(L, face_, mur_[1], mur_[0], rng=rng, bosse=0.004, pas=0.4, sale=0.25)
     for sg in (-1, 1):
         s = w / 2 + sg * (w / 2 - 0.05)
@@ -1448,10 +1449,54 @@ def redans(b, c, sx, rng, marches=6, epais=0.36, sail=0.10, mat='taille', tint=C
     return m.at(D / 2, top, sail - epais / 2)
 
 
+SILHOUETTES = {                                                                                                    # vues de côté, tournées vers +x, larges d'environ 1
+    'coq': ((0.50, 0.50), (0.42, 0.55), (0.42, 0.60), (0.40, 0.69), (0.36, 0.62), (0.33, 0.71), (0.29, 0.62), (0.25, 0.68), (0.24, 0.58), (0.20, 0.46), (0.08, 0.34), (-0.08, 0.32), (-0.18, 0.38), (-0.26, 0.58), (-0.38, 0.69),
+            (-0.54, 0.64), (-0.42, 0.59), (-0.36, 0.50), (-0.54, 0.51), (-0.62, 0.39), (-0.47, 0.42), (-0.36, 0.34), (-0.52, 0.30), (-0.55, 0.18), (-0.41, 0.26), (-0.28, 0.20), (-0.16, 0.08), (-0.04, 0.03), (-0.04, 0.0), (0.05, 0.0),
+            (0.05, 0.03), (0.14, 0.06), (0.26, 0.18), (0.33, 0.32), (0.36, 0.40), (0.40, 0.33), (0.42, 0.44), (0.42, 0.48)),
+    'cheval': ((0.12, 0.0), (0.15, 0.16), (0.17, 0.30), (0.22, 0.42), (0.34, 0.40), (0.47, 0.31), (0.56, 0.29), (0.62, 0.35), (0.59, 0.46), (0.47, 0.58), (0.36, 0.72), (0.30, 0.79), (0.30, 0.95), (0.21, 0.82), (0.13, 0.84), (0.06, 0.76),
+               (0.0, 0.76), (-0.05, 0.65), (-0.11, 0.64), (-0.14, 0.52), (-0.20, 0.49), (-0.20, 0.36), (-0.26, 0.31), (-0.25, 0.16), (-0.30, 0.10), (-0.30, 0.0))}
+
+
+def trianguler(q):
+    """Les triangles d'un contour simple, creux ou non (on retire une oreille à la fois)."""
+    q = np.asarray(q, float)
+    aire = np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1])
+    reste = list(range(len(q))) if aire > 0 else list(range(len(q)))[::-1]
+    vu = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    out = []
+    while len(reste) > 3:
+        for i in range(len(reste)):
+            a, b, c = reste[i - 1], reste[i], reste[(i + 1) % len(reste)]
+            if vu(q[a], q[b], q[c]) > 1e-12 and not any(min(vu(q[a], q[b], q[k]), vu(q[b], q[c], q[k]), vu(q[c], q[a], q[k])) >= 0 for k in reste if k not in (a, b, c)):
+                break
+        out.append((a, b, c))
+        reste.pop(i)
+    return np.array(out + [tuple(reste)])
+
+
+def silhouette(b, mat, pts, at, ex, ey, k, epais, tint, bord=0.62):
+    """Une forme découpée dans une planche ou une tôle. pts : son contour (ou un nom de SILHOUETTES), k : sa taille ; ex, ey : où vont ses deux axes."""
+    q = np.asarray(SILHOUETTES[pts] if isinstance(pts, str) else pts, float) * k
+    ex, ey = unit(ex), unit(ey)
+    n = np.cross(ex, ey)
+    f = trianguler(q)
+    P = np.asarray(at, float) + q[:, :1] * ex + q[:, 1:] * ey
+    for sg in (1, -1):
+        v = P + n * epais / 2 * sg
+        b.add(mat, v, oriente(v, f, n * sg), q / np.asarray(TILE[mat]) * (0.30 if mat in ('laiton', 'forge', 'fer', 'acier') else 1.0), tint, np.broadcast_to(n * sg, v.shape))
+    m = len(q)
+    sens = np.sign(np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1]))
+    for i in range(m):
+        j = (i + 1) % m
+        a, z = (P[i], P[j]) if sens > 0 else (P[j], P[i])
+        quad(b, mat, a - n * epais / 2, z - n * epais / 2, z + n * epais / 2, a + n * epais / 2, np.asarray(teinte(tint)) * bord, two=False)
+    return b
+
+
 def girouette(b, at, rng, sorte='corbeau', k=1.0, cap=35, haut=0.9):
-    """Une girouette : sa tige, sa flèche, et ce qui tourne au vent (« corbeau », « poisson », « fanion »)."""
+    """Une girouette : sa tige, sa flèche, et ce qui tourne au vent (« corbeau », « poisson », « fanion », ou un nom de SILHOUETTES : « coq », « cheval »)."""
     at = np.asarray(at, float)
-    mat, t = ('forge', FER) if sorte == 'corbeau' else ('laiton', OR if sorte == 'fanion' else BRONZE)
+    mat, t = ('forge', FER) if sorte == 'corbeau' else ('laiton', BRONZE if sorte == 'poisson' else OR)
     tube(b, mat, [at - UP * 0.2, at + UP * haut * k], (0.020 * k, 0.012 * k), 6, tint=t)
     boule(b, mat, at + UP * haut * 0.42 * k, 0.050 * k, t, 10, 6)
     g = Bag()
@@ -1463,6 +1508,8 @@ def girouette(b, at, rng, sorte='corbeau', k=1.0, cap=35, haut=0.9):
         sculpture(g, 'corbeau', 'forge', (-0.10 * k, 0.09 * k, 0), X, UP, 0.42 * k, (0.40, 0.41, 0.45), 900)
         q = np.array(((-L, 0.10 * k, 0), (-L, -0.10 * k, 0), (-L + 0.20 * k, 0, 0)))
         g.add(mat, q, ((0, 1, 2), (0, 2, 1)), q[:, :2], t)
+    elif sorte in SILHOUETTES:
+        silhouette(g, mat, sorte, (0, 0.03 * k, 0), X, UP, 0.92 * k, 0.012 * k, t)
     elif sorte == 'poisson':
         poisson(g, (-0.32 * k, 0.12 * k, 0), X, UP, 0.62 * k, (0.60, 0.72, 0.70), (0.75, 0.80, 0.74), rng)
     else:

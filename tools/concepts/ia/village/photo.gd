@@ -10,10 +10,11 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ou d'aujourdhui.gd ; "avec": [[clé ou .json, x, y, z, cap, parties à taire, échelle], …] : d'autres choses à côté ;
 ##   d'où : "cap" (degrés, 0 : de face, 90 : de son côté droit), "plongee" (degrés vers le bas), "look": [x, y, z], "half" : demi-hauteur de l'image (m) ;
 ##     sans « look », la photo se cadre toute seule sur l'objet, avec "marge" ;
-##   "scene": 1 : dans un coin de cour, 2 : dans un pré (../nature/pre.py, « pre » du plan), 3 : sur le sable, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
+##   "scene": 1 : dans un coin de cour, 2 : dans un pré (../nature/pre.py, « pre » du plan), 3 : sur le sable, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] et "betes": [[sorte, x, z, cap, race]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
 
 const Aujourdhui := preload("res://tools/concepts/ia/village/aujourdhui.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const AnimalView := preload("res://src/view/animal_view.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuiltShader := preload("res://shaders/built.gdshader")
@@ -174,6 +175,8 @@ func _photo(shot: Dictionary) -> void:
 	_light(turned, night, scene)
 	for p: Array in shot.get("gens", []):
 		_someone(p)
+	for p: Array in shot.get("betes", []):
+		_beast(p)
 	await _aim(shot, shown, turned)
 
 
@@ -364,6 +367,15 @@ func _someone(p: Array) -> void:
 		who.work(p[5], info.heading, 0.35 * int(p[4]), info.pos + Basis(Vector3.UP, info.heading) * Vector3(0, 0.0, -0.75))
 	for label: Node in who.find_children("*", "Label3D", true, false):
 		label.visible = false
+
+
+func _beast(p: Array) -> void:
+	var beast := AnimalView.new()
+	_vp.add_child(beast)
+	beast.setup({"id": 1, "kind": p[0], "pos": Vector3(p[1], 0.0, p[2]), "heading": deg_to_rad(p[3]) + PI, "health": 1.0, "speed": 0.0, "breed": int(p[4]) if p.size() > 4 else 0})
+	if not _view.has("nuit"):
+		for lamp: Light3D in beast.find_children("*", "Light3D", true, false):
+			lamp.visible = false
 
 
 # --- Matières, coin de cour et pré --------------------------------------------------------------------------------------

@@ -121,12 +121,12 @@ def banc(b, a, z, rng, tint, h=0.46, large=0.32):
 def halle(e):
     b, v, t, rng = e.partie('murs'), e.partie('vitres'), e.partie('toit'), e.rng
     c = Corps(W, D, H, P)
-    F, OC = np.asarray(FUME), np.array((0.84, 0.66, 0.40))
+    F, OC = np.asarray(FUME), np.array((0.80, 0.69, 0.50))
     BO = np.array((0.60, 0.62, 0.67))
     porte(b, c.avant, A, 2.0, 2.7, rng, ('chene', F * 0.98), ('chene', F), 0.36, ouverte=64, deux=True, ferrure=(FER, 'crosses'), mur_=('chene', F * 0.7), linteau=0.06, sors=0.09, profond=0.24, seuil=None)
     vol = dict(tint=F * 0.86, sorte='planches', ferrure=(FER, 'lance'), ouvert=165)
     for m, s, y, h, ou in baies(c):
-        fenetre(b, m, s, y, 1.0, h, rng, ('chene', F), mur_=('chene', F * 0.7), volets=vol if ou != 'arriere' else None, linteau=0.10, plomb='carreaux', meneaux=(1, 0), vb=v, sors=0.07, plomb_pas=0.17)
+        fenetre(b, m, s, y, 1.0, h, rng, ('chene', F), mur_=('chene', F * 0.7), volets=vol if ou == 'gauche' else None, linteau=0.10, plomb='carreaux', meneaux=(1, 0), vb=v, sors=0.07, plomb_pas=0.17)
     for m in c.murs:
         moellons(b, m.decale(0.07), 0, 0.62, rng, (0.54, 0.30), (0.62, 0.64, 0.68), profond=(0.03, 0.11), mousse=0.35)
         Ch.boarding(b, m.at, m.n, (lambda s, m=m: float(m.top(s)) - 0.02), m.long, m.trous, 'chene', BO, 0.29, 0.05, 0.008, rng, lambda s: 0.58, 0.0, True, spread=0.12)
@@ -153,7 +153,7 @@ def halle(e):
         if i < 4:
             o_ = Bag()
             frise_ronde(o_, 1, 'tresse', lambda y: 0.212, 1.40, 1.66, GRAVE[1], 24, 0.004)
-            frise_ronde(o_, 1, 'betes' if False else 'spirales', lambda y: 0.208, 2.90, 3.12, GRAVE[1], 24, 0.004)
+            frise_ronde(o_, 1, 'spirales', lambda y: 0.208, 2.90, 3.12, GRAVE[1], 24, 0.004)
             b.merge(o_, (x, 0, z))
         for y in (0.92, 2.25, 3.55):
             tournage(b, 'forge', [(0.225, y), (0.232, y + 0.004), (0.232, y + 0.056), (0.222, y + 0.06)], (x, 0, z), UP, 14, FER)
@@ -167,8 +167,11 @@ def halle(e):
         a_, b2 = ((OC, SUIE), (SUIE, CENDRE), (CENDRE, SUIE), (SUIE, OC))[i % 4]
         q = c.avant.at(c.avant.s(x, 0), 3.42, 0.16 if abs(abs(x) - 3.43) > 0.1 else 0.36)
         bouclier_rond(b, q, unit(c.avant.n - UP * 0.10), 0.47, rng, a_, b2, quartiers=(4, 6, 2, 8)[i % 4])
+    for x, i in ((-5.95, 0), (-3.43, 1), (3.43, 2), (5.95, 3)):
+        a_, b2 = ((OC, SUIE), (OC * 0.95, CENDRE), (SUIE, OC), (OC, SUIE))[i]
+        bouclier_rond(b, c.avant.at(c.avant.s(x, 0), 1.66, 0.14 if abs(x) > 5 else 0.34), unit(c.avant.n + UP * 0.06), 0.52, rng, a_, b2, quartiers=(6, 4, 8, 2)[i])
     # --- le toit d'écailles de bois et son lanterneau
-    TOIT = np.array((0.52, 0.52, 0.56))
+    TOIT = np.array((0.47, 0.52, 0.60))
     y = couvrir(t, c, rng, 0.72, 0.78, 'chene', TOIT, 0.30, 0.24, 0.026, 'pointu', 0.16, 0.13, 0.014, bois=('chene', F), coule=0.12, vert=(0.72, 0.78, 0.58))
     faitieres(t, c, rng, y, 0.78, 0.13, 0.9, 'chene', TOIT * 0.9, 0.12, mortier=(0.3, 0.3, 0.32))
     for p, u, o, sz in rives(t, c, rng, y, 0.80, 0.72, 0.36, 0.07, 'chene', F * 1.05, (1, 'tresse', GRAVE[1]), 1.05):
@@ -207,6 +210,11 @@ def halle(e):
     poutre(b, 'chene', (-2.05, 3.42, D / 2 + 1.72), (2.05, 3.42, D / 2 + 1.72), 0.20, 0.24, UP, F * 1.05, 0.02, rng, bouts=1)
     frise(b, 1, 'runes', (-1.9, 3.42, D / 2 + 1.823), (1.9, 3.42, D / 2 + 1.823), Z, 0.19, GRAVE[1])
     poutre(b, 'chene', (0, 3.5, D / 2 + 1.72), (0, yp - 0.05, D / 2 + 1.72), 0.18, 0.18, Z, F, 0.02, rng)
+    zp, hp = D / 2 + 1.66, yp - 3.52                                                                                      # le fronton peint d'ocre, derrière les bois
+    f_ = Mur((-hp / 1.18, 3.52, zp), (hp / 1.18, 3.52, zp), 0.0, 1.18)
+    Ch.boarding(b, f_.at, f_.n, (lambda s: float(f_.top(s)) - 0.10), f_.long, (), 'ocre', (0.80, 0.84, 0.88), 0.20, 0.04, 0.006, rng, lambda s: 0.0, 0.0, False, spread=0.07)
+    signe(b, 1, 'corbeau', f_.at(f_.long / 2 - 0.92, 0.42, 0.03), Z, 0.46, UP, SUIE)
+    signe(b, 1, 'corbeau', f_.at(f_.long / 2 + 0.92, 0.42, 0.03), Z, 0.46, UP, SUIE)
     bois_de_cerf(b, (0, 4.18, D / 2 + 1.86), 1.25)
     enseigne_chope(b, c.avant, A + 3.43, 3.05, rng, 1.55, 1.0, bois=OC, n=0.24)
     # --- la cheminée, les feux, les tonneaux
@@ -214,7 +222,7 @@ def halle(e):
     for sg in (-1, 1):
         o_ = Bag()
         brasero_1(o_, rng)
-        b.merge(o_, (sg * 2.95, 0, D / 2 + 2.25), scale=1.12)
+        b.merge(o_, (sg * 2.95, 0, D / 2 + 2.25), scale=1.0)
     table_tonneau(b, (-5.1, 0, D / 2 + 1.75), rng, F * 1.1)
     banc(b, (-5.75, 0, D / 2 + 0.55), (-3.55, 0, D / 2 + 0.55), rng, F * 1.15)
     for x, z, k in ((4.35, 0.62, 1.0), (5.12, 0.70, 0.95), (4.75, 1.32, 0.9)):
@@ -253,7 +261,7 @@ def auberge(e):
             colombage(b, m, 0.62, 2.78, P_, mo, rng, BRUN, 0.17, arc=0.08, sabliere=(0.16, 0.18))
         n = max(3, int(round(m.long / 1.15)))
         q = list(np.linspace(0.11, m.long - 0.11, n + 1))
-        colombage(b, m, 2.86, H, q, [('k', 0.0, 1.0) if False else ('^', 'v')[j % 2] for j in range(n)], rng, BRUN, 0.16, arc=0.10, sabliere=(0.18, 0.20))
+        colombage(b, m, 2.86, H, q, [('^', 'v')[j % 2] for j in range(n)], rng, BRUN, 0.16, arc=0.10, sabliere=(0.18, 0.20))
     for m in (c.droite, c.gauche):
         colombage_pignon(b, m, H, rng, BRUN, entraits=(0.42, 0.72), montants=(-0.62, 0.62, -1.9, 1.9, -3.1, 3.1), arc=0.07)
         frise(b, 2, 'pampre', m.at(0.35, H - 0.10, 0.048), m.at(m.long - 0.35, H - 0.10, 0.048), m.n, 0.15, GRAVE[2])
@@ -307,9 +315,8 @@ def auberge(e):
     enseigne_chope(b, c.avant, A + 1.62, 3.55, rng, 1.75, 1.05, ('forge', FER), OC * 0.95, n=0.05)
     fd = Bag()
     b.merge(fd.merge(tonneau(0.50, 0.95, 22, 'chene', MIEL, 'laiton', rng)), (-1.60, 3.30, D / 2 + 0.10), matrix=vers(Z))
-    signe(b, 2, 'balance' if False else 'soleil', (-1.60, 3.30, D / 2 + 1.045), Z, 0.52, UP, (0.98, 0.80, 0.42), 0.006)
-    for z in (0.28, 0.80):
-        console(b, c.avant, A - 1.60, 2.86, z + 0.1, 0.5, rng, BRUN, large=0.14) if z > 0.5 else None
+    signe(b, 2, 'soleil', (-1.60, 3.30, D / 2 + 1.045), Z, 0.52, UP, (0.98, 0.80, 0.42), 0.006)
+    console(b, c.avant, A - 1.60, 2.86, 0.90, 0.5, rng, BRUN, large=0.14)
     poutre(b, 'chene', (-2.05, 2.80, D / 2 + 0.55), (-1.15, 2.80, D / 2 + 0.55), 0.24, 0.10, UP, BRUN, 0.014, rng, bouts=1)
     for x, z in ((-4.9, 2.55), (-2.95, 3.15), (4.9, 2.6)):
         table_tonneau(b, (x, 0, D / 2 + z), rng, MIEL, 2, 'laiton')
@@ -369,7 +376,7 @@ def baleine(e):
     b, v, t, rng = e.partie('murs'), e.partie('vitres'), e.partie('toit'), e.rng
     c = Corps(W, D, H, P)
     BL, SAR = np.array((0.94, 0.94, 0.91)), np.array((0.30, 0.44, 0.46))
-    OC, GR = np.array((0.88, 0.76, 0.56)), np.array((0.66, 0.67, 0.69))
+    OC, GR = np.array((0.90, 0.82, 0.68)), np.array((0.66, 0.67, 0.69))
     porte(b, c.avant, A, 2.0, 2.7, rng, ('blanc', SAR), ('blanc', BL), 0.18, 0.40, 64, 'z', ((0.50, 0.58, 0.62), 'droit'), mur_=('blanc', BL), deux=True, seuil=None)
     vol = dict(tint=SAR, mat='blanc', sorte='z', ferrure=None, ouvert=168)
     for m, s, y, h, ou in baies(c):
@@ -377,7 +384,7 @@ def baleine(e):
     for m in c.murs:
         haut = float(m.top(m.long / 2))
         span = (lambda y, m=m: (0.0, m.long) if y <= m.haut or not m.pignon else ((y - m.haut) / m.pignon, m.long - (y - m.haut) / m.pignon))
-        Ch.siding(b, m.at, m.n, span, haut, m.trous, 'ocre' if False else 'blanc', OC, 0.185, rng, 0.022, 0.62, 0.06)
+        Ch.siding(b, m.at, m.n, span, haut, m.trous, 'blanc', OC, 0.185, rng, 0.022, 0.62, 0.06)
         moellons(b, m.decale(0.07), 0, 0.68, rng, (0.60, 0.32), GR, profond=(0.03, 0.11), mousse=0.25)
         for s in (0.09, m.long - 0.09):
             piece(b, m, (s, 0.64), (s, m.haut), 0.20, 0.10, BL, rng, 0.055, 'blanc')
@@ -394,12 +401,13 @@ def baleine(e):
     rives(t, c, rng, y, 0.54, 0.55, 0.30, 0.055, 'blanc', BL, (3, 'cordage', (0.96, 0.95, 0.88)))
     x0, x1 = 6.65, -8.9
     ech = lambda x: y + 0.20 - 0.10 * (1 - min(abs(x) / (A + 0.5), 1) ** 2) + 0.95 * max(0.0, (-6.6 - x) / 2.3) ** 1.6 + 0.10 * max(0.0, (x - 6.0) / 1.5)
-    n = 37
-    xs = np.linspace(x0, x1, n)
+    n = 41
+    k_ = 1.0 - 0.74 * np.linspace(0, 1, n) ** 1.7                                                                            # l'écart suit la taille : pas de trou vers la queue
+    xs = x0 + (x1 - x0) * np.concatenate([[0], np.cumsum((k_[1:] + k_[:-1]) / 2)]) / ((k_[1:] + k_[:-1]) / 2).sum()
     for i, x in enumerate(xs):                                                                                                # les vertèbres, de la nuque à la queue
         q = i / (n - 1)
-        k = 1.0 - 0.72 * q ** 1.7
-        d = unit((xs[1] - xs[0], ech(x - 0.05) - ech(x), 0))
+        k = float(k_[i])
+        d = unit((-0.05, ech(x - 0.05) - ech(x), 0))
         u = unit(np.cross(Z, d)) * (1 if np.cross(Z, d)[1] > 0 else -1)
         o = np.array((x, ech(x), 0))
         tournage(t, 'os', [(0.0, -0.15 * k), (0.185 * k, -0.15 * k), (0.15 * k, -0.06 * k), (0.15 * k, 0.06 * k), (0.185 * k, 0.15 * k), (0.0, 0.15 * k)], o, d, 11, tints(rng, IVOIRE, 0.05), rng)
@@ -410,7 +418,7 @@ def baleine(e):
                 L = 0.52 * k
                 poutre(t, 'os', o + Z * s * 0.13 * k, o + Z * s * (0.13 * k + L) - UP * 0.30 * L, 0.15 * k, 0.05, UP, tints(rng, IVOIRE, 0.05), 0.016, rng)
     for i in range(12):                                                                                                      # les côtes, posées sur les deux pans
-        x = 5.70 - i * 0.80
+        x = 5.45 - i * 0.80
         L = (D / 2 + 0.78) * (0.62 + 0.38 * math.sin(math.pi * min(1.0, 0.18 + i / 12)))
         if i < 1:
             L *= 0.9
@@ -419,7 +427,7 @@ def baleine(e):
             z = 0.12 + (L - 0.12) * np.sin(w * np.pi / 2) ** 0.92
             toit_ = c.faite + 0.09 - P * z - 0.10 * (1 - np.clip(np.abs(x) / A, 0, 1) ** 2) * (1 - z / (D / 2 + 0.55))
             yy = toit_ + 0.13 + 0.34 * np.sin(np.pi * w) ** 0.8 - 0.30 * np.maximum(0, (w - 0.86) / 0.14) ** 2 * (L > D / 2 + 0.3)
-            xx = x - 0.75 * w ** 1.6 + rng.normal(0, 0.02)
+            xx = x + 0.62 * np.sin(np.pi * w ** 0.9) - 0.42 * w + rng.normal(0, 0.02)
             os_courbe(t, np.stack([xx, yy, s * z], 1), np.interp(w, (0, 0.1, 0.6, 1), (0.085, 0.105, 0.085, 0.045)), rng, 0.62, 8, 0, X)
         if i % 3 == 1:                                                                                                       # amarrées au faîte
             for s in (-1, 1):

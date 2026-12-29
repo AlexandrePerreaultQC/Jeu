@@ -459,3 +459,153 @@ def guirlande(b, a, z, n, mou, rng, fam=2, taille=0.62, lampes=2, corde=0.010):
         p = a + (z - a) * q - UP * mou * 4 * q * (1 - q)
         b.merge(lanterne(fam, taille, rng, i in vraies), p, rng.uniform(0, 360))
     return b
+
+
+# --- Granges : toit d'herbe, porte à deux battants qui glissent, porte du foin ------------------------------------------------------------
+
+def toit_d_herbe(b, c, rng, debord=0.50, cote=0.50, epais=0.27, tint=(0.86, 0.90, 0.74), coule=0.10, bois=('chene', FUME), n=900, semis=((6, 4, (0.22, 0.46), (0.86, 0.95, 0.80)), (4, 2, (0.24, 0.42), (0.95, 0.95, 0.92)), (1, 1, (0.18, 0.30), (0.95, 0.90, 0.95)))):
+    """Un toit de gazon : voliges et chevrons, une épaisse couche de terre et d'herbe, un rondin sur des crochets à l'égout, des herbes et des fleurs.
+    semis : [(case de « fleurs », part, hauteurs, teinte)]. Rend la hauteur du faîte fini."""
+    t = Bag()
+    p, k = c.pente, math.hypot(1, c.pente)
+    ze, xm, yr = c.D / 2 + debord, c.W / 2 + cote, c.faite
+    couvrir(t, Corps(c.W, c.D, c.H, c.pente, base=c.base), rng, debord, cote, coule=0, bois=bois, tuiles=False)
+    ph = rng.uniform(0, 6.28, 6)
+
+    def dessus(x, z, bord=True):
+        x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float))
+        r = 0.45
+        y = yr + 0.06 * k - p * (np.sqrt(z * z + r * r) - r * 0.55) - coule * (1 - np.clip(np.abs(x) / xm, 0, 1) ** 2) * (1 - np.abs(z) / ze)
+        e = epais * (1 + 0.16 * np.sin(1.3 * x + ph[0]) * np.sin(1.7 * z + ph[1]) + 0.10 * np.sin(3.1 * x + ph[2] + z) * np.sin(2.7 * z + ph[3]) + 0.05 * np.sin(6.3 * x + ph[4]) * np.sin(5.9 * z + ph[5]))
+        if bord:                                                                                                       # le bord s'arrondit
+            w = np.minimum((xm - np.abs(x)) / 0.16, (ze - np.abs(z)) / 0.16)
+            e = e * np.sqrt(np.clip(1 - (1 - np.clip(w, 0, 1)) ** 2, 0, 1))
+        return y + e * k
+    x = np.concatenate([[-xm, -xm + 0.03, -xm + 0.09], np.linspace(-xm + 0.17, xm - 0.17, int(2 * xm / 0.24)), [xm - 0.09, xm - 0.03, xm]])
+    z = np.concatenate([[-ze, -ze + 0.03, -ze + 0.09], np.linspace(-ze + 0.17, ze - 0.17, 2 * int(ze / 0.22) + 1), [ze - 0.09, ze - 0.03, ze]])
+    G, H_ = np.meshgrid(x, z, indexing='ij')
+    P = np.stack([G, dessus(G, H_), H_], -1)
+    e1, e2 = np.gradient(P, axis=0), np.gradient(P, axis=1)
+    N = unit(np.cross(e2, e1))
+    N = np.where(N[..., 1:2] < 0, -N, N)
+    ton = np.asarray(teinte(tint)) * (0.92 + 0.20 * nappes(G, H_, 0.5, int(rng.integers(99)), 0.9)[..., None] - 0.16 * nappes(G, H_, 0.4, int(rng.integers(99)), 0.6)[..., None])
+    bord = np.clip(np.minimum((xm - np.abs(G)) / 0.14, (ze - np.abs(H_)) / 0.14), 0, 1)[..., None]
+    ton = ton * (0.52 + 0.48 * bord)
+    grid(t, 'gazon', P, np.stack([G, H_ * k], -1) / np.asarray(TILE['gazon']), np.clip(ton, 0, 1), N, False)
+    for s in (1, -1):                                                                                                 # le rondin de l'égout, ses crochets
+        y0 = float(c.H + c.base - p * debord)
+        xs = np.linspace(-xm - 0.06, xm + 0.06, 12)
+        tube(t, bois[0], np.stack([xs, y0 + 0.30 + 0.012 * np.sin(xs * 1.7 + ph[0]), np.full(12, s * (ze + 0.015))], 1), 0.088, 9, tint=np.asarray(teinte(bois[1])) * 1.12, rng=rng, bump=0.02)
+        for xx in np.linspace(-xm + 0.45, xm - 0.45, max(3, int(2 * xm / 1.7))):
+            poutre(t, bois[0], (xx, y0 + 0.12 + 0.35 * p, s * (ze - 0.35)), (xx, y0 + 0.13, s * (ze + 0.12)), 0.075, 0.085, UP, tints(rng, bois[1], 0.05), 0.012, rng, bouts=1)
+            tube(t, bois[0], [(xx, y0 + 0.10, s * (ze + 0.10)), (xx, y0 + 0.30, s * (ze + 0.145)), (xx, y0 + 0.50, s * (ze + 0.13))], (0.036, 0.032, 0.022), 6, tint=np.asarray(teinte(bois[1])) * 0.95)
+    tot = sum(q[1] for q in semis)
+    for case, part, haut, ton in semis:
+        m = int(n * part / tot)
+        px, pz = rng.uniform(-xm + 0.10, xm - 0.10, 3 * m), rng.uniform(-ze + 0.12, ze - 0.12, 3 * m)
+        ok = np.sin(1.1 * px + case * 1.7 + ph[1]) * np.sin(1.4 * pz + case + ph[2]) + rng.uniform(-1, 1, 3 * m) > 0.0                    # par nappes, pas partout pareil
+        px, pz = px[ok][:m], pz[ok][:m]
+        plantes(t, rng, np.stack([px, dessus(px, pz), pz], 1), case, haut, ton, 2, 0.85, 0.10, 0.14)
+    b.merge(t, (c.centre[0], 0, c.centre[1]))
+    return yr + 0.06 * k, (lambda x_, z_: dessus(np.asarray(x_) - c.centre[0], np.asarray(z_) - c.centre[1]))
+
+
+def battant_croise(rng, w, h, tint, croix, mat='blanc', mat_croix='blanc', large=0.13, etages=1, epais=0.05):
+    """Un grand battant de grange : planches debout, cadre et croix d'une autre couleur. Belle face vers +z, gonds en s = 0."""
+    o = vantail(rng, w, h, tint, mat, 'nu', None, None, epais)
+    z = epais * 0.5 + 0.004
+    t = np.asarray(teinte(croix))
+    for s in (large / 2, w - large / 2):
+        planche(o, mat_croix, (s, 0.0, z), (s, h, z), large, 0.030, Z, tints(rng, t, 0.04), 0.007, rng)
+    ys = np.linspace(large / 2, h - large / 2, etages + 1)
+    for y in ys:
+        planche(o, mat_croix, (large, y, z), (w - large, y, z), large, 0.030, Z, tints(rng, t, 0.04), 0.007, rng)
+    for y0, y1 in zip(ys[:-1], ys[1:]):
+        a, e = large * 0.95, large * 0.5
+        planche(o, mat_croix, (a, y0 + e, z - 0.002), (w - a, y1 - e, z - 0.002), large * 0.86, 0.026, Z, tints(rng, t, 0.04), 0.006, rng)
+        planche(o, mat_croix, (a, y1 - e, z + 0.004), (w - a, y0 + e, z + 0.004), large * 0.86, 0.026, Z, tints(rng, t, 0.04), 0.006, rng)
+    return o
+
+
+def porte_de_grange(b, m, s, w, h, rng, battant, cadre=('blanc', (0.95, 0.95, 0.92)), fer=FER, sorte='glisse', large=0.16, n=0.0, trop=0.06, etages=1, mur_=('chene', FUME), profond=0.20):
+    """La grande porte : son cadre et deux battants croisés, qui glissent sur un rail (« glisse ») ou s'ouvrent dehors (« gonds »).
+    battant : dict(tint, croix, mat, mat_croix). À appeler avant de dessiner le mur."""
+    s0, s1 = s - w / 2, s + w / 2
+    m.percer(s0, s1, 0, h)
+    embrasure(b, m, s0, s1, 0, h, profond, *mur_, n=n)
+    for x in (s0 - large / 2, s1 + large / 2):
+        planche(b, cadre[0], m.at(x, 0.0, n + 0.03), m.at(x, h + large, n + 0.03), large, 0.06, m.n, tints(rng, cadre[1], 0.04), 0.010, rng)
+    planche(b, cadre[0], m.at(s0 - large, h + large / 2, n + 0.036), m.at(s1 + large, h + large / 2, n + 0.036), large, 0.06, m.n, tints(rng, cadre[1], 0.04), 0.010, rng)
+    lw, lh = w / 2 + trop, h + 0.10
+    if sorte == 'glisse':
+        y = h + large + 0.20
+        poutre(b, 'forge', m.at(s0 - lw - 0.22, y, n + 0.115), m.at(s1 + lw + 0.22, y, n + 0.115), 0.022, 0.060, m.n, fer, 0.003)
+        for x in np.linspace(s0 - lw - 0.10, s1 + lw + 0.10, 6):
+            planche(b, 'forge', m.at(x, y - 0.10, n + 0.09), m.at(x, y + 0.10, n + 0.09), 0.06, 0.03, m.n, fer, 0.004)
+        for x0 in (s0 - lw - 0.04, s1 + 0.04):
+            o = battant_croise(rng, lw, lh, battant['tint'], battant['croix'], battant.get('mat', 'blanc'), battant.get('mat_croix', 'blanc'), etages=etages)
+            poser_vantail(b, m, x0, 0.05, n + 0.105, o, 0)
+            for x in (x0 + 0.16, x0 + lw - 0.16):                                                                    # les roulettes
+                planche(b, 'forge', m.at(x, lh - 0.10, n + 0.150), m.at(x, y + 0.02, n + 0.150), 0.055, 0.014, m.n, fer, 0.003)
+                tournage(b, 'forge', [(0.0, -0.016), (0.070, -0.016), (0.076, 0.0), (0.070, 0.016), (0.0, 0.016)], m.at(x, y + 0.075, n + 0.118), m.n, 14, np.asarray(teinte(fer)) * 1.3)
+            anneau(b, 'forge', m.at(x0 + (lw - 0.18 if x0 < s else 0.18), lh * 0.46, n + 0.175), m.n, 0.065, 0.011, FER_CLAIR, 14, 5)
+    else:
+        for droite, x0 in ((False, s0 + 0.01), (True, s1 - 0.01)):
+            o = battant_croise(rng, w / 2 - 0.015, h - 0.04, battant['tint'], battant['croix'], battant.get('mat', 'blanc'), battant.get('mat_croix', 'blanc'), etages=etages)
+            poser_vantail(b, m, x0, 0.03, n + 0.06, o, battant.get('ouvert', 112), droite)
+    return b
+
+
+def fenil(b, m, s, y, w, h, rng, cadre, battant, foin=(0.98, 0.93, 0.80), saillie=1.05, n=0.0, sorte='ballot', bois=('chene', FUME), fer=FER, ouvert=150, larg=0.12):
+    """La porte du foin en haut d'un pignon : ses battants ouverts, le foin qui déborde, la potence, sa poulie et ce qu'on monte. À appeler avant le mur."""
+    s0, s1 = s - w / 2, s + w / 2
+    m.percer(s0, s1, y, y + h)
+    embrasure(b, m, s0, s1, y, y + h, 0.22, bois[0], np.asarray(teinte(bois[1])) * 0.7, n=n)
+    # le foin : une nappe bombée qui sort de l'ouverture
+    u, v = np.meshgrid(np.linspace(0, 1, 15), np.linspace(0, 1, 11), indexing='ij')
+    q = rng.uniform(0, 6.28, 4)
+    haut = 0.80 + 0.06 * np.sin(5 * u + q[0])
+    bombe = 0.16 * np.sin(np.pi * u) ** 0.6 * (1 - v ** 2.2) + 0.03 * np.sin(9 * u + q[1]) * np.sin(7 * v + q[2]) - 0.14
+    P = m.at(s0 + u * w, y + v * h * haut, n + bombe)
+    e1, e2 = np.gradient(P, axis=0), np.gradient(P, axis=1)
+    N = unit(np.cross(e1, e2))
+    grid(b, 'paille', P, np.stack([u * w, v * h], -1) / np.asarray(TILE['paille']), np.clip(np.asarray(teinte(foin)) * (0.62 + 0.40 * v[..., None]), 0, 1), np.where((N @ m.n)[..., None] < 0, -N, N), False)
+    grid(b, 'paille', P, np.stack([u * w, v * h], -1) / np.asarray(TILE['paille']), np.clip(np.asarray(teinte(foin)) * (0.62 + 0.40 * v[..., None]), 0, 1), np.where((N @ m.n)[..., None] < 0, -N, N), True)
+    quad(b, 'lisse', m.at(s0, y, n - 0.20), m.at(s1, y, n - 0.20), m.at(s1, y + h, n - 0.20), m.at(s0, y + h, n - 0.20), (0.05, 0.045, 0.04), two=True)
+    k = 90
+    a, z = rng.uniform(0.03, 0.97, k), rng.uniform(0.0, 0.85, k)
+    p = m.at(s0 + a * w, y + z * h * 0.84, n - 0.13 + 0.16 * np.sin(np.pi * a) ** 0.6 * (1 - z ** 2.2))
+    d = m.n * 0.8 - UP * rng.uniform(0.2, 1.4, k)[:, None] + m.d * rng.normal(0, 0.5, k)[:, None]
+    cartes(b, 'fetus', p, d, np.cross(np.broadcast_to(m.n, d.shape), d), 0.26 * rng.uniform(0.7, 1.4, k), (0, 1), np.clip(np.asarray(teinte(foin)) * 1.05, 0, 1), rng, unit(m.n + 0.4 * UP), 0.0, 1.8)
+    for x in (s0 - larg / 2, s1 + larg / 2):
+        planche(b, cadre[0], m.at(x, y - larg, n + 0.03), m.at(x, y + h + larg, n + 0.03), larg, 0.05, m.n, tints(rng, cadre[1], 0.04), 0.008, rng)
+    for yy in (y - larg / 2, y + h + larg / 2):
+        planche(b, cadre[0], m.at(s0, yy, n + 0.034), m.at(s1, yy, n + 0.034), larg, 0.05, m.n, tints(rng, cadre[1], 0.04), 0.008, rng)
+    for droite, x0 in ((False, s0 - 0.02), (True, s1 + 0.02)):
+        o = battant_croise(rng, w / 2, h, battant['tint'], battant['croix'], battant.get('mat', 'blanc'), battant.get('mat_croix', 'blanc'), 0.085, 1, 0.035)
+        poser_vantail(b, m, x0, y, n + 0.075, o, ouvert, droite)
+    # la potence
+    yb = y + h + 0.42
+    poutre(b, bois[0], m.at(s, yb, n - 0.30), m.at(s, yb, n + saillie + 0.10), 0.15, 0.17, UP, np.asarray(teinte(bois[1])), 0.018, rng, bouts=1)
+    poutre(b, bois[0], m.at(s, yb - 0.42, n + 0.02), m.at(s, yb - 0.06, n + 0.42), 0.10, 0.10, m.d, np.asarray(teinte(bois[1])) * 0.95, 0.012, rng)
+    o = m.at(s, yb - 0.24, n + saillie - 0.06)
+    for q in (-1, 1):
+        planche(b, 'forge', o + m.d * q * 0.045 + UP * 0.18, o + m.d * q * 0.045 - UP * 0.06, 0.045, 0.010, m.d, fer, 0.002)
+    tournage(b, 'chene', [(0.0, -0.034), (0.125, -0.034), (0.105, 0.0), (0.125, 0.034), (0.0, 0.034)], o, m.d, 16, np.asarray(teinte(bois[1])) * 1.25)
+    L = yb - 0.24 - (y - 0.55)
+    if sorte:
+        bas = o + m.n * 0.115 - UP * L
+        cord(b, [o + m.n * 0.115, bas], 0.014, 5, 0.9)
+        arr = m.at(s + w * 0.62, 1.2, n + 0.12)
+        cord(b, spline(np.array([o - m.n * 0.115, (o - m.n * 0.115 + arr) / 2 - UP * 0.10, arr]), 13), 0.014, 5, 0.9)
+        if sorte == 'ballot':
+            g = Bag()
+            boulder(g, (0, -0.30, 0), (0.80, 0.58, 0.66), int(rng.integers(999)), 3, 'paille', foin, cuts=4, rough=0.07, soft=0.9)
+            r = rng.normal(size=(110, 3))
+            r = unit(r)
+            cartes(g, 'fetus', r * (0.38, 0.27, 0.31) + (0, -0.30, 0), r * 0.7 - UP * 0.5, np.cross(r, UP + 0.01), 0.20 * rng.uniform(0.7, 1.4, 110), (0, 1), np.clip(np.asarray(teinte(foin)) * 1.05, 0, 1), rng, unit(r + 0.3 * UP), 0.0, 1.8)
+            for ax in (X, Z):
+                w_ = np.linspace(0, 2 * np.pi, 19)
+                cord(g, np.outer(np.cos(w_), ax) * 0.405 * (1 if ax is X else 0.82) + np.outer(np.sin(w_), UP) * 0.30 - UP * 0.30, 0.013, 5, 0.9)
+            b.merge(g, bas, rng.uniform(0, 90))
+    return b
