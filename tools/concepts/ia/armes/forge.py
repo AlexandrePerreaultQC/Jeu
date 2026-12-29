@@ -15,7 +15,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), 'habitants')]
 import habitant as B  # noqa: E402  (bpy d'abord)
 from habitant import *  # noqa: E402,F401,F403
+import bmesh  # noqa: E402
 from mathutils.geometry import delaunay_2d_cdt  # noqa: E402
+from scipy.sparse import coo_matrix  # noqa: E402
+from scipy.sparse.csgraph import connected_components  # noqa: E402
 import arsenal as Ar  # noqa: E402
 import colportage as CP  # noqa: E402
 import dessin as De  # noqa: E402
@@ -26,6 +29,49 @@ X, Y, Z = np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
 
 
 # --- L'établi ----------------------------------------------------------------------------
+
+def endroit(ob, angle):
+    """Remet à l'endroit les petites coques (écailles, lames) que la bibliothèque a retournées : leurs bouts ne sont que pincés, elle
+    les croit ouvertes. On soude pour compter, puis un morceau fermé doit avoir un volume positif."""
+    me = ob.data
+    me.calc_loop_triangles()
+    n = len(me.loop_triangles)
+    if n == 0:
+        return 0
+    co, tri, face = np.empty(len(me.vertices) * 3, F), np.empty(n * 3, np.int32), np.empty(n, np.int32)
+    me.vertices.foreach_get('co', co)
+    me.loop_triangles.foreach_get('vertices', tri)
+    me.loop_triangles.foreach_get('polygon_index', face)
+    co, tri = co.reshape(-1, 3).astype(float), tri.reshape(-1, 3)
+    rows, cols = np.concatenate([tri[:, 0], tri[:, 1]]), np.concatenate([tri[:, 1], tri[:, 2]])
+    count, part = connected_components(coo_matrix((np.ones(len(rows)), (rows, cols)), (len(co), len(co))), directed=False)
+    of = part[tri[:, 0]]
+    _, weld = np.unique(np.column_stack([part, np.round(co / 1e-6)]), axis=0, return_inverse=True)      # par morceau : deux écailles qui se touchent restent deux
+    t = weld.reshape(-1)[tri]
+    ok = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])
+    e = np.concatenate([t[ok][:, [0, 1]], t[ok][:, [1, 2]], t[ok][:, [2, 0]]])
+    who = np.tile(of[ok], 3)
+    key = np.sort(e, 1)
+    _, i, c = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    free = np.bincount(who, c[i.reshape(-1)] % 2 == 1, count) / np.maximum(np.bincount(who, minlength=count), 1)
+    mid = np.stack([np.bincount(of, co[tri][:, :, k].mean(1), count) for k in range(3)], 1) / np.maximum(np.bincount(of, minlength=count), 1)[:, None]
+    q = co[tri] - mid[of][:, None]
+    volume = np.bincount(of, np.einsum('ij,ij->i', q[:, 0], np.cross(q[:, 1], q[:, 2])) / 6, count)
+    bad = (free < 0.02) & (volume < 0)
+    turned = np.unique(face[bad[of]])
+    if len(turned):
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bm.faces.ensure_lookup_table()
+        bmesh.ops.reverse_faces(bm, faces=[bm.faces[k] for k in turned])
+        bm.to_mesh(me)
+        bm.free()
+        if 'wn' in me.attributes:
+            me.attributes.remove(me.attributes['wn'])
+        forme.soft(ob, angle)
+        print('REMIS à l\'endroit : %s, %d morceaux' % (ob.name, bad.sum()), flush=True)
+    return int(bad.sum())
+
 
 class Etabli:
     """Ce qu'on fabrique : des pièces nommées (listes d'objets), leurs recettes, leurs échantillons."""
@@ -43,7 +89,11 @@ class Etabli:
         for loose in (False, True):
             some = L.Kitbag()
             some.parts = {m: v for m, v in parts.items() if (m in sheets) == loose}
-            obs += some.objects('%s_%s_%d' % (piece, name, len(self.pieces.get(piece, []))), angle, not loose)
+            made = some.objects('%s_%s_%d' % (piece, name, len(self.pieces.get(piece, []))), angle, not loose)
+            if not loose:
+                for ob in made:
+                    endroit(ob, angle)
+            obs += made
         bag.parts = {}
         self.pieces.setdefault(piece, []).extend(obs)
         return obs

@@ -112,8 +112,8 @@ def harponneur(e):
     fourrure(e, 'botte', 'duvet', b.anneau(-0.133, 0.0034, 34), 0.0115, tons=GIVRE, ton='givre', way=(0, -1.0, 0), closed=True, rows=(-0.6, 0.1, 0.8, 1.5), back=1, teeth=0.0085, long=2.0, seed=5)
     bag = L.Kitbag()
     pied_ = lambda z, q, off: b.dessus(z, q, off)
-    for j in range(5):                                                         # les écailles du pied, du bout vers la jambe
-        z, m = -0.108 + 0.0185 * j, (5, 6)[j % 2]
+    for j in range(4):                                                         # les écailles du pied, du bout vers la jambe (plus loin, on est dans la tige)
+        z, m = -0.110 + 0.0195 * j, (5, 6)[j % 2]
         for k in range(m):
             q = (k - (m - 1) / 2) * 0.46
             if abs(q) < 1.45:

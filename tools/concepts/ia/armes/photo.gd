@@ -15,6 +15,9 @@ extends SceneTree
 ## Une armure sur un corps proposé : "personne": chemin sans extension d'un modèle de la bibliothèque des habitants (corps.py),
 ##   monté sur les os du jeu avec ses plis ; "porte": "tout" met chaque pièce de l'armure à sa place (SLOTS) ; "sans": [clés] à
 ##   laisser de côté ; "arme", "ecu": [glb, png, pièce] ce qu'il tient ; "fond": "ardoise" : ni ciel ni sol. Les pièces des membres sont celles de droite : la gauche est leur miroir.
+##   "teinte": {"tenue", "chaperon", "peau", "cheveux": clés de cosmetics.gd, "motif": clé de PATTERNS} : les couleurs du joueur, sur les matières
+##   que la fiche du modèle (.json, « zones » : début du nom de la matière -> zone de body.gdshader) dit teintées ;
+##   "tete": chemin sans extension d'une tête proposée, à la place de la sienne ; "cache": [pièces du modèle à ne pas montrer]
 ## Plusieurs pièces d'un même .glb posées côte à côte : "pieces": [[nom, [x, y, z], [tangage, lacet, roulis]], …].
 ## Sans "glb" : l'objet tel qu'il est dans le jeu ("jeu": clé de rules.gd, ou "decor": pièce, "image": sa peinture).
 
@@ -24,10 +27,13 @@ const BodyShader := preload("res://shaders/body.gdshader")
 const Glow := preload("res://src/view/breed_looks.gd")
 const Fighter := preload("res://src/view/fighter_view.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
 const FOV := 18.0
 ## Où va chaque pièce d'une armure proposée : clé de BodyRig.gear, ou « shoulder » (haut du bras) et « thigh » (cuisse) -> nom de la pièce.
 const SLOTS := {"torso": "torse", "waist": "taille", "head": "casque", "arm": "canon", "shin": "jambiere", "boot": "botte", "foot": "pied",
-		"shoulder": "epaule", "thigh": "cuisse", "back": "dos"}
+		"shoulder": "epaule", "thigh": "cuisse", "back": "dos", "cape": "pelerine", "bag": "sac", "hood": "capuchon"}
+const CHEST := ["torse", "pelerine"] ## les pièces où le jeu dessine le motif de la tenue
+const HAIR := ["cheveux", "barbe", "meches"] ## ce qu'une tête proposée porte ; les mèches : ce qui dépasse d'un capuchon
 const ZONES := {"metal": 7.0, "lueur": 8.0} ## comme graver.gd : par le début du nom de la matière
 ## Le soleil et l'ombre des portraits du jeu ; la caméra regarde ici vers -z.
 const DAY := {"ambient": 0.62, "tint": Color(0.68, 0.74, 0.86), "sun": 0.9, "color": Color.WHITE}
@@ -46,7 +52,8 @@ var _ground := MeshInstance3D.new()
 var _grass := StandardMaterial3D.new()
 var _known := {}          ## « glb » -> {pièce: maille}
 var _left := {}           ## maille d'un membre droit -> son miroir
-var _actors := {}         ## « qui:armure:arme:bouclier » -> [acteur, fiche]
+var _actors := {}         ## « qui:armure:arme:bouclier… » -> [acteur, fiche]
+var _count := 0           ## personnes proposées déjà montées
 
 
 ## Une personne proposée, sur les os du jeu à la place du voyageur.
@@ -186,11 +193,11 @@ func _in_hand(shot: Dictionary, night: bool) -> void:
 	var shield := int(shot.get("bouclier", 0))
 	var who := int(shot.get("qui", 3))
 	var armor := int(shot.get("armure", 1 if person == "" else 0))
-	var key := "%d:%d:%s:%d:%s" % [who, armor, weapon, shield, person]
+	var key := "%d:%d:%s:%d:%s:%s:%s:%s" % [who, armor, weapon, shield, person, JSON.stringify(shot.get("teinte", {})), shot.get("tete", ""), shot.get("cache", [])]
 	for other: String in _actors:
 		_actors[other][0].visible = other == key
 	if not _actors.has(key):
-		var made: Node3D = Fighter.new() if person == "" else _person(person)
+		var made: Node3D = Fighter.new() if person == "" else _person(person, shot)
 		_vp.add_child(made)
 		var card := {"id": who, "kind": "", "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0, "health": 1.0,
 				"armor": armor, "shield": shield, "weapon": weapon}
@@ -255,6 +262,8 @@ func _settle(actor: Node3D, info: Dictionary, mesh: Mesh, shot: Dictionary, fram
 		if shot.has("ecu"):
 			actor._shield.mesh = _held(shot, "ecu")
 			actor._shield.material_override = null
+		if shot.has("tete"):
+			_behead(actor, shot)
 		if shot.has("porte"):
 			_wear(actor, shot)
 		await process_frame
@@ -282,8 +291,10 @@ func _wear(actor: Node3D, shot: Dictionary) -> void:
 	for slot: String in SLOTS:
 		var mesh: Mesh = pieces.get(worn.get(slot, ""))
 		match slot:
-			"back":
-				_child(rig.torso, "Dos").mesh = mesh
+			"back", "cape", "bag":
+				_child(rig.torso, slot).mesh = mesh
+			"hood":
+				_child(rig.head, slot).mesh = mesh
 			"shoulder", "thigh":
 				for i in 2:
 					_child((rig.arms if slot == "shoulder" else rig.legs)[i], slot).mesh = mesh if i == 1 else _mirror(mesh)
@@ -296,7 +307,8 @@ func _wear(actor: Node3D, shot: Dictionary) -> void:
 	if shot.has("corps"):
 		rig.torso.mesh = Body.piece(shot.corps)
 	if shot.has("personne"):
-		_child(rig.head, "Cheveux").visible = not worn.has("head")
+		_child(rig.head, "Cheveux").visible = not worn.has("head") and not worn.has("hood")
+		_child(rig.head, "Meches").visible = worn.has("hood") and not worn.has("head")
 
 
 ## Le membre gauche : la pièce de droite vue dans le miroir.
@@ -322,25 +334,46 @@ func _mirror(mesh: Mesh) -> Mesh:
 
 ## Monte un modèle de la bibliothèque des habitants : ses pièces entrent dans la réserve du jeu (body_parts.gd) sous un
 ## nom à elles, avec les plis de ses articulations.
-func _person(path: String) -> Node3D:
-	var model := "essai%d" % _known.size()
-	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path + ".json"))
-	var joints := SoftJoints.HUMAN.duplicate()
-	if info.get("aisselle") != null:
-		joints["armpit"] = Vector2(info.aisselle[0], info.aisselle[1])
-	var pieces := _load(path + ".glb", path + ".png", joints)
+func _person(path: String, shot: Dictionary) -> Node3D:
+	_count += 1
+	var model := "essai%d" % _count
+	var pieces := _load(path + ".glb", path + ".png", _joints(path), shot.get("teinte", {}))
 	for name: String in pieces:
-		pieces[name] = _thin(pieces[name], name)
-	_known[path] = pieces
+		if shot.has("porte") and not shot.has("teinte"):
+			pieces[name] = _thin(pieces[name], name)
+	for name: String in shot.get("cache", []):
+		pieces.erase(name)
 	for name: String in pieces:
 		Body._cache[model + "_" + ("bassin" if name == "bas" else name)] = pieces[name]
 	var paint: Material = pieces.torse.surface_get_material(0)
 	Body._cache["%s/%s/%s" % [Body.BASE.values().map(func(c: Color) -> String: return c.to_html(false)), "uni", model]] = paint
 	var made := Porteur.new()
 	made.model = model
-	if pieces.has("cheveux"):
-		_dress_hair.call_deferred(made, pieces.cheveux)
+	_dress_hair.call_deferred(made, pieces)
 	return made
+
+
+func _joints(path: String) -> Dictionary:
+	var joints := SoftJoints.HUMAN.duplicate()
+	var pit: Variant = _card(path).get("aisselle")
+	if pit != null:
+		joints["armpit"] = Vector2(pit[0], pit[1])
+	return joints
+
+
+## La fiche d'un modèle : le .json à côté de son .glb.
+func _card(path: String) -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(path + ".json")) if FileAccess.file_exists(path + ".json") else {}
+
+
+## Une tête proposée, avec sa coiffure et sa barbe, à la place de celle du corps.
+func _behead(actor: Node3D, shot: Dictionary) -> void:
+	var key := "%s:%s" % [shot.tete, shot.get("teinte", {})]
+	if not _known.has(key):
+		_known[key] = _load(shot.tete + ".glb", shot.tete + ".png", _joints(shot.tete), shot.get("teinte", {}))
+	actor._rig.head.mesh = _known[key].tete
+	actor._rig.head.material_override = null
+	_dress_hair(actor, _known[key])
 
 
 ## Sous une armure, l'étoffe du corps rentre de quelques millimètres : ses plis ne la percent plus quand il bouge.
@@ -365,8 +398,10 @@ func _thin(mesh: ArrayMesh, name: String) -> ArrayMesh:
 	return out
 
 
-func _dress_hair(actor: Node3D, hair: Mesh) -> void:
-	_child(actor._rig.head, "Cheveux").mesh = hair
+func _dress_hair(actor: Node3D, pieces: Dictionary) -> void:
+	for name: String in HAIR:
+		_child(actor._rig.head, name.capitalize()).mesh = pieces.get(name)
+	_child(actor._rig.head, "Meches").visible = false
 
 
 ## L'arc du jeu refait sa corde à chaque image : on cache le sien, on garde sa corde.
@@ -435,18 +470,41 @@ func _mesh(shot: Dictionary) -> Mesh:
 
 
 func _pieces(shot: Dictionary) -> Dictionary:
-	if not _known.has(shot.glb):
-		_known[shot.glb] = _load(shot.glb, shot.png)
-	return _known[shot.glb]
+	var key := "%s:%s" % [shot.glb, shot.get("teinte", {})]
+	if not _known.has(key):
+		_known[key] = _load(shot.glb, shot.png, {}, shot.get("teinte", {}))
+	return _known[key]
+
+
+## Les couleurs du joueur, dans l'ordre de body.gdshader (comme Body._painted).
+func _tints(worn: Dictionary) -> PackedVector3Array:
+	var all := Body.BASE.duplicate()
+	if worn.has("tenue"):
+		all.merge(Body.outfit_colors(Cosmetics.OUTFITS[worn.tenue]), true)
+	for one: Array in [["chaperon", "hood", Cosmetics.HOODS], ["peau", "skin", Cosmetics.SKINS], ["cheveux", "hair", Cosmetics.HAIR_COLORS]]:
+		if worn.has(one[0]):
+			all[one[1]] = one[2][worn[one[0]]].get("color", all[one[1]])
+	var out := PackedVector3Array()
+	for tint in Body.TINTS:
+		var c: Color = all.get(tint, Color.WHITE)
+		out.append(Vector3(c.r, c.g, c.b))
+	return out
 
 
 ## Les pièces du .glb, chaque sommet marqué de la zone de sa matière comme dans le jeu.
-func _load(path: String, picture: String, joints := {}) -> Dictionary:
+func _load(path: String, picture: String, joints := {}, worn := {}) -> Dictionary:
+	var zones := ZONES.duplicate()
+	zones.merge(_card(path.get_basename()).get("zones", {}), true)
 	var image := Image.load_from_file(picture)
 	image.generate_mipmaps()
 	var paint := ShaderMaterial.new()
 	paint.shader = BodyShader
 	paint.set_shader_parameter("skin", ImageTexture.create_from_image(image))
+	paint.set_shader_parameter("tints", _tints(worn))
+	var pattern: String = worn.get("motif", Cosmetics.OUTFITS[worn.tenue].pattern if worn.has("tenue") else "uni")
+	paint.set_shader_parameter("patterned", pattern != "uni")
+	if pattern != "uni":
+		paint.set_shader_parameter("motif", Body._motif(pattern))
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	doc.append_from_file(path, state)
@@ -457,12 +515,12 @@ func _load(path: String, picture: String, joints := {}) -> Dictionary:
 		for s in node.mesh.get_surface_count():
 			var arrays: Array = node.mesh.surface_get_arrays(s)
 			var zone := 0.0
-			for start: String in ZONES:
+			for start: String in zones:
 				if node.mesh.surface_get_material(s).resource_name.begins_with(start):
-					zone = ZONES[start] / 8.0
+					zone = float(zones[start]) / 8.0
 			var colors := PackedColorArray()
 			colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
-			colors.fill(Color(zone, 0, 0))
+			colors.fill(Color(zone, 1.0 if String(node.name) in CHEST else 0.0, 0))
 			if not joints.is_empty():
 				var parts := SoftJoints.weights(arrays, node.name, node.mesh.surface_get_material(s).resource_name, joints)
 				for i in parts.size():
