@@ -145,9 +145,9 @@ def sous_la_cape(h, pel, marge=0.007):
     h.pieces['bras_d'] = [ob for ob in h.pieces['bras_d'] if not ob.name.startswith('epaulettes')]
 
 
-def cape(h, env, mat, bord, m, dents, part, forme, bas=1.205, flare=0.045, large=0.013, tris=1300, seed=1, fabric='laine', front=0.95, epais=0.0045, side=0.70):
+def cape(h, env, mat, bord, m, dents, part, forme, bas=1.205, flare=0.045, large=0.013, tris=1300, seed=1, fabric='laine', front=0.95, epais=0.0045, side=0.70, **more):
     """La pèlerine : un collet fermé dont le bas est découpé (forme), et son bord cousu."""
-    pel = D.mantle(h, env, top=1.512, low=bas, side=side, front=front, back=1.0, flare=flare, m=m, seed=seed, lift=0.011, fabric=fabric)
+    pel = D.mantle(h, env, top=1.512, low=bas, side=side, front=front, back=1.0, flare=flare, m=m, seed=seed, fabric=fabric, **{'lift': 0.011, **more})
     u = (np.arange(m) / m * dents) % 1
     v = np.abs(u - 0.5) * 2
     coupe = {'pointe': v, 'feston': 1 - np.sqrt(np.clip(1 - v ** 2, 0, 1)), 'creneau': (u < 0.46).astype(float)}[forme]
@@ -424,66 +424,97 @@ def _liege(t):
 
 # --- Les trois façons -------------------------------------------------------------------
 
-def accessoires(h, k, haut, f_):
-    env = h.envelope([haut])
-    q0 = CP.Pack(env, low=1.030, high=1.38, gap=0.030, lean=0.045)
-    CP.straps(h, env, q0, 'cuir_bretelle', x=0.112, high=0.345, low=0.030, width=0.028, side=0.128)
+def bretelles(h, k, env):
+    """Les deux sangles du sac, sur la tenue. Rend le repère du sac, sans pèlerine dessous."""
+    q = CP.Pack(env, low=1.030, high=1.38, gap=0.030, lean=0.045)
+    CP.straps(h, env, q, 'cuir_bretelle', x=0.112, high=0.345, low=0.030, width=0.028, side=0.128)
     h.recipes['cuir_bretelle'] = cuir((NOIR, ROUX, BRUN)[k - 1], 50, 0.028, stitch=0.010)
+    return q
+
+
+def pelerine(h, k, env, **more):
+    """La pèlerine de la famille k, posée sur env."""
     if k == 1:
-        pel = cape(h, env, 'laine_chaperon', 'laine_galon_pelerine', 128, 16, 0.20, 'pointe', large=0.015, seed=751)
+        return cape(h, env, 'laine_chaperon', 'laine_galon_pelerine', 128, 16, 0.20, 'pointe', large=0.015, seed=751, **more)
+    if k == 2:
+        return cape(h, env, 'drap_chaperon', 'drap_galon_pelerine', 140, 14, 0.150, 'creneau', bas=1.212, large=0.012, seed=752, fabric='drap', **more)
+    return cape(h, env, 'laine_chaperon', 'laine_galon_pelerine', 126, 14, 0.150, 'feston', bas=1.205, large=0.014, seed=753, flare=0.052, **more)
+
+
+def capuchon(h, k):
+    """Le bonnet de la famille k et son bord. Rend (volume, bord de l'ouverture)."""
+    if k == 1:
         vol, rim = bonnet(h, 'laine_chaperon_bonnet', 'laine_galon_bonnet', seed=3)
         rim = K.smooth_line(rim, 3)
         o = L.unit((rim - rim.mean(0)) * [1, 1, 0.15])                      # bord de loup autour du visage
         D.fur(h, 'capuchon', 'loup', rim + o * 0.0105 + [0, 0, 0.006], r=0.0125, colors=((52, 50, 50), (98, 92, 86), (156, 148, 136)), way=o * 0.55 + np.array([0, 0, 0.9]), front=np.broadcast_to([0, 0, -1.0], rim.shape), teeth=0.0130, length=1.7, seed=4)
-    elif k == 2:
-        pel = cape(h, env, 'drap_chaperon', 'drap_galon_pelerine', 140, 14, 0.150, 'creneau', bas=1.212, large=0.012, seed=752, fabric='drap')
-        vol, rim = bonnet(h, 'drap_chaperon_bonnet', 'drap_galon_bonnet', seed=4, plis=0.75, epais=9.0, r_bord=0.0072)
-    else:
-        pel = cape(h, env, 'laine_chaperon', 'laine_galon_pelerine', 126, 14, 0.150, 'feston', bas=1.205, large=0.014, seed=753, flare=0.052)
-        vol, rim = bonnet(h, 'laine_chaperon_bonnet', 'laine_galon_bonnet', seed=5, epais=11.0, r_bord=0.0085)
-    rentrer(h, rim)
-    asseoir(h, vol.queue, pel)
-    env2 = h.envelope([haut, pel])
-    q = CP.Pack(env2, low=1.062, high=1.38, gap=-0.026, lean=0.045)
-    (sac_brumes, sac_bourgs, sac_greves)[k - 1](h, q)
+        return vol, rim
+    if k == 2:
+        return bonnet(h, 'drap_chaperon_bonnet', 'drap_galon_bonnet', seed=4, plis=0.75, epais=9.0, r_bord=0.0072)
+    return bonnet(h, 'laine_chaperon_bonnet', 'laine_galon_bonnet', seed=5, epais=11.0, r_bord=0.0085)
 
-    bout = vol.queue
+
+def embout(k, bout):
+    """Ce qui finit la queue du bonnet."""
     w = L.unit(bout[-1] - bout[-4])
-    bag, gorge = L.Kitbag(), L.Kitbag()
-    at = lambda x, y: (lambda p: (p, env2.normal([p], 0.02)[0].astype(float)))(env2.front(x, y))
-    if k == 1:                                                              # embout d'argent ; fibule ronde à la gorge
+    bag = L.Kitbag()
+    if k == 1:                                                              # une pointe d'argent
         O.lathe(bag, 'metal_argent', bout[-1] - w * 0.016, w, [(0.0125, 0.0), (0.0140, 0.002), (0.0130, 0.014), (0.0085, 0.026), (0.0050, 0.030), (0.0062, 0.036), (0.0005, 0.042)], 12)
-        p, n = at(0.0, 1.452)
-        c = p + n * 0.006
-        anneau_plat(gorge, 'metal_argent', c, n, 0.0235, 0.0042, 20)
-        for a in (-0.55, 0.55):
-            K.ball(gorge, 'metal_argent', c + np.array([math.sin(a), -math.cos(a), 0]) * 0.0235, 0.0066, n, 5, 8)
-        L.tube(gorge, 'metal_argent', [c + [-0.036, 0.010, -0.003], c + [0.0, 0.003, -0.007], c + [0.044, -0.008, -0.002]], [0.0030, 0.0032, 0.0008], 6)
-    elif k == 2:                                                            # gland de fil et laiton ; trois boutons
+    elif k == 2:                                                            # un gland de fil et de laiton
         O.lathe(bag, 'metal_laiton', bout[-1] - w * 0.012, w, [(0.0115, 0.0), (0.0140, 0.003), (0.0140, 0.010), (0.0095, 0.014)], 12)
         for j in range(9):
             a = j / 9 * math.tau
             o = np.array([math.cos(a), 0, math.sin(a)])
             L.tube(bag, 'drap_galon_gland', [bout[-1] + w * 0.000 + o * 0.006, bout[-1] + w * 0.024 + o * 0.011, bout[-1] + w * 0.052 + o * 0.012], [0.0050, 0.0056, 0.0030], 5)
-        for y in (1.466, 1.438, 1.410):
-            p, n = at(0.0, y)
-            K.dome(gorge, 'metal_laiton', p + n * 0.0012, n, 0.0100, 0.62, 10, 2)
-    else:                                                                   # nœud de corde et perle d'os ; deux cabillots
-        K.coil_ = None
+    else:                                                                   # un nœud de corde et une perle d'os
         for j in range(3):
             K.closed_tube(bag, 'corde', TT.cercle(bout[-1] - w * (0.004 + 0.0062 * j), w, 0.0125, 12), 0.0036, 5, None, ref=K.CORD)
         K.ball(bag, 'os_cabillot', bout[-1] + w * 0.010, 0.0115, w, 6, 10, 0.95)
         for s in (-1, 1):
             e = bout[-1] + w * 0.016 + X * 0.004 * s
             K.rope(bag, 'corde', [bout[-1], e + w * 0.018 + X * 0.005 * s, e + w * 0.040 + X * 0.002 * s], 0.0034, 6, 5)
+    return bag
+
+
+def agrafe(k, env):
+    """Ce qui ferme la pèlerine à la gorge ; env : le volume de la pèlerine."""
+    gorge = L.Kitbag()
+    at = lambda x, y: (lambda p: (p, env.normal([p], 0.02)[0].astype(float)))(env.front(x, y))
+    if k == 1:                                                              # une fibule ronde
+        p, n = at(0.0, 1.452)
+        c = p + n * 0.006
+        anneau_plat(gorge, 'metal_argent', c, n, 0.0235, 0.0042, 20)
+        for a in (-0.55, 0.55):
+            K.ball(gorge, 'metal_argent', c + np.array([math.sin(a), -math.cos(a), 0]) * 0.0235, 0.0066, n, 5, 8)
+        L.tube(gorge, 'metal_argent', [c + [-0.036, 0.010, -0.003], c + [0.0, 0.003, -0.007], c + [0.044, -0.008, -0.002]], [0.0030, 0.0032, 0.0008], 6)
+    elif k == 2:                                                            # trois boutons
+        for y in (1.466, 1.438, 1.410):
+            p, n = at(0.0, y)
+            K.dome(gorge, 'metal_laiton', p + n * 0.0012, n, 0.0100, 0.62, 10, 2)
+    else:                                                                   # deux cabillots
         for y in (1.458, 1.424):
             p, n = at(0.0, y)
             L.tube(gorge, 'os_cabillot', [p + n * 0.007 - X * 0.021, p + n * 0.009, p + n * 0.007 + X * 0.021], [0.0042, 0.0072, 0.0042], 8)
             for s in (-1, 1):
                 a, na = at(s * 0.034, y + 0.002)
                 K.rope(gorge, 'corde', [a + na * 0.003, p + n * 0.005 + X * s * 0.012 + Y * 0.006, p + n * 0.012, p + n * 0.005 + X * s * 0.012 - Y * 0.006, a + na * 0.003 - Y * 0.004], 0.0025, 12, 5)
-    h.add('capuchon', bag, 'embout', 50)
-    h.add('torse', gorge, 'pelerine_agrafe', 50)
+    return gorge
+
+
+SACS = {1: sac_brumes, 2: sac_bourgs, 3: sac_greves}
+
+
+def accessoires(h, k, haut, f_):
+    env = h.envelope([haut])
+    bretelles(h, k, env)
+    pel = pelerine(h, k, env)
+    vol, rim = capuchon(h, k)
+    rentrer(h, rim)
+    asseoir(h, vol.queue, pel)
+    env2 = h.envelope([haut, pel])
+    SACS[k](h, CP.Pack(env2, low=1.062, high=1.38, gap=-0.026, lean=0.045))
+    h.add('capuchon', embout(k, vol.queue), 'embout', 50)
+    h.add('torse', agrafe(k, env2), 'pelerine_agrafe', 50)
     peindre(h, k, pel)
     return pel
 

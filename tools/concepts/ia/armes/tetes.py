@@ -487,6 +487,14 @@ def matieres(h):
 ZONES_TETE = {'laine_ruban': GALON}
 
 
+def meches_du_front(h, longueur, nom='meches'):
+    """Ce qui dépasse d'un capuchon."""
+    hd = h.head
+    front = lambda v: (lambda x, y, z: (z > 26) & (np.hypot(x / 55, (y + 6) / 80) < 1))(*hd.local(v))
+    with naissance(hd):
+        return Q.hair(h, nom, POIL, line=[(-20, 26), (30, 40), (60, 52), (100, 58)], thick=4, length=longueur, gap=0.0108, size=0.0082, curl=0.003, sway=0.35, tris=300, style='raie', part=8, want=front, keep=lambda v: ~front(v), far=0.0070)
+
+
 def tete(h, k, coiffure, poil=None, meches=False, encolure=None, plein=False):
     """Le visage, la coiffure et la barbe d'un joueur. meches : aussi ce qui dépasse d'un capuchon ; encolure : le haut
     du col (points P et normales N) où le cou s'arrête ; plein : le cou entier, qu'une étoffe viendra couper (Habitant.tuck)."""
@@ -503,10 +511,7 @@ def tete(h, k, coiffure, poil=None, meches=False, encolure=None, plein=False):
     if poil:
         range_(h, 'barbe', lambda: barbe(h, k, poil))
     if meches:
-        hd = h.head
-        front = lambda v: (lambda x, y, z: (z > 26) & (np.hypot(x / 55, (y + 6) / 80) < 1))(*hd.local(v))
-        with naissance(hd):
-            range_(h, 'meches', lambda: Q.hair(h, 'meches', POIL, line=[(-20, 26), (30, 40), (60, 52), (100, 58)], thick=4, length=0.044 if sexe == 'h' else 0.058, gap=0.0108, size=0.0082, curl=0.003, sway=0.35, tris=300, style='raie', part=8, want=front, keep=lambda v: ~front(v), far=0.0070))
+        range_(h, 'meches', lambda: meches_du_front(h, 0.044 if sexe == 'h' else 0.058))
     matieres(h)
 
 

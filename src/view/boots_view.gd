@@ -4,12 +4,12 @@ extends RefCounted
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 
-## color : cuir ou métal ; top : hauteur de la tige (depuis le genou) ; cap : bout ferré ;
+## color : la couleur moyenne de la botte vue de près ; top : hauteur de la tige (depuis le genou) ; cap : bout ferré ;
 ## wings : ailerons à la cheville.
 const STYLES: Array[Dictionary] = [
-	{"color": Color(0.62, 0.36, 0.17), "top": -0.24, "cap": false, "wings": false},
-	{"color": Color(0.55, 0.60, 0.68), "top": -0.18, "cap": true, "wings": false},
-	{"color": Color(0.95, 0.76, 0.22), "top": -0.13, "cap": true, "wings": true},
+	{"color": Color(0.25, 0.20, 0.15), "top": -0.13, "cap": false, "wings": false},
+	{"color": Color(0.28, 0.27, 0.26), "top": -0.13, "cap": true, "wings": false},
+	{"color": Color(0.30, 0.31, 0.30), "top": -0.13, "cap": true, "wings": true},
 ]
 
 ## Ajoute une botte (repère du genou : semelle à -0,41, pointe vers -Z).

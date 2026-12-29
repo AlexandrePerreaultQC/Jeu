@@ -1,24 +1,21 @@
 extends Node3D
 ## Un corps peint monté sur ses os : bassin, buste, tête, bras avec coudes et poignets, jambes
-## avec genoux et chevilles ; chaque pièce se change selon l'armure. Le même pour le joueur
-## (player.gd) et tous les autres (fighter_view.gd). build(), puis dress() pour les couleurs et
-## wear() pour l'équipement ; pose() le met dans une pose (body_pose.gd).
+## avec genoux et chevilles, cousus ensemble (soft_joints.gd). Le même pour le joueur (player.gd) et
+## tous les autres (fighter_view.gd). build(), puis, pour un joueur, set_person() pour ses pièces
+## (player_kit.gd), dress() pour ses couleurs et wear() pour l'équipement ; pose() le met dans une
+## pose (body_pose.gd).
 
 const Body := preload("res://src/view/body_parts.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const Limbs := preload("res://src/view/limbs.gd")
 const Riding := preload("res://src/game/riding.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
+const Kit := preload("res://src/view/player_kit.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BreedLooks := preload("res://src/view/breed_looks.gd")
 
-## Ce qu'on porte sous l'armure, une entrée par sorte de personne ; « _armored » : ce qui en
-## reste quand une armure ou un casque prend la place ; hips : le bas de la tunique ; hat :
-## coiffure sans casque ; extras : pièces de métier par-dessus le buste. Un modèle complet : whole().
-const TRAVELLER := {"torso": "torse_equipe", "torso_armored": "torse_sac", "hips": "bassin",
-		"head": "tete_chaperon", "head_armored": "tete", "hat": "", "extras": [], "person": true}
-## La silhouette « femme » : pièces « …_f » et bras un peu plus fins.
-const SLIM := Vector3(0.88, 1.0, 0.9)
+const TRAVELLER := {"person": true} ## un joueur, dont l'habit et la tête se choisissent ; un modèle complet : whole()
+const SIDES: Array[String] = ["g", "d"] ## gauche, puis droite
 const SLANT := 0.42      ## de combien, au plus, un manche passe en biais dans la paume (rad)
 const WRIST_PASSES := 4    ## au plus, pour que la main d'un poignet qui plie arrive à WRIST_NEAR (m) de sa place
 const WRIST_NEAR := 0.004
@@ -46,45 +43,51 @@ var torso: MeshInstance3D
 var head: MeshInstance3D
 var skirt: MeshInstance3D
 var fist: MeshInstance3D
-var gear := {}                   ## pièce d'armure (Body.ARMOR) et « boot » -> nœuds
-var extras: Array[MeshInstance3D] = [] ## pièces de métier, toujours portées
+var gear := {}                   ## pour un joueur : place d'une pièce d'armure ou de botte (Body.ARMOR, BOOTS) -> nœuds
+var over := {}                   ## … et de ce qu'il porte par-dessus son habit (Kit.worn) -> nœuds
+var extras: Array[MeshInstance3D] = [] ## pièces de métier d'un modèle complet, toujours portées
 var meshes: Array[MeshInstance3D] = []
+var back_z := 0.0                ## où pend ce qu'un joueur range dans son dos, par-dessus son sac (combat_anim.gd)
 
-var _person := {}                ## apparence (cosmetics.gd) ; vide : le voyageur de base
-var _features: Array[MeshInstance3D] = [] ## coiffe, mèches ou cheveux, ce qui pend, barbe
+var _person := {}                ## apparence d'un joueur (cosmetics.gd)
+var _model := ""                 ## début du nom des pièces de son corps
+var _limbs := {}                 ## maille d'un membre -> fin du nom de sa pièce
 var _armor := 0
 var _boots := 0
 var _colors := {}                ## dernières couleurs posées (dress)
 var _pattern := "uni"
-var _arm_meshes: Array[MeshInstance3D] = []
+var _crest := "aucun"
 var _kit := TRAVELLER
-var _skin: Array[MeshInstance3D] = [] ## le corps ; le reste de « gear » est l'équipement
+var _skin: Array[MeshInstance3D] = [] ## le corps ; le reste se porte dessus
 var _reach := 0.0
 var _upper := 0.0                ## longueurs des bras
 var _fore := 0.0
 var _fore_tilt := 0.0            ## la poignée est un peu devant l'axe de l'avant-bras
 var _hold := Vector3.ZERO        ## la poignée, vue du coude
-var _wrist := 0.0                ## de la poignée à la jointure du poignet (0 : poignet raide)
-var _along := Basis.IDENTITY     ## quand le poignet plie : du repère du coude au vrai axe de l'avant-bras
-var _soft: Array[Array] = []     ## membres souples : [maille, son os, l'os d'avant le tient, l'os d'après]
+var _wrist := 0.0                ## de la poignée à la jointure du poignet
+var _along := Basis.IDENTITY     ## du repère du coude au vrai axe de l'avant-bras
+var _soft: Array[Array] = []     ## les membres : [maille, son os, l'os d'avant le tient, l'os d'après]
 var _soft_wrists: Array[Array] = [] ## gauche, puis droite : [maille de l'avant-bras, maille de la main]
 var _plumb := Vector3.DOWN ## vers où tombe l'étoffe (BodyPose.hang)
 var _girth := 0.0 ## rayon de ses cuisses (m)
-var _hanging: Array[MeshInstance3D] = [] ## ce qui pend sous la ceinture : la jupe, puis le manteau d'une pièce s'il y en a un
+## Les mailles visibles qui plient ensemble : avec la taille et les bras, avec le cou, avec le bassin ; puis ce qui pend sous la ceinture.
+var _on_chest: Array[MeshInstance3D] = []
+var _on_neck: Array[MeshInstance3D] = []
+var _on_hips: Array[MeshInstance3D] = []
+var _hanging: Array[MeshInstance3D] = []
 
 
 ## Une personne sculptée et peinte d'une pièce (src/creatures/folk.gd) : tout porte le nom de son
-## modèle, rien ne se met par-dessus, et ses membres sont cousus au buste (soft_joints.gd). arms :
-## « elbow » et « hand » (coude sous l'épaule, poignée sous le coude), si ses bras ne sont pas ceux d'un humain.
+## modèle, rien ne se met par-dessus. arms : « elbow » et « hand » (coude sous l'épaule, poignée sous
+## le coude), si ses bras ne sont pas ceux d'un humain ; extras : pièces de métier sur son buste.
 static func whole(model: String, arms := {}) -> Dictionary:
-	var kit := {"model": model, "torso": model + "_torse", "torso_armored": model + "_torse", "hips": model + "_bassin",
-			"head": model + "_tete", "head_armored": model + "_tete", "hat": "", "extras": []}
+	var kit := {"model": model, "extras": []}
 	kit.merge(arms)
 	return kit
 
 
-## reach : distance où l'on cesse de dessiner les pièces (0 : jamais). Un modèle complet n'a pas
-## d'autre silhouette : ses pièces ont leurs formes lointaines.
+## reach : distance où l'on cesse de dessiner les pièces d'un joueur (0 : jamais). Un modèle complet
+## n'a pas d'autre silhouette : ses pièces ont leurs formes lointaines.
 func build(kit := TRAVELLER, reach := 0.0) -> void:
 	_kit = kit
 	_reach = 0.0 if kit.has("model") else reach
@@ -93,86 +96,96 @@ func build(kit := TRAVELLER, reach := 0.0) -> void:
 	neck = _bone(chest, Body.NECK)
 	torso = _part(chest, _skin)
 	skirt = _part(hips, _skin)
-	skirt.mesh = Body.piece(kit.get("hips", ""))
 	head = _part(neck, _skin)
 	head.position = -Body.NECK # pièces dans le repère du modèle
-	_features = []
-	if kit.get("person", false):
-		for i in 4:
-			_features.append(_part(head))
-	gear = {"torso": [_part(torso)], "waist": [_part(hips)], "head": [_part(head)], "arm": [], "shin": [],
-			"boot": [], "foot": []}
-	for name: String in kit.extras:
-		_extra(torso, name)
-		if Body.has_piece(name + Body.LOWER):
-			_extra(hips, name + Body.LOWER)
 	var elbow: Vector3 = kit.get("elbow", Body.ELBOW)
 	_hold = kit.get("hand", Body.HAND - Body.ELBOW)
 	_upper = elbow.length()
 	_fore = _hold.length()
 	_fore_tilt = atan2(-_hold.z, -_hold.y)
 	for i in 2:
-		var side := -1.0 if i == 0 else 1.0
-		var letter := "g" if i == 0 else "d"
-		var leg := _bone(hips, Body.HIP * Vector3(side, 1, 1))
-		_part(leg, _skin).mesh = _limb("cuisse_" + letter)
-		var knee := _bone(leg, Body.KNEE)
-		_part(knee, _skin).mesh = _limb("tibia_" + letter)
-		gear.shin.append(_part(knee))
-		gear.boot.append(_part(knee))
-		var ankle := _bone(knee, Body.ANKLE)
-		var foot := _part(ankle, _skin)
-		foot.mesh = _limb("pied_" + letter)
-		gear.foot.append(_part(ankle))
-		for piece: MeshInstance3D in [foot, gear.foot[i]]:
-			piece.position = -Body.ANKLE # cotes prises depuis le genou
-		legs.append(leg)
-		knees.append(knee)
-		ankles.append(ankle)
-		var arm := _bone(chest, Body.SHOULDER * Vector3(side, 1, 1))
-		var upper := _part(arm, _skin)
-		upper.mesh = _limb("bras_" + letter)
-		var joint := _bone(arm, elbow)
-		var fore := _part(joint, _skin)
-		fore.mesh = _limb("avant_bras_" + letter)
-		_arm_meshes.append_array([upper, fore])
-		var bracer := _part(joint)
-		bracer.position = -elbow # canon : cotes prises depuis l'épaule
-		gear.arm.append(bracer)
-		arms.append(arm)
-		elbows.append(joint)
-		wrists.append(_bone(joint, _hold))
+		var side := Vector3(_side(i), 1, 1)
+		legs.append(_bone(hips, Body.HIP * side))
+		knees.append(_bone(legs[i], Body.KNEE))
+		ankles.append(_bone(knees[i], Body.ANKLE))
+		arms.append(_bone(chest, Body.SHOULDER * side))
+		elbows.append(_bone(arms[i], elbow))
+		wrists.append(_bone(elbows[i], _hold))
+		var limbs := {"cuisse_": legs[i], "tibia_": knees[i], "pied_": ankles[i], "bras_": arms[i], "avant_bras_": elbows[i], "poing_": wrists[i]}
+		for limb: String in limbs:
+			_limbs[_part(limbs[limb], _skin)] = limb + SIDES[i]
+		_limb_node(ankles[i]).position = -Body.ANKLE # cotes prises depuis le genou
+	_limbs[_limb_node(wrists[1])] = "poing"
 	hand = _bone(elbows[1], _hold)
-	fist = _part(wrists[1], _skin)
-	fist.mesh = _limb("poing")
-	_part(wrists[0], _skin).mesh = _limb("poing_g")
+	fist = _limb_node(wrists[1])
+	_wrist = SoftJoints.HUMAN.wrist_at
+	_along = Basis(Vector3.RIGHT, _fore_tilt)
+	for i in 2:
+		_soft.append_array([[_limb_node(arms[i]), arms[i], true, elbows[i]], [_limb_node(elbows[i]), elbows[i], true, null],
+				[_limb_node(legs[i]), legs[i], false, knees[i]], [_limb_node(knees[i]), knees[i], true, null]])
+		_soft_wrists.append([_limb_node(elbows[i]), _limb_node(wrists[i])])
 	if kit.has("model"):
-		for i in 2:
-			_soft.append_array([[_limb_node(arms[i]), arms[i], true, elbows[i]], [_limb_node(elbows[i]), elbows[i], true, null],
-					[_limb_node(legs[i]), legs[i], false, knees[i]], [_limb_node(knees[i]), knees[i], true, null]])
-			_soft_wrists.append([_limb_node(elbows[i]), _limb_node(wrists[i])])
-		_wrist = SoftJoints.HUMAN.wrist_at
-		_along = Basis(Vector3.RIGHT, _fore_tilt)
-	wear(0, 0)
-	if kit.has("model"):
-		_hanging = [skirt]
-		_girth = SoftJoints.girth(_limb_node(legs[1]).mesh)
-		SoftJoints.hang_from(skirt, SoftJoints.HANGS)
-		SoftJoints.hang_from(torso, SoftJoints.WAIST.y)
-		if torso.mesh != null and torso.mesh.get_aabb().position.y < SoftJoints.SKIRT.top:
-			_hanging.append(torso)
+		_fill(kit.model)
+		head.mesh = Body.piece(_model + "_tete")
+		for name: String in kit.extras:
+			_extra(torso, name)
+			if Body.has_piece(name + Body.LOWER):
+				_extra(hips, name + Body.LOWER)
+		_sort_soft()
+	else:
+		_build_gear()
+		set_person(Cosmetics.default_look())
 	rest()
+
+
+## Les places de ce qu'un joueur met et retire.
+func _build_gear() -> void:
+	gear = {"torso": [_part(torso)], "waist": [_part(hips)], "head": [_part(head)]}
+	over = {"hair": [_part(head)], "beard": [_part(head)], "hood": [_part(head)], "cape": [_part(torso)], "bag": [_part(torso)], "wings": []}
+	for part: String in ["shoulder", "arm", "thigh", "shin", "boot", "foot"]:
+		gear[part] = []
+	for i in 2:
+		over.wings.append(_part(arms[i]))
+		var bones := {"shoulder": arms[i], "arm": elbows[i], "thigh": legs[i], "shin": knees[i], "boot": knees[i], "foot": ankles[i]}
+		for part: String in bones:
+			gear[part].append(_part(bones[part]))
+		gear.arm[i].position = -elbows[i].position # canon : cotes prises depuis l'épaule
+		gear.foot[i].position = -Body.ANKLE # … et pied, depuis le genou
+		_soft.append([over.wings[i], arms[i], true, elbows[i]])
+
+
+## Donne au corps les pièces de ce modèle.
+func _fill(model: String) -> void:
+	_model = model
+	torso.mesh = Body.piece(model + "_torse")
+	skirt.mesh = Body.piece(model + "_bassin")
+	for node: MeshInstance3D in _limbs:
+		node.mesh = Body.limb(model + "_", _limbs[node])
+	_girth = SoftJoints.girth(_limb_node(legs[1]).mesh)
+
+
+## Range les mailles portées selon ce qui les plie.
+func _sort_soft() -> void:
+	var worn := func(nodes: Array) -> Array[MeshInstance3D]:
+		var out: Array[MeshInstance3D] = []
+		out.assign(nodes.filter(func(node: MeshInstance3D) -> bool: return node.mesh != null))
+		return out
+	_on_chest = worn.call([torso] + gear.get("torso", []) + over.get("cape", []))
+	_on_neck = worn.call([head] + gear.get("head", []) + over.get("hair", []) + over.get("beard", []) + over.get("hood", []))
+	_on_hips = worn.call([skirt] + gear.get("waist", []))
+	_hanging = _on_hips.duplicate()
+	for node in _on_chest:
+		if node.mesh.get_aabb().position.y < SoftJoints.SKIRT.top:
+			_hanging.append(node)
+		SoftJoints.hang_from(node, SoftJoints.WAIST.y)
+	for node in _on_hips:
+		SoftJoints.hang_from(node, SoftJoints.HANGS)
 
 
 func _extra(parent: Node3D, name: String) -> void:
 	var node := _part(parent)
 	node.mesh = Body.piece(name)
 	extras.append(node)
-
-
-## La pièce d'un membre, commune ou de son modèle.
-func _limb(part_name: String) -> ArrayMesh:
-	return Body.limb(_kit.model + "_" if _kit.has("model") else "", part_name)
 
 
 ## La maille du corps que porte un os.
@@ -198,6 +211,31 @@ func _part(parent: Node3D, list: Array[MeshInstance3D] = []) -> MeshInstance3D:
 	list.append(node)
 	meshes.append(node)
 	return node
+
+
+## Ce que porte son buste, puis son bassin : de quoi mesurer l'épaisseur du corps (collapse.gd).
+func layers() -> Array[Array]:
+	return [[torso] + gear.get("torso", []) + over.get("cape", []) + over.get("bag", []), [skirt] + gear.get("waist", [])]
+
+
+## Les os entre lesquels se partagent les sommets d'une maille (soft_joints.gd) : le sien, celui de la part bleue, puis celui
+## de ce qui manque à l'alpha. Sous la ceinture : le bassin, puis chaque cuisse, dont le tissu est tout près.
+func bones_of(node: MeshInstance3D, hangs := false) -> Array[Node3D]:
+	if hangs:
+		return [hips, legs[1], legs[0]]
+	if node in _on_chest:
+		return [chest, arms[1], arms[0]]
+	if node in _on_neck:
+		return [neck, chest, neck]
+	for i in 2:
+		if node == _soft_wrists[i][0]:
+			return [elbows[i], arms[i], wrists[i]]
+		if node == _soft_wrists[i][1]:
+			return [wrists[i], wrists[i], elbows[i]]
+	for limb: Array in _soft:
+		if limb[0] == node and limb[1] != null:
+			return [limb[1], limb[1].get_parent(), limb[1] if limb[3] == null else limb[3]]
+	return [node, node, node]
 
 
 # --- Pose --------------------------------------------------------------------
@@ -247,18 +285,15 @@ func pose(p: BodyPose) -> void:
 	soften()
 
 
-## Donne leurs plis aux épaules, coudes et genoux d'un modèle cousu. À rappeler après avoir tourné un
-## membre sans passer par pose().
+## Donne leurs plis aux épaules, coudes et genoux. À rappeler après avoir tourné un membre sans passer
+## par pose().
 func soften() -> void:
 	for limb: Array in _soft:
 		SoftJoints.bend(limb[0], limb[1], limb[2], limb[3])
-	if _wrist > 0.0:
-		SoftJoints.bend_torso(torso, arms[1], arms[0])
-		SoftJoints.bend_neck(head, neck.basis)
-	for i in _soft_wrists.size():
+	SoftJoints.bend_torso(_on_chest, arms[1], arms[0])
+	SoftJoints.bend_neck(_on_neck, neck.basis)
+	for i in 2:
 		SoftJoints.bend_wrist(_soft_wrists[i][0], _soft_wrists[i][1], _hold, wrists[i].basis, _side(i), _wrist)
-	if _hanging.is_empty():
-		return
 	var thighs: Array[Basis] = []
 	var shins: Array[Basis] = []
 	var feet: Array[Basis] = []
@@ -267,28 +302,30 @@ func soften() -> void:
 		shins.append(thighs[i] * knees[i].basis)
 		feet.append(shins[i] * ankles[i].basis)
 	SoftJoints.hang(_hanging, hips.basis, thighs, shins, feet, _girth, basis.transposed() * _plumb)
-	SoftJoints.bend_waist(torso, skirt, chest.basis, hips.basis)
+	SoftJoints.bend_waist(_on_chest, _on_hips, chest.basis, hips.basis)
 
 
 ## Place un bras : la poignée à target, le coude du côté de pole, le poing droit autour du manche
 ## haft. grip : de combien le poing s'y referme (0 : il reste dans l'axe de son bras).
-## Quand le poignet plie, c'est lui que vise l'avant-bras, et la main part de là vers la poignée.
+## C'est le poignet, qui plie, que vise l'avant-bras, et la main part de là vers la poignée.
 func _pose_arm(i: int, target: Vector3, pole: Vector3, haft: Vector3, grip: float) -> void:
 	pole = _free_elbow(i, target, pole)
 	_aim_arm(i, target, _fore, pole)
 	var closed := _closed_fist(i, haft, grip)
-	if _wrist > 0.0:
-		# Le poing tourne avec l'avant-bras, qui vise selon où est le poing : on s'en approche, à mi-chemin
-		# à chaque fois pour ne pas passer d'un côté à l'autre.
-		var out := closed.x * _side(i) * _wrist
-		for pass_ in WRIST_PASSES:
-			_aim_arm(i, target - out, _fore - _wrist, pole)
-			closed = _closed_fist(i, haft, grip)
-			var now := closed.x * _side(i) * _wrist
-			if now.distance_squared_to(out) < WRIST_NEAR * WRIST_NEAR:
-				break
-			out = (out + now).normalized() * _wrist
-	_set_wrist(i, (arms[i].basis * elbows[i].basis).transposed() * closed)
+	# Le poing tourne avec l'avant-bras, qui vise selon où est le poing : on s'en approche, à mi-chemin
+	# à chaque fois pour ne pas passer d'un côté à l'autre.
+	var out := closed.x * _side(i)
+	for pass_ in WRIST_PASSES:
+		if pass_ > 0:
+			out = (out + closed.x * _side(i)).normalized()
+		_aim_arm(i, target - out * _wrist, _fore - _wrist, pole)
+		closed = _closed_fist(i, haft, grip)
+		if (closed.x * _side(i)).distance_squared_to(out) * _wrist * _wrist < WRIST_NEAR * WRIST_NEAR:
+			break
+	# Un manche dans le prolongement du bras n'a pas de bon côté : le poing garde alors celui qu'on visait, et la main sa place.
+	var x := out * _side(i)
+	var z := (closed.z - x * closed.z.dot(x)).normalized()
+	_set_wrist(i, (arms[i].basis * elbows[i].basis).transposed() * Basis(x, z.cross(x), z))
 
 
 ## Vers où pointe le coude pour que le bras contourne la tête et la poitrine (ELBOW_ROOM).
@@ -397,73 +434,78 @@ func rest() -> void:
 
 # --- Tenue -------------------------------------------------------------------
 
-## Silhouette, coiffure et barbe d'une apparence (cosmetics.gd) ; les couleurs : dress().
+## L'apparence d'un joueur (cosmetics.gd) : son corps, sa tête et ce qu'il porte ; ses couleurs : dress().
 func set_person(look: Dictionary) -> void:
 	_person = look
+	if Kit.habit(look) != _model:
+		_fill(Kit.habit(look))
+	head.mesh = Body.piece(Kit.head(look))
+	var skull := Kit.skull(look)
+	for node: MeshInstance3D in over.hair + over.hood:
+		node.transform = skull
 	wear(_armor, _boots)
 
-## colors et pattern : voir Body.paint. Un modèle complet garde ses couleurs.
-func dress(colors: Dictionary, pattern := "uni") -> void:
+
+## Les couleurs d'un joueur (Body.look_colors), son motif et son blason (Cosmetics.PATTERNS, CRESTS). Un modèle complet garde les siennes.
+func dress(colors: Dictionary, pattern := "uni", crest := "aucun") -> void:
 	_colors = colors
 	_pattern = pattern
-	for node in _skin:
-		node.material_override = Body.folk_paint(_kit.model) if _kit.has("model") else Body.paint(colors, pattern)
-	for part: String in gear:
-		for node: MeshInstance3D in gear[part]:
-			node.material_override = Body.paint(colors, "uni", true)
-	for node in extras:
-		node.material_override = Body.paint(colors, "uni", true)
-	_paint_person()
+	_crest = crest
+	_paint()
 
 
+## L'armure et les bottes d'un joueur, par niveau (0 : sans).
 func wear(armor: int, boots: int) -> void:
+	if _person.is_empty():
+		return
 	_armor = armor
 	_boots = boots
-	torso.mesh = Body.piece(_kit.torso_armored if armor > 0 else _kit.torso)
-	var helmet := Body.armor("head", armor)
-	if _kit.hat != "": # une coiffure de métier ne se retire pas
-		helmet = Body.piece(_kit.hat)
-	head.mesh = Body.piece(_kit.head_armored if helmet != null and _kit.hat == "" else _kit.head)
-	gear.head[0].mesh = helmet
-	for part: String in ["torso", "waist", "arm", "shin"]:
-		for node: MeshInstance3D in gear[part]:
-			node.mesh = Body.armor(part, armor)
+	for part: String in Body.ARMOR:
+		for i in gear[part].size():
+			gear[part][i].mesh = Body.armor(part, armor, gear[part].size() > 1 and i == 0)
+	for part: String in Body.BOOTS:
+		for i in 2:
+			gear[part][i].mesh = Body.boot(part, boots, i == 0)
+	var worn := Kit.worn(_person, armor)
+	for place: String in over:
+		var nodes: Array = over[place]
+		for i in nodes.size():
+			var left: bool = nodes.size() > 1 and i == 0 and worn[place] != ""
+			nodes[i].mesh = Body.mirrored(worn[place]) if left else Body.piece(worn[place])
+	over.bag[0].position.z = Kit.bag_shift(_person, armor)
+	back_z = Kit.back(_person, armor)
+	_tuck(worn)
+	_sort_soft()
+	_paint()
+
+
+## Rentre l'habit sous ce qui le couvre (Kit.UNDER).
+func _tuck(worn: Dictionary) -> void:
+	const FREE := Vector4.ZERO
+	var under := Kit.UNDER
+	var armored := _armor > 0
+	SoftJoints.tuck(torso, under.torso if armored else under.hooded if worn.cape != "" else FREE)
+	SoftJoints.tuck(skirt, under.hips[mini(_armor, under.hips.size()) - 1] if armored else FREE)
 	for i in 2:
-		gear.boot[i].mesh = Body.boot(boots)
-		gear.foot[i].mesh = Body.boot(boots, true)
-	if not _person.is_empty():
-		_wear_person(helmet != null)
+		var greaved: bool = gear.shin[i].mesh != null
+		SoftJoints.tuck(_limb_node(elbows[i]), under.fore if armored else FREE)
+		SoftJoints.tuck(_limb_node(legs[i]), under.thigh if greaved else FREE)
+		SoftJoints.tuck(_limb_node(knees[i]), under.shin if greaved else under.boot if _boots > 0 else FREE)
+		SoftJoints.tuck(gear.boot[i], under.shaft if greaved else FREE)
+		_limb_node(ankles[i]).visible = _boots <= 0
 
 
-## Remplace la tête et les formes selon l'apparence ; les couleurs sont posées par dress().
-func _wear_person(helmet: bool) -> void:
-	var female: bool = _person.body == "femme"
-	var folk: Dictionary = Cosmetics.PEOPLES[_person.people]
-	var suffix: String = "_f" if female else folk.get("torso", "")
-	torso.mesh = Body.piece((_kit.torso_armored if _armor > 0 else _kit.torso) + suffix)
-	skirt.mesh = Body.piece(_kit.hips + ("_f" if female else ""))
-	for node in _arm_meshes:
-		node.scale = folk.get("arms", Vector3.ONE) * (SLIM if female else Vector3.ONE)
-	_put(head, folk.heads[_person.body])
-	var style: Dictionary = Cosmetics.HAIRSTYLES[_person.hair]
-	var hooded: bool = not helmet and _person.head == "chaperon"
-	var bare := not helmet and not hooded
-	_put(_features[0], "capuchon" if hooded else "")
-	_put(_features[1], style.bare if bare else (style.locks if hooded else ""))
-	_put(_features[2], "" if bare else style.hanging)
-	_put(_features[3], Cosmetics.BEARDS[_person.beard].piece)
-	_paint_person()
-
-
-## Chaque pièce de l'apparence dans son image : corps.py ou perso.py.
-func _paint_person() -> void:
-	if _person.is_empty() or _colors.is_empty():
+## Chaque pièce dans son image, aux couleurs de la tenue.
+func _paint() -> void:
+	if _person.is_empty():
+		for node in _skin:
+			node.material_override = Body.folk_paint(_model)
+		for node in extras:
+			node.material_override = Body.own_paint({}, Body.painted_in(node.mesh))
 		return
-	for node: MeshInstance3D in _features + [head]:
-		node.material_override = Body.person_paint(_colors) \
-				if node.get_meta("piece", "") in Body.PERSON_PIECES else Body.paint(_colors, _pattern)
-
-
-func _put(node: MeshInstance3D, name: String) -> void:
-	node.mesh = Body.piece(name)
-	node.set_meta("piece", name)
+	if _colors.is_empty():
+		return
+	var places := {torso: "torso", over.cape[0]: "cape", over.bag[0]: "bag", gear.torso[0]: "plate"}
+	for node in meshes:
+		if node.mesh != null:
+			node.material_override = Kit.paint(node.mesh, _colors, places.get(node, ""), _pattern, _crest)

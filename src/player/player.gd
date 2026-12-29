@@ -10,7 +10,6 @@ const Rules := preload("res://src/game/rules.gd")
 const PowerRules := preload("res://src/powers/power_rules.gd")
 const Riding := preload("res://src/game/riding.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
-const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const Footing := preload("res://src/view/footing.gd")
 const BodyRig := preload("res://src/view/body_rig.gd")
@@ -102,7 +101,6 @@ var _pitch: Node3D
 var _arm: SpringArm3D
 var _camera: Camera3D
 var _model: BodyRig
-var _badge: MeshInstance3D     ## mon blason, cousu sur le sac
 var motion := BodyMotion.new() ## ma démarche, reprise par match_view.gd
 var _pose := BodyPose.new()
 var _last_heading := 0.0
@@ -832,12 +830,11 @@ func _move_body(delta: float) -> void:
 	_model.pose(_pose)
 
 
-## Ma tenue et mon blason (cosmetics.gd) ; à appeler après add_child.
+## Mon apparence (cosmetics.gd) ; à appeler après add_child.
 func set_look(look: Dictionary) -> void:
 	var mine := Cosmetics.clean(look)
 	_model.set_person(mine)
-	_model.dress(Body.look_colors(mine), Cosmetics.OUTFITS[mine.outfit].pattern)
-	_badge.mesh = CosmeticMesh.badges(mine.crest, false)
+	_model.dress(Body.look_colors(mine), Cosmetics.OUTFITS[mine.outfit].pattern, mine.crest)
 
 
 ## L'armure et les bottes portées (match_view.gd).
@@ -850,9 +847,7 @@ func _build_model() -> void:
 	_model = BodyRig.new()
 	add_child(_model)
 	_model.build()
-	_model.dress(Body.outfit_colors(Cosmetics.OUTFITS[Cosmetics.default_look().outfit]))
-	_badge = MeshInstance3D.new()
-	_model.torso.add_child(_badge)
+	set_look(Cosmetics.default_look())
 
 
 func _build_camera() -> void:

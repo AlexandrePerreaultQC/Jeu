@@ -1,6 +1,6 @@
 extends CanvasLayer
-## Écran « Personnaliser », par-dessus l'écran de départ : une colonne pour le personnage,
-## une pour la tenue et la monture, et un aperçu qui tourne : le personnage en entier, son visage
+## Écran « Personnaliser », par-dessus l'écran de départ : une colonne pour la personne,
+## une pour ce qu'elle porte et sa monture, et un aperçu qui tourne : le personnage en entier, son visage
 ## ou le cheval, selon le choix touché. Les listes viennent de cosmetics.gd : rien à changer ici pour une entrée de plus.
 ## Touche P ou Échap pour fermer.
 
@@ -19,7 +19,7 @@ const RANDOM_TEXT := "Au hasard"
 ## Vues de l'aperçu : [position de la caméra, inclinaison, plateau montré (0 : personnage)].
 const VIEWS := {"tout": [Vector3(0, 1.35, 5.0), -0.07, 0], "face": [Vector3(0, 1.62, 2.3), -0.03, 0],
 		"cheval": [Vector3(0, 1.75, 7.0), -0.11, 1]}
-const FACE_SLOTS: Array[String] = ["people", "skin", "head", "hair", "hair_color", "beard"]
+const FACE_SLOTS: Array[String] = ["people", "face", "skin", "head", "hood", "hair", "hair_color", "beard"]
 const GLIDE := 8.0 ## vitesse du passage d'une vue à l'autre
 const TURN := 0.6 ## radians par seconde
 
@@ -89,14 +89,14 @@ func _ready() -> void:
 	row.add_theme_constant_override("separation", 20)
 	page.add_child(row)
 	var columns: Array[VBoxContainer] = []
-	for i in 2:
+	for keys: Array in Cosmetics.COLUMNS:
 		var column := VBoxContainer.new()
 		column.add_theme_constant_override("separation", 6)
 		column.alignment = BoxContainer.ALIGNMENT_CENTER
 		columns.append(column)
+		for key: String in keys:
+			_build_choice(column, Cosmetics.slot_of(key))
 	row.add_child(columns[0])
-	for slot in Cosmetics.SLOTS:
-		_build_choice(columns[0 if slot.get("person", false) else 1], slot)
 	_badge = Escutcheon.new()
 	_badge.custom_minimum_size = Vector2(70, 84)
 	_badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -207,10 +207,8 @@ func close() -> void:
 
 ## Choix suivant (step 1) ou précédent (-1) d'une des listes.
 func cycle(key: String, step: int) -> void:
-	for slot in Cosmetics.SLOTS:
-		if slot.key == key:
-			var keys := Cosmetics.offered(slot.table, owned)
-			look[key] = keys[posmod(keys.find(look[key]) + step, keys.size())]
+	var keys := Cosmetics.offered(Cosmetics.slot_of(key).table, owned)
+	look[key] = keys[posmod(keys.find(look[key]) + step, keys.size())]
 	_view = "face" if key in FACE_SLOTS else ("cheval" if key == "horse" else "tout")
 	_show_look()
 	changed.emit(look.duplicate())

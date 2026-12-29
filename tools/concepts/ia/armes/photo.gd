@@ -328,23 +328,18 @@ func _wear(actor: Node3D, shot: Dictionary) -> void:
 	else:
 		worn = shot.porte
 	var rig: Node3D = actor._rig
+	if rig.gear.is_empty(): # un modèle complet : le jeu ne lui met rien
+		rig._build_gear()
 	for slot: String in SLOTS:
 		var mesh: Mesh = pieces.get(worn.get(slot, ""))
-		match slot:
-			"back", "cape", "bag":
-				_child(rig.torso, slot).mesh = mesh
-			"hood":
-				_child(rig.head, slot).mesh = mesh
-			"shoulder", "thigh":
-				for i in 2:
-					_child((rig.arms if slot == "shoulder" else rig.legs)[i], slot).mesh = mesh if i == 1 else _mirror(mesh)
-			_:
-				if worn.has(slot) or shot.has("personne"):
-					for i: int in rig.gear[slot].size():
-						var node: MeshInstance3D = rig.gear[slot][i]
-						node.mesh = mesh if i == 1 or rig.gear[slot].size() == 1 else _mirror(mesh)
-						node.material_override = null
-	if shot.has("corps"):
+		if slot == "back":
+			_child(rig.torso, slot).mesh = mesh
+		elif worn.has(slot) or shot.has("personne"):
+			var nodes: Array = rig.gear.get(slot, rig.over.get(slot))
+			for i in nodes.size():
+				nodes[i].mesh = mesh if i == 1 or nodes.size() == 1 else _mirror(mesh)
+				nodes[i].material_override = null
+	if shot.has("corps") and Body.has_piece(shot.corps):
 		rig.torso.mesh = Body.piece(shot.corps)
 	if shot.has("personne"):
 		_child(rig.head, "Cheveux").visible = not worn.has("head") and not worn.has("hood")
@@ -413,6 +408,8 @@ func _behead(actor: Node3D, shot: Dictionary) -> void:
 		_known[key] = _load(shot.tete + ".glb", shot.tete + ".png", _joints(shot.tete), shot.get("teinte", {}))
 	actor._rig.head.mesh = _known[key].tete
 	actor._rig.head.material_override = null
+	for place: String in ["hair", "beard", "hood"]:
+		actor._rig.over[place][0].mesh = null
 	_dress_hair(actor, _known[key])
 
 

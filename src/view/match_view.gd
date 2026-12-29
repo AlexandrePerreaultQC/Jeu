@@ -594,6 +594,7 @@ func _update_player(delta: float) -> void:
 	if worn != _worn:
 		_worn = worn
 		_player.wear(worn.x, worn.y)
+	_anim.back_z = _player.body().back_z
 
 	# La démarche vient de player.gd ; l'arme, les coups et la garde se posent dessus.
 	var motion: BodyMotion = _player.get("motion")

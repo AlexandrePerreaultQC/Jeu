@@ -9,8 +9,14 @@ const BodyRig := preload("res://src/view/body_rig.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const BodyMotion := preload("res://src/view/body_motion.gd")
 const PowerGestures := preload("res://src/view/powers/power_gestures.gd")
+const PackedMesh := preload("res://src/view/packed_mesh.gd")
+const SoftJoints := preload("res://src/view/soft_joints.gd")
 
 const KEPT := 12          ## silhouettes en même temps, au plus
+const COARSE := 0.03      ## la forme la plus simple dont les détails restent plus petits que cela (m)
+## Sous la ceinture, l'étoffe suit la cuisse qui est devant elle : de combien au plus, et à quelle longueur de tissu (m) ; wide : elle
+## passe d'une jambe à l'autre sur cette demi-largeur (m).
+const CLOTH := {"with": 0.7, "from": 0.35, "wide": 0.12}
 const GLAZE := {"shine": 0.62, "inside": 0.22, "edge": 1.4, "open_near": Vector2(0.4, 1.6)} ## le voile : power_ghost.gdshader
 
 static var _body: ArrayMesh
@@ -71,29 +77,64 @@ func advance(delta: float) -> void:
 	_glazes = kept
 
 
-## Le corps du Dash en une maille, tourné vers -Z.
+## Le corps du Dash en une maille, tourné vers -Z. Ses articulations plient : chaque sommet va là où l'emmènent ses os, selon ses
+## parts (soft_joints.gd).
 static func silhouette() -> ArrayMesh:
 	if _body != null:
 		return _body
 	var rig := BodyRig.new()
 	rig.build()
+	var before := _places(rig)
 	var pose := BodyPose.new()
 	var motion := BodyMotion.new()
 	motion.start(0.0)
 	motion.fill(pose)
 	PowerGestures.lunge(pose, Vector3.FORWARD)
 	rig.pose(pose)
+	var after := _places(rig)
 	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for part in rig.meshes:
-		if part.mesh == null:
-			continue
-		var at := part.transform
-		var up := part.get_parent()
-		while up != rig:
-			at = (up as Node3D).transform * at
-			up = up.get_parent()
-		for k in part.mesh.get_surface_count():
-			st.append_from(part.mesh, k, at)
+		if part.mesh != null:
+			_add(st, part, rig, before, after)
+	st.generate_normals()
+	st.index()
 	rig.free()
 	_body = st.commit()
 	return _body
+
+
+## La place de chaque nœud d'un corps, vue du corps.
+static func _places(rig: BodyRig) -> Dictionary:
+	var out := {rig: Transform3D.IDENTITY}
+	for node: Node3D in rig.find_children("*", "Node3D", true, false):
+		out[node] = out[node.get_parent()] * node.transform
+	return out
+
+
+## Ajoute une maille, chaque sommet emmené par ses os.
+static func _add(st: SurfaceTool, part: MeshInstance3D, rig: BodyRig, before: Dictionary, after: Dictionary) -> void:
+	var arrays := part.mesh.surface_get_arrays(0)
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for shape: Array in PackedMesh.shapes(part.mesh):
+		if shape[0] <= COARSE:
+			index = shape[1]
+	var moves: Array[Array] = [] # au-dessus de la ceinture, puis dessous
+	for hangs: bool in [false, true]:
+		moves.append(rig.bones_of(part, hangs).map(func(bone: Node3D) -> Transform3D: return after[bone] * before[bone].affine_inverse()))
+	var trunk: bool = part in rig.layers()[0] or part in rig.layers()[1]
+	var chest: Transform3D = after[rig.chest] * before[rig.chest].affine_inverse()
+	var out := PackedVector3Array()
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		var p: Vector3 = before[part] * arrays[Mesh.ARRAY_VERTEX][i]
+		var parts: Color = arrays[Mesh.ARRAY_COLOR][i]
+		if trunk and p.y < SoftJoints.WAIST.y:
+			var held := 1.0 - smoothstep(SoftJoints.WAIST.x, SoftJoints.WAIST.y, p.y)
+			var leg := float(CLOTH["with"]) * smoothstep(0.0, CLOTH.from, float(SoftJoints.SKIRT.top) - p.y)
+			var right := smoothstep(-CLOTH.wide, CLOTH.wide, p.x)
+			var below: Vector3 = (moves[1][0] * p).lerp((moves[1][2] * p).lerp(moves[1][1] * p, right), leg)
+			out.append((chest * p).lerp(below, held))
+		else:
+			out.append((moves[0][0] * p) * (parts.a - parts.b) + (moves[0][1] * p) * parts.b + (moves[0][2] * p) * (1.0 - parts.a))
+	for i in index:
+		st.add_vertex(out[i])

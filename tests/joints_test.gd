@@ -7,6 +7,7 @@ const SoftJoints := preload("res://src/view/soft_joints.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
+const BENDS := "res://shaders/body_bend.gdshaderinc" ## ce qui plie les corps, à l'écran
 const STILL := 0.12 ## debout, une jupe ne s'écarte pas plus de l'aplomb (rad)
 const PUSHED := 0.4 ## une cuisse levée écarte son panneau d'au moins cet angle (rad)
 const THICK := 0.08 ## rayon d'une cuisse d'essai (m)
@@ -52,7 +53,7 @@ func _parts(piece: String, points: Array[Vector3], material := "laine", joints :
 	return SoftJoints.weights(arrays, piece, material, joints)
 
 
-## Les nombres d'une ligne de body.gdshader, que les réglages d'ici doivent suivre.
+## Les nombres d'une ligne de body_bend.gdshaderinc, que les réglages d'ici doivent suivre.
 func _numbers(shader: String, line: String) -> Array:
 	var found := RegEx.create_from_string(line).search(shader)
 	return Array(found.strings).slice(1).map(func(number: String) -> float: return number.to_float()) if found != null else []
@@ -108,7 +109,7 @@ func _test_belt() -> void:
 	_check(hem[0].x == 0.0 and hem[0].y > 0.5, "juste sous la ceinture, un sommet arrondi au-dessus ne partirait pas avec un bras")
 
 
-## Une rotation du bassin au buste, partagée comme dans body.gdshader : de combien le bassin tient ce sommet.
+## Une rotation du bassin au buste, partagée comme dans body_bend.gdshaderinc : de combien le bassin tient ce sommet.
 func _held(parts: Vector2, turn: Quaternion, piece: String) -> Quaternion:
 	var fall := parts.x
 	var held := 1.0 - smoothstep(SoftJoints.WAIST.x, SoftJoints.WAIST.y, float(SoftJoints.SKIRT.top) - fall) if fall > 0.0 else parts.y
@@ -133,13 +134,13 @@ func _test_waist() -> void:
 		before = turned
 	_check(_held(bust[0], turn, "torse").angle_to(turn) < 0.01, "au-dessus, c'est la poitrine")
 	_check(before.angle_to(Quaternion.IDENTITY) < 0.01, "au-dessous, c'est le bassin")
-	var shader := FileAccess.get_file_as_string("res://shaders/body.gdshader")
+	var shader := FileAccess.get_file_as_string(BENDS)
 	var bend := _numbers(shader, "vec2 BEND = vec2\\(([0-9.]+), ([0-9.]+)\\)")
 	var top := _numbers(shader, "float TOP = ([0-9.]+);")
-	_check(bend.size() == 2 and Vector2(bend[0], bend[1]) == SoftJoints.WAIST and top == [float(SoftJoints.SKIRT.top)], "body.gdshader plie la taille aux mêmes hauteurs (%s, %s)" % [bend, top])
+	_check(bend.size() == 2 and Vector2(bend[0], bend[1]) == SoftJoints.WAIST and top == [float(SoftJoints.SKIRT.top)], "body_bend.gdshaderinc plie la taille aux mêmes hauteurs (%s, %s)" % [bend, top])
 	var side := _numbers(shader, "vec2 SIDE = vec2\\(([0-9.]+), ([0-9.]+)\\)")
 	_check(side.size() == 2 and Vector2(side[0], side[1]) == SoftJoints.SKIRT.back and _numbers(shader, "float HEM = ([0-9.]+);") == [SoftJoints.HEM],
-			"body.gdshader retrouve les parts d'une étoffe comme soft_joints.gd les donne (%s)" % [side])
+			"body_bend.gdshaderinc retrouve les parts d'une étoffe comme soft_joints.gd les donne (%s)" % [side])
 
 
 ## Une hotte ne se défait pas : ce que porte la poitrine (« charge » du .json) y tient d'un bloc, jusque sous la ceinture.
@@ -199,7 +200,7 @@ func _panel(thigh: float, shin: float, forward: float) -> Vector3:
 
 
 ## Un point du tissu vu de côté (vers le dehors, vers le bas), à cette distance sous la ceinture : comme
-## sway(), dans body.gdshader.
+## sway(), dans body_bend.gdshaderinc.
 func _cloth(panel: Vector3, fall: float, rounds: Vector2) -> Vector2:
 	var high := fall * fall / (fall + rounds.x)
 	var past := fall - panel.z
@@ -216,9 +217,9 @@ func _test_skirt() -> void:
 	var raised := [_panel(0.9, 0.0, 1.0), _panel(0.9, 0.0, -1.0)]
 	_check(raised[0].x > PUSHED and raised[0].y < raised[0].x, "un genou levé pousse le devant, qui retombe après lui")
 	_check(raised[1].x < STILL, "et ne tire pas le derrière dans la jambe")
-	var read := _numbers(FileAccess.get_file_as_string("res://shaders/body.gdshader"), "vec2 ROUND = vec2\\(([0-9.]+), ([0-9.]+)\\)")
+	var read := _numbers(FileAccess.get_file_as_string(BENDS), "vec2 ROUND = vec2\\(([0-9.]+), ([0-9.]+)\\)")
 	var rounds := Vector2(read[0], read[1]) if read.size() == 2 else Vector2.ZERO
-	_check(is_equal_approx(rounds.x, SoftJoints.SKIRT.round), "l'arrondi à la ceinture est le même dans body.gdshader (%.3f)" % rounds.x)
+	_check(is_equal_approx(rounds.x, SoftJoints.SKIRT.round), "l'arrondi à la ceinture est le même dans body_bend.gdshaderinc (%.3f)" % rounds.x)
 	for stride: Array in [[0.5, 0.2], [0.9, 0.0], [1.35, -0.4]]: # le pas, le trot, la pleine course
 		var panel := _panel(stride[0], stride[1], 1.0)
 		var knee := Vector2(sin(stride[0]), cos(stride[0])) * -Body.KNEE.y + Vector2(0, float(SoftJoints.SKIRT.top) - Body.HIP.y)
@@ -252,11 +253,14 @@ func _hung(hips: Basis, left: Vector2, right := Vector2.ZERO) -> Dictionary:
 
 ## Une cuisse levée écarte le tissu qui la touche ; sur un corps couché sur le côté, il se pose sur les jambes.
 func _test_thighs() -> void:
-	var shader := FileAccess.get_file_as_string("res://shaders/body.gdshader")
+	var shader := FileAccess.get_file_as_string(BENDS)
 	var hip := _numbers(shader, "vec3 HIP = vec3\\(([0-9.]+), ([0-9.]+), ([0-9.]+)\\)")
 	var long := _numbers(shader, "float THIGH = ([0-9.]+);")
 	_check(hip.size() == 3 and Vector3(hip[0], hip[1], hip[2]).is_equal_approx(Body.HIP) and long.size() == 1 and is_equal_approx(long[0], -Body.KNEE.y),
-			"body.gdshader connaît la place et la longueur des cuisses (%s, %s)" % [hip, long])
+			"body_bend.gdshaderinc connaît la place et la longueur des cuisses (%s, %s)" % [hip, long])
+	var shoulder := _numbers(shader, "vec2 SHOULDER = vec2\\(([0-9.]+), ([0-9.]+)\\)")
+	_check(shoulder.size() == 2 and Vector2(shoulder[0], shoulder[1]).is_equal_approx(Vector2(Body.SHOULDER.x, Body.SHOULDER.y)),
+			"et celle des épaules (%s)" % [shoulder])
 	var tube := SurfaceTool.new()
 	tube.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for k in 24:
@@ -278,5 +282,5 @@ func _test_scabbard() -> void:
 	_check(leather == _parts("bas", sheath, "metal_fourreau_long"), "sa pointe de métal le suit exactement")
 	_check(leather[0].y == 1.0 and leather[1].y == 1.0 and leather[2].y == 1.0 and is_equal_approx(leather[2].x, 0.70), "il pend derrière, sur toute sa longueur (%s)" % [leather])
 	_check(_parts("bas", sheath, "cuir_fourreau") == _parts("bas", sheath), "une dague pend comme l'étoffe")
-	_check(_numbers(FileAccess.get_file_as_string("res://shaders/body.gdshader"), "float STIFF = ([0-9.]+);") == [SoftJoints.STIFF_MARK],
-			"body.gdshader le reconnaît")
+	_check(_numbers(FileAccess.get_file_as_string(BENDS), "float STIFF = ([0-9.]+);") == [SoftJoints.STIFF_MARK],
+			"body_bend.gdshaderinc le reconnaît")

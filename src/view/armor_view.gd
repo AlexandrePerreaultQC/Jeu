@@ -1,9 +1,8 @@
 extends RefCounted
-## L'armure des silhouettes lointaines (fighter_view.gd) ; de près : body_parts.gd. Une entrée de STYLES par niveau ; la couleur est celle de l'objet au sol
-## (LootView.ARMOR_COLORS). Chaque pièce est une maille à poser sur son os.
+## L'armure des silhouettes lointaines (fighter_view.gd) ; de près : body_parts.gd. Une entrée de STYLES par niveau.
+## Chaque pièce est une maille à poser sur son os.
 
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
-const LootView := preload("res://src/view/loot_view.gd")
 const BodyMesh := preload("res://src/view/body_mesh.gd")
 
 ## Formes, en tranches comme celles de body_mesh.gd : [hauteur, demi-largeur, demi-profondeur,
@@ -24,34 +23,35 @@ const NAPE: Array = [[1.50, 0.215, 0.050, 0.205], [1.71, 0.196, 0.045, 0.178]]
 const FLAT := 0.82   ## part plate du plastron avant le pan coupé
 const SHADE := 0.22  ## ce que le métal fonce vers le bas de chaque pièce
 const LAMES := 2     ## lames superposées de l'épaulière
-## pauldron : [demi-largeur, hauteur] des épaulières ; studs : clous ; tassets : plaques de
+const STUD := Color(0.42, 0.40, 0.38)
+const PLUME := Color(0.40, 0.07, 0.09)
+## color : la couleur moyenne de l'armure vue de près ; pauldron : [demi-largeur, hauteur] des épaulières ; studs : clous ; tassets : plaques de
 ## hanche ; bracers : canons d'avant-bras ; greaves : jambières ; nasal, neck, cheeks :
-## nez, couvre-nuque et joues du casque ; crest : hauteur du cimier (couleur du porteur).
+## nez, couvre-nuque et joues du casque ; visor : il cache le visage ; tip : hauteur de sa pointe de fer ; crest : de son plumet.
 const STYLES: Array[Dictionary] = [
-	{"pauldron": [0.12, 0.11], "studs": true, "tassets": false, "bracers": false, "greaves": false,
-			"nasal": false, "neck": false, "cheeks": false, "crest": 0.0},
-	{"pauldron": [0.15, 0.15], "studs": false, "tassets": true, "bracers": true, "greaves": false,
-			"nasal": true, "neck": true, "cheeks": false, "crest": 0.09},
-	{"pauldron": [0.17, 0.18], "studs": false, "tassets": true, "bracers": true, "greaves": true,
-			"nasal": true, "neck": true, "cheeks": true, "crest": 0.22},
+	{"color": Color(0.36, 0.28, 0.19), "pauldron": [0.12, 0.11], "studs": true, "tassets": false, "bracers": false, "greaves": false,
+			"nasal": false, "neck": false, "cheeks": false, "visor": false, "tip": 0.10, "crest": 0.0},
+	{"color": Color(0.55, 0.54, 0.54), "pauldron": [0.15, 0.15], "studs": false, "tassets": true, "bracers": true, "greaves": false,
+			"nasal": false, "neck": true, "cheeks": false, "visor": false, "tip": 0.0, "crest": 0.12},
+	{"color": Color(0.62, 0.58, 0.49), "pauldron": [0.17, 0.18], "studs": false, "tassets": true, "bracers": true, "greaves": true,
+			"nasal": false, "neck": true, "cheeks": true, "visor": true, "tip": 0.0, "crest": 0.17},
 ]
 const PARTS: Array[String] = ["torso", "head", "arm", "shin"]
 
 ## Ajoute une pièce à une maille en construction. Repères : buste et tête dans celui du modèle,
 ## bras à l'épaule, jambière au genou.
-static func add(mb: MeshBuilder, xf: Transform3D, part: String, level: int, accent: Color,
-		shoulder_x := 0.36) -> void:
+static func add(mb: MeshBuilder, xf: Transform3D, part: String, level: int, shoulder_x := 0.36) -> void:
 	if level <= 0:
 		return
 	var lv := mini(level, 3)
 	var style: Dictionary = STYLES[lv - 1]
-	var color: Color = LootView.ARMOR_COLORS[lv - 1]
+	var color: Color = style.color
 	var dark := color.darkened(0.3)
 	match part:
 		"torso":
 			_torso(mb, xf, style, color, dark, shoulder_x)
 		"head":
-			_head(mb, xf, style, color, dark, accent)
+			_head(mb, xf, style, color, dark)
 		"arm":
 			if style.bracers:
 				BodyMesh.loft(mb, xf, BRACER, color, true, false, BodyMesh.CHAMFER, SHADE)
@@ -72,7 +72,7 @@ static func _torso(mb: MeshBuilder, xf: Transform3D, style: Dictionary, color: C
 	if style.studs:
 		for x: float in [-0.19, 0.19]:
 			for y: float in [1.06, 1.2, 1.34]:
-				mb.box(xf, Vector3(x - 0.022, y - 0.022, -0.22), Vector3(x + 0.022, y + 0.022, 0.22), LootView.IRON)
+				mb.box(xf, Vector3(x - 0.022, y - 0.022, -0.22), Vector3(x + 0.022, y + 0.022, 0.22), STUD)
 	var half: float = style.pauldron[0]
 	var high: float = style.pauldron[1]
 	for side: float in [-1.0, 1.0]:
@@ -93,8 +93,7 @@ static func _torso(mb: MeshBuilder, xf: Transform3D, style: Dictionary, color: C
 
 
 ## Casque : il couvre aussi le capuchon du joueur, sans cacher les yeux.
-static func _head(mb: MeshBuilder, xf: Transform3D, style: Dictionary, color: Color, dark: Color,
-		accent: Color) -> void:
+static func _head(mb: MeshBuilder, xf: Transform3D, style: Dictionary, color: Color, dark: Color) -> void:
 	BodyMesh.loft(mb, xf, HELM_RIM, dark, true, true, 0.72)
 	BodyMesh.loft(mb, xf, HELM, color, false, true, 0.68, SHADE)
 	if style.nasal:
@@ -104,9 +103,13 @@ static func _head(mb: MeshBuilder, xf: Transform3D, style: Dictionary, color: Co
 	if style.cheeks:
 		for side: float in [-1.0, 1.0]:
 			mb.box(xf, Vector3(side * 0.18 - 0.02, 1.50, -0.14), Vector3(side * 0.18 + 0.02, 1.70, 0.14), color)
+	if style.visor:
+		mb.box(xf, Vector3(-0.155, 1.50, -0.225), Vector3(0.155, 1.76, -0.13), color)
+		mb.box(xf, Vector3(-0.13, 1.635, -0.229), Vector3(0.13, 1.655, -0.22), dark.darkened(0.6))
+	if style.tip > 0.0:
+		mb.cone(xf, Vector3(0, 1.89, 0.01), 0.05, 0.0, style.tip, 6, dark)
 	var crest: float = style.crest
-	if crest > 0.0:
-		# Cimier en brosse, plus haut devant, qui retombe vers la nuque.
-		var up := 1.9 + crest
-		mb.hexa(xf, [Vector3(-0.026, 1.83, -0.15), Vector3(0.026, 1.83, -0.15), Vector3(0.026, 1.80, 0.20), Vector3(-0.026, 1.80, 0.20)],
-				[Vector3(-0.016, up, -0.13), Vector3(0.016, up, -0.13), Vector3(0.016, up - crest * 0.45, 0.24), Vector3(-0.016, up - crest * 0.45, 0.24)], accent)
+	if crest > 0.0: # le plumet, au sommet, qui retombe vers la nuque
+		var up := 1.86 + crest
+		mb.hexa(xf, [Vector3(-0.018, 1.86, 0.02), Vector3(0.018, 1.86, 0.02), Vector3(0.018, 1.85, 0.09), Vector3(-0.018, 1.85, 0.09)],
+				[Vector3(-0.045, up, 0.05), Vector3(0.045, up, 0.05), Vector3(0.045, up - crest * 0.35, 0.27), Vector3(-0.045, up - crest * 0.35, 0.27)], PLUME)

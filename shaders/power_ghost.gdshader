@@ -3,6 +3,7 @@ render_mode unshaded, blend_premul_alpha, depth_prepass_alpha, cull_back, fog_di
 // Silhouette de lumière qu'un Dash laisse derrière lui (ghosts.gd), ou voile sur un corps :
 // le contour brille, le dedans se devine, et tout s'effiloche vers l'arrière.
 #include "res://shaders/power_common.gdshaderinc"
+#include "res://shaders/body_bend.gdshaderinc"
 
 uniform float gone = 0.0;            // 0 : entière, 1 : dissoute
 uniform vec3 behind = vec3(0.0);     // vers où elle s'effiloche, dans le monde, en mètres
@@ -15,6 +16,7 @@ varying vec3 spot;
 varying float open;
 
 void vertex() {
+	bend_body(VERTEX, NORMAL, COLOR); // le corps qu'elle voile
 	spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 n = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	float turned = max(dot(n, normalize(behind + vec3(0.0, 0.0001, 0.0))), 0.0);

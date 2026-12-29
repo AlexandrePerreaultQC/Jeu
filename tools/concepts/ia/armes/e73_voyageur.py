@@ -145,6 +145,28 @@ def fer(seed, teinte=ACIER, **more):
     return lambda t: Mt.metal(t, *teinte, seed, **{**dict(polish=0.60, amount=0.30, tarnish=(56, 50, 44)), **more})
 
 
+def fournitures(h, k):
+    """Ce que la tenue de la famille k partage avec sa pèlerine et son sac : métal, os, verre et cordes."""
+    if k == 1:
+        h.recipes['metal_argent'] = fer(15, ((104, 106, 108), (214, 214, 210)), polish=0.75, amount=0.20, tarnish=(58, 58, 60))
+        h.cord_swatch('corde_lien', (70, 58, 42), (150, 128, 94))
+    elif k == 2:
+        h.recipes['metal_laiton'] = fer(15, LAITON, polish=0.70, amount=0.22, tarnish=(66, 50, 28))
+    else:
+        h.recipes['os_cabillot'] = lambda t: M.ivory(t, (140, 120, 90), (216, 204, 176), 8)
+        h.recipes['verre_flotteur'] = verre_souffle
+        h.cord_swatch('corde', (78, 64, 44), (168, 146, 106))
+        h.cord_swatch('corde_fine', (70, 58, 42), (150, 130, 96))
+
+
+def verre_souffle(t):
+    """Le verre vert des flotteurs de pêche."""
+    w = L.pmap(lambda p: L.fbm(p, 60, 3, 3), t.P)
+    up = np.clip(0.5 + 0.5 * t.N[:, 1], 0, 1)
+    c = L.mix((30, 74, 72), (110, 176, 160), np.clip(up * 0.8 + 0.4 * w, 0, 1))
+    return L.mix(c, (222, 240, 232), L.step(0.86, 0.95, t.N @ np.array([-0.35, 0.75, -0.56], F))), np.zeros(len(t), F)
+
+
 # --- Les trois tenues -------------------------------------------------------------------
 
 def brumes(h, f_):
@@ -200,10 +222,10 @@ def brumes(h, f_):
         return c * (0.62 + 0.42 * L.step(0.0, 0.16, v) * L.step(1.02, 0.90, v))[:, None], hh
     h.recipes['laine_bande'] = bande
     h.recipes.update({'cuir_soulier': lambda t: Mt.boot(t, (34, 26, 21), (76, 55, 38), 4, mud=0.20, ground=C.GROUND), 'cuir_ceinture': cuir(NOIR, 8, 0.042, stitch=0.011), 'cuir_ceinture_pan': cuir(NOIR, 9), 'cuir_bourse': cuir(BRUN, 12), 'cuir_brassard': cuir(NOIR, 13),
-                      'cuir_passepoil': cuir(((24, 20, 18), (58, 48, 42)), 14), 'metal_argent': fer(15, ((104, 106, 108), (214, 214, 210)), polish=0.75, amount=0.20, tarnish=(58, 58, 60)),
+                      'cuir_passepoil': cuir(((24, 20, 18), (58, 48, 42)), 14),
                       'roche_aiguisoir': lambda t: (np.tile(np.array([92, 94, 92], F), (len(t), 1)) * (1 + 0.18 * Mt.noise(t, 60, 3, 4))[:, None], np.zeros(len(t), F))})
     h.cord_swatch('lacet', (44, 34, 27), (112, 86, 60))
-    h.cord_swatch('corde_lien', (70, 58, 42), (150, 128, 94))
+    fournitures(h, 1)
     return tunique, manche
 
 
@@ -270,8 +292,8 @@ def bourgs(h, f_):
     h.recipes['drap_galon_poignet'] = brode(manche, 0.032, 'grecque', 0.030, 747, fond=126, fil=182, lisere=98)
     h.recipes['drap_galon_aile'] = lambda t: Mt.cloth(t, gris(134), gris(106), 'serge', 0.0022, wear=0.4, seed=748)
     h.recipes['laine_chausse'] = lambda t: Mt.cloth(t, (58, 56, 60), (44, 44, 48), 'serge', 0.0024, wear=0.35, dirt=0.25, seed=749)
-    h.recipes.update({'cuir_bottine': lambda t: Mt.boot(t, (44, 22, 18), (96, 50, 37), 4, mud=0.16, ground=C.GROUND), 'cuir_ceinture': cuir(ROUX, 8, 0.050, stitch=0.010), 'cuir_ceinture_pan': cuir(ROUX, 9), 'cuir_bourse': cuir(ROUX, 12), 'cuir_brassard': cuir(BRUN, 13),
-                      'metal_laiton': fer(15, LAITON, polish=0.70, amount=0.22, tarnish=(66, 50, 28))})
+    h.recipes.update({'cuir_bottine': lambda t: Mt.boot(t, (44, 22, 18), (96, 50, 37), 4, mud=0.16, ground=C.GROUND), 'cuir_ceinture': cuir(ROUX, 8, 0.050, stitch=0.010), 'cuir_ceinture_pan': cuir(ROUX, 9), 'cuir_bourse': cuir(ROUX, 12), 'cuir_brassard': cuir(BRUN, 13)})
+    fournitures(h, 2)
     return gamb, manche
 
 
@@ -407,16 +429,7 @@ def greves(h, f_):
     h.recipes['phoque_guetre'] = lambda t: phoque(t, 3)
     h.recipes['phoque_bourse'] = lambda t: phoque(t, 5, (62, 57, 50), (118, 108, 92))
     h.recipes['phoque_soulier'] = lambda t: Mt.boot(t, (42, 34, 27), (88, 69, 50), 6, mud=0.18, ground=C.GROUND)
-    h.recipes['os_cabillot'] = lambda t: M.ivory(t, (140, 120, 90), (216, 204, 176), 8)
-
-    def verre(t):
-        w = L.pmap(lambda p: L.fbm(p, 60, 3, 3), t.P)
-        up = np.clip(0.5 + 0.5 * t.N[:, 1], 0, 1)
-        c = L.mix((30, 74, 72), (110, 176, 160), np.clip(up * 0.8 + 0.4 * w, 0, 1))
-        return L.mix(c, (222, 240, 232), L.step(0.86, 0.95, t.N @ np.array([-0.35, 0.75, -0.56], F))), np.zeros(len(t), F)
-    h.recipes['verre_flotteur'] = verre
-    h.cord_swatch('corde', (78, 64, 44), (168, 146, 106))
-    h.cord_swatch('corde_fine', (70, 58, 42), (150, 130, 96))
+    fournitures(h, 3)
     h.cord_swatch('lacet', (50, 40, 30), (124, 98, 70))
     return pull, manche
 

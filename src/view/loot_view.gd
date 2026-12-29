@@ -14,7 +14,6 @@ const WHITE := Color(0.95, 0.94, 0.88)
 const TIERS: Array[Color] = [Color(0.85, 0.87, 0.85), Color(0.35, 0.90, 0.35),
 		Color(0.30, 0.62, 1.0), Color(1.0, 0.72, 0.15)]
 const Body := preload("res://src/view/body_parts.gd")
-const ARMOR_COLORS: Array[Color] = [Color(0.55, 0.38, 0.22), Color(0.58, 0.61, 0.66), Color(0.90, 0.80, 0.45)]
 
 ## Arme du jeu -> pièce, de tools/concepts/ia/armes/integrer.py ou des boss (tools/concepts/ia/).
 const WEAPONS := {"dagger": "dague", "sword": "epee", "lordblade": "epee_seigneur", "troll_club": "massue_mousse",
@@ -81,19 +80,15 @@ func setup(info: Dictionary) -> void:
 		"armor":
 			body = Node3D.new()
 			for part: String in ["torso", "waist"]:
-				if Body.armor(part, amount) != null:
-					var plate := _instance(Body.armor(part, amount))
-					plate.material_override = Body.paint({}, "uni", true)
-					body.add_child(plate)
+				_lay(body, Body.armor(part, amount), Vector3.ZERO)
+			for side: float in [-1.0, 1.0]:
+				_lay(body, Body.armor("shoulder", amount, side < 0.0), Body.SHOULDER * Vector3(side, 1, 1))
 			body.position.y = -1.15 # la pièce est à hauteur d'épaules
 		"boots":
 			body = Node3D.new()
 			for side: float in [-1.0, 1.0]:
-				for foot: bool in [false, true]:
-					var boot := _instance(Body.boot(amount, foot))
-					boot.material_override = Body.paint({}, "uni", true)
-					boot.position = Vector3(side * 0.15, 0.28, 0.04)
-					body.add_child(boot)
+				for part: String in Body.BOOTS:
+					_lay(body, Body.boot(part, amount, side < 0.0), Vector3(side * 0.15, 0.28, 0.04))
 			body.scale = Vector3.ONE * 1.6
 		"shield":
 			body = _instance(shield_mesh(amount))
@@ -103,6 +98,16 @@ func setup(info: Dictionary) -> void:
 			body = _instance(painted(look.piece))
 			body.scale = Vector3.ONE * float(look.get("more", look.size) if amount > 1 else look.size)
 	_model.add_child(body)
+
+
+## Pose une pièce d'équipement, s'il y en a une, dans son image.
+func _lay(parent: Node3D, mesh: ArrayMesh, at: Vector3) -> void:
+	if mesh == null:
+		return
+	var node := _instance(mesh)
+	node.material_override = Body.own_paint({}, Body.painted_in(mesh))
+	node.position = at
+	parent.add_child(node)
 
 
 ## Valeur de l'objet, 0 à 3.
@@ -206,7 +211,7 @@ static func painted(piece: String, strings: MeshBuilder = null, size := 1.0) -> 
 	if bare and _cache.has(piece):
 		return _cache[piece]
 	var mesh: ArrayMesh = Body.piece(piece, size).duplicate()
-	mesh.surface_set_material(0, Body.own_paint({}, mesh.surface_get_name(0)))
+	mesh.surface_set_material(0, Body.own_paint({}, Body.painted_in(mesh)))
 	if bare:
 		_cache[piece] = mesh
 		return mesh

@@ -1,7 +1,7 @@
 extends RefCounted
-## La personnalisation : le personnage (silhouette, peau, cheveux, barbe), les tenues, les
-## blasons et les robes de cheval. Rien que de l'apparence, aucun effet sur la partie. Aucun
-## nœud : le serveur s'en sert pour vérifier et transmettre.
+## La personnalisation : le personnage (silhouette, visage, cheveux, barbe), ce qu'il porte (habit, capuchon, sac,
+## couleurs, blason) et la robe de son cheval. Rien que de l'apparence, aucun effet sur la partie. Aucun nœud : le
+## serveur s'en sert pour vérifier et transmettre.
 ## Ajouter un choix = ajouter une entrée (docs/personnalisation.md).
 ##
 ## Une apparence est un Dictionary de clés, une par entrée de SLOTS ; elle voyage et se garde
@@ -10,11 +10,10 @@ extends RefCounted
 
 const LocalFile := preload("res://src/game/local_file.gd")
 
-## tunic : couleur vue de loin (tunique et bonnet) ; trim : parements (poignets, bande du
-## bonnet, motif) ; pattern : clé de PATTERNS ; hood : couleur du chaperon et de la pèlerine,
-## celle de la tunique par défaut. La forme du bonnet ne change jamais : c'est
-## elle qui distingue un joueur d'un habitant. Couleurs vives : ni camouflage, ni le rose
-## de l'allié, ni les tenues des habitants.
+## tunic : couleur vue de loin (l'habit, et le capuchon) ; trim : parements (galons, rubans,
+## motif) ; pattern : clé de PATTERNS ; hood : couleur du capuchon et de la pèlerine, celle de
+## l'habit par défaut. Couleurs vives : ni camouflage, ni le rose de l'allié, ni les tenues des
+## habitants.
 const OUTFITS := {
 	"grenat": {"name": "Grenat", "tunic": Color(0.55, 0.16, 0.13), "trim": Color(0.93, 0.78, 0.38), "pattern": "uni",
 			"hood": Color(0.15, 0.37, 0.40)},
@@ -112,21 +111,54 @@ const SKINS := {
 	"ebene": {"name": "Ébène", "color": Color(0.30, 0.19, 0.14)},
 }
 
-## Sans casque : avec le chaperon pointu, ou tête nue.
-const HEADS := {
-	"chaperon": {"name": "Chaperon", "weight": 2},
-	"nue": {"name": "Tête nue"},
+## « make » : l'atelier d'où viennent les pièces (player_kit.gd) : brumes, bourgs ou greves. Tout va
+## avec tout ; la première entrée de chaque table vient des brumes.
+const FACES := {
+	"brumes": {"name": "Des brumes", "make": "brumes"},
+	"bourgs": {"name": "Des hauts bourgs", "make": "bourgs"},
+	"greves": {"name": "Des grèves", "make": "greves"},
 }
 
-## locks : mèches qui dépassent du chaperon ; bare : la coiffure tête nue ; hanging : ce qui
-## pend encore sous un chaperon ou un casque. Des noms de pièces (body_parts.gd), "" sans.
+const GARBS := {
+	"brumes": {"name": "Tunique des brumes", "make": "brumes"},
+	"bourgs": {"name": "Gambison des bourgs", "make": "bourgs"},
+	"greves": {"name": "Chandail des grèves", "make": "greves"},
+}
+
+const BAGS := {
+	"cuir": {"name": "Sac de cuir", "make": "brumes"},
+	"sacoche": {"name": "Sacoche du messager", "make": "bourgs"},
+	"panier": {"name": "Panier du pêcheur", "make": "greves"},
+}
+
+## Sans casque : sous un capuchon et sa pèlerine, ou tête nue (sans « make »).
+const HEADS := {
+	"chaperon": {"name": "Capuchon de loup", "make": "brumes", "weight": 2},
+	"nue": {"name": "Tête nue", "weight": 3},
+	"messager": {"name": "Capuchon du messager", "make": "bourgs", "weight": 2},
+	"large": {"name": "Capuchon du large", "make": "greves", "weight": 2},
+}
+
+## piece : la coiffure dans son atelier, ou rien ; fringe : des mèches dépassent d'un capuchon (oui, sans la
+## clé) ; bald : de loin, un crâne nu.
 const HAIRSTYLES := {
-	"courts": {"name": "Courts", "locks": "meches", "bare": "cheveux", "hanging": ""},
-	"longs": {"name": "Longs", "locks": "meches", "bare": "chev_longs", "hanging": "pan_longs"},
-	"queue": {"name": "Queue de cheval", "locks": "meches", "bare": "chev_queue", "hanging": "pan_queue"},
-	"tresses": {"name": "Tresses", "locks": "meches", "bare": "chev_tresses", "hanging": "pan_tresses"},
-	"crete": {"name": "Crête", "locks": "", "bare": "chev_crete", "hanging": ""},
-	"rase": {"name": "Crâne rasé", "locks": "", "bare": "", "hanging": ""},
+	"courts": {"name": "Courts nattés", "make": "brumes", "piece": "courts"},
+	"longs": {"name": "Longs", "make": "brumes", "piece": "longs"},
+	"queue": {"name": "Queue de cheval", "make": "brumes", "piece": "queue"},
+	"tresses": {"name": "Tresses", "make": "brumes", "piece": "tresses"},
+	"crete": {"name": "Crête nattée", "make": "brumes", "piece": "crete", "fringe": false},
+	"rase": {"name": "Crâne rasé", "bald": true},
+	"tatoue": {"name": "Crâne tatoué", "make": "brumes", "piece": "tatouage", "fringe": false, "bald": true},
+	"bol": {"name": "Coupe au bol", "make": "bourgs", "piece": "courts"},
+	"lisses": {"name": "Lisses au galon", "make": "bourgs", "piece": "longs"},
+	"ruban": {"name": "Queue au ruban", "make": "bourgs", "piece": "queue"},
+	"couronne": {"name": "Couronne de tresses", "make": "bourgs", "piece": "tresses"},
+	"houppe": {"name": "Houppe", "make": "bourgs", "piece": "crete", "fringe": false},
+	"boucles": {"name": "Boucles au vent", "make": "greves", "piece": "courts"},
+	"ondules": {"name": "Ondulés aux perles", "make": "greves", "piece": "longs"},
+	"chignon": {"name": "Chignon à l'épingle", "make": "greves", "piece": "queue"},
+	"nattes": {"name": "Nattes perlées", "make": "greves", "piece": "tresses"},
+	"cordelettes": {"name": "Crête de cordelettes", "make": "greves", "piece": "crete", "fringe": false},
 }
 
 const HAIR_COLORS := {
@@ -139,17 +171,18 @@ const HAIR_COLORS := {
 	"bleu": {"name": "Bleu nuit", "color": Color(0.14, 0.20, 0.48)},
 }
 
+## piece : "" sans. Chaque visage a ses barbes : une barbe longue n'est pas la même dans les brumes et sur les grèves.
 const BEARDS := {
 	"aucune": {"name": "Sans barbe", "piece": "", "weight": 4},
-	"courte": {"name": "Barbe courte", "piece": "barbe_courte"},
-	"pleine": {"name": "Barbe pleine", "piece": "barbe"},
-	"longue": {"name": "Longue barbe", "piece": "barbe_longue"},
+	"courte": {"name": "Barbe courte", "piece": "courte"},
+	"pleine": {"name": "Barbe pleine", "piece": "pleine"},
+	"longue": {"name": "Longue barbe", "piece": "longue"},
 	"moustache": {"name": "Moustache", "piece": "moustache"},
 }
 
-## Couleur du chaperon et de la pèlerine ; sans « color », celle de la tenue.
+## Couleur du capuchon et de la pèlerine ; sans « color », celle des couleurs choisies.
 const HOODS := {
-	"assorti": {"name": "Assorti à la tenue", "weight": 4},
+	"assorti": {"name": "Assorti à l'habit", "weight": 4},
 	"nuit": {"name": "Nuit", "color": Color(0.10, 0.11, 0.18)},
 	"foret": {"name": "Forêt", "color": Color(0.12, 0.34, 0.18)},
 	"bordeaux": {"name": "Bordeaux", "color": Color(0.38, 0.08, 0.12)},
@@ -160,42 +193,52 @@ const HOODS := {
 
 ## Les peuples. « locked » : pas encore offert (ni à l'écran, ni aux bots, et le serveur le
 ## refuse) ; « unlock » : le nom qu'un déblocage ou un achat donnera plus tard (allowed).
-## heads : la tête de chaque silhouette ; torso : retouche du buste de l'homme (graver.gd) ;
-## arms : épaisseur des bras ; skins : ses teints à la place de ceux de SKINS (mêmes clés).
-## Même taille et même cible pour tous.
+## heads : ses têtes à lui, par silhouette (sinon celles de FACES) ; skins : ses teints à la place
+## de ceux de SKINS (mêmes clés). Même taille et même cible pour tous.
 const PEOPLES := {
-	"humain": {"name": "Humain", "heads": {"homme": "tete", "femme": "visage_f"}},
+	"humain": {"name": "Humain"},
 	"orc": {"name": "Orc", "locked": true, "unlock": "peuple_orc",
-			"heads": {"homme": "visage_orc", "femme": "visage_orc_f"}, "torso": "_o", "arms": Vector3(1.22, 1.0, 1.2),
+			"heads": {"homme": "visage_orc", "femme": "visage_orc_f"},
 			"skins": {"halee": Color(0.38, 0.50, 0.22), "porcelaine": Color(0.62, 0.72, 0.46),
 					"claire": Color(0.50, 0.62, 0.32), "doree": Color(0.55, 0.50, 0.20),
 					"brune": Color(0.27, 0.36, 0.17), "ebene": Color(0.28, 0.31, 0.29)}},
 	"elfe": {"name": "Elfe", "locked": true, "unlock": "peuple_elfe",
-			"heads": {"homme": "visage_elfe", "femme": "visage_elfe_f"}, "arms": Vector3(0.9, 1.0, 0.92),
+			"heads": {"homme": "visage_elfe", "femme": "visage_elfe_f"},
 			"skins": {"halee": Color(0.82, 0.64, 0.46), "porcelaine": Color(0.94, 0.82, 0.76),
 					"claire": Color(0.90, 0.74, 0.60), "doree": Color(0.86, 0.66, 0.34),
 					"brune": Color(0.46, 0.34, 0.30), "ebene": Color(0.34, 0.30, 0.44)}},
 }
 
-## Les choix, dans l'ordre du texte : clé, titre, table. « person » : rangé avec le personnage
-## à l'écran, et jamais imposé par une tenue d'équipe.
+## Les choix, dans l'ordre du texte : clé, titre, table. « person » : la personne elle-même, jamais
+## imposée par une tenue d'équipe. Un choix de plus va à la fin : les anciens textes restent bons.
 const SLOTS: Array[Dictionary] = [
-	{"key": "outfit", "title": "Tenue", "table": OUTFITS},
+	{"key": "outfit", "title": "Couleurs", "table": OUTFITS},
 	{"key": "crest", "title": "Blason", "table": CRESTS},
 	{"key": "horse", "title": "Robe du cheval", "table": COATS},
 	{"key": "body", "title": "Silhouette", "table": BODIES, "person": true},
 	{"key": "skin", "title": "Peau", "table": SKINS, "person": true},
-	{"key": "head", "title": "Tête", "table": HEADS, "person": true},
+	{"key": "head", "title": "Capuchon", "table": HEADS, "person": true},
 	{"key": "hair", "title": "Coiffure", "table": HAIRSTYLES, "person": true},
 	{"key": "hair_color", "title": "Cheveux", "table": HAIR_COLORS, "person": true},
 	{"key": "beard", "title": "Barbe", "table": BEARDS, "person": true},
-	{"key": "hood", "title": "Cape et chaperon", "table": HOODS},
-	{"key": "people", "title": "Peuple", "table": PEOPLES, "person": true}, # à la fin : les anciens textes restent bons
+	{"key": "hood", "title": "Couleur du capuchon", "table": HOODS},
+	{"key": "people", "title": "Peuple", "table": PEOPLES, "person": true},
+	{"key": "face", "title": "Visage", "table": FACES, "person": true},
+	{"key": "garb", "title": "Habit", "table": GARBS, "person": true},
+	{"key": "bag", "title": "Sac", "table": BAGS, "person": true},
 ]
+## L'ordre à l'écran (wardrobe.gd) : la personne, puis ce qu'elle porte.
+const COLUMNS: Array[Array] = [["people", "body", "face", "skin", "hair", "hair_color", "beard"],
+		["garb", "outfit", "head", "hood", "bag", "crest", "horse"]]
 
 const PATH := "user://apparence.json"
 const MAX_BYTES := 1024
 const MAX_CODE := 200 ## longueur d'un texte d'apparence reçu
+
+
+## Le choix qui porte cette clé.
+static func slot_of(key: String) -> Dictionary:
+	return SLOTS[SLOTS.find_custom(func(one: Dictionary) -> bool: return one.key == key)]
 
 
 static func default_look() -> Dictionary:

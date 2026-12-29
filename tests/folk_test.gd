@@ -179,7 +179,8 @@ func _test_mirror() -> void:
 	for i in mini(right[Mesh.ARRAY_VERTEX].size(), 500):
 		worst = maxf(worst, (right[Mesh.ARRAY_VERTEX][i] * Vector3(-1, 1, 1)).distance_to(left[Mesh.ARRAY_VERTEX][i]))
 	_check(worst < 0.002, "miroir à %.4f m près" % worst)
-	_check(Body.limb("", "bras_g") == Body.piece("bras_g"), "le voyageur garde ses pièces")
+	var hand := Body.limb("habit_brumes_h_", "poing_g")
+	_check(hand != null and hand == Body.piece("habit_brumes_h_poing_g"), "un membre gauche qui a sa pièce la garde")
 
 
 ## Un affichage léger réduit les images des personnes, même déjà montrées ; ni leurs armes, ni le décor.

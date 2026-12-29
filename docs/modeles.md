@@ -12,9 +12,8 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 |---|---|---|
 | `photos.py` | photos de matières (à lancer après `textures.py`, dont il remplace huit images), puis `graver.gd` | `src/view/decor.gd` |
 | `nature.py`, `textures.py` | arbres, buissons, rochers, images du sol et des murs | `src/view/decor.gd` |
-| `corps.py` | corps en pièces articulées (buste, bassin, bras, avant-bras, cuisse, tibia, pied, poings), vêtements, tête | `src/view/body_parts.gd`, `body_rig.gd` |
-| `equipement.py` | armures, bottes, coiffures ; les tenues de métier ne sont plus rangées (`DROPPED` dans `graver.gd`) : chaque habitant a son modèle | `body_parts.gd` (`ARMOR`, `BOOTS`), `folk_looks.gd` (`packs`) |
-| `perso.py` | visage féminin, coiffures et barbes de la personnalisation (image `perso`) | `cosmetics.gd`, `body_rig.gd` |
+| `corps.py`, `equipement.py` | l'ancien joueur, ses armures et ses bottes, remplacés (« Le joueur, ses armures et ses bottes », plus bas) ; `graver.gd` ne les range plus | |
+| `perso.py` | les têtes des peuples verrouillés, orcs et elfes (image `perso`) ; le reste n'est plus rangé | `cosmetics.gd` (`PEOPLES`) |
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
 | `gobelins.py` | les anciens gobelins, remplacés par les gens (plus bas ; `DROPPED` dans `graver.gd` ne les range plus) | |
 | `autels.py` | les trois autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
@@ -121,6 +120,32 @@ Changer une arme : sa ligne dans `CHOSEN`. Dans `loot_view.gd`, `WEAPONS`, `SHIE
 montre quoi ; `LOOKS` donne plusieurs allures à une même arme (le luth : une par île) ; `SIZES` en réduit une. L'image, de
 1 536 points, reste compressée dans la carte graphique (S3TC).
 
+## Le joueur, ses armures et ses bottes
+
+Le joueur porte les propositions 73, 74 et 75 : les trois de chaque, au choix dans « Personnaliser » (`personnalisation.md`).
+Ses armures sont les 67.1, 68.2 et 69.2 (niveaux 1 à 3), ses bottes les 70.1, 71.1 et 72.3. Scripts dans `tools/concepts/ia/armes/`.
+
+1. `python corps.py <base>` une fois, puis `python jeu_joueur.py <lots> corps_1h … pelerine_3` : chaque habit, visage, série de coiffures,
+   capuchon et pèlerine bâti à part, en pleine qualité (la liste des lots est en tête du script ; les `corps_…` d'abord, les autres s'appuient
+   dessus). Une à six minutes par lot.
+2. `python integrer_joueur.py <lots> <modèles des armures> <sortie> [modèle…]` : allège et nomme les pièces, `<modèle>_<pièce>`. `ARMURE` et
+   `CHAUSSE` disent quelle proposition fait quel niveau.
+3. `godot --headless --path . -s tools/blender/graver.gd -- --depuis=<sortie> --seulement=habit_brumes_h,armure_1` (`PLAYER` dans `graver.gd` :
+   la taille de chaque image).
+
+`player_kit.gd` choisit les pièces, `body_rig.gd` les monte, `soft_joints.gd` et `shaders/body_bend.gdshaderinc` les plient. Pièges trouvés :
+
+- Allégés chacun de leur côté, une étoffe et son galon se percent. `enfoncer` couche l'étoffe sous ce qui la couvre ; `ebarber` ôte les
+  pointes d'un galon ; `levre` prolonge un bord sous la pièce suivante, sinon le jour passe par la couture du genou.
+- Une étoffe rentre sous l'armure entre deux hauteurs, en pente douce aux deux bouts : une marche au coude ou à l'épaule se voit. Le nuanceur
+  ne rentre rien à l'emmanchure (`ARMHOLE`), où buste et bras sont cousus.
+- Sous un casque, seules les nattes pendent : des cheveux longs coupés net sous son bord ont l'air d'une planche.
+- Une barbe a deux formes, libre et rentrée sous un capuchon (`_cap`), coupée au bord de celui-ci.
+- Un corps d'homme et un corps de femme ont le même crâne à l'échelle près (`SKULL`) : coiffures et capuchons ne sont faits qu'une fois.
+- Les seize variables d'instance qu'un maillage peut recevoir sont toutes prises (`body.gdshader`) : une de plus demande d'en réunir deux.
+
+Un joueur complet compte 17 à 29 maillages, 27 000 à 43 000 triangles de près.
+
 ## Armes et objets proposés (51 et suivants)
 
 Le reste de ce que le jeu montre, refait élément par élément, trois choix chacun. Rien n'entre dans le jeu avant
@@ -144,8 +169,7 @@ dans `meubles/`. Pour `armes/` :
 - Les armures (67 et suivantes) sont taillées sur un corps d'essai aux mesures du jeu : `corps.py` le bâtit une fois
   (deux minutes, dans `/tmp/w/corps`), `armure.py` a les patrons (`Gilet`, `Epaule`, `Timbre`, `cuirasse`, `tassette`) et
   les fourrures. Pièces : `torse`, `taille`, `casque`, `epaule`, `canon`, `cuisse`, `jambiere` ; `SLOTS` de `photo.gd` dit où
-  chacune se pose. À l'intégration : deux places à ajouter à `BodyRig` (épaule et cuisse), et rentrer d'un centimètre
-  l'étoffe sous l'armure (`THIN` dans `photo.gd`), sinon elle perce.
+  chacune se pose. Dans la photo, l'étoffe rentre d'un centimètre sous l'armure (`THIN`), sinon elle perce.
 - Les bottes (70 à 72) : `bottes.py` ; les matières de cuir, de fourrure et d'étoffe : `teintes.py`.
 - Le personnage du joueur : `voyageur.py` (coupe des vêtements sur les corps de `corps.py`), `tetes.py` (visages, cheveux et
   barbes mèche par mèche), `e73`, `e74` (une tête par coiffure, `<choix><h ou f>_<coiffure>`) et `e75` (capuchon, pèlerine

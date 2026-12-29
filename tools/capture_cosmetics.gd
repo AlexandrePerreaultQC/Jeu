@@ -31,7 +31,7 @@ func _run() -> void:
 	await process_frame
 	await _shot("perso_depart", 10)
 	main._show_wardrobe()
-	for slot: String in ["outfit", "crest", "horse"]:
+	for slot: String in ["outfit", "crest", "horse", "garb", "face", "bag"]:
 		main._wardrobe.cycle(slot, 1)
 	await _shot("perso_choix", 30)
 	await _shot("perso_choix_tourne", 90)
@@ -114,15 +114,20 @@ func _run() -> void:
 	camera.fov = 40
 	await _shot("perso_loin", 5)
 
-	# Les personnages : tête nue, sous le chaperon, sous le casque.
-	var people := ["homme/halee/nue/courts/chatain/pleine", "femme/claire/nue/longs/roux/aucune",
-			"homme/brune/nue/crete/noir/courte", "femme/porcelaine/nue/queue/blond/aucune",
-			"homme/ebene/nue/rase/noir/longue", "femme/doree/nue/tresses/chatain/aucune",
-			"homme/claire/nue/longs/cendre/moustache"]
+	# Les personnages : tête nue, sous un capuchon, sous un casque. Silhouette, peau, capuchon, coiffure, cheveux, barbe, couleur du
+	# capuchon, peuple, visage, habit, sac (Cosmetics.SLOTS).
+	var people := ["homme/halee/nue/courts/chatain/pleine/assorti/humain/brumes/brumes/cuir",
+			"femme/claire/nue/lisses/roux/aucune/assorti/humain/bourgs/bourgs/sacoche",
+			"homme/brune/nue/cordelettes/noir/courte/assorti/humain/greves/greves/panier",
+			"femme/porcelaine/nue/queue/blond/aucune/assorti/humain/brumes/greves/sacoche",
+			"homme/ebene/nue/tatoue/noir/longue/assorti/humain/bourgs/brumes/panier",
+			"femme/doree/nue/nattes/chatain/aucune/assorti/humain/greves/bourgs/cuir",
+			"homme/claire/nue/longs/cendre/moustache/assorti/humain/bourgs/bourgs/sacoche"]
 	camera.position = Vector3(0, 1.62, 3.1)
 	camera.rotation = Vector3(-0.02, 0, 0)
 	camera.fov = 50
-	for shot: Array in [["perso_tete_nue", "nue", 0], ["perso_chaperon", "chaperon", 0], ["perso_casque", "nue", 2]]:
+	for shot: Array in [["perso_tete_nue", "nue", 0], ["perso_chaperon", "chaperon", 0], ["perso_messager", "messager", 0],
+			["perso_large", "large", 0], ["perso_casque", "nue", 2]]:
 		for child in views.get_children():
 			child.free()
 		for i in people.size():

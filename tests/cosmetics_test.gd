@@ -9,12 +9,15 @@ const ResidentView := preload("res://src/view/resident_view.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 const Wardrobe := preload("res://src/ui/wardrobe.gd")
 const Body := preload("res://src/view/body_parts.gd")
+const Kit := preload("res://src/view/player_kit.gd")
 
 const FILE := "user://apparence_essai.json"
+const LIMBS := ["torse", "bassin", "bras_d", "avant_bras_d", "cuisse_d", "tibia_d", "pied_d", "poing", "poing_g"]
 
 
 func _tests() -> void:
 	_test_data()
+	_test_pieces()
 	_test_shields()
 	_test_readable()
 	_test_file()
@@ -51,13 +54,11 @@ func _test_data() -> void:
 	partial.merge({"outfit": "azur", "horse": "noire"}, true)
 	_check(Cosmetics.decode("azur/inconnu/noire") == partial, "seul l'inconnu reprend la base")
 	_check(Cosmetics.encode(_filled()).length() < Cosmetics.MAX_CODE, "le texte le plus long tient")
-	for style: String in Cosmetics.HAIRSTYLES:
-		for field: String in ["locks", "bare", "hanging"]:
-			var name: String = Cosmetics.HAIRSTYLES[style][field]
-			_check(name == "" or Body.has_piece(name), "pièce de coiffure absente : %s" % name)
-	for key: String in Cosmetics.BEARDS:
-		var name: String = Cosmetics.BEARDS[key].piece
-		_check(name == "" or Body.has_piece(name), "barbe absente : %s" % name)
+	var shown: Array = Cosmetics.COLUMNS[0] + Cosmetics.COLUMNS[1]
+	shown.sort()
+	var keys := Cosmetics.SLOTS.map(func(slot: Dictionary) -> String: return slot.key)
+	keys.sort()
+	_check(shown == keys, "chaque choix a sa place à l'écran, et une seule : %s" % [shown])
 	var team := Cosmetics.decode(Cosmetics.team_dress("azur/tour/noire/femme/brune/nue/tresses/roux/aucune/neige",
 			"ivoire/lune/grise/homme/claire/chaperon/courts/noir/pleine/nuit"))
 	_check(team.outfit == "ivoire" and team.hood == "nuit" and team.body == "femme" and team.hair == "tresses",
@@ -70,14 +71,54 @@ func _test_data() -> void:
 	for key: String in Cosmetics.CRESTS:
 		for shape: Array in Cosmetics.CRESTS[key].get("shapes", []):
 			_check(not Geometry2D.triangulate_polygon(PackedVector2Array(shape)).is_empty(), "blason %s" % key)
-		_check((CosmeticMesh.badges(key, false) == null) == not Cosmetics.CRESTS[key].has("shapes"),
-				"maille du blason %s" % key)
+		_check((_sewn(Kit.paint(Body.piece(Kit.habit(base) + "_torse"), {}, "torso", "uni", key)) == null) == not Cosmetics.CRESTS[key].has("shapes"),
+				"image du blason %s" % key)
 	var seen := {}
 	for id in range(1, 51):
 		var look := Cosmetics.random_look(7, id)
 		_check(look == Cosmetics.random_look(7, id) and Cosmetics.clean(look) == look, "bot %d" % id)
 		seen[look.outfit] = true
 	_check(seen.size() >= 6, "tenues des bots trop peu variées : %d" % seen.size())
+
+
+## Chaque choix a toutes ses pièces, pour les deux silhouettes, tête nue, sous un capuchon et sous chaque casque.
+func _test_pieces() -> void:
+	var missing := {}
+	var need := func(name: String, why: String) -> void:
+		if name != "" and not Body.has_piece(name):
+			missing[name] = why
+	for body: String in Cosmetics.BODIES:
+		var base := Cosmetics.default_look()
+		base.body = body
+		var looks: Array[Dictionary] = []
+		for key: String in ["face", "garb", "bag", "hair"]:
+			for value: String in Cosmetics.slot_of(key).table:
+				looks.append(base.merged({key: value}, true))
+		for face: String in Cosmetics.FACES:
+			for beard: String in Cosmetics.BEARDS:
+				looks.append(base.merged({"face": face, "beard": beard}, true))
+		for people: String in Cosmetics.PEOPLES:
+			looks.append(base.merged({"people": people}, true))
+		for one in looks:
+			need.call(Kit.head(one), "tête")
+			for limb: String in LIMBS:
+				need.call("%s_%s" % [Kit.habit(one), limb], "habit")
+			for head: String in Cosmetics.HEADS:
+				var look: Dictionary = one.merged({"head": head}, true)
+				for armor in Body.LEVELS + 1:
+					var worn := Kit.worn(look, armor)
+					for place: String in worn:
+						need.call(worn[place], place)
+					var hooded: bool = armor == 0 and Cosmetics.HEADS[head].has("make")
+					_check((worn.hood != "") == hooded and (worn.cape != "") == hooded, "capuchon et pèlerine vont ensemble, jamais sous un casque")
+					_check(worn.bag != "", "le sac reste toujours au dos")
+					_check(Kit.back(look, armor) > 0.25 and Kit.back(look, armor) < 0.45, "l'arme rangée pend derrière le sac")
+	_check(missing.is_empty(), "pièces absentes : %s" % missing)
+
+
+## L'image du blason cousu sur cette matière, ou null.
+func _sewn(paint: Material) -> Texture2D:
+	return (paint as ShaderMaterial).get_shader_parameter("crest")
 
 
 ## Le choix le plus long de chaque table.
@@ -170,38 +211,44 @@ func _test_views() -> void:
 	var view := FighterView.new()
 	root.add_child(view)
 	view.setup({"id": 3, "look": "azur/tour/noire", "armor": 0})
-	var azure: Mesh = view._torso.mesh
-	_check(view._badge.mesh != null and view._tunic == Cosmetics.OUTFITS.azur.tunic, "tenue et blason portés")
+	var rig: Node3D = view._rig
+	var tower := _sewn(view._torso.material_override)
+	_check(tower != null and view._tunic == Cosmetics.OUTFITS.azur.tunic, "tenue et blason portés")
+	_check(_sewn(rig.over.bag[0].material_override) == tower, "le même blason sur le sac")
 	view.apply({"armor": 2})
-	_check(view._torso.mesh != azure and view._badge.mesh == CosmeticMesh.badges("tour", true),
+	var plate: MeshInstance3D = rig.gear.torso[0]
+	_check(plate.mesh == Body.armor("torso", 2) and _sewn(plate.material_override) == tower,
 			"avec l'armure, le blason passe devant le plastron")
 	# L'armure reste visible : le blason est bien plus petit que le plastron.
-	_check(view._badge.mesh.get_aabb().size.x < 0.3, "blason trop large")
+	_check(2.0 * (plate.material_override.get_shader_parameter("crest_at") as Vector4).z < 0.3, "blason trop large")
 	view.set_look("azur/tour/noire", true)
 	_check(view._tunic == Cosmetics.OUTFITS.azur.tunic and view._trim == Cosmetics.OUTFITS.azur.trim,
 			"l'allié porte la tenue qu'il a choisie")
-	var rig: Node3D = view._rig
-	view.set_look("azur/tour/noire/femme/ebene/nue/queue/blond/aucune/neige")
+	view.set_look("azur/tour/noire/femme/ebene/nue/tresses/blond/aucune/neige/humain/greves/bourgs/panier")
 	view.apply({"armor": 0})
-	_check(rig.head.mesh == Body.piece("visage_f") and rig._features[0].mesh == null
-			and rig._features[1].mesh == Body.piece("chev_queue") and rig.torso.mesh == Body.piece("torse_equipe_f"),
-			"silhouette, tête nue et coiffure portées")
+	_check(rig.head.mesh == Body.piece("visage_greves_f_tete") and rig.over.hood[0].mesh == null and rig.over.cape[0].mesh == null
+			and rig.over.hair[0].mesh == Body.piece("poils_brumes_tete_tresses_f") and rig.torso.mesh == Body.piece("habit_bourgs_f_torse")
+			and rig.over.bag[0].mesh == Body.piece("coiffe_greves_sac"), "silhouette, visage, tête nue, coiffure, habit et sac portés")
+	_check(rig.over.wings[0].mesh != null and rig.over.wings[0].mesh != rig.over.wings[1].mesh, "ses ailes d'épaule, une de chaque côté")
 	view.apply({"armor": 2})
-	_check(rig._features[1].mesh == null and rig._features[2].mesh == Body.piece("pan_queue"),
-			"sous le casque, seule la queue dépasse")
+	_check(rig.over.hair[0].mesh == Body.piece("poils_brumes_tete_tresses_f_pend") and rig.over.wings[0].mesh == null,
+			"sous le casque, seul le bout des tresses dépasse")
 	view.set_look("azur/tour/noire/homme/claire/chaperon/rase/noir/longue")
 	view.apply({"armor": 0})
-	_check(rig._features[0].mesh == Body.piece("capuchon") and rig._features[1].mesh == null
-			and rig._features[3].mesh == Body.piece("barbe_longue") and rig.head.mesh == Body.piece("tete"),
-			"chaperon sur crâne rasé, longue barbe")
+	_check(rig.over.hood[0].mesh == Body.piece("coiffe_brumes_tete_capuchon") and rig.over.cape[0].mesh == Body.piece("coiffe_brumes_torse_pelerine")
+			and rig.over.hair[0].mesh == null and rig.over.beard[0].mesh == Body.piece("poils_brumes_tete_barbe_longue_cap")
+			and rig.head.mesh == Body.piece("visage_brumes_h_tete"), "capuchon sur crâne rasé, longue barbe")
+	view.apply({"armor": 3})
+	_check(rig.over.beard[0].mesh == null and rig.over.hood[0].mesh == null, "un casque fermé cache la barbe et remplace le capuchon")
+	view.apply({"armor": 0})
 	view.set_look("soleil/aucun/noire")
-	_check(view._tunic == Cosmetics.OUTFITS.soleil.tunic and view._badge.mesh == null, "changement de tenue")
+	_check(view._tunic == Cosmetics.OUTFITS.soleil.tunic and _sewn(view._torso.material_override) == null, "changement de tenue")
 	view.free()
 	var farmer := ResidentView.new()
 	root.add_child(farmer)
 	farmer.setup({"id": 9, "kind": "farmer", "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0,
 			"weapon": "fists", "armor": 0})
-	_check(farmer._badge.mesh == null and farmer._trim == farmer._tunic, "habitant sans blason ni parement")
+	_check(_sewn(farmer._torso.material_override) == null and farmer._trim == farmer._tunic, "habitant sans blason ni parement")
 	# Il se tourne un peu vers qui lui parle, puis s'arrête là : il ne tourne pas sur lui-même.
 	for frame in 600:
 		farmer.look_toward(Vector3(3.0, 0.0, 0.5))
@@ -242,15 +289,10 @@ func _test_locked() -> void:
 	_check(Cosmetics.decode(server.looks[1]).people == "humain", "le serveur refuse un orc")
 	for id in range(1, 201):
 		_check(Cosmetics.random_look(7, id).people == "humain", "aucun bot orc ou elfe")
-	for key: String in Cosmetics.PEOPLES:
-		var folk: Dictionary = Cosmetics.PEOPLES[key]
-		for body: String in Cosmetics.BODIES:
-			_check(Body.has_piece(folk.heads[body]), "tête absente : %s" % folk.heads[body])
-		_check(Body.has_piece("torse_equipe" + folk.get("torso", "")), "buste absent : %s" % key)
 	var view := FighterView.new()
 	root.add_child(view)
 	view.setup({"id": 3, "look": code, "armor": 0})
-	_check(view._rig.head.mesh == Body.piece("visage_orc") and view._rig.torso.mesh == Body.piece("torse_equipe_o"),
+	_check(view._rig.head.mesh == Body.piece("visage_orc") and view._rig.torso.mesh == Body.piece("habit_brumes_h_torse"),
 			"un orc débloqué se montre")
 	view.free()
 	var holder := Node.new()

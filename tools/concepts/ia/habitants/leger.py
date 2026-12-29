@@ -55,7 +55,7 @@ AT_REST = {             # où chaque pièce est posée quand le corps se tient d
 # part pas seul : le jeu croirait à un membre sans main ou sans pied (body_parts.gd, ENDS).
 LEFT = [('bras_g', 'bras_d', None), ('avant_bras_g', 'avant_bras_d', None), ('cuisse_g', 'cuisse_d', None),
         ('tibia_g', 'tibia_d', None), ('poing_g', 'poing', 'avant_bras_g'), ('pied_g', 'pied_d', 'tibia_g')]
-SAME, SAME_SPOT, MOST_OTHER = 0.0006, 0.004, 0.01      # reflet : écart (m), écart dans l'image, part de sommets autres
+SAME, SAME_SPOT, MOST_OTHER, CLOSE = 0.0006, 0.004, 0.01, 16      # reflet : écart (m), écart dans l'image, part de sommets autres, voisins essayés
 THIGH = [(0.02, 0.078), (-0.10, 0.074), (-0.22, 0.066), (-0.34, 0.056), (-0.43, 0.050)]  # hauteur sous la hanche, rayon (m)
 THIGH_SIDES, THIGH_RINGS = 12, 11
 BOTTOM = 'fond_ombre'   # le fond sombre qui ferme une jupe en haut de sa doublure
@@ -79,10 +79,10 @@ def reflected(left, right):
     a, b = (np.concatenate([s['at'] for s in q]) for q in (left, right))
     u, v = (np.concatenate([s['uv'] for s in q]) for q in (left, right))
     for p, q, o, w in ((a * (-1, 1, 1), b, u, v), (b * (-1, 1, 1), a, v, u)):
-        far, near = cKDTree(q).query(p, k=6, distance_upper_bound=SAME)
+        far, near = cKDTree(q).query(p, k=CLOSE, distance_upper_bound=SAME)
         spot = np.full(far.shape, 9.0)
         found = np.isfinite(far)
-        spot[found] = np.abs(w[near[found]] - np.repeat(o[:, None], 6, 1)[found]).max(1)
+        spot[found] = np.abs(w[near[found]] - np.repeat(o[:, None], CLOSE, 1)[found]).max(1)
         if (spot.min(1) > SAME_SPOT).mean() > MOST_OTHER:
             return False
     return True
@@ -297,16 +297,8 @@ def shown(surfaces, name):
     return out
 
 
-def lighten(source, goal=GOAL):
-    """Les pièces d'un modèle fini ramenées à goal triangles dessinés ; rend aussi leur nombre et l'écart permis (m)."""
-    surfaces = A.load(source)
-    for left, right, whole in LEFT:
-        if left in surfaces and right in surfaces and whole not in surfaces and reflected(surfaces[left], surfaces[right]):
-            del surfaces[left]
-    surfaces = raised(lined(slimmed({name: shown(s, name) if name in RIGID else s for name, s in surfaces.items()})))
-    pieces = {name: A._all(s) for name, s in surfaces.items()}
-    locks = sewn(pieces)
-
+def fitted(pieces, locks, goal):
+    """Les triangles de ces pièces à la finesse commune qui en laisse goal ; leur nombre et l'écart permis (m) avec."""
     def attempt(near):
         out = {name: simpler(name, piece, locks[name], near) for name, piece in pieces.items()}
         return out, sum(len(t) * times(name, pieces) for name, t in out.items())
@@ -318,15 +310,31 @@ def lighten(source, goal=GOAL):
     if count > goal:
         near = high
         out, count = attempt(near)
-    done = {}
-    for name, tris in out.items():
-        at, normal, uv, _, owner = pieces[name]
-        done[name] = []
-        for k, s in enumerate(surfaces[name]):
-            mine = tris[owner[tris[:, 0]] == k].ravel()
-            if len(mine):
-                used, index = np.unique(mine, return_inverse=True)
-                done[name].append(dict(material=s['material'], at=at[used], normal=normal[used], uv=uv[used], index=index.astype(np.uint32)))
+    return out, count, near
+
+
+def parted(surfaces, piece, tris):
+    """Ces triangles d'une pièce, rendus à ses surfaces."""
+    at, normal, uv, _, owner = piece
+    done = []
+    for k, s in enumerate(surfaces):
+        mine = tris[owner[tris[:, 0]] == k].ravel()
+        if len(mine):
+            used, index = np.unique(mine, return_inverse=True)
+            done.append(dict(material=s['material'], at=at[used], normal=normal[used], uv=uv[used], index=index.astype(np.uint32)))
+    return done
+
+
+def lighten(source, goal=GOAL):
+    """Les pièces d'un modèle fini ramenées à goal triangles dessinés ; rend aussi leur nombre et l'écart permis (m)."""
+    surfaces = A.load(source)
+    for left, right, whole in LEFT:
+        if left in surfaces and right in surfaces and whole not in surfaces and reflected(surfaces[left], surfaces[right]):
+            del surfaces[left]
+    surfaces = raised(lined(slimmed({name: shown(s, name) if name in RIGID else s for name, s in surfaces.items()})))
+    pieces = {name: A._all(s) for name, s in surfaces.items()}
+    out, count, near = fitted(pieces, sewn(pieces), goal)
+    done = {name: parted(surfaces[name], pieces[name], tris) for name, tris in out.items()}
     if 'cuisse_d' not in done:
         done['cuisse_d'] = bare_thigh(surfaces)
         count += 2 * A.triangles(done['cuisse_d'])

@@ -124,12 +124,22 @@ func start(way: String, from: BodyPose, flip: bool, thick := Vector2(FLESH, FLES
 ## Demi-épaisseurs (hanches, buste) de ce corps du côté où il se couche : un sac au dos ou un gros
 ## ventre le portent.
 static func thickness(rig: BodyRig, way: String) -> Vector2:
-	var hips := _deep(rig.skirt.mesh, BELT)
-	var chest := _deep(rig.torso.mesh, CHEST)
+	var layers := rig.layers()
+	var chest := _deepest(layers[0], CHEST)
+	var hips := _deepest(layers[1], BELT)
 	match way:
 		"back": return Vector2(hips.y, chest.y)
 		"front": return Vector2(hips.x, chest.x)
 	return Vector2(FLESH, FLESH)
+
+
+## … devant et derrière, de tout ce qu'une partie du corps porte.
+static func _deepest(worn: Array, band: Vector2) -> Vector2:
+	var out := Vector2(FLESH, FLESH)
+	for node: MeshInstance3D in worn:
+		var deep := _deep(node.mesh, band)
+		out = out.max(deep + Vector2(-node.position.z, node.position.z))
+	return out
 
 
 ## Demi-épaisseurs devant et derrière. Mesurées une fois par maille (warmup.gd le fait au chargement).

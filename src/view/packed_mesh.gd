@@ -49,7 +49,7 @@ static func pack(mesh: ArrayMesh) -> Resource:
 			away.append(roundi(second.x * 255.0))
 		out[AWAY] = _squeeze(away)
 	var far := {}
-	for lod: Array in _lods(mesh):
+	for lod: Array in shapes(mesh):
 		far[lod[0]] = _squeeze(lod[1])
 	out["far"] = far
 	var file := Resource.new()
@@ -242,7 +242,7 @@ static func _spread(small: Variant, count := 0) -> PackedInt32Array:
 
 
 ## Formes lointaines d'une maille : [taille d'un détail (m), ses indices], de la plus fine à la plus simple.
-static func _lods(mesh: ArrayMesh) -> Array[Array]:
+static func shapes(mesh: ArrayMesh) -> Array[Array]:
 	var out: Array[Array] = []
 	var small := mesh.surface_get_array_len(0) <= 65536
 	var size := 0.0

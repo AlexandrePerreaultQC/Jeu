@@ -3,7 +3,7 @@ extends RefCounted
 ## buste et passe le coude d'un seul tenant, elle ne tourne donc pas d'un bloc. Chaque sommet garde
 ## deux parts, rangées dans sa couleur par graver.gd : le bleu, de combien l'os d'avant le tient
 ## encore (le buste, pour le haut du bras) ; 1 moins l'alpha, de combien il suit déjà l'os d'après
-## (l'avant-bras). shaders/body.gdshader le tourne d'autant et body_rig.gd donne les rotations à
+## (l'avant-bras). shaders/body_bend.gdshaderinc le tourne d'autant et body_rig.gd donne les rotations à
 ## chaque pose. Un maillage sans parts (bleu 0, alpha 1) reste raide. Apparence seule.
 ## Au poignet, l'avant-bras et la main se partagent le même pli : chacun suit l'autre au-delà de la
 ## jointure, si bien que la peau et la manchette plient ensemble, quel que soit l'angle du manche.
@@ -48,7 +48,7 @@ const CLOAKED := {"over_low": Vector2(-0.12, -0.04)}
 ## Évasement au repos, à cette distance de la ceinture : flare (de combien il s'ouvre, à partir d'où,
 ## au plus), puis low entre le genou et la cheville. relax : sous un genou qui le pousse, le tissu
 ## rentre de cette part ; pull : un panneau poussé tire l'autre d'autant ; soft : arrondi des contacts ;
-## round : l'arrondi à la ceinture (ROUND.x, body.gdshader), qui ramène le tissu vers la jambe levée ;
+## round : l'arrondi à la ceinture (ROUND.x, body_bend.gdshaderinc), qui ramène le tissu vers la jambe levée ;
 ## lie : quand le corps bascule, de combien l'étoffe se rabat au plus sur les jambes ; flat : couché sur
 ## le côté, quelle part de ce qui en dépasse s'affaisse dessus.
 const SKIRT := {"top": 0.90, "out": 0.12, "back": Vector2(0.09, 0.10), "knee": 0.10, "ankle": 0.075, "heel": Vector3(0, -0.03, 0.05),
@@ -69,7 +69,7 @@ const HARD: Array[String] = ["metal", "os", "bois", "ecorce", "bouleau", "roche"
 ## Sauf celles-ci : une cotte de mailles suit le bras comme une étoffe.
 const SUPPLE: Array[String] = ["metal_maille"]
 ## Un long objet raide qui pend à la ceinture (un fourreau, ses garnitures et ses courroies) : il suit le pan de
-## derrière d'un seul élan, sans plier au genou. STIFF_MARK : le vert de ses sommets, pour body.gdshader.
+## derrière d'un seul élan, sans plier au genou. STIFF_MARK : le vert de ses sommets, pour body_bend.gdshaderinc.
 const STIFF := "fourreau_long"
 const STIFF_MARK := 0.5
 ## Une facette ne plie pas : plus longue que cela à la taille ou dessous (m), elle coupe au plus court quand la
@@ -224,17 +224,23 @@ static func bend(node: MeshInstance3D, bone: Node3D, before: bool, after: Node3D
 
 
 ## Ce qui est posé sur les épaules suit les bras (droit, gauche).
-static func bend_torso(node: MeshInstance3D, right: Node3D, left: Node3D) -> void:
-	node.set_instance_shader_parameter(&"joint_held", _turn(right.basis))
-	node.set_instance_shader_parameter(&"joint_held_at", right.position)
-	node.set_instance_shader_parameter(&"joint_next", _turn(left.basis))
-	node.set_instance_shader_parameter(&"joint_next_at", left.position)
+static func bend_torso(nodes: Array[MeshInstance3D], right: Node3D, left: Node3D) -> void:
+	var turns := [_turn(right.basis), _turn(left.basis)]
+	for node in nodes:
+		node.set_instance_shader_parameter(&"joint_held", turns[0])
+		node.set_instance_shader_parameter(&"joint_held_at", right.position)
+		node.set_instance_shader_parameter(&"joint_next", turns[1])
+		node.set_instance_shader_parameter(&"joint_next_at", left.position)
 
 
-## Le bas de la gorge, d'une barbe ou d'une capuche reste au buste. neck : la tête vue du buste.
-static func bend_neck(node: MeshInstance3D, neck: Basis) -> void:
-	node.set_instance_shader_parameter(&"joint_held", _turn(neck.transposed()))
-	node.set_instance_shader_parameter(&"joint_held_at", Body.NECK)
+## Le bas de la gorge, d'une barbe ou d'une capuche reste au buste. neck : la tête vue du buste. Une coiffure
+## mise à l'échelle d'une autre tête tourne pourtant autour du même point.
+static func bend_neck(nodes: Array[MeshInstance3D], neck: Basis) -> void:
+	var turned := _turn(neck.transposed())
+	for node in nodes:
+		var own := Transform3D(node.basis, Vector3.ZERO if node.position == -Body.NECK else node.position)
+		node.set_instance_shader_parameter(&"joint_held", turned)
+		node.set_instance_shader_parameter(&"joint_held_at", own.affine_inverse() * Body.NECK)
 
 
 ## Rayon d'une cuisse autour de son os (m). Mesuré une fois par maille.
@@ -290,10 +296,18 @@ static func hang_from(node: MeshInstance3D, top: float) -> void:
 	node.set_instance_shader_parameter(&"hang_top", top)
 
 
-## Plie la taille : le bas du buste suit le bassin, le haut de la jupe suit la poitrine.
-static func bend_waist(torso: MeshInstance3D, skirt: MeshInstance3D, chest: Basis, hips: Basis) -> void:
-	torso.set_instance_shader_parameter(&"waist_turn", _turn(chest.transposed() * hips))
-	skirt.set_instance_shader_parameter(&"waist_turn", _turn(hips.transposed() * chest))
+## Plie la taille : le bas de ce que porte le buste suit le bassin, le haut de ce que porte le bassin suit la poitrine.
+static func bend_waist(above: Array[MeshInstance3D], below: Array[MeshInstance3D], chest: Basis, hips: Basis) -> void:
+	var turns := [_turn(chest.transposed() * hips), _turn(hips.transposed() * chest)]
+	for node in above:
+		node.set_instance_shader_parameter(&"waist_turn", turns[0])
+	for node in below:
+		node.set_instance_shader_parameter(&"waist_turn", turns[1])
+
+
+## Rentre une étoffe sous ce qui la couvre : voir « tight », body_bend.gdshaderinc.
+static func tuck(node: MeshInstance3D, how: Vector4) -> void:
+	node.set_instance_shader_parameter(&"tight", how)
 
 
 ## Vers où tombe un panneau quand l'aplomb s'écarte de lean : il se rabat un peu sur les jambes, ou s'en

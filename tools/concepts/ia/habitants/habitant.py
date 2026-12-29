@@ -326,10 +326,13 @@ class Habitant:
         opts = {'red': 0.35, **{k: v for k, v in self.skin.items() if k != 'red'}, **more}
         self.recipes[name] = lambda t: Mt.skin(t, self.tone, seed=self.seed + 5, **opts)
 
-    def wrists(self, top=-0.375, tris=220):
-        """Le bout nu de l'avant-bras, dans la manche : le poignet continue la main, quel que soit son angle."""
+    def wrists(self, top=-0.375, tris=220, low=None):
+        """Le bout nu de l'avant-bras, dans la manche : le poignet continue la main, quel que soit son angle. low : jusqu'où il descend
+        (repère de l'épaule) ; sans elle, il va jusque dans la paume."""
         ob = A.arm(self.b, 0.0030 * self.step).object('poignet_nu', 'derme_bras', tris * 3)
         maille.clip(ob, lambda v: top - v[:, 1])
+        if low is not None:
+            maille.clip(ob, lambda v: v[:, 1] - low)
         ob = P.shift([ob], (0, -EL, 0))[0]
         self.pieces['avant_bras_d'].append(ob)
         if 'avant_bras_g' in self.pieces:
