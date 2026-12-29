@@ -140,8 +140,9 @@ func _choose(index: int) -> void:
 	var picked: Dictionary = search.candidates[index]
 	if save_prefs:
 		var custom: bool = picked.name == FinderRules.CUSTOM_NAME
+		var typed: Variant = LocalFile.read(SERVER_PREFS, 1024).get("server", "")
 		LocalFile.write(SERVER_PREFS, {"server": "%s:%d" % [picked.address, picked.port]
-				if custom else "", "choice": "" if custom else picked.name.uri_encode()})
+				if custom else typed, "choice": "" if custom else picked.name.uri_encode()})
 	var made := search.take(index, _name_field.text)
 	_join(made)
 
@@ -335,8 +336,9 @@ func _build(waiting: bool) -> void:
 		else:
 			_button("Quitter le groupe").pressed.connect(func() -> void: client.leave_group())
 		var bottom := _row() # côte à côte : tout doit tenir à l'écran
-		_button("Personnaliser", bottom, _wide(2)).pressed.connect(wardrobe_requested.emit)
-		_button("Changer de serveur", bottom, _wide(2)).pressed.connect(show_choices)
+		_button("Personnaliser", bottom, _wide(3)).pressed.connect(wardrobe_requested.emit)
+		_button("Changer de serveur", bottom, _wide(3)).pressed.connect(show_choices)
+		_button("Quitter le serveur", bottom, _wide(3)).pressed.connect(left.emit)
 	elif client.state != "starting":
 		if client.leader:
 			_button("Annuler la recherche").pressed.connect(func() -> void: client.cancel())

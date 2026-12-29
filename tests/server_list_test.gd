@@ -47,7 +47,9 @@ func _reading() -> void:
 			_list({"nom": "a\nb"}), _list({"nom": 4}), _list({"adresse": "a b"}),
 			_list({"adresse": "http://x"}), _list({"adresse": "-x"}), _list({"port": 0}),
 			_list({"port": 70000}), _list({"port": 77.5}), _list({"port": "7777"}),
-			_list({"empreinte": "abc"}), _list({"empreinte": "zz".repeat(8)})]
+			_list({"empreinte": "abc"}), _list({"empreinte": "zz".repeat(8)}),
+			_list({"empreinte": "-011223344556677"}), _list({"nom": "a\n"}),
+			_list({"adresse": "a.test\n"})]
 	var many: Array = []
 	for k in FinderRules.LIST_MAX_SERVERS + 1:
 		many.append({"nom": "S %d" % k, "adresse": "", "port": 7777})
@@ -73,7 +75,7 @@ func _reading() -> void:
 			"print": PackedByteArray()}, {"name": "Vide", "address": "", "port": 7777,
 			"print": PackedByteArray()}], "c.test", "B")
 	_check(order.map(func(c: Dictionary) -> String: return c.address)
-			== ["127.0.0.1", "c.test", "b.test", "a.test"], "ordre d'essai : %s" % [order])
+			== ["127.0.0.1", "b.test", "c.test", "a.test"], "ordre d'essai : %s" % [order])
 
 
 func _wait(condition: Callable, what: String, ms := 30000) -> void:

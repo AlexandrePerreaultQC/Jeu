@@ -8,6 +8,7 @@ const ServerList := preload("res://src/net/server_list.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
 
 const NONE := "Aucun serveur ouvert"
+const WRONG_PRINT := "Ce serveur ne correspond pas à l'identité annoncée"
 
 signal changed ## un serveur a répondu, ou abandonné
 
@@ -118,8 +119,10 @@ func _process(_delta: float) -> void:
 		client.update()
 		if client.over():
 			if _why == "" and client.changed_print:
-				_why = client.lost_why
-				_changed_key = client.server_key
+				# « oublier » n'aide que si l'empreinte exigée était la nôtre, pas la liste
+				var pinned := FinderClient.pins().has(client.server_key)
+				_why = client.lost_why if pinned else WRONG_PRINT
+				_changed_key = client.server_key if pinned else ""
 			elif _why == "" and NetRules.REFUSALS.has(client.refused):
 				_why = NetRules.REFUSALS[client.refused]
 			_drop(k)

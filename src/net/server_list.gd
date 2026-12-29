@@ -35,6 +35,7 @@ static func parse(raw: PackedByteArray) -> Dictionary:
 		return bad
 	var named := RegEx.create_from_string(FinderRules.LIST_NAME)
 	var addressed := RegEx.create_from_string(FinderRules.LIST_ADDRESS)
+	var printed := RegEx.create_from_string(FinderRules.LIST_PRINT)
 	var entries: Array[Dictionary] = []
 	for item: Variant in servers:
 		if typeof(item) != TYPE_DICTIONARY:
@@ -47,8 +48,7 @@ static func parse(raw: PackedByteArray) -> Dictionary:
 				or typeof(address) != TYPE_STRING \
 				or (address != "" and addressed.search(address) == null) \
 				or typeof(port) != TYPE_FLOAT or port != floorf(port) or port < 1.0 or port > 65534.0 \
-				or typeof(print) != TYPE_STRING or (print != "" and (not print.is_valid_hex_number()
-				or print.length() != NetRules.PRINT_BYTES * 2)):
+				or typeof(print) != TYPE_STRING or (print != "" and printed.search(print) == null):
 			return bad
 		entries.append({"name": name, "address": address, "port": int(port),
 				"print": (print as String).hex_decode()})
@@ -116,13 +116,13 @@ static func candidates(entries: Array, custom := "", choice := "") -> Array[Dict
 			"print": PackedByteArray(), "local": true}]
 	var listed := entries.filter(func(e: Dictionary) -> bool: return e.address != "")
 	var chosen := listed.filter(func(e: Dictionary) -> bool: return e.name == choice)
-	var wanted: Array = []
+	var wanted: Array = chosen.duplicate() # un choix explicite passe avant le fichier du jeu
 	var typed := LobbyScreen.parse_address(custom)
 	if not typed.is_empty():
 		var known := entry_at(typed[0], typed[1], listed)
 		wanted.append(known if known.has("address") else {"name": FinderRules.CUSTOM_NAME,
 				"address": typed[0], "port": typed[1], "print": PackedByteArray()})
-	for entry: Dictionary in wanted + chosen + listed:
+	for entry: Dictionary in wanted + listed:
 		if not out.any(func(o: Dictionary) -> bool:
 				return o.address == entry.address and o.port == entry.port):
 			out.append(entry.merged({"local": false}))
