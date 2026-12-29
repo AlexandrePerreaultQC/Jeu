@@ -207,10 +207,10 @@ func build(island) -> void:
 	glow_material = _material()
 	glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	props = PropField.new()
-	props.name = "Decor"
+	props.name = "props"
 	add_child(props)
 	_furniture = PropField.new()
-	_furniture.name = "Furniture"
+	_furniture.name = "furniture"
 	_furniture.side = INNER_CHUNK
 	_furniture.merged = FURNITURE_NEAR
 	_furniture.reach = display.interior_range
