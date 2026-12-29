@@ -320,7 +320,7 @@ def banniere(b, m, s, y, large, haut, rng, fam, motif, champ=GARANCE, dessin=DOR
     onde = v ** 0.8 * (0.045 * np.sin(5.2 * u + 2.6 * v + ph[0]) + 0.022 * np.sin(11.0 * u - 1.5 * v + ph[1])) + 0.03 * v * np.sin(2.2 * v * 2 + ph[2])
     P = m.at((s - large / 2 + u * large).ravel(), (y - drop).ravel(), (avance + onde).ravel()).reshape(nu, nv, 3)
     toile(b, P, mat, champ, rayures, ourlet=(0.011, 'laine', bord))
-    sheet(b, mat, P[::-1], np.asarray(teinte(champ)) * 0.8)                                                      # son envers, vu de côté
+    sheet(b, mat, P[::-1] - m.n * 0.014, np.asarray(teinte(champ)) * 0.8)                                        # son envers, vu de côté
     # l'emblème, au tiers du haut, un galon en bas
     k = taille * large / 2
     c = min(0.42, (k + 0.16) / haut)

@@ -25,6 +25,7 @@ from chantier import (UP, Bag, Studio, along, block, boulder, coil, cord, grid, 
 from matieres import PAINTS, TILE, step  # noqa: E402
 
 Ch.AIRY |= {'fetus', 'poils', 'signe1', 'signe2', 'signe3', 'verre'}
+Ch.SOFT['vitrail'] = 0.0                                                                      # un vitrail au fond de sa baie garde ses couleurs
 X, Y, Z = np.eye(3)
 IMAGES = os.environ.get('IMAGES', '/tmp/w/images')
 

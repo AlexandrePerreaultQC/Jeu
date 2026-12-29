@@ -28,10 +28,10 @@ FRISES = {1: ('tresse', 'runes', 'anneaux', 'spirales', 'torsade', 'entailles', 
           3: ('vagues', 'ecailles', 'cordage', 'baleines', 'coquilles', 'mailles', 'ronds', 'poissons')}
 SIGNES = {1: ('corbeau', 'betes', 'triquetra', 'serpent'), 2: ('tour', 'cles', 'balance', 'soleil'), 3: ('baleine', 'ancre', 'rose', 'poissons')}
 
-M.TILE.update(chene=(2.4, 0.6), bout=(1.0, 1.0), paille=(1.0, 1.0), chaume=(1.2, 1.2), fetus=(1.0, 0.5), fourrure=(0.5, 0.5), poils=(1.0, 0.5),
+M.TILE.update(vitrail=(0.8, 0.8), chene=(2.4, 0.6), bout=(1.0, 1.0), paille=(1.0, 1.0), chaume=(1.2, 1.2), fetus=(1.0, 0.5), fourrure=(0.5, 0.5), poils=(1.0, 0.5),
               osier=(0.32, 0.32), laine=(0.5, 0.5), brocart=(0.6, 0.6), lisse=(0.5, 0.5), glacis=(0.5, 0.5), croute=(0.4, 0.4), laiton=(0.5, 0.5),
               grains=(0.16, 0.16), tuile=(0.8, 0.8), taille=(0.9, 0.9), crepi=(1.6, 1.6), moellon=(1.6, 1.6), appareil=(2.0, 2.0), forge=(0.5, 0.5), basane=(0.4, 0.4), **{'frise%d' % k: (0.96, 0.96) for k in (1, 2, 3)}, **{'signe%d' % k: (1.0, 1.0) for k in (1, 2, 3)})
-M.PAINTS.update(chene=dict(rough=0.72, spec=0.35, bump=0.9), bout=dict(rough=0.86, spec=0.2, bump=0.8), paille=dict(rough=0.92, spec=0.2, bump=1.0),
+M.PAINTS.update(vitrail=dict(rough=0.12, spec=0.7, glow=[0.72, 1.55], rim=0.12), chene=dict(rough=0.72, spec=0.35, bump=0.9), bout=dict(rough=0.86, spec=0.2, bump=0.8), paille=dict(rough=0.92, spec=0.2, bump=1.0),
                 chaume=dict(rough=0.92, spec=0.2, bump=1.0), fetus=dict(rough=0.95, spec=0.15, cut=0.40), fourrure=dict(rough=0.95, spec=0.2, bump=0.9),
                 poils=dict(rough=0.95, spec=0.2, cut=0.36), osier=dict(rough=0.80, spec=0.3, bump=1.0), laine=dict(rough=1.0, spec=0.08, bump=0.8, two=True),
                 brocart=dict(rough=0.70, spec=0.35, bump=0.6, two=True), lisse=dict(rough=0.55, spec=0.35, bump=0.5), glacis=dict(rough=0.16, spec=0.6, bump=0.4),
@@ -920,7 +920,15 @@ def appareil():
     return lichens(times(c, 1 + 0.08 * fine + 0.05 * marks - 0.30 * np.clip(1 - np.abs(edge - 0.012) / 0.012, 0, 1)), 1005, 0.35), h, 0.022
 
 
-NOUVELLES = ('tuile', 'taille', 'crepi', 'moellon', 'appareil', 'chene', 'bout', 'paille', 'chaume', 'fetus', 'fourrure', 'poils', 'osier', 'laine', 'brocart', 'lisse', 'glacis', 'croute', 'laiton', 'grains', 'forge', 'basane',
+def vitrail():
+    """Verre d'église : clair, brossé par le peintre, piqué de bulles. Sa couleur vient du sommet ; il s'éclaire du dedans, un peu le jour, fort la nuit."""
+    swirl = fbm(3, 5, 1011, 4, warp=(0.12 * noise(3, 3, 1013), 0.12 * noise(3, 3, 1015)))
+    brush = noise(9, 70, 1017)
+    c = mix((0.70, 0.72, 0.74), (1.0, 1.0, 1.0), np.clip(0.55 + 0.42 * swirl + 0.16 * brush, 0, 1))
+    return c, None, 0
+
+
+NOUVELLES = ('tuile', 'taille', 'crepi', 'moellon', 'appareil', 'chene', 'bout', 'paille', 'chaume', 'fetus', 'fourrure', 'poils', 'osier', 'laine', 'brocart', 'lisse', 'glacis', 'croute', 'laiton', 'grains', 'forge', 'basane', 'vitrail',
              'frise1', 'frise2', 'frise3', 'signe1', 'signe2', 'signe3')
 M.MAKERS.update({k: globals()[k] for k in NOUVELLES})
 
