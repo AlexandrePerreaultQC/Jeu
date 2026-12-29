@@ -104,25 +104,6 @@ def trappeur(e):
     e.salir(0.20, 0.45)
 
 
-def bouclier_rond(b, at, normale, r, rng, teinte_a=GARANCE, teinte_b=SUIE, cercle=('forge', FER), quartiers=4):
-    """Bouclier rond peint en quartiers, son umbo et son cercle."""
-    m = face(normale)
-    o = Bag()
-    n = 24
-    a = np.linspace(0, 2 * np.pi, n + 1)
-    for k in range(n):
-        c = teinte_a if (k * quartiers // n) % 2 == 0 else teinte_b
-        q = np.stack([np.stack([np.sin(a[k:k + 2]) * g, np.cos(a[k:k + 2]) * g, np.full(2, 0.030 * (1 - (g / r) ** 2))], 1) for g in (r * 0.24, r * 0.62, r)], 1)
-        grid(o, 'chene', q, q[..., (1, 0)] / TILE['chene'], np.broadcast_to(np.asarray(teinte(c)) * 1.25, q.shape), np.broadcast_to(Z, q.shape), True)
-    p = np.stack([np.sin(a) * r, np.cos(a) * r, 0 * a], 1)
-    bande(o, cercle[0], p, unit(p), 0.030, 0.007, cercle[1], caps=False)
-    tournage(o, cercle[0], [(r * 0.34, 0.0), (r * 0.34, 0.010), (r * 0.25, 0.016), (r * 0.20, 0.050), (r * 0.10, 0.070), (0, 0.074)], (0, 0, 0.020), Z, 14, np.clip(teinte(cercle[1]) * 1.25, 0, 1))
-    for k in range(8):
-        t = 2 * np.pi * (k + 0.5) / 8
-        rivet(o, (np.sin(t) * r * 0.90, np.cos(t) * r * 0.90, 0.010), Z, 0.009)
-    return b.merge(o, at, matrix=m)
-
-
 def citrouille(b, at, r, rng, tint=(0.72, 0.38, 0.14)):
     """Courge à côtes, sa queue sèche."""
     a = np.linspace(0, 2 * np.pi, 31)

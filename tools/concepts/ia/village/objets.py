@@ -470,8 +470,14 @@ def meule(b, at, rx, rz, h, rng, tint=(1.0, 0.96, 0.86), n=26, rangs=9, brins=15
     """Un tas de foin arrondi et ses brins qui dépassent. Rend la fonction P(angle en degrés, hauteur 0..1) -> (point, normale)."""
     at = np.asarray(at, float)
     a = np.linspace(0, 2 * np.pi, n + 1)
-    t = np.linspace(0, 1, rangs)
+    t = np.concatenate([np.linspace(0, 0.90, rangs - 1), (0.945, 0.975, 0.992, 1.0)])
+    rangs = len(t)
     galbe_ = galbe_ or ((0, 0.12, 0.35, 0.62, 0.82, 0.94, 1.0), (0.93, 1.0, 1.0, 0.86, 0.60, 0.34, 0.03))
+    ta, qa = (list(z) for z in galbe_)                                                                    # le sommet s'arrondit au lieu de finir en pointe
+    qa_ = lambda x: float(np.interp(x, ta, qa))
+    m0 = qa_(0.90)
+    haut = [(z, m0 * np.sqrt(max(1 - ((z - 0.90) / 0.10) ** 2.2, 0)) * (1 - 0.10 * (z - 0.90) / 0.10)) for z in (0.90, 0.925, 0.95, 0.97, 0.985, 0.995, 1.0)]
+    galbe_ = ([z for z in ta if z < 0.90] + [z for z, _ in haut], [w for z, w in zip(ta, qa) if z < 0.90] + [max(w, 0.02) for _, w in haut])
     q = np.interp(t, *galbe_)
     k = rng.uniform(0, 6.28, 6)
 
@@ -480,7 +486,7 @@ def meule(b, at, rx, rz, h, rng, tint=(1.0, 0.96, 0.86), n=26, rangs=9, brins=15
         r = Q * (1 + lump)
         c, s = np.sin(A), np.cos(A)
         sup = (np.abs(c) ** 2.6 + np.abs(s) ** 2.6) ** (-1 / 2.6)                                    # plus carré qu'une ellipse
-        return np.stack([c * r * rx * sup, T * h * (1 + 0.03 * np.sin(4 * A + k[3])), s * r * rz * sup], -1) + at
+        return np.stack([c * r * rx * sup, T * h * (1 + 0.03 * np.sin(4 * A + k[3]) * (1 - T ** 3)), s * r * rz * sup], -1) + at
     A, T = np.meshgrid(a, t, indexing='ij')
     P = forme(A, T, np.repeat(q[None], n + 1, 0))
     P[:, -1] = np.stack([at[0] + (P[:, -1, 0] - at[0]) * 0.02, np.full(n + 1, at[1] + h), at[2] + (P[:, -1, 2] - at[2]) * 0.02], 1)          # le faîte, fermé
@@ -553,7 +559,7 @@ def auvent(b, arriere, avant, teintes, larges=9, creux=0.05, mat='laine', valanc
     u, v = np.linspace(0, 1, n + 1), np.linspace(0, 1, nv)
     U, W = np.meshgrid(u, v, indexing='ij')
     P = (a0 * (1 - U)[..., None] + a1 * U[..., None]) * (1 - W)[..., None] + (f0 * (1 - U)[..., None] + f1 * U[..., None]) * W[..., None]
-    P = P - Y * (creux * (4 * W * (1 - W) + 0.35 * np.sin(U * np.pi * larges * 0.5) ** 2 * W))[..., None]
+    P = P - Y * (creux * (4 * W * (1 - W) + 0.9 * np.sin(U * np.pi * larges * 0.5) ** 2 * W * (1 - W)))[..., None]
     if vent:
         P = P + Y * (vent * np.sin(U * 9 + W * 5) * W * (1 - W) * 4)[..., None]
     col = [np.asarray(teintes[(k // sub) % len(teintes)], float) for k in range(n)]
@@ -572,6 +578,7 @@ def auvent(b, arriere, avant, teintes, larges=9, creux=0.05, mat='laine', valanc
         for k in range(larges):
             i = np.arange(k * sub, (k + 1) * sub + 1)
             top = P[i, -1]
+            tube(b, mat, top + out * 0.004, 0.0115, 6, tint=np.asarray(teintes[k % len(teintes)], float) * 0.92, caps=False)        # l'ourlet, sur la barre
             L_ = long[i].copy()
             if feston == 'rond':
                 L_[-1] = valance * 0.55
@@ -696,3 +703,354 @@ def charbon(b, at, r, rng, n=16, tint=(0.17, 0.17, 0.19), taille=(0.035, 0.065),
         k = rng.uniform(*taille)
         block(b, mat, at + (np.sin(a) * q, haut * (1 - (q / r) ** 2) + k * 0.15, np.cos(a) * q), (k, k * 0.8, k * 0.9), tints(rng, tint, 0.18), turn(*rng.uniform(0, 360, 3)), k * 0.18, k * 0.12, rng)
     return b
+
+
+# --- Le fer ------------------------------------------------------------------------------------------------------------------------
+
+def oriente(v, f, n):
+    """Retourne les triangles qui ne regardent pas du côté de n (une direction, ou une normale par point)."""
+    v, f = np.asarray(v, float), np.array([tuple(t) for t in f], int)
+    n = np.broadcast_to(np.asarray(n, float), v.shape)
+    g = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    bad = np.sum(g * n[f].mean(1), 1) < 0
+    f[bad] = f[bad][:, ::-1]
+    return f
+
+
+def lame(b, contour, at, u, v, epais=0.008, biseau=0.18, tint=0.62, fil=1.45, mat='fer', centre=None):
+    """Une lame plate découpée selon un contour (vu de face, dans le plan u, v), le plat au milieu et un tranchant clair autour."""
+    q = np.asarray(contour, float)
+    c = q.mean(0) if centre is None else np.asarray(centre, float)
+    u, v, at = unit(u), unit(v), np.asarray(at, float)
+    n = np.cross(u, v)
+    k = len(q)
+    inn = c + (q - c) * (1 - biseau)
+    for s in (1, -1):
+        w = np.vstack([q, inn, [c]])
+        z = np.concatenate([np.full(k, 0.0004), np.full(k + 1, epais / 2)]) * s
+        P = at + w[:, :1] * u + w[:, 1:] * v + z[:, None] * n
+        f = [(k + i, k + (i + 1) % k, 2 * k) for i in range(k)]
+        for i in range(k):
+            j = (i + 1) % k
+            f += [(i, j, k + j), (i, k + j, k + i)]
+        t = teinte(tint)
+        col = np.vstack([np.repeat([np.clip(t * fil, 0, 1)], k, 0), np.repeat([t], k + 1, 0)])
+        d = P[:k] - (at + c[0] * u + c[1] * v)
+        nn = np.vstack([unit(n * s + unit(d) * 0.55), np.repeat([n * s], k + 1, 0)])
+        b.add(mat, P, oriente(P, f, n * s), w / 0.5, col, nn)
+    return b
+
+
+def fer_de_lance(b, at, sens, long=0.30, large=0.055, plat=Z, tint=0.62, mat='acier', douille=True, forme=((0.0, 0.30), (0.10, 0.42), (0.30, 1.0), (0.62, 0.66), (1.0, 0.03))):
+    """Fer de lance à nervure : at au bas de sa feuille."""
+    at, d = np.asarray(at, float), unit(sens)
+    p = at + d * (np.array([q for q, _ in forme]) * long)[:, None]
+    sect = np.array([(-1, 0), (0, 0.17), (1, 0), (0, -0.17)]) * large / 2
+    prisme(b, mat, p, sect, plat, tint, (1.35, 0.85, 1.25, 0.95), None, [(w, max(w, 0.4)) for _, w in forme], caps=False)
+    if douille:
+        tournage(b, mat, [(0.019, -0.10), (0.021, -0.095), (0.015, 0.0), (0.012, 0.05)], at, d, 9, np.asarray(teinte(tint)) * 0.8)
+    return b
+
+
+def hampe(b, bas, haut, rng, r=0.016, mat='chene', tint=FUME, talon=('forge', FER)):
+    bas, haut = np.asarray(bas, float), np.asarray(haut, float)
+    d = unit(haut - bas)
+    tube(b, mat, [bas, (bas + haut) / 2 + rng.uniform(-0.004, 0.004, 3), haut], r, 7, tint=tint, rng=rng)
+    if talon:
+        tournage(b, talon[0], [(0, -0.02), (r * 0.7, 0.0), (r * 1.12, 0.02), (r * 1.12, 0.07), (r, 0.075)], bas, d, 8, talon[1])
+    return d
+
+
+def lance(b, bas, haut, rng, fer=0.30, large=0.055, plat=Z, tint=FUME, corde=0.8, mat='chene', pennon=None):
+    d = hampe(b, bas, haut, rng, 0.0155, mat, tint)
+    fer_de_lance(b, np.asarray(haut, float) + d * 0.02, d, fer, large, plat)
+    if corde:
+        ligature(b, np.asarray(haut, float) - d * 0.14, d, 0.0165, 0.07, 0.006, corde)
+    return b
+
+
+def hallebarde(b, bas, haut, tranchant, rng, k=1.0, tint=MIEL, fer=0.62, clous=('laiton', OR), mat='acier'):
+    """Hallebarde : une hache en croissant, un crochet derrière, une pique au bout."""
+    haut = np.asarray(haut, float)
+    d = hampe(b, bas, haut, rng, 0.0165, 'chene', tint, clous)
+    t = unit(np.asarray(tranchant, float) - d * np.dot(tranchant, d))
+    n = np.cross(t, d)
+    fer_de_lance(b, haut + d * 0.05 * k, d, 0.34 * k, 0.040 * k, n, fer, mat, forme=((0.0, 0.6), (0.12, 1.0), (0.5, 0.62), (1.0, 0.03)))
+    a = np.radians(np.linspace(-62, 62, 9))
+    arc_ = np.stack([0.215 - 0.055 * (1 - np.cos(a * 1.3)) + 0.010 * np.abs(np.sin(a)), np.sin(a) * 0.165], 1) * k
+    croissant = np.vstack([[(0.012, -0.052), (0.075, -0.060)], arc_ + (0.0, 0.0), [(0.075, 0.050), (0.012, 0.046)]])
+    lame(b, croissant, haut - d * 0.075 * k, t, d, 0.010, 0.20, fer, mat=mat, centre=(0.105 * k, 0))
+    lame(b, np.array([(-0.012, 0.036), (-0.075, 0.030), (-0.150, -0.045), (-0.080, -0.022), (-0.012, -0.040)]) * k, haut - d * 0.075 * k, t, d, 0.010, 0.24, fer, mat=mat, centre=(-0.062 * k, 0.002))
+    tournage(b, mat, [(0.021, -0.17), (0.023, -0.165), (0.023, 0.03), (0.017, 0.06)], haut - d * 0.02, d, 8, fer * 0.8)
+    for y in (-0.13, -0.04):
+        rivet(b, haut + d * y + n * 0.022, n, 0.007, clous[0], clous[1])
+        rivet(b, haut + d * y - n * 0.022, -n, 0.007, clous[0], clous[1])
+    return b
+
+
+def epee(b, at, sens, plat=Z, long=0.95, rng=None, garde=('laiton', OR), manche=CUIR_ROUGE, large=0.052, fer=0.72, lame_=True):
+    """Épée : at au pommeau, sens vers la pointe."""
+    at, d, n = np.asarray(at, float), unit(sens), unit(plat)
+    s = np.cross(n, d)
+    m = np.stack([s, d, np.cross(s, d)], 1)
+    tournage(b, garde[0], [(0, -0.030), (0.020, -0.024), (0.027, -0.002), (0.020, 0.018), (0.012, 0.024)], at, d, 10, garde[1])
+    tube(b, 'basane', [at + d * 0.02, at + d * 0.075, at + d * 0.135], (0.0125, 0.0150, 0.0125), 8, tint=manche)
+    for q in np.linspace(0.035, 0.125, 6):
+        anneau(b, garde[0], at + d * q, d, 0.0145, 0.0016, garde[1], 8, 3)
+    block(b, garde[0], at + d * 0.148, (0.185, 0.022, 0.026), garde[1], m, 0.006)
+    for q in (-1, 1):
+        boule(b, garde[0], at + d * 0.148 + s * q * 0.094, 0.0150, garde[1], 8, 5)
+    if lame_:
+        p = at + d * np.array((0.155, long * 0.55, long * 0.90, long))[:, None]
+        prisme(b, 'acier', p, np.array([(-1, 0), (-0.32, 0.13), (0.32, 0.13), (1, 0), (0.32, -0.13), (-0.32, -0.13)]) * large / 2, n, fer, (1.3, 0.85, 1.25, 1.25, 0.85, 1.3), None, [(1, 1), (0.86, 0.9), (0.72, 0.8), (0.03, 0.2)], caps=False)
+    return b
+
+
+def fourreau(b, at, sens, plat=Z, long=0.82, tint=CUIR_NOIR, garde=('laiton', OR), large=0.062):
+    at, d, n = np.asarray(at, float), unit(sens), unit(plat)
+    sect = np.array([(-1, 0), (-0.7, 0.24), (0.7, 0.24), (1, 0), (0.7, -0.24), (-0.7, -0.24)]) * large / 2
+    prisme(b, 'basane', [at, at + d * long * 0.6, at + d * long], sect, n, tint, None, None, [(1, 1), (0.9, 1), (0.62, 0.9)])
+    for q, w in ((0.03, 1.10), (0.93, 0.80)):
+        prisme(b, garde[0], [at + d * long * (q - 0.03), at + d * long * (q + 0.05)], sect * w, n, garde[1])
+    return b
+
+
+def ecu(b, at, normale, large=0.50, haut_=0.66, fam=2, embleme='tour', champ=(0.60, 0.13, 0.115), or_=DORE, bord=('laiton', OR), haut=Y, parti=None, bombe=0.075):
+    """Écu bombé en pointe, son bord ferré et son emblème ; at : le milieu du dos."""
+    m = face(normale, haut)
+    nu, nv = 13, 11
+    v = np.linspace(0, 1, nv)
+    w = large / 2 * np.where(v < 0.34, 1.0, np.sqrt(np.maximum(1 - ((v - 0.34) / 0.66) ** 2.0, 0)) ** 0.92)
+    w[-1] = 0.006
+    u = np.linspace(-1, 1, nu)
+    x = u[:, None] * w[None]
+    top = 0.018 * np.cos(u * np.pi) - 0.018
+    y = haut_ * (0.5 - v)[None] + (top[:, None] * (1 - v)[None] ** 6)
+    z = bombe * (1 - (x / (large / 2)) ** 2) + 0.02 * np.sin(np.pi * v)[None]
+    P = np.stack([x, np.broadcast_to(y, x.shape), z], -1)
+    N = unit(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)))
+    N = np.where(N[..., 2:] < 0, -N, N)
+    c = np.broadcast_to(teinte(champ), P.shape).copy()
+    if parti is not None:
+        c[nu // 2:] = teinte(parti)
+    o = Bag()
+    uv = np.stack([y * np.ones_like(x), x], -1) / np.asarray(TILE['chene'])
+    grid(o, 'chene', P, uv, np.clip(c * 1.2, 0, 1), N, np.dot(np.cross(P[7, 5] - P[6, 5], P[6, 6] - P[6, 5]), Z) > 0)
+    grid(o, 'chene', P - N * 0.012, uv, np.broadcast_to(np.asarray(MIEL) * 0.7, P.shape), -N, np.dot(np.cross(P[7, 5] - P[6, 5], P[6, 6] - P[6, 5]), Z) < 0)
+    rim = np.vstack([P[:, 0], P[-1, 1:], P[::-1, -1][1:], P[0, ::-1][1:]])
+    out = unit((rim - (0, haut_ * 0.08, 0)) * (1, 1, 0))
+    bande(o, bord[0], rim, unit(out + Z * 0.9), 0.030, 0.006, bord[1], caps=False)
+    for i in range(0, len(rim) - 1, 3):
+        rivet(o, rim[i] - out[i] * 0.004 + Z * 0.008, out[i] * 0.4 + Z, 0.0065, bord[0], np.clip(teinte(bord[1]) * 1.15, 0, 1))
+    signe_sur(o, fam, embleme, (P + N * 0.0035)[2:11, 1:8] * (0.92, 1, 1), or_)
+    return b.merge(o, at, matrix=m)
+
+
+def casque(b, at, yaw=0.0, k=1.0, tint=(0.66, 0.67, 0.70), mat='acier', bord=('laiton', OR), nasal=False):
+    """Chapel de fer : sa calotte à arête, son bord qui descend. Ou casque à nasal."""
+    o = Bag()
+    if nasal:
+        tournage(o, mat, [(0.112, 0.0), (0.116, 0.03), (0.110, 0.085), (0.082, 0.150), (0.040, 0.195), (0, 0.222)], cotes=16, tint=tint)
+        tournage(o, bord[0], [(0.114, 0.0), (0.120, 0.002), (0.120, 0.030), (0.114, 0.032)], cotes=16, tint=bord[1])
+        lame(o, [(-0.016, 0.03), (-0.013, -0.075), (0.013, -0.075), (0.016, 0.03)], (0, 0, 0.121), X, Y, 0.008, 0.2, 0.72)
+        for a in (0, 90):
+            q = np.radians(np.linspace(0, 180, 11))
+            arc_ = np.stack([np.cos(q) * 0.112, 0.03 + np.sin(q) * 0.195, 0 * q], 1) @ turn(a).T
+            bande(o, bord[0], arc_, unit(arc_ - (0, 0.03, 0)), 0.018, 0.004, bord[1], caps=False)
+    else:
+        tournage(o, mat, [(0.185, -0.046), (0.187, -0.040), (0.118, 0.018), (0.114, 0.055), (0.098, 0.108), (0.058, 0.150), (0, 0.166)], cotes=18, tint=tint)
+        tournage(o, mat, [(0.185, -0.046), (0.120, 0.010), (0.112, 0.012), (0.0, 0.10)][::-1], cotes=18, tint=np.asarray(tint) * 0.4)
+        q = np.radians(np.linspace(0, 180, 11))
+        arc_ = np.stack([0 * q, 0.02 + np.sin(q) * 0.148, np.cos(q) * 0.115], 1)
+        bande(o, mat, arc_, unit(arc_ - (0, 0.02, 0)), 0.022, 0.006, np.clip(np.asarray(tint) * 1.2, 0, 1), caps=False)
+        anneau(o, bord[0], (0, -0.043, 0), Y, 0.186, 0.0045, bord[1], 20, 5)
+        for i in range(8):
+            a = 2 * np.pi * i / 8
+            rivet(o, (np.sin(a) * 0.119, 0.034, np.cos(a) * 0.119), (np.sin(a), 0, np.cos(a)), 0.0070, bord[0], bord[1])
+    return b.merge(o, at, yaw, scale=k)
+
+
+def harpon(b, bas, haut, rng, plat=Z, tint=CLAIR, long=0.42, corde=True):
+    """Harpon de baleinier : une hampe de bois, un long fer, sa pointe à deux barbes, sa ligne."""
+    haut = np.asarray(haut, float)
+    d = hampe(b, bas, haut, rng, 0.0175, 'bois', tint, None)
+    tournage(b, 'fer', [(0.021, -0.10), (0.021, 0.0), (0.010, 0.05), (0.0085, long * 0.80)], haut, d, 8, 0.55)
+    s = np.cross(unit(plat), d)
+    lame(b, np.array([(0, 0.170), (0.040, 0.060), (0.052, -0.020), (0.014, 0.030), (0.008, -0.03), (-0.008, -0.03), (-0.014, 0.030), (-0.052, -0.020), (-0.040, 0.060)]), haut + d * long * 0.80, s, d, 0.010, 0.22, 0.72, centre=(0, 0.055))
+    ligature(b, haut - d * 0.05, d, 0.020, 0.09, 0.007, 0.95)
+    if corde:
+        p = haut - d * 0.10
+        cord(b, spline([p, p - d * 0.16 + unit(np.cross(d, X) + 0.2 * X) * 0.05, p - d * 0.42 + s * 0.03, p - d * 0.62], 11), 0.0065, 5, 0.95)
+    return b
+
+
+def trident(b, bas, haut, rng, plat=Z, tint=CLAIR, fer=('laiton', BRONZE)):
+    haut = np.asarray(haut, float)
+    d = hampe(b, bas, haut, rng, 0.0165, 'bois', tint, None)
+    s = np.cross(unit(plat), d)
+    tournage(b, fer[0], [(0.020, -0.09), (0.022, -0.085), (0.016, 0.02), (0.012, 0.05)], haut, d, 9, fer[1])
+    for q in (-1, 0, 1):
+        o = haut + d * 0.04
+        tip = o + s * q * 0.085 + d * (0.30 if q else 0.34)
+        tube(b, fer[0], spline([o, o + s * q * 0.075 + d * 0.05, o + s * q * 0.088 + d * 0.16, tip], 9), (0.010, 0.0095, 0.008, 0.002), 6, tint=fer[1])
+        lame(b, np.array([(0, 0.055), (0.020, -0.008), (0.0, 0.006), (-0.020, -0.008)]), tip - d * 0.045, s, d, 0.006, 0.25, 0.9, 1.2, fer[0], (0, 0.012))
+    return b
+
+
+def hache(b, bas, haut, tranchant, rng, long=0.17, tint=FUME, r=0.0165, courbe=0.02, normale=None, mat='acier', fer=0.50):
+    """Hache entière : manche courbe de bas en haut, fer barbu au bout."""
+    bas, haut = np.asarray(bas, float), np.asarray(haut, float)
+    d = unit(haut - bas)
+    t = unit(np.asarray(tranchant, float) - d * np.dot(tranchant, d))
+    n = np.cross(d, t)
+    p = spline([bas, bas * 0.6 + haut * 0.4 + t * courbe, haut], 7)
+    tube(b, 'chene', p, (r * 1.15, r * 0.9, r), 7, flat=0.75, up=n, tint=tint, rng=rng)
+    return fer_de_hache(b, haut - d * 0.035, d, t, n, long, rng, mat, fer)
+
+
+def bouclier_rond(b, at, normale, r, rng, teinte_a=GARANCE, teinte_b=SUIE, cercle=('forge', FER), quartiers=4, haut=Y, embleme=None):
+    """Bouclier rond peint en quartiers, son umbo et son cercle."""
+    m = face(normale, haut)
+    o = Bag()
+    n = 24
+    a = np.linspace(0, 2 * np.pi, n + 1)
+    for k in range(n):
+        c = teinte_a if (k * quartiers // n) % 2 == 0 else teinte_b
+        q = np.stack([np.stack([np.sin(a[k:k + 2]) * g, np.cos(a[k:k + 2]) * g, np.full(2, 0.030 * (1 - (g / r) ** 2))], 1) for g in (r * 0.24, r * 0.62, r)], 1)
+        grid(o, 'chene', q, q[..., (1, 0)] / TILE['chene'], np.broadcast_to(np.asarray(teinte(c)) * 1.25, q.shape), np.broadcast_to(Z, q.shape), True)
+        grid(o, 'chene', q - (0, 0, 0.012), q[..., (1, 0)] / TILE['chene'], np.broadcast_to(np.asarray(MIEL) * 0.6, q.shape), np.broadcast_to(-Z, q.shape), False)
+    p = np.stack([np.sin(a) * r, np.cos(a) * r, 0 * a], 1)
+    bande(o, cercle[0], p, unit(p), 0.030, 0.007, cercle[1], caps=False)
+    tournage(o, cercle[0], [(r * 0.34, 0.0), (r * 0.34, 0.010), (r * 0.25, 0.016), (r * 0.20, 0.050), (r * 0.10, 0.070), (0, 0.074)], (0, 0, 0.020), Z, 14, np.clip(teinte(cercle[1]) * 1.25, 0, 1))
+    for k in range(8):
+        t = 2 * np.pi * (k + 0.5) / 8
+        rivet(o, (np.sin(t) * r * 0.90, np.cos(t) * r * 0.90, 0.010), Z, 0.009)
+    if embleme:
+        signe(o, embleme[0], embleme[1], (0, 0, 0.034), Z, r * 1.5, tint=embleme[2])
+    return b.merge(o, at, matrix=m)
+
+
+# --- Le bois de charpente -----------------------------------------------------------------------------------------------------------
+
+def bardeaux(b, faite, egout, rangs, mat='chene', tint=FUME, rng=None, large=0.16, epais=0.016, recouvre=1.45, forme='droit', irregulier=0.5, spread=0.11, hue=0.010, mousse=0.0):
+    """Un pan de toit en bardeaux, lauzes ou ardoises. faite, egout : deux points chacun, de gauche à droite vus de dehors."""
+    rng = rng or np.random.default_rng(5)
+    f0, f1, e0, e1 = (np.asarray(p, float) for p in (*faite, *egout))
+    N = unit(np.cross(e1 - e0, (f0 + f1 - e0 - e1) / 2))
+    bas = {'droit': ((0, 0), (1, 0)), 'pointu': ((0, 0.42), (0.5, 0), (1, 0.42)), 'ecaille': ((0, 0.46), (0.14, 0.17), (0.36, 0.0), (0.64, 0.0), (0.86, 0.17), (1, 0.46))}[forme]
+    V_, F_, U_, C_, M_ = [], [], [], [], []
+    base = 0
+    pente = np.linalg.norm((f0 + f1 - e0 - e1) / 2)
+    k = len(bas)
+    onde = rng.uniform(0, 6.28, 4)
+
+    def verdure(x, y):                                                                                    # la mousse vient en nappes, plus drue vers l'égout
+        z = np.sin(1.9 * x + onde[0] + 0.8 * y) * np.sin(2.7 * y + onde[1]) + 0.6 * np.sin(4.3 * x + onde[2] - 2.1 * y) * np.sin(5.1 * y + onde[3])
+        return np.clip((z * 0.5 + 0.5 + 0.25 * (1 - y / max(pente, 0.1)) - (1 - mousse * 0.9)) * 2.6 + rng.normal(0, 0.16), 0, 0.85)
+    for r in range(rangs):
+        s0, s1 = r / rangs, min((r + recouvre) / rangs, 1.0)
+        A, B = (lambda s: e0 + (f0 - e0) * s), (lambda s: e1 + (f1 - e1) * s)
+        W = np.linalg.norm(B(s0) - A(s0))
+        n = max(1, int(round(W / large)))
+        cut = np.arange(n + 1, dtype=float) + (0.5 if r % 2 else 0.0)
+        cut[1:-1] += rng.uniform(-0.12, 0.12, max(n - 1, 0)) * irregulier * 2
+        cut = np.clip(np.concatenate([[0.0], cut, [n]]) / n, 0, 1)
+        cut = np.unique(np.round(cut, 5))
+        jeu = 0.0030 / max(W, 0.1)
+        for u0, u1 in zip(cut[:-1], cut[1:]):
+            if u1 - u0 < 0.02 / max(W, 0.1):
+                continue
+            u0, u1 = u0 + jeu, u1 - jeu
+            low = rng.uniform(-1, 1) * irregulier * 0.10 / rangs
+            lift = epais * rng.uniform(0.9, 1.35)
+            q = np.array([(u0 + (u1 - u0) * x, s0 + low + y * 0.55 / rangs) for x, y in bas])
+            line = np.array([A(s) + (B(s) - A(s)) * u for u, s in q])
+            up = np.array([A(s1) + (B(s1) - A(s1)) * u for u in (u1, u0)])
+            v = np.vstack([line + N * (lift + 0.002), up + N * 0.003, line + N * 0.001])
+            f = [(0, i, i + 1) for i in range(1, k + 1)] + [(k + 2 + i, k + 2 + i + 1, i + 1) for i in range(k - 1)] + [(k + 2 + i, i + 1, i) for i in range(k - 1)] + [(k + 2, 0, k + 1), (k - 1, 2 * k + 1, k)]
+            o = rng.random(2)
+            wide = (u1 - u0) * W
+            uv = np.array([(sy * pente, ux * W) for ux, sy in q] + [(s1 * pente, u1 * W), (s1 * pente, u0 * W)] + [(sy * pente - 0.02, ux * W) for ux, sy in q]) / np.asarray(TILE[mat]) + o
+            c = tints(rng, tint, spread, hue)
+            if mousse:
+                g = verdure((u0 + u1) * 0.5 * W, s0 * pente)
+                c = c * ((1 - g) + g * np.array((0.74, 0.86, 0.50)))
+            col = np.repeat([c], 2 * k + 2, 0)
+            col[k:k + 2] *= 0.72
+            col[k + 2:] *= 0.55
+            V_.append(v)
+            F_.append(np.array(f) + base)
+            U_.append(uv)
+            C_.append(col)
+            nn = np.repeat([N], 2 * k + 2, 0)
+            nn[k + 2:] = unit(e0 - f0)
+            M_.append(nn)
+            base += len(v)
+            del wide
+    v, f, uv, c, nn = np.concatenate(V_), np.concatenate(F_), np.concatenate(U_), np.concatenate(C_), np.concatenate(M_)
+    b.add(mat, v, f, uv, np.clip(c, 0, 1), nn)
+    return b
+
+
+def grume(b, a, z, r, rng, mat='ecorce', tint=(0.62, 0.58, 0.55), bout=1, bout_tint=(1.0, 0.97, 0.92), cotes=12, noeuds=2, mousse=0.0, courbe=0.02):
+    """Un tronc abattu : l'écorce, ses nœuds coupés, un peu de mousse dessus, les deux bouts sciés."""
+    a, z = np.asarray(a, float), np.asarray(z, float)
+    d = unit(z - a)
+    up = Y if abs(d[1]) < 0.9 else X
+    s = np.cross(d, up)
+    n = np.cross(s, d)
+    t = np.linspace(0, 1, 6)
+    side = rng.uniform(-1, 1) * courbe
+    p = a + (z - a) * t[:, None] + s * (np.sin(np.pi * t) * side)[:, None] + n * (np.sin(np.pi * t) * abs(side) * 0.3)[:, None]
+    k = np.linspace(0, 2 * np.pi, cotes, endpoint=False)
+    sect = np.stack([-np.cos(k), np.sin(k)], 1) * r * (1 + rng.uniform(-0.045, 0.045, cotes))[:, None]
+    c = tints(rng, tint, 0.10)
+    faces = []
+    for i in range(cotes):
+        h = np.sin((k[i] + np.pi / cotes))
+        g = max(h, 0) * mousse
+        faces.append(np.clip(mix(np.ones(3) * (0.62 if h < -0.4 else 1.0), np.array((0.72, 0.88, 0.50)), np.clip(g * 1.2, 0, 0.85)), 0, 1.3))
+    prisme(b, mat, p, sect, n, c, faces, rng, np.linspace(1.05, 0.94, 6)[:, None] * np.ones(2), None, True, bout, bout_tint)
+    for _ in range(noeuds):
+        q, w = rng.uniform(0.12, 0.88), rng.uniform(-0.3, 1.3) * np.pi
+        o = a + (z - a) * q
+        e = unit(s * np.cos(w) + n * np.sin(w) + d * 0.35)
+        l = r * rng.uniform(1.10, 1.30)
+        prisme(b, mat, [o + e * r * 0.8, o + e * l], np.stack([-np.cos(k[::2]), np.sin(k[::2])], 1) * r * rng.uniform(0.16, 0.26), d, c * 0.9, None, rng, None, None, (False, True), bout, bout_tint)
+    return b
+
+
+def dents_de_scie(b, a, z, haut, normale, n=40, dent=0.012, tint=0.80, mat='fer', epais=0.002):
+    """Lame de scie droite de a à z (son dos), les dents vers « haut »."""
+    a, z, h, nn = np.asarray(a, float), np.asarray(z, float), np.asarray(haut, float), unit(normale)
+    t = np.linspace(0, 1, 2 * n + 1)
+    top = a + (z - a) * t[:, None]
+    bot = top + h + unit(h) * (np.arange(2 * n + 1) % 2)[:, None] * dent
+    for s in (1, -1):
+        P = np.stack([top, bot], 1) + nn * s * epais / 2
+        c = np.stack([np.full((2 * n + 1, 3), tint * 0.8), np.full((2 * n + 1, 3), min(tint * 1.2, 1))], 1)
+        f = np.dot(np.cross(P[1, 0] - P[0, 0], P[0, 1] - P[0, 0]), nn * s) > 0
+        grid(b, mat, P, np.stack([np.repeat((t * np.linalg.norm(z - a))[:, None], 2, 1), np.repeat(np.array((0, np.linalg.norm(h)))[None], 2 * n + 1, 0)], -1) / 0.5, c, np.broadcast_to(nn * s, P.shape), f)
+    return b
+
+
+def scie_a_cadre(b, at, k=1.0, yaw=0.0, matrix=None, tint=MIEL, corde=0.9, rng=None, fer=('laiton', OR)):
+    """Scie à refendre dans son cadre : debout dans le plan x, y, sa lame en bas."""
+    o = Bag()
+    for s in (-1, 1):
+        poutre(o, 'chene', (s * 0.36, -0.04, 0), (s * 0.33, 0.40, 0), 0.034, 0.022, Z, tint, 0.006, rng)
+        tournage(o, fer[0], [(0, 0), (0.010, 0), (0.010, 0.016), (0, 0.018)], (s * 0.355, 0.0, 0.011), Z, 8, fer[1])
+    poutre(o, 'chene', (-0.34, 0.19, 0), (0.34, 0.19, 0), 0.026, 0.018, Z, np.asarray(tint) * 0.92, 0.005, rng)
+    dents_de_scie(o, (-0.35, 0.018, 0), (0.35, 0.018, 0), (0, -0.042, 0), Z, 34, 0.010)
+    for s in (-1, 1):
+        t = np.linspace(-0.325, 0.325, 25)
+        cord(o, np.stack([t, 0.385 + 0.005 * np.cos(t * 44 + (s > 0) * np.pi), 0.005 * np.sin(t * 44 + (s > 0) * np.pi)], 1), 0.0045, 4, corde)
+    poutre(o, 'chene', (0.0, 0.39, 0.004), (0.02, 0.20, 0.012), 0.020, 0.008, Z, np.asarray(tint) * 1.1, 0.002)
+    return b.merge(o, at, yaw, matrix=matrix, scale=k)
+
+
+def sciure(b, at, r, h, rng, tint=(1.0, 0.90, 0.72), mat='terre'):
+    """Un petit tas de sciure."""
+    o = Bag()
+    nappe(o, mat, r, 0.0, tint, rng, h, 14, 4)
+    return b.merge(o, at)

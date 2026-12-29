@@ -21,7 +21,7 @@ def meulon(e):
     for k in range(9):
         x = -0.80 + 1.60 * k / 8
         poutre(b, 'chene', (x, 0.115, -0.44), (x + rng.uniform(-0.03, 0.03), 0.115, 0.44), 0.070, 0.045, Y, tints(rng, F, 0.12), 0.012, rng, bouts=1)
-    ou = meule(b, (0, 0.10, 0), 0.86, 0.46, 1.12, rng, (0.82, 0.83, 0.90), 30, 11, 260, ((0, 0.10, 0.30, 0.55, 0.78, 0.92, 1.0), (0.95, 1.02, 1.0, 0.84, 0.56, 0.30, 0.05)))
+    ou = meule(b, (0, 0.10, 0), 0.86, 0.46, 1.12, rng, (0.92, 0.90, 0.92), 30, 11, 260, ((0, 0.10, 0.30, 0.55, 0.78, 0.92, 1.0), (0.95, 1.02, 1.0, 0.84, 0.56, 0.30, 0.05)))
     # le mât et sa tête de dragon
     tube(b, 'chene', [(0, 0.5, 0), (0, 1.36, 0)], (0.036, 0.030), 8, tint=F, rng=rng)
     sculpture(b, 'dragon', 'chene', (0, 1.33, -0.02), (0.25, 0.42, 1), Y, 0.26, F * 1.15, 1200)
@@ -45,13 +45,13 @@ def meulon(e):
     # la fourche plantée, une peau pour s'y coucher, un corbeau
     p, n = ou(38, 0.55)
     fourche(b, p - n * 0.10 - (0.02, 0.10, 0), p + unit(n * 0.55 + Y * 0.8) * 0.86 + (0.05, 0, 0), rng, 3, 0.17, F * 1.7)
-    p, n = ou(np.full(6, 122.0), np.linspace(0.80, 0.12, 6))
-    peau(b, p + n * 0.02, n, 0.34, (0.95, 0.92, 0.88), (0.55, 0.55, 0.58), rng, tombe=0.25)
+    p, n = ou(np.full(6, 100.0), np.linspace(0.84, 0.16, 6))
+    peau(b, p + n * 0.02, n, 0.30, (1.0, 0.97, 0.93), (0.60, 0.60, 0.63), rng, tombe=0.35, pattes=0.12)
     p, n = ou(74, 0.86)
     sculpture(b, 'corbeau', 'forge', p + n * 0.012, (0.8, 0, 0.6), Y, 0.27, (0.30, 0.31, 0.35))
     for k in range(26):
         a = rng.uniform(0, 2 * np.pi)
-        bouchon(b, (np.cos(a) * rng.uniform(0.80, 0.96), 0.02, np.sin(a) * rng.uniform(0.40, 0.50)), Y, rng, 0.16, (0.82, 0.83, 0.90), penche=1.2)
+        bouchon(b, (np.cos(a) * rng.uniform(0.80, 0.96), 0.02, np.sin(a) * rng.uniform(0.40, 0.50)), Y, rng, 0.16, (0.92, 0.90, 0.92), penche=1.2)
     e.salir(0.16, 0.35)
 
 
@@ -143,7 +143,7 @@ def goemon(e):
         planche(b, 'bois', (-0.90 + rng.uniform(-0.04, 0.04), 0.262, z), (0.80 + rng.uniform(-0.04, 0.04), 0.262, z), 0.145, 0.026, Y, tints(rng, D, 0.13), 0.005, rng, use=0.9)
     tube(b, 'bois', [(0.93, 0.50, -0.44), (0.95, 0.50, 0.44)], (0.024, 0.024), 8, tint=D, rng=rng)
     # la charge, plus pâle et salée, et ses flocons de goémon
-    ou = meule(b, (-0.06, 0.25, 0), 0.80, 0.44, 0.92, rng, (0.78, 0.86, 0.88), 30, 11, 200, ((0, 0.10, 0.35, 0.62, 0.84, 0.95, 1.0), (0.92, 1.0, 1.02, 0.93, 0.68, 0.38, 0.05)))
+    ou = meule(b, (-0.06, 0.25, 0), 0.80, 0.44, 0.92, rng, (0.88, 0.89, 0.86), 30, 11, 200, ((0, 0.10, 0.35, 0.62, 0.84, 0.95, 1.0), (0.92, 1.0, 1.02, 0.93, 0.68, 0.38, 0.05)))
     p, n = ou(rng.uniform(0, 360, 34), rng.uniform(0.02, 0.35, 34))
     bouchon(b, p, n * 0.7 - Y * 0.5, rng, 0.20, (0.30, 0.38, 0.24), 'herbe', (0, 1), 0.5)
     # le filet : une nappe qui suit la charge, sa corde, ses flotteurs
