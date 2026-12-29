@@ -7,12 +7,8 @@ const Rules := preload("res://src/game/rules.gd")
 
 const SEE := 130.0 ## au-delà, l'objet n'est plus dessiné
 
-const WOOD := Color(0.47, 0.30, 0.16)
-const LEATHER := Color(0.30, 0.19, 0.11)
 const IRON := Color(0.55, 0.57, 0.62)
-const STEEL := Color(0.84, 0.87, 0.92)
 const WHITE := Color(0.95, 0.94, 0.88)
-const RED := Color(0.82, 0.14, 0.12)
 
 ## Couleur du halo par valeur : commun, correct, bon, rare.
 const TIERS: Array[Color] = [Color(0.85, 0.87, 0.85), Color(0.35, 0.90, 0.35),
@@ -36,7 +32,7 @@ const LOOKS := {"lute": ["luth", "luth_bourgs"]}
 const ARROWS := {"bow": "fleche", "crossbow": "carreau"} ## ce que tire une arme ; pointe vers -Z, milieu à l'origine
 ## Petit butin : sa pièce, centrée à l'origine, et sa taille ; « more » : quand il y en a deux ou plus.
 const SMALL := {"bandage": {"piece": "bandage", "size": 1.0}, "food": {"piece": "nourriture", "size": 1.0, "more": 1.2},
-		"potion": {"piece": "potion", "size": 1.0}, "soul": {"piece": "ame", "size": 1.25}}
+		"potion": {"piece": "potion", "size": 1.0}, "soul": {"piece": "ame", "size": 1.25}, "arrows": {"piece": "fagot", "size": 1.1}}
 ## Boucliers par niveau : rond de bois, rond de fer, écu du chevalier maudit, pavois de la colline.
 const SHIELDS: Array[String] = ["bouclier_1", "bouclier_2", "reliques_ecu", "butin_pavois"]
 const SHIELD_RELIEF := -0.06 ## une pièce qui avance au-delà est un ornement (bosse, croix)
@@ -99,15 +95,13 @@ func setup(info: Dictionary) -> void:
 					boot.position = Vector3(side * 0.15, 0.28, 0.04)
 					body.add_child(boot)
 			body.scale = Vector3.ONE * 1.6
-		"bandage", "food", "potion", "soul":
-			var look: Dictionary = SMALL[kind]
-			body = _instance(painted(look.piece))
-			body.scale = Vector3.ONE * float(look.get("more", look.size) if amount > 1 else look.size)
 		"shield":
 			body = _instance(shield_mesh(amount))
 			body.scale = Vector3.ONE * 1.1
 		_:
-			body = _instance(_arrows_mesh())
+			var look: Dictionary = SMALL.get(kind, SMALL.arrows)
+			body = _instance(painted(look.piece))
+			body.scale = Vector3.ONE * float(look.get("more", look.size) if amount > 1 else look.size)
 	_model.add_child(body)
 
 
@@ -228,21 +222,6 @@ static func arrow_mesh(weapon: String) -> ArrayMesh:
 	return painted(ARROWS.get(weapon, ARROWS.bow))
 
 
-## Demi-épaisseurs d'une flèche du fagot (m) : hampe, pointe, empennage (et sa tranche).
-const ARROW_SHAFT := 0.008
-const ARROW_HEAD := 0.022
-const ARROW_HEAD_LENGTH := 0.085
-const ARROW_FLETCH := 0.038
-const ARROW_FLETCH_EDGE := 0.003
-
-
-static func _arrow(mb: MeshBuilder, xf: Transform3D, half: float, thick: float, shaft: Color) -> void:
-	mb.box(xf, Vector3(-thick, -thick, -half), Vector3(thick, thick, half), shaft)
-	mb.box(xf, Vector3(-ARROW_HEAD, -ARROW_HEAD, -half - ARROW_HEAD_LENGTH), Vector3(ARROW_HEAD, ARROW_HEAD, -half), STEEL)
-	mb.box(xf, Vector3(-ARROW_FLETCH, -ARROW_FLETCH_EDGE, half - 0.14), Vector3(ARROW_FLETCH, ARROW_FLETCH_EDGE, half), WHITE)
-	mb.box(xf, Vector3(-ARROW_FLETCH_EDGE, -ARROW_FLETCH, half - 0.14), Vector3(ARROW_FLETCH_EDGE, ARROW_FLETCH, half), RED)
-
-
 ## Barre carrée entre deux points.
 static func _bar(mb: MeshBuilder, a: Vector3, b: Vector3, r: float, color: Color) -> void:
 	var dir := (b - a).normalized()
@@ -293,16 +272,3 @@ static func _without_relief(mesh: ArrayMesh) -> ArrayMesh:
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	out.surface_set_material(0, mesh.surface_get_material(0))
 	return out
-
-
-static func _arrows_mesh() -> ArrayMesh:
-	if _cache.has("arrows"):
-		return _cache["arrows"]
-	var mb := MeshBuilder.new()
-	var upright := Basis(Vector3.RIGHT, PI * 0.5)
-	for k in 5:
-		var off := Vector3((k - 2) * 0.09, 0.0, 0.06 if k % 2 == 0 else -0.06)
-		_arrow(mb, Transform3D(upright, off), 0.4, ARROW_SHAFT, WOOD)
-	mb.box(Transform3D.IDENTITY, Vector3(-0.23, -0.07, -0.11), Vector3(0.23, 0.07, 0.11), LEATHER)
-	_cache["arrows"] = mb.mesh(material())
-	return _cache["arrows"]

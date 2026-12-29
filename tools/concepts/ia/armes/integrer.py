@@ -40,11 +40,12 @@ ARMS = {
     '51-1': [(4, 6), HALF, {'dague': 'dague'}],
     '60-1': [(5, 6), HALF, {'arc': 'arc'}],
     '62-2': [(4, 7), HALF, {'longue_vue': 'longue_vue'}],
-    # Le butin qui se ramasse ; la dernière petite place, (7, 7), attend le fagot de flèches.
+    # Le butin qui se ramasse.
     '78-2': [(5, 7), HALF, {'potion': 'potion'}],
     '76-1': [(6, 6), HALF, {'bandage': 'bandage'}],
     '77-1': [(7, 6), HALF, {'nourriture': 'nourriture'}],
     '79-4': [(6, 7), HALF, {'ame': 'ame'}],
+    '81-1': [(7, 7), HALF, {'fagot': 'fagot'}],
 }
 # Un par style de lieu (src/world/island_styles.gd) ; la quatrième place est libre.
 CHESTS = {'80-%d' % k: [((k - 1) % 2, (k - 1) // 2), WHOLE, {'coffre': 'coffre_%d' % k, 'couvercle': 'couvercle_%d' % k}] for k in (1, 2, 3)}
