@@ -19,7 +19,7 @@ Chaque dragon a sa montagne depuis le 29 décembre (choix 47.1 à 47.3 d'Alexand
 3. **La montée.** Une corniche fait presque le tour de la montagne, le vide d'un côté. Toutes les neuf secondes, une rafale descend du sommet : on la voit et on l'entend venir (traits, flocons, nuée qui roule en tête, hurlement), puis elle emporte vers le bas qui n'est pas derrière l'une des dix colonnes du sentier. Quand elle retombe, on court jusqu'à la colonne suivante. On monte debout, à son allure ; compter environ une minute et demie. (Demandé par Alexandre le 28 décembre 2026, à la place du verglas qu'on passait accroupi.)
 4. **Le nid.** Au sommet, un grand plateau, six rochers et un œuf. Le dragon n'est pas là.
 5. **L'œuf.** Trois coups le brisent. Le dragon paraît alors loin dans le ciel en criant (toute l'île l'entend et lit l'annonce). Il passe au-dessus de tout, replie ses ailes, plonge vers le milieu du plateau, puis les rouvre d'un coup pour freiner et se poser : dix secondes en tout.
-6. **Le combat.** Il mord, fouette de la queue, bondit, et souffle une brume glacée qui blesse et gèle (on avance presque deux fois moins vite pendant quelques secondes) ; les rochers arrêtent le souffle. À deux tiers puis un tiers de sa vie, il s'envole, tourne au-dessus du plateau en faisant pleuvoir le givre (aux Orgues, il monte tout droit entre les aiguilles et replonge), puis se repose lourdement : il reste alors planté un long moment, c'est l'heure de frapper. On ne le touche qu'au sol, au corps à corps (ou à l'arc). Une tourmente couronne le sommet pendant tout le combat : on la voit de loin, et ses rugissements portent à 900 m.
+6. **Le combat.** Il mord, fouette de la queue, bondit, et souffle une brume glacée qui blesse et gèle (on avance presque deux fois moins vite pendant quelques secondes) ; les rochers arrêtent le souffle. À deux tiers puis un tiers de sa vie, il s'envole, tourne au-dessus du plateau en faisant pleuvoir le givre (aux Orgues, il monte tout droit entre les aiguilles et replonge), puis se repose lourdement : il reste alors planté un long moment, c'est l'heure de frapper. On ne le touche qu'au sol, au corps à corps (ou à l'arc). Une tourmente couronne le sommet pendant tout le combat : on la voit de loin, et ses rugissements portent à 900 m. Avant ses souffles et sa plus grande attaque, il crie un mot de sa langue, écrit à l'écran : qui le connaît sait ce qui vient.
 7. **La récompense.** Selon le dragon, la lame de givre (ses coups gèlent), la lance des aurores ou le pavois de la colline, avec deux potions et une armure de niveau 3.
 
 S'il perd de vue tout le monde, il reprend sa vie et le combat recommence du début.
@@ -42,7 +42,8 @@ S'il perd de vue tout le monde, il reprend sa vie et le combat recommence du dé
 | Dégâts et gel de ses attaques, lame de givre, force du gel | `ATTACKS`, `WEAPONS`, `CHILL_PACE` dans `src/game/rules.gd` |
 | Allure et lumières de chacun ; articulations, attitudes et gestes communs | `LOOKS` ; `SHAPE`, `POSES`, `GESTURES` dans `src/view/dragon_view.gd` |
 | Éveil des gardiens, feu qui court, porte, œuf, nid, tourmente | `src/view/dragon_site_settings.gd` |
-| Sons | `dragon_cry`, `dragon_roar`, `echo_…`, `ice_crack`, `egg_crack` et `DRAGON_SOUNDS` dans `src/audio/sound_catalog.gd` |
+| Leurs voix, leurs mots et les attaques qui se crient | `DRAGON_VOICES` et `"shout"` dans `MOVE_SOUNDS`, `src/audio/sound_catalog.gd` ; voir `sons.md`, « La langue des dragons » |
+| Autres sons | `echo_…`, `ice_crack`, `egg_crack`, `dragon_…` et `DRAGON_SOUNDS` dans `src/audio/sound_catalog.gd` |
 | Annonces | `DRAGON_NEWS` dans `src/ui/hud.gd` |
 | Modèles | `tools/concepts/ia/dragon/` (les dragons), `tools/concepts/ia/lieux/` (les montagnes) : voir `modeles.md` |
 

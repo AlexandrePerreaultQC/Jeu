@@ -31,9 +31,35 @@ Toutes gardent la musique choisie par Alexandre pour ce boss (`BOSS_TRACKS`).
 
 ## Les dragons
 
-Cri d'arrivée et rugissements : `DRAGON_SOUNDS`. Blessure et mort : `ANIMAL_SOUNDS`. Souffle,
-morsure, queue, retombées : `MOVE_SOUNDS` (joués quand le coup porte). Battements d'ailes
-en vol : `WINGBEATS`.
+Souffle, morsure, queue, retombées : `MOVE_SOUNDS` (joués quand le coup porte). Battements
+d'ailes en vol : `WINGBEATS`. Énigme, porte et œuf : `DRAGON_SOUNDS`. Leurs voix :
+
+## La langue des dragons
+
+Alexandre, le 29 décembre 2026 : « Pouvez-vous ajouter des cris style Elder Scrolls sans les
+copier. » On n'en garde que l'idée : la parole d'un dragon est une arme. Rien d'autre n'en vient,
+ni les mots, ni les trois syllabes détachées, ni les sons. Ici, chaque dragon a sa voix et trois
+mots à lui, longs et d'un seul élan, le premier précédé d'un chant de gorge. Aucun des neuf n'est sur la
+page des cris de Skyrim (https://thuum.org/learn/practice/shouts.php, lue le 29 décembre).
+
+| Dragon | Il s'éveille (`cry`) | Ses souffles (`word`) | Sa plus grande attaque (`might`) |
+| --- | --- | --- | --- |
+| Vieux Roi des glaces (`frost_…`), rauque et usé | « Vhoraskan » : l'hiver se souvient | « Ivernor » : gèle | « Harvandôr » : à genoux |
+| Dragon des aurores (`aurora_…`), chante à deux voix | « Élounaï » : que le ciel s'allume | « Loumaïné » : lumière, viens | « Nouïvalé » : que la nuit tombe |
+| Dormeur sous la colline (`hill_…`), une voix de roche | « Mougrondan » : qui m'a réveillé ? | « Gravandour » : deviens pierre | « Tombargon » : dors sous la colline |
+
+- `DRAGON_VOICES` : qui dit quoi, à quel moment, et le mot écrit à l'écran (`SAID` dans `hud.gd`).
+- Il crie dès l'annonce de l'attaque (`"shout"` dans `MOVE_SOUNDS`) : qui connaît le mot sait ce
+  qui vient. Donner un mot à une attaque : y ajouter `"shout": "word"` ; l'essai « dragon » vérifie
+  qu'il a le temps de le dire et que ceux qu'elle vise l'entendent.
+- Rugissements (`roar`, pendant le combat et en quittant le sol), blessure et mort sont sans mots.
+- Fabrication : `tools/sounds/dragon_tongue.py` (`build_sounds.py --only=dragons`, moins d'une minute). De
+  vrais cris d'homme ralentis et un chameau donnent la gorge ; le code y redessine, son par
+  son, les résonances d'une gueule de géant. Un mot s'écrit comme il se dit (`"v:.14 ô:.55 r:.30…"` :
+  son, durée, force). Nouveau mot : une entrée dans `WORDS`, une dans `SOUNDS` et une dans `DRAGON_VOICES`.
+- Pas encore écouté par un humain. Un logiciel de reconnaissance (anglais, donc sans r roulé ni
+  « an », « on ») retrouve le bon mot parmi 41 du premier coup dans la voix du Dragon des aurores et
+  dans « Ivernor » ; les autres mots des deux voix graves se devinent moins bien.
 
 ## Les pouvoirs et les autels
 

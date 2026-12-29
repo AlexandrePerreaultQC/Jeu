@@ -173,10 +173,22 @@ func _test_data() -> void:
 	_check("dragon_cry" in MatchServer.PUBLIC_EVENTS, "le cri du dragon n'est pas pour toute l'île")
 	for what: String in Sounds.DRAGON_SOUNDS:
 		_check(Sounds.SOUNDS.has(Sounds.DRAGON_SOUNDS[what]), "son inconnu : %s" % what)
-	_check(float(Sounds.SOUNDS[Sounds.DRAGON_SOUNDS.dragon_cry].range) <= 0.0, "le cri d'arrivée a une portée")
-	_check(float(Sounds.SOUNDS[Sounds.DRAGON_SOUNDS.dragon_roar].range) >= DragonCatalog.ROAR_HEAR, "le rugissement porte moins loin que sa nouvelle")
+	for kind: String in DragonCatalog.KINDS:
+		var voice: Dictionary = Sounds.DRAGON_VOICES[kind]
+		for what: String in voice:
+			_check(Sounds.SOUNDS.has(voice[what][0]), "%s : voix inconnue (%s)" % [kind, what])
+			_check((voice[what][1] == "") == (what == "roar"), "%s : mot absent (%s)" % [kind, what])
+		_check(float(Sounds.SOUNDS[voice.cry[0]].range) <= 0.0, "%s : son cri d'arrivée a une portée" % kind)
+		_check(float(Sounds.SOUNDS[voice.roar[0]].range) >= DragonCatalog.ROAR_HEAR, "%s : son rugissement porte moins loin que sa nouvelle" % kind)
+		# Un mot annonce ses attaques les plus lentes, et il a le temps de le dire ; chacun a le sien pour la plus grande.
+		var shouted: Array = Catalog.moves_of(Catalog.KINDS[kind]).filter(func(key: String) -> bool: return Sounds.MOVE_SOUNDS.get(key, {}).has("shout"))
+		_check(shouted.size() >= 5 and shouted.any(func(key: String) -> bool: return Sounds.MOVE_SOUNDS[key].shout == "might"), "%s se tait en attaquant" % kind)
+		for key: String in shouted:
+			var sound: Dictionary = Sounds.SOUNDS[voice[Sounds.MOVE_SOUNDS[key].shout][0]]
+			_check(float(sound.len) <= float(Moves.MOVES[key].windup) + 0.6, "%s : %s finit trop tard" % [kind, key])
+			_check(float(sound.range) >= float(Moves.MOVES[key].far), "%s : %s ne prévient pas ceux qu'elle vise" % [kind, key])
 	for what: String in Hud.DRAGON_NEWS:
-		_check(Sounds.DRAGON_SOUNDS.has(what), "annonce sans son : %s" % what)
+		_check(Sounds.DRAGON_SOUNDS.has(what) or Sounds.VOICE_NEWS.has(what), "annonce sans son : %s" % what)
 	_check(LootView.weapon_mesh("frost_blade") != null, "la lame de givre n'a pas de forme")
 
 

@@ -4,6 +4,7 @@ extends "res://tests/run_tests.gd"
 
 const Language := preload("res://src/text/language.gd")
 const Characters := preload("res://src/dialogue/characters.gd") # prénoms : dans toutes les langues
+const Sounds := preload("res://src/audio/sound_catalog.gd") # langue des dragons : la même pour tous
 const FinderRules := preload("res://src/net/finder_rules.gd")
 const MainMenu := preload("res://src/ui/main_menu.gd")
 
@@ -106,6 +107,9 @@ func _test_nothing_missing() -> void:
 			continue
 		var words := Language.table(key)
 		var names := Characters.NAMES + FinderRules.FIRST_NAMES + FinderRules.NICKNAMES + FinderRules.ADJECTIVES
+		for voice: Dictionary in Sounds.DRAGON_VOICES.values():
+			for said: Array in voice.values():
+				names.append(said[1])
 		for text: String in texts:
 			if not words.has(text) and not text in NOT_SHOWN and not text in names:
 				_fail("%s : sans traduction (%s) : %s" % [key, texts[text], text.c_escape()])
