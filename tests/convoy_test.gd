@@ -30,13 +30,16 @@ func _server(seed_value: int, extra := {}) -> MatchServer:
 	return server
 
 
-func _run(server: MatchServer, seconds: float) -> Array:
+## Les nouvelles du convoi ; « picked » reçoit ce qui est ramassé pendant ce temps.
+func _run(server: MatchServer, seconds: float, picked := []) -> Array:
 	var seen := []
 	for k in int(seconds / Rules.TICK):
 		server.tick()
 		for e in server.sim.events:
 			if e.t in ["convoy", "convoy_crime"]:
 				seen.append(e.get("state", e.t))
+			elif e.t == "picked":
+				picked.append(e.loot)
 	return seen
 
 
@@ -94,8 +97,10 @@ func _init() -> void:
 	_run(s, 0.5)
 	_check(c.travelled == halted, "la charrette s'arrête pendant le combat")
 	var loot: int = s.sim.loot.size()
+	var picked := [] # les soins se prennent en passant, dès qu'ils touchent terre
 	s.sim.population.kill(c.cart, thief.id)
-	_check("looted" in _run(s, 0.1) and s.sim.loot.size() >= loot + 8, "butin riche à terre")
+	_check("looted" in _run(s, 0.1, picked) and s.sim.loot.size() + picked.size() >= loot + 8,
+			"butin riche à terre")
 
 	# Escorte tombée : même butin.
 	var t := _server(1)
