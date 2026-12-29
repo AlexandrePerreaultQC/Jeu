@@ -29,15 +29,19 @@ const RASH := 45.0           ## s que s'entête celui qui ignore les rafales
 const STONES := 10           ## pierres de la montagne que l'on longe, de la placette au sommet
 const RUNS := 3              ## courses par pierre
 const RUSH := 40             ## positions envoyées par course
-const CREW := 24             ## sauteurs à la fois
+const CREW := 48             ## joueurs à la fois : ceux qui sautent dans le vide, ceux qui sortent des creux
 const HOLDS := [16, 45, 90]  ## tics où ils courent, par fournée : qui s'arrête tôt tombe au ras de la paroi
 const FALL := 200            ## tics d'une fournée, le temps de tomber et de se poser
-const HOLES := 48            ## creux de la roche où l'on pose quelqu'un
-const TRY := 15              ## tics qu'il y passe à courir et à sauter vers chacun de huit côtés
+const HOLES := 96            ## creux de la roche où l'on pose quelqu'un : les plus encaissés
+const RIM := 3.0             ## ce qu'on regarde autour d'un creux pour le dire encaissé (m)
+const AWAY := 6.0            ## vu d'en haut, on en est sorti à cette distance (m) : un bond sur place ne compte pas
+const TRY := 15              ## tics passés à courir et à sauter vers un côté, avant d'essayer le suivant
+const TRIES := 40            ## côtés essayés, au plus, avant de le dire pris
 
 var _errors := ErrorCounter.new()
 var _failures := 0
 var _refused := 0
+var _barred := 0   ## refusés parce qu'ils allaient grimper au sommet par la falaise
 var _sent := 0
 
 
@@ -85,8 +89,9 @@ func _climb(seed_value: int) -> void:
 	await _around_stones(sim, data)
 	_check(_refused == 0, "%s : à la porte ou autour des pierres, %d position(s) honnêtes refusées" % [where, _refused])
 	_refused = 0
+	_barred = 0
 	await _off_the_edge(sim, data, where)
-	_check(_refused == 0, "%s : en sautant dans le vide, %d position(s) honnêtes refusées" % [where, _refused])
+	_check(_refused + _barred == 0, "%s : en sautant dans le vide, %d position(s) honnêtes refusées" % [where, _refused + _barred])
 	_refused = 0
 	await _out_of_holes(sim, data, where)
 	_check(_refused == 0, "%s : dans les creux de la roche, %d position(s) honnêtes refusées" % [where, _refused])
@@ -259,8 +264,11 @@ func _move_all(sim: MatchSim, crew: Array[Player], jumps: bool) -> void:
 	for n in crew.size():
 		var f := sim.fighters[n]
 		if f.id in sim.refused:
-			_refused += 1
-			if _refused < 6:
+			if DragonPlan.at_top(sim.data.dragon, crew[n].global_position) and not sim.dragon.claim_ok(sim, f, crew[n].global_position):
+				_barred += 1
+			else:
+				_refused += 1
+			if _refused > 0 and _refused < 6:
 				print("refus : de %s à %s, à %.1f m du sol" % [f.pos, crew[n].global_position,
 						crew[n].global_position.y - sim.ground.ground_y(crew[n].global_position.x, crew[n].global_position.z)])
 			crew[n].global_position = f.pos + Vector3.UP * 0.1
@@ -307,33 +315,34 @@ func _off_the_edge(sim: MatchSim, data: IslandData, where: String) -> void:
 	print("%s : %d sauts, %d chutes" % [where, leaps, fell])
 
 
-## Au fond des creux de la roche, tout autour : en courant et en sautant de huit côtés, chacun en ressort.
+## Au fond des creux les plus encaissés de la roche : en courant et en sautant de tous côtés, chacun en ressort.
 func _out_of_holes(sim: MatchSim, data: IslandData, where: String) -> void:
 	var holes := _holes(data)
-	_check(holes.size() >= CREW, "%s : %d creux seulement" % [where, holes.size()])
+	_check(holes.size() >= HOLES, "%s : %d creux seulement" % [where, holes.size()])
 	var stuck := 0
 	for turn in HOLES / CREW:
 		var crew: Array[Player] = []
 		var starts: Array[Vector3] = []
-		var gone: Array[bool] = []
+		var out := {} # ceux qui en sont sortis
 		for k in CREW:
-			var at := holes[(turn * CREW + k) * holes.size() / HOLES]
+			var at := holes[turn * CREW + k]
 			crew.append(_new_player(sim, data, sim.fighters[k], at, at + Vector2.RIGHT))
-			gone.append(false)
 		for i in 60: # posé contre la roche, il s'en écarte d'abord
 			await physics_frame
 		for n in CREW:
 			starts.append(crew[n].global_position)
 			sim.fighters[n].pos = starts[n]
 			sim._footing.erase(sim.fighters[n].id)
-		for t in TRY * 8 * 2:
-			var way := Vector2.from_angle(TAU * (t / TRY) * 3.0 / 8.0)
+		for t in TRY * TRIES:
 			for n in CREW:
-				_aim(sim.fighters[n], way, true)
-				gone[n] = gone[n] or crew[n].global_position.distance_to(starts[n]) > 3.0
+				_aim(sim.fighters[n], Vector2.from_angle(TAU * float(((t / TRY) * 7 + n) % 16) / 16.0), not out.has(n))
+				if Vector2(crew[n].global_position.x - starts[n].x, crew[n].global_position.z - starts[n].z).length() > AWAY:
+					out[n] = true
+			if out.size() == CREW:
+				break
 			await _move_all(sim, crew, t % TRY == 2 or t % TRY == 9)
 		for n in CREW:
-			if not gone[n]:
+			if not out.has(n):
 				stuck += 1
 				print("%s : pris en %s, à %.0f m du milieu" % [where, starts[n], Vector2(starts[n].x, starts[n].z).distance_to(data.dragon.pos)])
 			crew[n].queue_free()
@@ -341,10 +350,11 @@ func _out_of_holes(sim: MatchSim, data: IslandData, where: String) -> void:
 	_check(stuck == 0, "%s : on reste pris dans %d creux sur %d" % [where, stuck, HOLES])
 
 
-## Les fonds de la roche, là où l'on finit en tombant : pas plus hauts que ce qui les entoure.
+## Les fonds de la roche, là où l'on finit en tombant : pas plus hauts que ce qui les entoure. Les plus encaissés d'abord.
 func _holes(data: IslandData) -> Array[Vector2]:
 	var peak: RefCounted = data.peak
 	var out: Array[Vector2] = []
+	var deep := {}
 	for iz in range(2, peak.deep - 2):
 		for ix in range(2, peak.wide - 2):
 			var here: float = peak.heights[iz * peak.wide + ix]
@@ -358,8 +368,23 @@ func _holes(data: IslandData) -> Array[Vector2]:
 				most = maxf(most, h)
 			if least >= here and most > here + 1.5:
 				var p: Vector3 = peak.frame * Vector3(peak.first.x + ix * peak.step, 0.0, peak.first.y + iz * peak.step)
-				out.append(Vector2(p.x, p.z))
+				var at := Vector2(p.x, p.z)
+				out.append(at)
+				deep[at] = _depth(data, at)
+	out.sort_custom(func(a: Vector2, b: Vector2) -> bool: return deep[a] > deep[b] or (deep[a] == deep[b] and (a.x < b.x or (a.x == b.x and a.y < b.y))))
 	return out
+
+
+## Ce qu'il faut franchir au moins pour s'éloigner d'ici de RIM mètres, tout droit (m).
+func _depth(data: IslandData, at: Vector2) -> float:
+	var least := INF
+	for k in 16:
+		var wall := -INF
+		for n in roundi(RIM / 0.5):
+			var p := at + Vector2.from_angle(TAU * k / 16.0) * 0.5 * (n + 1)
+			wall = maxf(wall, data.surface_at(p.x, p.y))
+		least = minf(least, wall)
+	return least - data.surface_at(at.x, at.y)
 
 
 ## Autour des pierres, de la placette au sommet : contre elles, dessus, et jusqu'au bord du vide.

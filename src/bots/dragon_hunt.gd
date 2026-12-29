@@ -373,8 +373,9 @@ func _climb(site: Dictionary, f: Fighter, where: Vector2, time: float) -> Vector
 			near = there
 		# Une fois parti, il y va tant qu'il peut y arriver : hésiter en chemin le laisserait sur place.
 		var needs := _seconds(f, far) if there.x == _bound else _seconds(f, far + DETOUR) + CARE
-		if not held and there.x < where.x - 1.0 and there.x > where.x - HOP \
-				and DragonWind.wait(site, maxf(there.x, float(wind.from) + 0.1), time) > needs:
+		# Au bord du plateau, elle n'emporte plus : c'est juste avant qu'il faut passer à temps.
+		var until := DragonWind.wait(site, maxf(there.x, float(wind.from) + float(wind.soft)), time)
+		if not held and there.x < where.x - 1.0 and there.x > where.x - HOP and until > needs:
 			best = there
 	_bound = best.x
 	return best if best != Vector2.INF else near

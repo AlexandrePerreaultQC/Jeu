@@ -18,7 +18,6 @@ const WIND := Catalog.WIND
 const RANK_STEP := 0.617   ## d'une rafale à la suivante, leur durée change sans se répéter
 const NOWHERE := Vector2(-1.0, 0.0)
 const HEAR_STEP := 6.0     ## pour savoir où elle passe au plus près de l'oreille (m de sentier)
-const SHOWN := 0.5         ## elle n'emporte que là où l'œil la voit : au moins cette part de sa force
 
 
 ## [rang de la rafale, secondes depuis qu'elle s'est levée] à « s » mètres du plateau.
@@ -60,7 +59,7 @@ static func _reach(s: float) -> float:
 
 ## Y a-t-il ici assez de vent pour emporter quelqu'un ?
 static func blows(s: float) -> bool:
-	return _reach(s) >= SHOWN
+	return _reach(s) >= float(WIND.shown)
 
 
 ## Secondes avant que le vent emporte ici ; 0 : il emporte déjà.

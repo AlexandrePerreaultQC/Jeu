@@ -124,7 +124,9 @@ func _run() -> void:
 	print("courses bottées : %d, à la vitesse des bottes : %d" % [booted, fast])
 	var stalls := await _stalls(sim, data)
 	var mountain := _mountain()
-	var ok := mountain and survived and stalls and sent > 2000 and refused == 0 and booted > 0 and fast == booted and _errors.count == 0
+	var hung := _hung(sim, data, rng)
+	var steep := _steep(sim, data)
+	var ok := mountain and hung and steep and survived and stalls and sent > 2000 and refused == 0 and booted > 0 and fast == booted and _errors.count == 0
 	if not ok:
 		print("ÉCHEC : %d positions honnêtes refusées %s" % [refused, places])
 	print("RÉSUMÉ : joueur honnête, île %d, %d positions, %d refusée(s), sortes %s, %d erreur(s) de script" % [
@@ -276,6 +278,103 @@ func _mountain() -> bool:
 	print("montagnes des îles 4 et 7 : %d entrées acceptées, %d sorties refusées sur %d" % [entered, stuck, walls])
 	print("sol plat au pied de la roche : %d pas, %d refusé(s)" % [flats, flat_refused])
 	return walls > 50 and entered == 0 and stuck == 0 and flats > 50 and flat_refused == 0
+
+
+## Refusé sans fin en l'air, un joueur honnête est reposé : au sol, sous lui, s'il tombait d'une falaise ; sur son
+## dernier appui s'il est tout près. Un jeu trafiqué, qui court sans jamais se poser puis se fait refuser exprès, n'en
+## tire pas un raccourci vers l'endroit d'où il est parti.
+func _hung(sim: MatchSim, data: IslandData, rng: RandomNumberGenerator) -> bool:
+	const FAR := 45.0
+	const HIGH := 1.5
+	var f := sim.fighters[0]
+	var reach := MatchSim.CLAIM_HUNG * Rules.RUN_SPEED
+	var tried := 0
+	var wrong := {"raccourci": 0, "chute": 0, "appui": 0}
+	for k in 4000:
+		if tried == 12:
+			break
+		var from := Vector2(rng.randf_range(-600.0, 600.0), rng.randf_range(-600.0, 600.0))
+		var way := Vector2.from_angle(rng.randf() * TAU)
+		var line: Array[Vector3] = []
+		for n in int(FAR / (Rules.RUN_SPEED * Rules.TICK)):
+			var p := from + way * Rules.RUN_SPEED * Rules.TICK * n
+			if not sim.ground.is_free(p.x, p.y) or data.height_at(p.x, p.y) < 1.0 or data.slope_at(p.x, p.y) > 0.3:
+				break
+			line.append(Vector3(p.x, sim.ground.ground_y(p.x, p.y), p.y))
+		if line.size() < int(FAR / (Rules.RUN_SPEED * Rules.TICK)):
+			continue
+		tried += 1
+		var end := line[-1]
+		# Le jeu trafiqué : il court à 1,5 m du sol, puis envoie n'importe quoi.
+		f.pos = line[0]
+		sim._stand(f, line[0])
+		sim._budget.erase(f.id)
+		for p in line:
+			_send(sim, f, p + Vector3.UP * HIGH, way)
+		var before := f.pos
+		_insist(sim, f, before + Vector3(500.0, 0.0, 0.0), way)
+		wrong.raccourci += int(before.distance_to(line[0]) < FAR * 0.8 or Vector2(f.pos.x - before.x, f.pos.z - before.z).length() > reach + 0.01
+				or f.pos.y - sim.ground.support_y(f.pos.x, f.pos.z, f.pos.y) > MatchSim.CLAIM_STANDING)
+		# Tombé de 40 m, et figé là-haut.
+		sim._stand(f, end + Vector3(-3.0, 40.0, 0.0))
+		f.pos = end + Vector3.UP * 30.0
+		_insist(sim, f, f.pos + Vector3(500.0, 0.0, 0.0), way)
+		wrong.chute += int(f.pos.distance_to(end) > MatchSim.CLAIM_STANDING)
+		# Monté sur un rocher que le serveur ne connaît pas, à trois pas de là.
+		sim._stand(f, line[-10])
+		f.pos = end + Vector3.UP * 2.0
+		_insist(sim, f, f.pos + Vector3(500.0, 0.0, 0.0), way)
+		wrong.appui += int(f.pos != line[-10])
+	sim.refused.clear()
+	print("figés en l'air : %d endroits, mal reposés %s" % [tried, wrong])
+	return tried == 12 and wrong.values().max() == 0
+
+
+## Sur les pentes raides, le relief qu'on voit passe parfois plus de CLAIM_UNDER sous celui du serveur : qui s'y
+## tient est accepté, un jeu trafiqué qui passe dessous ne l'est pas.
+func _steep(sim: MatchSim, data: IslandData) -> bool:
+	const AROUND := 90
+	var f := sim.fighters[0]
+	var found := 0
+	var frozen := 0
+	var under := 0
+	for mountain: Dictionary in data.mountains:
+		for i in range(-AROUND, AROUND):
+			for j in range(-AROUND, AROUND):
+				var p := Vector2(mountain.pos.x + i, mountain.pos.y + j)
+				var seen := data.surface_at(p.x, p.y)
+				if seen < 1.0 or sim.ground.ground_y(p.x, p.y, seen) - seen <= MatchSim.CLAIM_UNDER \
+						or not sim.ground.is_free(p.x, p.y) or Massif.is_wall(data, Vector3(p.x, seen, p.y)):
+					continue
+				found += 1
+				for deep: float in [0.0, MatchSim.CLAIM_UNDER]:
+					f.pos = Vector3(p.x, seen + 0.3, p.y)
+					sim._footing.erase(f.id)
+					sim._stand(f, f.pos)
+					sim._budget.erase(f.id)
+					var kept := sim._apply_claim(f, Vector3(p.x, seen - deep, p.y))
+					frozen += int(deep == 0.0 and not kept)
+					under += int(deep > 0.0 and kept)
+	sim.refused.clear()
+	print("relief vu bien sous celui du serveur : %d endroits, %d figés, %d entrées sous terre" % [found, frozen, under])
+	return found > 20 and frozen == 0 and under == 0
+
+
+## Il annonce cette place impossible, le temps que le serveur se décide.
+func _insist(sim: MatchSim, f: RefCounted, to: Vector3, way: Vector2) -> void:
+	for i in ceili(MatchSim.CLAIM_HUNG / Rules.TICK) + 2:
+		_send(sim, f, to, way)
+
+
+func _send(sim: MatchSim, f: RefCounted, to: Vector3, way: Vector2) -> void:
+	f.intent.has_claim = true
+	f.intent.claim = to
+	f.intent.run = true
+	f.intent.move_dir = Vector3(way.x, 0.0, way.y)
+	f.intent.aim = f.intent.move_dir
+	f.hp = Rules.MAX_HP
+	f.stamina = Rules.MAX_STAMINA
+	sim.step()
 
 
 func _claim(sim: MatchSim, f: RefCounted, p: Vector2) -> bool:

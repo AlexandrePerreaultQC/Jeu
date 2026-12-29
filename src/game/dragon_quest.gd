@@ -270,10 +270,12 @@ func claim_ok(sim: RefCounted, f: Fighter, claim: Vector3) -> bool:
 	if state == SEALED and DragonPlan.beyond_gate(_site, claim) != DragonPlan.beyond_gate(_site, f.pos):
 		return false
 	if state != SEALED and DragonPlan.at_top(_site, claim):
-		if not DragonPlan.at_top(_site, f.pos) and not DragonPlan.beyond_gate(_site, f.pos) \
-				and sim.time - float(_topped.get(f.id, -INF)) > Catalog.TOP_AGAIN:
+		var fresh: bool = sim.time - float(_topped.get(f.id, -INF)) <= Catalog.TOP_AGAIN
+		var over := _over_top(sim, claim)
+		if over and not fresh and not _over_top(sim, f.pos) and not DragonPlan.beyond_gate(_site, f.pos):
 			return false
-		_topped[f.id] = sim.time
+		if over or fresh:
+			_topped[f.id] = sim.time
 	# Son jeu apprend l'heure un peu tard : la rafale ne compte qu'une fois bien levée ici.
 	var push := DragonWind.push(_site, f.pos, sim.time)
 	if push == Vector3.ZERO or DragonWind.push(_site, f.pos, sim.time - float(DragonWind.WIND.late)) == Vector3.ZERO:
@@ -285,6 +287,11 @@ func claim_ok(sim: RefCounted, f: Fighter, claim: Vector3) -> bool:
 		return false
 	_drift[f.id] = drift
 	return true
+
+
+## Au-dessus du sol du sommet ? Au pied de sa falaise, un saut monte à sa hauteur : il retombe, sans qu'on l'y retienne.
+func _over_top(sim: RefCounted, p: Vector3) -> bool:
+	return DragonPlan.at_top(_site, p) and sim.data.surface_at(p.x, p.z) > float(_site.y) - DragonPlan.TOP_DROP
 
 
 ## Vitesse de plus (m/s) accordée à un joueur que la rafale emporte, ou vient d'emporter.

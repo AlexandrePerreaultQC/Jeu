@@ -78,5 +78,7 @@ Un élan ou un bond pouvait le faire tomber sur la corniche, d'où il ne remonta
 - Dans une rafale, hors d'un abri, rien ne remonte : ni bottes, ni monture, ni élan (`DragonWind.blown`, chez le client). Le serveur refait le calcul et ne pardonne que le retard de l'horloge et de ses messages (`WIND.late`, `WIND.slack`).
 - Au sommet, les cornes, les portails et les pierres levées du bord sont pleins. Un rocher que l'un d'eux touche ne se contourne que d'un côté (`rock_closed`) : les joueurs automatiques le savent.
 - On n'arrive sur le plateau que par le sentier. Qui en est tombé sur le rebord y remonte pendant `TOP_AGAIN` secondes ; au-delà, il refait la montée.
+- Cette règle juge le sol sous le joueur (`_over_top`), pas sa hauteur : au pied de la falaise, qui saute plus haut que le bord n'est pas retenu en l'air.
+- Une colonne pleine a la hauteur que l'image montre à cet endroit (`column`, `jeu_montagne.py`) : une flèche ne se plante pas dans le vide au-dessus d'elle.
 - Les gobelins de l'énigme : au plus `WAKE_MAX` réveils par partie, et aucun tant que les précédents vivent.
 - Une montagne dont le sommet se rejoindrait porte close est défaite (vérifié à la génération).

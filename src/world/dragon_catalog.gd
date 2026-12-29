@@ -50,6 +50,7 @@ const WIND := {
 	"from": 7.0,          ## du plateau à la porte, elle souffle entre ces distances (m descendus)
 	"to": 141.0,
 	"soft": 5.0,          ## elle naît et meurt sur autant de mètres
+	"shown": 0.5,         ## et n'y emporte que là où l'œil lui voit au moins cette part de sa force
 	"swell": 0.55,        ## force qu'on lui voit quand elle va frapper (0 à 1)
 	"breeze": 0.12,       ## et ce qu'il reste de vent entre deux rafales
 	"lee": 4.6,           ## l'abri va jusqu'à tant de mètres derrière le milieu d'une colonne

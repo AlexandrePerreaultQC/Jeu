@@ -39,6 +39,7 @@ TALL, LEAST = 2.2, 0.6                                   # plus haut : on ne voi
 SHALLOW, SCRAP, FINE_BIT = 0.3, 0.4, 0.125               # le reste : ce qui dépasse de moins (m), un bout plus petit (m²) : oubliés ; son grain
 BANK, ABRUPT = 1.0, 0.45                                 # une congère : pas plus haute (m), et qui ne monte pas de plus que cela en 50 cm ; on n'y bute pas
 LEVEL, NEAR = 1.0, 1.5                                   # ses boîtes ne couvrent que la roche de ce niveau, à cela près (m), et pas plus loin du plat
+TOP_RIM, TOP_DROP = 13.0, 4.0                            # comme dans dragon_plan.gd : autour du plateau et sous lui, où l'on y est déjà
 HOP = 0.9                                                # ce que le joueur saute à coup sûr (m) : un creux plus profond, sans issue, est comblé d'autant
 VOID = 4.2                                              # sur la corniche : le côté du vide, passé cet écart
 
@@ -136,18 +137,23 @@ def exact_ground(M, still):
     out = np.where(path, M.path_y(s) - M.top, np.minimum(out, M.court_y - M.top + WALL * np.maximum(d - COURT - 1.0, 0)))
     court = (d < COURT + 1.0) & ~path
     out = np.where(court, M.court_y - M.top, out)
-    return open_up(out, (r < BRINK) | path | court)
+    return open_up(out, (r < BRINK) | path | court, lambda g: (r < PLATEAU + TOP_RIM) & (g > -TOP_DROP) & ~path)
 
 
-def open_up(ground, kept):
+def open_up(ground, kept, top):
     """Ce sol, sans rien où l'on resterait pris : les fentes plus étroites que le corps sont comblées, puis les creux
-    dont on ne ressort pas en sautant de proche en proche. kept : là où l'on marche, qu'on ne touche pas."""
+    dont on ne ressort pas en sautant de proche en proche. kept : là où l'on marche, qu'on ne touche pas ; top(sol) : le
+    sommet et son bord, où le jeu ne laisse pas monter par la falaise : ce n'est pas une issue pour qui est dessous."""
     ground = np.where(kept, ground, ndimage.grey_closing(ground, footprint=np.ones((3, 3))))
-    for _ in range(4):
-        lost = ~leaves(ground, kept)
+    for _ in range(6):
+        summit = top(ground)
+        lost = ~leaves(ground, kept, summit)
         if not lost.any():
             break
-        ground = np.where(lost, np.maximum(ground, spill(ground, lost) - HOP), ground)
+        level, below = spill(ground, lost), spill(np.where(summit, np.inf, ground), lost & ~summit)
+        shut = np.isinf(below)                                          # entouré par le sommet seul : on l'y rattache
+        level = np.where(lost & ~summit, np.where(shut, np.maximum(level, HOP - TOP_DROP + 0.2), below), level)
+        ground = np.where(lost, np.maximum(ground, level - HOP), ground)
         ground = np.where(kept, ground, ndimage.grey_closing(ground, footprint=np.ones((3, 3))))
     return ground
 
@@ -169,8 +175,9 @@ def moved(a, di, dk, empty):
     return out
 
 
-def leaves(ground, kept):
-    """D'où gagne-t-on, à pied, en sautant ou en tombant, un endroit où l'on marche ou le bord de la montagne ?"""
+def leaves(ground, kept, summit):
+    """D'où gagne-t-on, à pied, en sautant ou en tombant, un endroit où l'on marche ou le bord de la montagne ? On ne passe
+    pas de la falaise au sommet."""
     free = kept | (ground <= NONE + 1.0)
     free[[0, -1], :] = free[:, [0, -1]] = True
     steps = []
@@ -178,7 +185,7 @@ def leaves(ground, kept):
         top = moved(ground, di, dk, np.inf)
         for mid in between:
             top = np.maximum(top, moved(ground, *mid, np.inf))
-        steps.append((di, dk, top <= ground + HOP))
+        steps.append((di, dk, (top <= ground + HOP) & (summit | ~moved(summit, di, dk, False))))
     while True:
         more = free.copy()
         for di, dk, ok in steps:
@@ -281,7 +288,8 @@ def solids(M, still, parts):
     rest = rest[(np.hypot(x - centre[0], z - centre[1]) < COURT + 1.5) & ~((s >= 0) & (np.abs(across) < WALK))]
     down = M.down(M.foot)
     out['stone'].append(boxes(rest, centre, np.degrees(np.arctan2(down[0], down[1])) + turned, COURT + 1.5, low, most=12) if len(rest) else [])
-    out['column'] = [[column(M, s, across)] for s, across in COLUMNS]
+    shafts = cloud([bag for name, bag in still.items() if name.startswith('colonne')])
+    out['column'] = [[column(M, s, across, shafts)] for s, across in COLUMNS]
     out['loose'] = []
     for heap in loose(M, still, [box for groups in out.values() for group in groups for box in group]):
         near = [np.min([np.hypot(b[0] - flat(q)[0], b[1] - flat(q)[1]) for b in heap]) for q in M.rocks]
@@ -398,12 +406,16 @@ def wrapped(x, z, held, points, low, most=7):
     return out
 
 
-def column(M, s, across):
-    """La boîte d'une colonne du sentier, en travers du vent : la même pour les trois montagnes."""
+def column(M, s, across, shafts):
+    """La boîte d'une colonne du sentier, en travers du vent : la même pour les trois montagnes, sauf si celle-ci se
+    voit moins haute. shafts : des points semés sur les colonnes."""
     d = M.path(s + 0.2, across) - M.path(s - 0.2, across)
     x, _, z = M.out_of(np.insert(M.path(s, across), 1, 0.0))
+    low = float(M.path_y(s) - M.top)
+    mine = shafts[np.hypot(shafts[:, 0] - x, shafts[:, 2] - z) < COLUMN[0] / 2, 1] - low
+    tall = round(float(np.clip(np.percentile(mine, 98), TALL, COLUMN[1])), 1) if len(mine) else COLUMN[1]
     return [round(float(x), 2), round(float(z), 2), round(float(np.degrees(np.arctan2(d[0], d[1]) + M.t['turn'])) % 360, 1),
-            [COLUMN[0], COLUMN[1] + SUNK, COLUMN[2]], round(float(M.path_y(s) - M.top) - SUNK, 2)]
+            [COLUMN[0], round(tall + SUNK, 2), COLUMN[2]], round(low - SUNK, 2)]
 
 
 def build(which, survey, images, folder, out):

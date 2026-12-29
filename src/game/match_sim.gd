@@ -51,9 +51,10 @@ const CLAIM_TRAIL := 80      ## positions gardées entre deux tics
 const CLAIM_TURN := 3.0       ## mètres pardonnés à une vraie volte-face pendant une rafale
 const CLAIM_TURN_REGEN := 0.25 ## mètres de ce pardon rendus par seconde
 const CLAIM_STANDING := 0.5  ## écart au sol en deçà duquel un humain est posé
+const CLAIM_UNDER := 2.0     ## plus bas que cela sous le sol, il serait sous terre
 const CLAIM_HOVER := 15.0    ## plus haut que cela au-dessus du sol, ce ne peut être qu'une chute (_fall_from)
 const CLAIM_LATE := 0.8      ## secondes de retard admis, au plus, d'une position sur cette chute
-const CLAIM_HUNG := 1.5      ## secondes de refus d'affilée, en l'air, avant de rendre un joueur à son dernier appui
+const CLAIM_HUNG := 1.5      ## secondes de refus d'affilée, en l'air, avant de reposer un joueur (_unhang)
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const WADE_LOOK := 1.5       ## alentours regardés pour l'eau d'un humain (m)
 const PERCH_MARGIN := 2.5    ## un toit déborde d'autant de son bâtiment (m)
@@ -1126,7 +1127,11 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 			_stand(f, f.pos)
 		var floor_y := maxf(ground.ground_y(claim.x, claim.z, claim.y), SWIM_Y)
 		low = claim.y <= floor_y + CLAIM_HOVER or ground.brushes(claim)
-		ok = claim.y >= floor_y - 2.0 and (low or claim.y <= _fall_from(f))
+		# Sur une pente raide, le relief qu'on voit passe parfois bien plus bas que celui du serveur : qui s'y tient
+		# n'est pas sous terre.
+		var buried := claim.y < floor_y - CLAIM_UNDER \
+				and claim.y < maxf(data.surface_at(claim.x, claim.z), SWIM_Y) - CLAIM_STANDING
+		ok = not buried and (low or claim.y <= _fall_from(f))
 		# Un grand saut accordé monte plus haut que la marge, jamais plus que sa hauteur.
 		# Après un saut, on peut tenir et marcher sur un toit, un rocher ou des caisses que
 		# seul le client connaît au détail : la même hauteur reste permise au-dessus d'eux.
@@ -1185,14 +1190,20 @@ func _fall_from(f: Fighter) -> float:
 	return from.x + CLAIM_AIR + Rules.jump_up() * t - 0.5 * float(Rules.JUMP.gravity) * t * t
 
 
-## Un refus de plus. Sans fin et en l'air, un joueur honnête y resterait suspendu : il est rendu à son dernier appui.
+## Un refus de plus. Sans fin et en l'air, un joueur honnête y resterait suspendu : il est reposé. Sur son dernier
+## appui s'il l'aurait rejoint en courant pendant ce temps, sans remonter ; sinon au sol, sous lui : sa chute est finie.
+## Jamais plus loin : un jeu trafiqué se ferait refuser exprès, pour fuir d'un coup.
 func _unhang(f: Fighter) -> void:
-	if not _stood.has(f.id) or f.pos.y - maxf(ground.support_y(f.pos.x, f.pos.z, f.pos.y), SWIM_Y) < CLAIM_STANDING:
+	var under := maxf(ground.support_y(f.pos.x, f.pos.z, f.pos.y), SWIM_Y)
+	if f.pos.y - under < CLAIM_STANDING or time - float(_hung.get_or_add(f.id, time)) < CLAIM_HUNG:
 		return
-	if time - float(_hung.get_or_add(f.id, time)) >= CLAIM_HUNG:
-		_hung.erase(f.id)
-		f.pos = _stood[f.id]
-		_stand(f, f.pos)
+	_hung.erase(f.id)
+	var back: Vector3 = _stood.get(f.id, f.pos)
+	var far := Vector2(back.x - f.pos.x, back.z - f.pos.z).length()
+	if far > CLAIM_HUNG * Rules.RUN_SPEED or back.y > f.pos.y:
+		back = Vector3(f.pos.x, under, f.pos.z)
+	f.pos = back
+	_stand(f, back)
 
 
 ## Dans l'enceinte ? Devant une porte, la limite passe par les battants, au fond de
