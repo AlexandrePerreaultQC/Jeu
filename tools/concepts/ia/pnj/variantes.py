@@ -21,7 +21,7 @@ VARIANTES = {
                             dict(vue='face', haut=760, nuit=True, options=('--marge=0.98',))),
                      colonnes=(dict(dossier='13-1a', nom='13.1a', titre='Les lames', mots='Droites et nettes, une longue descend sur le front.'),
                                dict(dossier='13-1b', nom='13.1b', titre='Les éclats', mots='Tordus et ébréchés, comme arrachés à la forge.'),
-                               dict(dossier='13-1c', nom='13.1c', titre='Le soleil noir', mots='Un éventail de pointes fines, avec protège-tempes.'))),
+                               dict(dossier='13-1c', nom='13.1c', titre='L\'éventail de fer', mots='Un éventail de pointes fines, avec protège-tempes.'))),
     'tete': dict(numero=18, choix=1, titre='18.1. Le gobelin ferrailleur, sans sa passoire', fichier='18-1-tetes', large=780,
                  rangs=(dict(vue='pres', haut=720, options=('--point=0,1.60,-0.05', '--rayon=0.40')),
                         dict(vue='face', haut=800, nuit=True, options=('--marge=0.98',))),
