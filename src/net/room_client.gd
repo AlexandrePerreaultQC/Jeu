@@ -7,6 +7,7 @@ const NetRules := preload("res://src/net/net_rules.gd")
 const Names := preload("res://src/net/names.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Isle := preload("res://src/net/isle.gd")
 
 signal lobby_changed ## nouvelle liste (on est, ou on revient, dans la salle)
 
@@ -34,6 +35,7 @@ var game := 0         ## numéro de la partie : augmente à chaque accueil
 var me := -1          ## ma place dans « players »
 var mode := Rules.DEFAULT_MODE
 var fighters := Rules.FIGHTERS ## combattants réglés par l'hôte
+var isle := {}        ## l'île de la prochaine partie (isle.gd), {} si inconnue
 var in_match := false ## une partie est en cours pour moi
 var refused := ""     ## raison du refus (NetRules.REFUSALS), "" sinon
 var closed := false   ## l'hôte a fermé la salle
@@ -148,6 +150,7 @@ func _read_lobby(msg: Dictionary) -> void:
 	mode = wanted
 	var count: Variant = msg.get("fighters")
 	fighters = clampi(count, 2, Rules.FIGHTERS) if typeof(count) == TYPE_INT else Rules.FIGHTERS
+	isle = Isle.clean(msg.get("isle"))
 	in_match = false
 	_pending.clear()
 	lobby_changed.emit()

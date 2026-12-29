@@ -148,10 +148,13 @@ func _choose(control: Control) -> void:
 	current = control
 	if control.focus_mode != Control.FOCUS_NONE and not (control is LineEdit or control is TextEdit):
 		control.grab_focus() # l'effet propre à l'écran de départ
+	# Une liste qui défile dans une autre : chacune montre celle qu'elle contient.
+	var shown := control
 	var parent := control.get_parent()
 	while parent != null:
 		if parent is ScrollContainer:
-			parent.ensure_control_visible(control)
+			parent.ensure_control_visible(shown)
+			shown = parent
 		parent = parent.get_parent()
 
 
