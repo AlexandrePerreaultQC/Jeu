@@ -167,11 +167,9 @@ func _sailing(shot: Dictionary) -> Transform3D:
 	for node in ship.deck.get_children():
 		if node is MeshInstance3D or node == ship._flag:
 			node.visible = not mine
-		if node is Light3D:
-			node.visible = not mine or shot.get("fanaux", 1) > 0
 	if mine:
-		var flap := rad_to_deg(ship._flag.rotation.y)
-		_model(shot.modele, ship.deck.global_transform, shot.get("sans", []), {"navire_flamme": [Voyage.FLAG.at.x, Voyage.FLAG.at.y, Voyage.FLAG.at.z, 0, flap, 0]}, false)
+		var top := [Voyage.FLAG.at.x, Voyage.FLAG.at.y, Voyage.FLAG.at.z, 0, rad_to_deg(ship._flag.rotation.y), 0]
+		_model(shot.modele, ship.deck.global_transform, shot.get("sans", []), {"navire_flamme": top, "blason_flamme": top}, false)
 	return ship.deck.global_transform if shot.has("bord") else ship.global_transform
 
 
@@ -307,7 +305,7 @@ func _today(key: String, place: Transform3D, tint: float) -> Node3D:
 			boat._wake.mesh = null
 			return boat
 		"navire_jeu":
-			var ship := ShipView.new(false)
+			var ship := ShipView.new()
 			_vp.add_child(ship)
 			ship.transform = place
 			ship._wake.mesh = null

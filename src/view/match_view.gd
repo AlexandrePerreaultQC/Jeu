@@ -38,6 +38,7 @@ const MAX_FLIGHT := 2.5
 var mist: MistView
 var work: WorkView ## forgerons et pêcheurs à leur poste
 var tracks: TracksView
+var bodies := {}      ## id -> ce qui change le corps de ce combattant (fighter_view.gd, setup), à donner avant setup()
 var speech: SpeechView     ## ce que disent les habitants
 var _crown: CrownView      ## la mienne, si je la porte
 
@@ -183,6 +184,7 @@ func _sync_fighters(delta: float) -> void:
 			info = info.duplicate()
 			info["look"] = look
 			info["ally"] = ally
+			info.merge(bodies.get(id, {}))
 			view.setup(info)
 			if ally:
 				view.mark_ally(Rules.ALLY_COLOR)

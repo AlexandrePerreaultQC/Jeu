@@ -1,7 +1,7 @@
 extends SceneTree
 ## Range les modèles et textures de Blender (assets/style, ignoré par le jeu) en ressources que
 ## Godot lit sans import : assets/decor/*.res. À relancer après chaque script Python.
-## godot --headless --path . -s tools/blender/graver.gd [-- --seulement=navire,autels --depuis=<dossier>]
+## godot --headless --path . -s tools/blender/graver.gd [-- --seulement=perso,autels --depuis=<dossier>]
 
 const Hinges := preload("res://src/view/hinges.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
@@ -19,7 +19,7 @@ const LARGE := 1024 ## côté à partir duquel une image est compressée (points
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
 ## « betes » n'est qu'une bête à l'essai, le temps d'une photo (tools/concepts/ia/betes/photos.sh).
-const DRESSED := ["betes", "monstres", "gobelins", "perso", "navire", "autels",
+const DRESSED := ["betes", "monstres", "gobelins", "perso", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers",
 		# Les boss 22 à 25 (tools/concepts/ia/integrer_boss.py) et les épées des trois chevaliers.
@@ -70,6 +70,9 @@ const PLAYER := {"habit_brumes_h": 768, "habit_brumes_f": 768, "habit_bourgs_h":
 ## Les armes de tous et le butin à ramasser, puis les coffres (tools/concepts/ia/armes/integrer.py), chaque famille sur une
 ## seule image : rangés comme les gens.
 const ARMS := {"armes": 1536, "coffres": 1536}
+## Les corps d'une seule pièce qui ne sont pas des gens (tools/concepts/ia/bateaux/mannequin_du_jeu.py) : rangés comme eux, mais
+## leurs membres, cousus et liés aux jointures, restent d'un bloc.
+const STUFFED := {"mannequin": 768}
 const HELD_SIDE := 256 ## une arme (« <modèle>_arme ») ou un bouclier (« <modèle>_ecu »)
 const FINE_QUALITY := 0.85 ## du WebP
 ## Les boss 22 à 25, les épées des chevaliers et leur butin : rangés comme les races, mais déjà allégés
@@ -104,13 +107,13 @@ const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "sor
 		"corps", "equipement", "barbe_", "chev_", "moustache", "pan_", "visage_f"]
 
 
-var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent, PLAYER, ARMS
+var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent, PLAYER, ARMS, STUFFED
 var _only: PackedStringArray = [] ## vide : tout
 var _from := FROM ## « --depuis » : lire les sources ailleurs que dans assets/style
 
 
 func _initialize() -> void:
-	_fine = FINE.merged(FOLK).merged(PLAYER).merged(ARMS)
+	_fine = FINE.merged(FOLK).merged(PLAYER).merged(ARMS).merged(STUFFED)
 	for model: String in FOLK:
 		for held: String in ["_arme", "_ecu"]:
 			_fine[model + held] = HELD_SIDE

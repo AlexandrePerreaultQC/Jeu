@@ -6,6 +6,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const IslandView := preload("res://src/world/island_view.gd")
 const Weather := preload("res://src/world/weather.gd")
 const Ambience := preload("res://src/view/ambience.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const Settings := preload("res://src/view/voyage/voyage_settings.gd")
 const Route := preload("res://src/view/voyage/voyage_route.gd")
@@ -38,9 +39,10 @@ func setup(data: IslandData, view: IslandView) -> void:
 			"rain": 0.0, "fog": 0.0, "cloud": Settings.CLOUD})
 	_route = Route.new(data)
 	_way = _route.length * Settings.START
-	ship = ShipView.new(view.display.carried_lights)
+	ship = ShipView.new()
 	add_child(ship)
 	ship.deck.add_child(crew)
+	crew.dressed.connect(func(look: String) -> void: ship.wear(Cosmetics.decode(look).crest))
 	for k in Settings.SAILORS.size():
 		var sailor := FighterView.new()
 		sailor.delay = 0.0

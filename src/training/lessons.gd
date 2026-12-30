@@ -33,6 +33,10 @@ const RELOAD := 20         ## flèches rendues tant que la leçon en donne
 const OPEN_GAP := 2.0      ## l'objet à voler se pose à cette distance au moins des cachettes
 const HOLD_STILL := 5.0    ## un personnage d'exercice reste en place (s, renouvelé à chaque tic)
 
+## Le corps de l'adversaire d'exercice (fighter_view.gd, setup) : l'homme de paille, un modèle d'une seule pièce de
+## assets/decor/corps, et la couleur de sa silhouette quand il est très loin.
+const DUMMY_BODY := {"model": "mannequin", "tunic": Color(0.62, 0.50, 0.32)}
+
 ## Réglages de certaines conditions.
 const REACHED := 2.5       ## « reach » : distance du repère (m)
 const GALLOP_SPEED := 7.0  ## « gallop » : vitesse en selle (m/s)

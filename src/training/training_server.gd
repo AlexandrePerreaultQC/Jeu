@@ -4,10 +4,14 @@ extends "res://src/net/match_server.gd"
 const TrainingSim := preload("res://src/training/training_sim.gd")
 const DummyDirector := preload("res://src/training/dummy_director.gd")
 const Lessons := preload("res://src/training/lessons.gd")
+const Course := preload("res://src/training/course.gd")
 
 ## Clé de l'entraînement complet à l'écran de départ (les autres : Lessons.COURSES) ; la
 ## partie elle-même est en solo.
 const MODE := "training"
+
+## Le corps de chacun, à l'écran, quand ce n'est pas celui d'un voyageur : id -> données (match_view.gd, bodies).
+const BODIES := {Course.DUMMY: Lessons.DUMMY_BODY}
 
 var course_key := Lessons.FULL ## le parcours joué ; à choisir avant start()
 

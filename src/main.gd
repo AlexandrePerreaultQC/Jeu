@@ -1568,6 +1568,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 
 	if client != null:
 		_match_view = MatchView.new()
+		if training:
+			_match_view.bodies = TrainingServer.BODIES
 		add_child(_match_view)
 		_match_view.setup(data, client, player)
 		var meteor_view := MeteorView.new()

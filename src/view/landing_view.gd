@@ -62,7 +62,9 @@ func _process(delta: float) -> void:
 		if sailing:
 			camera.make_current()
 			offing.anchor(state.spot)
-			boat.wear(Cosmetics.decode(_client.my_look).crest)
+			var crest: String = Cosmetics.decode(_client.my_look).crest
+			offing.ship.wear(crest)
+			boat.wear(crest)
 			boat.visible = true
 			# À terre, il regarde vers l'intérieur de l'île.
 			_player.place(state.spot + Vector3.UP * 0.3, Vector3(0, _data.castle_y, 0))

@@ -36,9 +36,9 @@ REGLAGES = dict(paints=A.FAMILLE, cell=np.inf, kept={}, loose=A.LOOSE, voxel=0.1
                 split=np.inf, small=0, rock=(), loose_rock=1)          # ceux des lieux (SITES d'alleger_lieu.py)
 
 
-def teintes(lire, clarte, voile):
+def teintes(lire, clarte, voile=None, chaud=CHAUD, releve=RELEVE):
     """La lecture du modèle, ses teintes prêtes pour la lumière du jeu et les lés écarlates de la voile de cette couleur, à leur ombre près."""
-    chaud = np.array([CHAUD.get(m, (1.0, 1.0, 1.0)) for m in A.FAMILLE])
+    chaud = np.array([chaud.get(m, (1.0, 1.0, 1.0)) for m in A.FAMILLE])
 
     def autre(*what):
         at, normal, uv, tint, layer, tris = lire(*what)
@@ -46,7 +46,7 @@ def teintes(lire, clarte, voile):
         if voile:
             ombre = tint[les].mean(1, keepdims=True)
             tint[les] = ombre / ombre.mean() * np.array(voile, np.float32)
-        most, dark = RELEVE
+        most, dark = releve
         part = most * np.exp(-(tint.mean(1) * clarte[layer] / dark) ** 1.5)
         tint = np.clip(tint * chaud[layer], 0, 1)
         return at, normal, uv, np.maximum(tint * (1 + part[:, None] * np.array(A.WARM, np.float32)), 0.012).astype(np.float32), layer, tris
@@ -68,10 +68,19 @@ def ranger(sortie, nom, pieces, blob, dit):
     print('%-20s %s' % (nom, dit), flush=True)
 
 
-def ecus(path):
-    """Les places du blason (parties « blason_… ») en une seule pièce, telles quelles : l'image entière sur chacune, de 0 à 1."""
-    at, normal, uv, _, _, tris = (np.concatenate(q) for q in zip(*suite([L.read_glb(path, (BLASON,), nom) for nom in noms(path) if nom.startswith(BLASON)])))
-    return brute(ECUS, at, normal, uv, tris)
+def ecus(path, nom=ECUS, parties=None):
+    """Les places du blason (parties « blason_… », toutes ou celles-ci) en une seule pièce, telles quelles : l'image entière sur chacune, de 0 à 1."""
+    parties = parties or [q for q in noms(path) if q.startswith(BLASON)]
+    at, normal, uv, _, _, tris = (np.concatenate(q) for q in zip(*suite([L.read_glb(path, (BLASON,), q) for q in parties])))
+    return brute(nom, at, normal, uv, tris)
+
+
+def alleger(sortie, nom, path, lire, partie, pres, loin):
+    """Une partie du modèle, allégée : pres, loin : une ligne de FORMES ; lire : sa lecture (teintes). Rangée sous ce nom."""
+    L.S, L.read_glb = SimpleNamespace(**REGLAGES, near=((np.inf, pres),), far=loin), lire
+    blob = bytearray()
+    pieces, perdu, dit = L.lighten(A.FAMILLE, path, dict(homes=[]), L.Nowhere(), 0.0, blob, partie)
+    ranger(sortie, nom, pieces, blob, dit + (' ; perd trop de loin' if perdu else ''))
 
 
 def cale():
@@ -115,8 +124,4 @@ if __name__ == '__main__':
     ranger(sortie, ECUS, *ecus(path))
     ranger(sortie, CALE, *cale())
     for nom, (pres, loin) in FORMES.items():
-        L.S = SimpleNamespace(**REGLAGES, near=((np.inf, pres),), far=loin)
-        L.read_glb = teintes(lire, clarte, VOILES.get(nom))
-        blob = bytearray()
-        pieces, perdu, dit = L.lighten(A.FAMILLE, path, dict(homes=[]), L.Nowhere(), 0.0, blob, COQUE if nom == COQUE else 'barque_voile')
-        ranger(sortie, nom, pieces, blob, dit + (' ; perd trop de loin' if perdu else ''))
+        alleger(sortie, nom, path, teintes(lire, clarte, VOILES.get(nom)), COQUE if nom == COQUE else 'barque_voile', pres, loin)

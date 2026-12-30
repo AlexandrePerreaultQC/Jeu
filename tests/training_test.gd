@@ -12,6 +12,8 @@ const MatchServer := preload("res://src/net/match_server.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
 const Lessons := preload("res://src/training/lessons.gd")
 const Course := preload("res://src/training/course.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+const Body := preload("res://src/view/body_parts.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _errors := ErrorCounter.new()
@@ -622,6 +624,30 @@ func _saves() -> Dictionary:
 	return out
 
 
+## L'adversaire d'exercice est l'homme de paille, entier, et le reste quand il s'équipe ; le joueur garde son corps.
+func _test_dummy(main: Node) -> void:
+	var sim: MatchSim = main.server.sim
+	var before: int = sim.course.index
+	sim.course.begin(sim, sim.course.list.find_custom(func(l: Dictionary) -> bool: return l.key == "guard"))
+	await _frames(20)
+	var view: Node3D = main._match_view._fighters.get(Course.DUMMY)
+	_check(view != null, "pas d'adversaire d'exercice à l'écran")
+	if view != null:
+		var model: String = Lessons.DUMMY_BODY.model
+		_check(Body.has_piece(model + "_torse") and view._rig.torso.mesh == Body.piece(model + "_torse")
+				and view._rig.head.mesh == Body.piece(model + "_tete"), "l'adversaire n'est pas l'homme de paille")
+		_check(view._rig._skin.all(func(node: MeshInstance3D) -> bool: return node.mesh != null), "il manque une pièce à l'homme de paille")
+		for k in 300: # le temps de la sortir
+			if view.weapon == "axe":
+				break
+			await process_frame
+		_check(view.weapon == "axe", "l'homme de paille n'a pas sa hache")
+		view.set_look(Cosmetics.encode(Cosmetics.default_look()))
+		_check(view._rig.torso.mesh == Body.piece(model + "_torse"), "l'homme de paille s'est habillé")
+	sim.course.begin(sim, before)
+	await _frames(10)
+
+
 func _test_scene() -> void:
 	var saves := _saves()
 	var main: Node = load("res://src/main.tscn").instantiate()
@@ -667,6 +693,7 @@ func _test_scene() -> void:
 	_press(KEY_P)
 	await _frames(10)
 	_check(main.server.sim.course.index == 0, "P ne revient pas")
+	await _test_dummy(main)
 	var island: int = main.data.seed_value
 	_press(KEY_R)
 	await _frames(5)

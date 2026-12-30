@@ -71,6 +71,7 @@ var _look := ""           ## dernière apparence appliquée (cosmetics.gd)
 var _ally := false
 var _colors := {}         ## couleurs du corps (body_parts.gd)
 var _person := {}         ## apparence complète ; vide pour les habitants
+var _whole := ""          ## son corps d'une seule pièce (body_rig.gd, whole), ou rien : il s'habille
 var _rig: BodyRig
 var _torso: MeshInstance3D
 var _head: MeshInstance3D
@@ -132,13 +133,15 @@ var _crown: CrownView
 
 
 ## info : {id, pos, heading, speed, weapon, armor, human} ; « look » (texte, cosmetics.gd),
-## « ally » (bool) et « tunic » (Color, sans apparence) facultatifs.
+## « ally » (bool), « tunic » (Color, sans apparence) et « model » (un corps d'une seule pièce, qui ne
+## s'habille pas) facultatifs.
 func setup(info: Dictionary) -> void:
 	var outfits: Array = Cosmetics.OUTFITS.keys()
 	_tunic = info.get("tunic", Cosmetics.OUTFITS[outfits[int(info.get("id", 0)) % outfits.size()]].tunic)
 	_trim = _tunic
 	_colors = {"tunic": _tunic, "hood": _tunic}
-	if info.has("look"):
+	_whole = info.get("model", "")
+	if info.has("look") and _whole == "":
 		_read_look(info.look, info.get("ally", false))
 	armor = -1
 	boots = 0
@@ -225,7 +228,7 @@ func _read_leap(last: Dictionary, next: Dictionary) -> void:
 ## Change la tenue et le blason. L'allié porte la sienne : seul le signe rose au-dessus
 ## de sa tête (mark_ally) le désigne.
 func set_look(code: String, ally := false) -> void:
-	if code == _look and ally == _ally:
+	if _whole != "" or (code == _look and ally == _ally):
 		return
 	_read_look(code, ally)
 	_rig.set_person(_person)
@@ -680,7 +683,7 @@ func _build() -> void:
 
 ## Ce que porte cette personne sous son armure (BodyRig).
 func _kit() -> Dictionary:
-	return BodyRig.TRAVELLER
+	return BodyRig.TRAVELLER if _whole == "" else BodyRig.whole(_whole)
 
 
 func _part(parent: Node3D, pos: Vector3) -> MeshInstance3D:

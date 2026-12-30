@@ -27,7 +27,7 @@ func setup(data: IslandData) -> void:
 ## Le navire attend au large de cette plage.
 func anchor(spot: Vector3) -> void:
 	if ship == null:
-		ship = ShipView.new(false)
+		ship = ShipView.new()
 		add_child(ship)
 	_boat = null
 	_sailed = -1.0

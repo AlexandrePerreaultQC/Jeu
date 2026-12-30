@@ -5,7 +5,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLACES = {'navire_flamme': [0.0, 15.9, -4.4]}                                                  # où le jeu met ces pièces (view/voyage/ship_view.gd)
+PLACES = {'navire_flamme': [0.0, 15.9, -4.4], 'blason_flamme': [0.0, 15.9, -4.4]}                                                  # où le jeu met ces pièces (view/voyage/ship_view.gd)
 
 MAINS = {'poing': -1.0, 'poing_g': 1.0}                                                         # le jeu tient la main couchée ; rangée, elle pend le long du corps
 

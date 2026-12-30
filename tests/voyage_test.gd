@@ -9,6 +9,7 @@ const Settings := preload("res://src/view/voyage/voyage_settings.gd")
 const Route := preload("res://src/view/voyage/voyage_route.gd")
 const Offing := preload("res://src/view/voyage/offing.gd")
 const BoatView := preload("res://src/view/boat_view.gd")
+const ShipView := preload("res://src/view/voyage/ship_view.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const LandingView := preload("res://src/view/landing_view.gd")
@@ -155,18 +156,37 @@ func _test_offing(data: IslandData, seed_value: int) -> void:
 
 ## La barque porte le blason du joueur, l'image entière sur chaque place ; sans blason, rien. Elle change d'armes sans garder les anciennes.
 func _test_crests() -> void:
-	var boat := BoatView.new()
+	_test_worn(BoatView.new(), "la barque")
+	_test_worn(ShipView.new(), "le navire")
+	var crew := CrewView.new()
+	root.add_child(crew)
+	var said: Array[String] = []
+	crew.dressed.connect(func(look: String) -> void: said.append(look))
+	var look := Cosmetics.default_look()
+	look.crest = "soleil"
+	var people := [{"id": 1, "name": "Moi", "look": Cosmetics.encode(look)}, {"id": 2, "name": "Lui", "look": ""}]
+	crew.show_crew(people, 1)
+	crew.show_crew(people, 1)
+	look.crest = "lune"
+	people[0].look = Cosmetics.encode(look)
+	crew.show_crew(people, 1)
+	_check(said.map(func(code: String) -> String: return Cosmetics.decode(code).crest) == ["soleil", "lune"], "le navire doit suivre mon seul blason : %s" % [said])
+	crew.free()
+
+
+## boat : ce qui porte le blason d'un joueur (wear).
+func _test_worn(boat: Node3D, what: String) -> void:
 	root.add_child(boat)
-	_check(boat._crests.is_empty(), "une barque neuve n'a pas de blason")
+	_check(boat._crests.is_empty(), "%s, au départ, n'a pas de blason" % what)
 	for crest: String in Cosmetics.CRESTS:
 		boat.wear(crest)
-		_check(boat._crests.is_empty() != Cosmetics.CRESTS[crest].has("shapes"), "blason « %s » sur la barque" % crest)
-		for node in boat._crests:
-			_check((node.material_override as StandardMaterial3D).albedo_texture == Body.crest_picture(crest), "la barque ne montre pas « %s »" % crest)
+		_check(boat._crests.is_empty() != Cosmetics.CRESTS[crest].has("shapes"), "blason « %s » sur %s" % [crest, what])
+		for node: MeshInstance3D in boat._crests:
+			_check((node.material_override as StandardMaterial3D).albedo_texture == Body.crest_picture(crest), "%s ne montre pas « %s »" % [what, crest])
 			var frame := Rect2(0.5, 0.5, 0.0, 0.0)
 			for uv: Vector2 in node.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]:
 				frame = frame.expand(uv)
-			_check(frame.position.length() < 0.01 and frame.end.distance_to(Vector2.ONE) < 0.01, "le blason de la barque est rogné : %s" % frame)
+			_check(frame.position.length() < 0.01 and frame.end.distance_to(Vector2.ONE) < 0.01, "%s : blason rogné, %s" % [what, frame])
 	boat.free()
 
 

@@ -62,7 +62,8 @@ Tant que l'étal d'un marchand est ouvert, un clic ne frappe pas (`_read_keyboar
 | `src/training/training_server.gd`, `training_sim.gd` | la partie : `MatchServer` et `MatchSim`, quelques points remplacés |
 | `src/training/course.gd`, `lessons.gd` | déroulement et données |
 | `src/training/dummy_director.gd` | l'adversaire d'exercice (intentions seulement) |
+| `DUMMY_BODY` dans `lessons.gd` | son corps, l'homme de paille ([modeles.md](modeles.md)) |
 | `src/training/arena.gd` | le lieu |
 | `src/ui/training_panel.gd` | panneau, repère, fin |
 
-Images : `tools/capture_training.gd` (`captures/entrainement_*.png`).
+Images : `tools/capture_training.gd` (`captures/entrainement_*.png`) ; le mannequin seul : `-- --mannequin`.

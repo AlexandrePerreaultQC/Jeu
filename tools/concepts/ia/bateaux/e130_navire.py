@@ -1,4 +1,4 @@
-"""130. Le grand navire de la salle d'attente (view/voyage/ship_view.gd) : mêmes cotes, mêmes ponts, mêmes places que celui de tools/blender/navire.py.
+"""130. Le grand navire de la salle d'attente (view/voyage/ship_view.gd) : mêmes cotes, mêmes ponts, mêmes places que le premier navire du jeu.
 Quatre pièces, comme dans le jeu : navire_coque, navire_pont, navire_voile, navire_flamme (celle-ci autour de la tête du mât : le jeu la fait battre).
 python e130_navire.py <dossier> [choix] [brouillon]"""
 import sys
@@ -53,7 +53,7 @@ def preceinte(b, rng, mat, tint, v=0.815, large=0.17, haut=0.15, dehors=0.085, n
 
 def ponts(b, rng, mat, sol, bord_, clou, calfat, large=0.27, spread=0.09):
     """Les trois ponts : des planches d'un seul tenant, et la fourrure qui couvre leurs bouts le long du bord."""
-    for z0, z1, y, n in ((-8.66, 6.44, PONT, 18), (6.34, 10.96, POUPE, 9), (-12.80, -8.54, PROUE, 9)):
+    for z0, z1, y, n in ((-8.66, 6.44, PONT, 18), (6.34, 10.96, POUPE, 9), (-12.42, -8.54, PROUE, 9)):
         plancher(b, mat, lambda z, y=y: float(C.large(z, y)) - 0.05, z0, z1, y, large, sol, rng, 0.05, 0.011, n, spread=spread, clous=clou and (*clou, np.arange(z0 + 0.35, z1, 1.45)), calfat=calfat)
         zz = np.linspace(z0 + 0.05, min(z1, 10.90), 22 if n > 10 else 10)
         for s in (-1, 1):
@@ -91,15 +91,13 @@ def cloison_bois(b, rng, mat, tint, z, y0, y1, sens, large=0.29, trous=(), sprea
     quad(b, mat, *((q, h, z) for q, h in (((-r, y0), (r, y0), (r, y1), (-r, y1)) if sens > 0 else ((r, y0), (-r, y0), (-r, y1), (r, y1)))), (0.10, 0.09, 0.08))
 
 
-def escalier(b, rng, mat, marche, limon, nez=None, tapis_=None):
+def escalier(b, rng, mat, marche, limon, nez=None):
     """L'escalier du gaillard d'arrière, à bâbord, et les deux marches de l'avant."""
     for k in range(7):
         y, z = PONT + (POUPE - PONT) * (k + 1) / 7, 6.28 - (6 - k) * 0.27
         planche(b, mat, (-2.37, y, z), (-1.13, y, z), 0.31, 0.065, Y, tints(rng, marche, 0.08), 0.012, rng, n=2)
         if nez:
             planche(b, nez[0], (-2.36, y - 0.030, z - 0.158), (-1.14, y - 0.030, z - 0.158), 0.050, 0.010, -Z, nez[1], 0.003, rng, n=1)
-        if tapis_:
-            sheet(b, tapis_[0], np.stack([[(-1.36, y + 0.006, z + 0.15), (-2.14, y + 0.006, z + 0.15)], [(-1.36, y + 0.006, z - 0.163), (-2.14, y + 0.006, z - 0.163)], [(-1.36, y - 0.09, z - 0.166), (-2.14, y - 0.09, z - 0.166)]], 0), tapis_[1])
     for x in (-2.41, -1.09):
         poutre(b, mat, (x, PONT - 0.02, 4.32), (x, POUPE - 0.08, 6.36), 0.085, 0.30, Y, limon, 0.020, rng, 0.7, n=3)
     for y0, y1, z, p in ((PONT, 2.12, -8.15, 0.40), (PONT, 2.54, -8.42, 0.30)):
@@ -528,68 +526,19 @@ def drakkar(e):
     e.salir(0.02, 0.0)
 
 
-# --- 130.2 : la nef au cygne --------------------------------------------------------------------------------------------------------------------------
+# --- 130.2 : la nef au blason (choisie par Alexandre ; le jeu la prend par navire_du_jeu.py) --------------------------------------------------------------------------------------------------------------------------
 
-def aile_levee(b, s, rng, mat, tint, envers, or_):
-    """Une aile de cygne à demi levée : son os doré part de l'encolure, trois rangs de couvertures en écailles, puis onze grandes plumes au bout doré
-    qui retombent par-dessus le bord. Dessinée à plat, en (z, hauteur), puis posée contre la coque et au-dessus d'elle, un peu évasée."""
-    e = 0.04
-    dos_ = spline(np.array([(-13.28, 5.52), (-13.02, 6.08), (-12.50, 6.60), (-11.75, 6.96), (-10.90, 7.08), (-10.10, 6.98), (-9.45, 6.72)]), 60)
-    fuite = spline(np.array([(-6.15, 5.85), (-6.75, 4.92), (-7.45, 4.28), (-8.25, 3.92), (-9.10, 3.78), (-9.95, 3.82), (-10.75, 3.96), (-11.45, 4.16), (-12.05, 4.40), (-12.55, 4.72)])[::-1], 60)
-    le_long = lambda ligne_, t: np.stack([np.interp(t, np.linspace(0, 1, 60), ligne_[:, k]) for k in range(2)], -1)
+# Les emblèmes : l'écu du joueur (Cosmetics.CRESTS dans src/game/cosmetics.gd), que le jeu pose sur ces places.
+ECU_VOILE = dict(u=0.50, v=0.47, haut=1.72, dehors=0.090)                                       # son milieu sur la voile, sa demi-hauteur et de combien il s'en écarte (m)
+ECU_FLAMME = dict(u=0.145, v=0.50, haut=0.235, dehors=0.016)
+ECU_BANC = dict(haut=0.138, dehors=0.016)                                                       # un par place, sur le devant du banc
+VOLUTES = dict(proue=((7.00, -13.28), 1.02, 0.15, 1), poupe=((7.35, 11.58), 1.02, 0.15, -1))      # centre (y, z), rayons, sens
 
-    def P(q, o):
-        z, y = q[..., 0], q[..., 1]
-        h = C.bord(z)
-        x = C.large(z, np.minimum(y, h)) + 0.26 * np.maximum(y - h, 0)
-        return np.stack([s * (np.maximum(x, 0.40) + 0.25 + o), y, z], -1)
 
-    def plume(u, f0, f1, demi, o, n, ton, dore=0.0, dessous=False, tige=0.0):
-        """La plume de rang u (0 : contre le cou, 1 : au bout de l'aile), de f0 à f1 de la largeur de l'aile."""
-        a, z = le_long(dos_, 0.03 + 0.93 * u), le_long(fuite, u)
-        L_ = np.linalg.norm(z - a)
-        rond = f1 - 1.15 * demi / L_
-        f = np.concatenate([np.linspace(f0, rond, n), rond + (f1 - rond) * np.sin(np.radians((24, 46, 66, 81, 90)))])
-        d = unit(z - a)
-        w = np.array((d[1], -d[0]))                                                             # vers la plume d'en dessous (contre le cou)
-        axe = a + (z - a) * f[:, None] - w * (0.050 * L_ * np.sin(np.pi * f))[:, None]
-        r = demi * np.minimum(0.62 + 0.75 * (f - f0) / (f1 - f0), 1.0) * np.sqrt(np.clip(1 - (np.clip(f - rond, 0, None) / (f1 - rond)) ** 2, 0.0004, 1))
-        cols = np.array((-1.0, -0.52, 0.0, 0.52, 1.0))
-        q = axe[:, None] + w * (r[:, None] * cols)[..., None]
-        bombe = np.array((0.000, 0.030, 0.024, 0.034, 0.008)) + 0.030 * cols
-        G = P(q, o + bombe * np.minimum(r / demi * 1.4, 1)[:, None])
-        N_ = unit(np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1)))
-        N_ = N_ * np.where(N_[..., :1] * s < 0, -1, 1)
-        w_ = np.cross(G[1, 2] - G[1, 1], G[2, 1] - G[1, 1])                                       # le sens des triangles de grid()
-        tourne = np.dot(w_, N_[1, 1]) < 0
-        fonce = np.clip(0.80 + 0.28 * (f - f0) / (f1 - f0), 0, 1.04)[:, None, None] * (1 + (np.array((0.70, 1.0, 0.90, 1.04, 0.86)) - 1))[None, :, None]
-        uv = np.stack([np.repeat((f * L_)[:, None], 5, 1), r[:, None] * cols], -1)
-        k = len(f) - 1 if not dore else int(np.searchsorted(f * L_, f1 * L_ - dore))
-        for part, m_, c in ((slice(0, k + 1), mat, np.asarray(teinte(tint)) * ton), (slice(k, None), or_[0], np.asarray(teinte(or_[1])))):
-            if part.start == k and not dore:
-                continue
-            grid(b, m_, G[part], uv[part] / np.asarray(TILE[m_]), np.clip(c * (fonce[part] if m_ == mat else fonce[part] ** 0.5), 0, 1), N_[part], tourne)
-        if dessous:
-            grid(b, mat, G - N_ * 0.022, uv / np.asarray(TILE[mat]), np.clip(np.asarray(teinte(envers)) * ton * fonce, 0, 1), -N_, not tourne)
-        if tige:
-            tube(b, or_[0], (G[:, 2] + N_[:, 2] * tige * 0.4)[:-3], (tige, tige * 0.9, tige * 0.4), 4, tint=or_[1], caps=False)
-    for i in range(11):
-        plume(i / 10, 0.03, 1.0, 0.400, 0.0, 7, rng.uniform(0.95, 1.04), 0.34, True, 0.024)
-    for i in range(11):
-        plume((i + 0.35) / 10.6, 0.17, 0.615, 0.315, 0.055, 4, rng.uniform(0.97, 1.05), 0.0, False, 0.019)
-    for i in range(12):
-        plume((i + 0.2) / 12.2, 0.06, 0.375, 0.262, 0.100, 3, rng.uniform(0.98, 1.06))
-    for i in range(14):
-        plume((i + 0.3) / 15.2, 0.0, 0.195, 0.205, 0.140, 2, rng.uniform(0.98, 1.06))
-    q = P(dos_[::3], 0.10)
-    tube(b, or_[0], q, (0.10, 0.165, 0.155, 0.135, 0.105, 0.07, 0.03), 9, tint=or_[1])
-    n = unit(np.array((s * 1.0, 0.25, -0.55)))                                                   # à l'épaule, une rose
-    c = q[1] + n * 0.14
-    tournage(b, or_[0], [(0.27, -0.10), (0.29, -0.02), (0.25, 0.04), (0.0, 0.05)], c, n, 14, or_[1])
-    e1 = unit(np.cross(n, Y))
-    for a in np.arange(6) * np.pi / 3:
-        boule(b, or_[0], c + n * 0.055 + (e1 * np.cos(a) + np.cross(n, e1) * np.sin(a)) * 0.155, 0.085, or_[1], 7, 4, 0.7, n)
-    boule(b, 'rouge', c + n * 0.075, 0.070, (0.72, 0.30, 0.28), 8, 4, 0.8, n)
+def volute(nom):
+    """Les points d'une volute, de la quille vers son cœur, pour quille()."""
+    centre, r0, r1, sens = VOLUTES[nom]
+    return [(y, z, 1.0, k) for (y, z), k in zip(crosse(centre, r0, r1, -62, 450, 27, sens), np.linspace(1.0, 0.36, 27))]
 
 
 def arche(cx, y0, large, haut, n=9, rise=0.9):
@@ -656,8 +605,9 @@ def colonne(b, at, haut, r, mat, tint, or_, rng, cotes=10):
     cord(b, np.stack([np.sin(a) * r * 0.86, haut * (0.12 + 0.74 * a / a[-1]), np.cos(a) * r * 0.86], 1) + at, 0.011, 4, (0.86, 0.66, 0.34))
 
 
-def banquette(b, rng, z0, z1, places, bois, cadre, etoffe, or_, gland):
-    """Le banc qui suit le bord de tribord, derrière l'équipage : ses panneaux ajourés de quatre-feuilles et ses coussins."""
+def banquette(b, rng, z0, z1, places, bois, cadre, etoffe, gland, fond, armes):
+    """Le banc qui suit le bord de tribord, derrière l'équipage : ses panneaux de quatre-feuilles, ses coussins et, à chaque place, un cartouche où pend un écu.
+    fond : la teinte des cartouches ; armes : la partie qui reçoit les places du blason."""
     haut = PONT + 0.44
     zz = np.linspace(z0, z1, 11)
     r = np.asarray(C.large(zz, haut)) - 0.10
@@ -665,7 +615,7 @@ def banquette(b, rng, z0, z1, places, bois, cadre, etoffe, or_, gland):
     zf = np.linspace(z0, z1, 19)
     x = np.asarray(C.large(zf, haut)) - 0.10 - 0.45
     P = np.stack([np.stack([x, 0 * zf + y, zf], 1) for y in (haut - 0.055, PONT + 0.05)], 1)
-    frise_libre(b, 2, 'quatrefeuilles', P, or_[1])
+    frise_libre(b, 2, 'quatrefeuilles', P, (1.0, 0.80, 0.42))
     lisse(b, 'chene', np.stack([x - 0.006, 0 * zf + PONT + 0.04, zf], 1)[::2], 0.045, 0.085, cadre, rng, c=0.012)
     pas = (z1 - z0) / places
     for k in range(places + 1):
@@ -677,32 +627,11 @@ def banquette(b, rng, z0, z1, places, bois, cadre, etoffe, or_, gland):
             c = float(C.large(zc, haut)) - 0.10 - 0.235
             t = math.degrees(math.atan2(float(C.large(zc + 0.3, haut)) - float(C.large(zc - 0.3, haut)), 0.6))
             coussin(b, (c, haut, zc), 0.44, pas - 0.10, 0.13, 'laine', tints(rng, etoffe, 0.06), rng, gland, t)
-
-
-def grand_tapis(b, xs, zs, y, rng, champ, bordure, or_, frange=0.16):
-    """Le grand tapis du pont : son champ de brocart, sa bordure où court un pampre d'or, ses franges."""
-    (x0, x1), (z0, z1) = xs, zs
-    w = 0.36
-
-    def aplat(mat, a, c, h, tint, n=5):
-        zz = np.linspace(a[1], c[1], n)
-        sheet(b, mat, np.stack([np.stack([np.full(n, x), y + h + 0 * zz, zz], 1) for x in (a[0], c[0])], 0), tint)
-    aplat('brocart', (x0 + w, z0 + w), (x1 - w, z1 - w), 0.006, champ, 9)
-    for a, c in (((x0, z0), (x0 + w, z1)), ((x1 - w, z0), (x1, z1)), ((x0 + w, z0), (x1 - w, z0 + w)), ((x0 + w, z1 - w), (x1 - w, z1))):
-        aplat('laine', a, c, 0.006, bordure, 7)
-    g, h = 0.07, y + 0.011
-    f = lambda P: frise_libre(b, 2, 'pampre', np.asarray(P, float), or_, normale=Y, mat=None)
-    zz, xx = np.linspace(z0 + g, z1 - g, 9), np.linspace(x0 + w, x1 - w, 5)
-    f([[(x0 + w - g, h, z), (x0 + g, h, z)] for z in zz])                                     # lus depuis le milieu du tapis
-    f([[(x1 - w + g, h, z), (x1 - g, h, z)] for z in zz[::-1]])
-    f([[(x, h, z0 + w - g), (x, h, z0 + g)] for x in xx[::-1]])
-    f([[(x, h, z1 - w + g), (x, h, z1 - g)] for x in xx])
-    for a, c in (((x0 + w - 0.02, z0 + w - 0.02), (x0 + w + 0.02, z1 - w + 0.02)), ((x1 - w - 0.02, z0 + w - 0.02), (x1 - w + 0.02, z1 - w + 0.02)), ((x0 + w, z0 + w - 0.02), (x1 - w, z0 + w + 0.02)), ((x0 + w, z1 - w - 0.02), (x1 - w, z1 - w + 0.02))):
-        aplat('laine', a, c, 0.012, (0.80, 0.58, 0.26), 5)
-    for z, s in ((z0, -1), (z1, 1)):
-        x = np.arange(x0 + 0.02, x1, 0.052)
-        a = np.stack([x, 0 * x + y + 0.006, 0 * x + z], 1)
-        piqures(b, 'corde', a, a + np.stack([rng.uniform(-0.015, 0.015, len(x)), 0 * x - 0.004, 0 * x + s * frange], 1), Y, 0.026, 0.008, (0.86, 0.66, 0.34))
+            devant = lambda u, w: np.stack([np.asarray(C.large(zc + u, haut)) - 0.566, PONT + 0.225 - w, zc + u], -1)      # u vers la poupe, w vers le bas
+            planche(b, 'rouge', devant(-0.19, 0.0), devant(0.19, 0.0), 0.31, 0.022, -X, fond, 0.006, rng, n=1)
+            for w in (-0.150, 0.150):
+                tube(b, 'dorure', [devant(-0.19, w) - X * 0.012, devant(0.19, w) - X * 0.012], 0.010, 5, tint=(0.92, 0.84, 0.74))
+            ecu(armes, devant, 0.0, 0.0, *ECU_BANC.values(), 1, 1)
 
 
 def guirlande(b, a, z, n, rng, teintes, k=0.62, mou=0.10):
@@ -719,27 +648,26 @@ def guirlande(b, a, z, n, rng, teintes, k=0.62, mou=0.10):
     return d
 
 
-def nef_au_cygne(e):
+def nef_au_blason(e):
     b, p, v, fl, rng = e.partie('navire_coque'), e.partie('navire_pont'), e.partie('navire_voile'), e.partie('navire_flamme'), e.rng
     e.quille, e.finesse = -1.75, 260
     miel, noyer, creme, rouge_ = (0.90, 0.80, 0.68), (0.50, 0.40, 0.34), (0.80, 0.78, 0.73), (0.66, 0.60, 0.60)
     or_, dore, laiton, clair = ('dorure', (0.92, 0.84, 0.74)), (0.86, 0.66, 0.34), ('laiton', LAITON), OR
     marine, ecarlate, lin = (0.17, 0.27, 0.50), (0.56, 0.085, 0.075), (0.86, 0.82, 0.74)
     bordage(b, rng, 'chene', [creme] * 8 + [miel] * 5 + [rouge_] * 3, ['blanc'] * 8 + ['chene'] * 5 + ['rouge'] * 3, ('laiton', LAITON, 0.022, 0.62), np.asarray(miel) * 0.88, 6.0, 0.05, 0.0, 8)
-    # l'étrave porte le cygne, l'étambot finit en volute de violon
-    volute = crosse((7.35, 11.58), 1.02, 0.15, -62, 450, 27, -1)
-    kv = np.linspace(1.0, 0.36, 27)
-    path, dos = quille(b, 'chene', C, [(0, -12.55), (1, -12.92), (3, -13.15), (4.2, -13.32, 1.1, 1.1), (4.85, -13.42, 1.85, 1.70), (5.55, -13.48, 1.9, 1.9)],
-                       [(0.3, 10.98), (1.5, 11.10), (3.0, 11.20), (4.3, 11.32), (5.3, 11.44), (6.0, 11.66)] + [(y, z, 1.0, k) for (y, z), k in zip(volute, kv)],
-                       0.36, 0.48, noyer, rng, (10.2, -12.0), 104, 20, 0.12, 0.05, 0.4)
+    # l'étrave et l'étambot finissent en volute de violon
+    path, dos = quille(b, 'chene', C, [(0, -12.55), (1, -12.92), (3, -13.15), (4.2, -13.26), (5.1, -13.34), (5.75, -13.42)] + volute('proue'),
+                       [(0.3, 10.98), (1.5, 11.10), (3.0, 11.20), (4.3, 11.32), (5.3, 11.44), (6.0, 11.66)] + volute('poupe'),
+                       0.36, 0.48, noyer, rng, (10.2, -12.0), 136, 20, 0.12, 0.05, 0.4)
+    for s in (-1, 1):                                                                        # les volutes : leur filet d'or, leur rose au cœur
+        for (y, z), *_ in VOLUTES.values():
+            bout = path[(path[:, 1] > 5.15) & (path[:, 2] * z > 0)][::1 if z > 0 else -1] + X * s * 0.185
+            tube(b, or_[0], bout[::-1], (0.02, 0.035, 0.042, 0.042), 5, tint=or_[1])
+            boule(b, or_[0], bout[-1], 0.075, or_[1], 8, 5, 0.6, X)
+            for q in np.arange(6) * np.pi / 3:
+                boule(b, or_[0], (s * 0.18, y + 0.15 * np.sin(q), z + 0.15 * np.cos(q)), 0.085, or_[1], 7, 4, 0.7, X)
+            boule(b, 'laiton', (s * 0.22, y, z), 0.075, OR, 8, 5)
     fermeture(b, rng, 'rouge', rouge_, noyer, np.asarray(miel) * 0.95)
-    for s in (-1, 1):                                                                        # la volute : son filet d'or, sa rose au cœur
-        n = int(np.argmin(np.abs(path[:90, 1] - 5.15) + 9 * (np.arange(90) < 34)))
-        tube(b, or_[0], path[:n] + X * s * 0.185, (0.02, 0.035, 0.042, 0.042), 5, tint=or_[1])
-        boule(b, or_[0], path[n - 1] + X * s * 0.185, 0.075, or_[1], 8, 5, 0.6, X)
-        for q in np.arange(6) * np.pi / 3:
-            boule(b, or_[0], (s * 0.18, 7.35 + 0.15 * np.sin(q), 11.58 + 0.15 * np.cos(q)), 0.085, or_[1], 7, 4, 0.7, X)
-        boule(b, 'laiton', (s * 0.22, 7.35, 11.58), 0.075, OR, 8, 5)
     front = (path[:, 1] < 4.2) & (path[:, 2] < -11.0)
     bande(b, 'laiton', path[front] + dos[front] * 0.235, dos[front], 0.17, 0.022, OR)
     preceinte(b, rng, 'chene', noyer, use=0.35)
@@ -749,10 +677,10 @@ def nef_au_cygne(e):
         for w, r, d in ((0.500, 0.034, 0.070), (0.992, 0.040, 0.075), (0.700, 0.030, 0.070), (0.797, 0.030, 0.095)):   # les filets d'or
             tube(b, or_[0], C.p(zz, w, d * fin) * (s, 1, 1), r, 6, tint=or_[1])
         frise_bord(b, C, 2, 'arcs', -12.0, 10.75, 0.704, 0.790, s, (1.0, 0.80, 0.42), 60, 0.070)
-        frise_bord(b, C, 2, 'pampre', 5.75, 10.75, 0.850, 0.965, s, (1.0, 0.80, 0.42), 18, 0.072)
-        for z in (5.75, 10.75):
+        for z0, z1 in ((-12.3, -7.35), (5.75, 10.75)):                                         # la frise de la proue et de la poupe
+            frise_bord(b, C, 2, 'pampre', z0, z1, 0.850, 0.965, s, (1.0, 0.80, 0.42), 18, 0.072)
+        for z in (-12.3, -7.35, 5.75, 10.75):
             sangle(b, C, z, 0.835, 0.985, s, 'laiton', LAITON, 0.13, 0.020, 0.074, 4, 0)
-        aile_levee(b, s, rng, 'lisse', (0.80, 0.78, 0.74), (1.0, 0.98, 0.94), or_)
     # les ponts, la façade du gaillard, l'escalier
     ponts(p, rng, 'chene', (0.96, 0.88, 0.78), noyer, ('laiton', LAITON, 0.018), (0.20, 0.15, 0.11), spread=0.06)
     cloison_bois(p, rng, 'chene', np.asarray(miel) * 0.92, Z_POUPE, PONT, POUPE - 0.05, -1, 0.36, ((1.01, 1.89, 3.02),), 0.05)
@@ -765,7 +693,7 @@ def nef_au_cygne(e):
     for x in (-0.42, 0.24):
         verriere(p, x, 2.14, 0.50, 0.94, Z_POUPE - 0.042, 'chene', noyer, rng)
     colonne(p, (-0.92, PONT, Z_POUPE - 0.11), 1.50, 0.062, 'chene', noyer, or_, rng)
-    escalier(p, rng, 'chene', miel, noyer, laiton, ('laine', ecarlate))
+    escalier(p, rng, 'chene', miel, noyer, laiton)
     membrures(p, rng, 'chene', np.asarray(miel) * 0.80, 0.12, 0.10)
     plat_bord(p, 'chene', C, 0.34, 0.17, noyer, rng, 0.035, 44, 0.35, 0.045)
     r_ = float(C.large(10.98, 4.80)) + 0.10
@@ -773,7 +701,7 @@ def nef_au_cygne(e):
     for s in (-1, 1):
         for d in (-0.165, 0.165):                                                              # le plat-bord fileté de laiton
             tube(p, 'laiton', ligne(C, 1.0, -12.7, 10.85, 40, d, s, 0.105), 0.021, 5, tint=OR)
-        poutre(p, 'chene', (0, 4.92, -13.05), (s * 1.42, 4.62, -11.85), 0.26, 0.22, Y, noyer, 0.045, rng, 0.4)
+        poutre(p, 'chene', (0, 4.92, -12.80), (s * 1.42, 4.62, -11.85), 0.26, 0.22, Y, noyer, 0.045, rng, 0.4)
     # les rambardes : des balustres tournés, des poteaux à pomme de laiton
     def montant(q, at, h):
         poutre(q, 'chene', at - Y * 0.05, at + Y * (h + 0.09), 0.125, 0.125, Z, noyer, 0.026, rng, 0.35, n=1)
@@ -783,24 +711,6 @@ def nef_au_cygne(e):
         poutre(q, 'chene', a, z, 0.14, 0.085, Y, noyer, 0.026, rng, 0.35, pas=0.9)
         tube(q, 'laiton', [np.asarray(a) + Y * 0.046, np.asarray(z) + Y * 0.046], 0.018, 5, tint=OR)
     rambardes(p, montant, lambda q, at, h: balustre(q, at, h, 0.058, 'chene', miel, rng, 7), main, pas=0.26)
-    # le cygne : blanc, le bec et la couronne d'or, un fanal au bec
-    tete, taille = np.array((0, 9.05, -13.52)), 21.0
-    k = taille / 5.5
-    place = poser_figure(b, 'b_cygne', 'lisse', tete, AVANT, Y, taille, (0.80, 0.78, 0.74), 7000, creux=0.50, grain=0.5, autre=(lambda q: (q[:, 0] > 0.0268) & (q[:, 1] > -0.02), 'dorure', (1.0, 0.94, 0.84)))
-    for s in (-1, 1):
-        rivet(b, place((0.0212, 0.0172, 0.0122 * s)), (s, 0.1, -0.2), 0.014 * k, 'lisse', (0.04, 0.035, 0.035), 0.7, 10)
-    at, axe = place((0.0225, -0.0790, 0)), unit((0, 0.92, 0.39))
-    tournage(b, 'laiton', np.array([(0.088, -0.034), (0.102, -0.032), (0.106, -0.014), (0.100, 0.0), (0.108, 0.016), (0.104, 0.034), (0.090, 0.036)]) * k, at, axe, 22, OR)
-    m = vers(axe)
-    for q in np.arange(8) * np.pi / 4:
-        tournage(b, 'laiton', np.array([(0.014, 0.0), (0.011, 0.030), (0.016, 0.040), (0, 0.058)]) * k, at + np.array((np.sin(q) * 0.100, 0.030, np.cos(q) * 0.100)) * k @ m.T, axe, 7, OR)
-        boule(b, 'lisse', at + np.array((np.sin(q + 0.39) * 0.108, 0.0, np.cos(q + 0.39) * 0.108)) * k @ m.T, 0.013 * k, (0.52, 0.05, 0.06), 8, 5)
-    bec = place((0.0520, -0.0040, 0))
-    chaine(b, bec, bec - Y * 0.42, 0.0, 0.115, 0.016, 'laiton', LAITON)
-    b.merge(lanterne(2, 1.0, rng), bec - Y * 0.38, scale=3.0)
-    tube(b, 'laiton', spline([(0, 8.10, 11.62), (0, 8.75, 11.70), (0, 9.35, 12.05), (0, 9.55, 12.62), (0, 9.36, 13.05), (0, 9.12, 13.08)], 18), (0.075, 0.058, 0.046, 0.036, 0.028), 8, tint=OR)
-    boule(b, 'laiton', (0, 8.42, 11.65), 0.115, OR, 10, 6)
-    b.merge(lanterne(2, 1.0, rng), (0, 9.12, 13.08), scale=3.6)                               # le grand fanal de poupe
     gouvernail(b, rng, 'chene', miel, laiton, ('chene', noyer), pomme_=lambda q, at: tournage(q, 'laiton', np.array([(0.018, -0.03), (0.024, -0.02), (0.020, 0.0), (0.034, 0.024), (0.026, 0.050), (0, 0.060)]) * 2.1, at, -Z, 10, OR))
     # les écus : la tour, les chevrons, la bande
     def tour_(o, f, c):
@@ -835,9 +745,8 @@ def nef_au_cygne(e):
     p.merge(o, (0, 3.52, MAT + 0.62), scale=0.62)                                             # la cloche du bord
     for s in (-1, 1):
         tube(p, 'laiton', spline([(s * 0.20, 3.20, MAT + 0.24), (s * 0.20, 3.34, MAT + 0.40), (s * 0.195, 3.53, MAT + 0.62)], 7), (0.026, 0.020), 6, tint=OR)
-    # sur le pont : un grand tapis sous l'équipage, un banc derrière lui
-    grand_tapis(p, (-1.35, 2.35), (-2.55, 4.45), PONT + 0.004, rng, (0.72, 0.15, 0.12), marine, (0.95, 0.74, 0.38))
-    banquette(p, rng, -1.75, 4.65, 5, miel, noyer, (0.70, 0.12, 0.10), (None, (1.0, 0.80, 0.42)), dore)
+    # sur le pont : un banc derrière l'équipage
+    banquette(p, rng, -1.75, 4.65, 5, miel, noyer, (0.70, 0.12, 0.10), dore, (0.62, 0.52, 0.50), e.partie('blason_banc'))
     tonneaux(p, rng, miel, 'laiton', LAITON)
     caisses(p, rng, (0.92, 0.82, 0.70), laiton)
     glene(p, (-1.35, PONT, -4.95), 0.36, 5, 0.026, 0.98, rng)
@@ -847,9 +756,7 @@ def nef_au_cygne(e):
     corbeille = panier(0.24, 0.24, rng, contenu=('lisse', (0.16, 0.10, 0.07), 0.02))
     tas(corbeille, pomme(), (0, 0.19, 0), (0.18, 0.18), 0.062, rng, 2)
     p.merge(corbeille, (-1.9, PONT + 0.80, -6.2), 30)
-    for x in (-1.05, LARGE_POUPE - 0.02):
-        crosse_de_fanal(p, x, ('laiton', OR), 1.15, 2, rng, True)
-    # la voile : onze lés de crème et d'écarlate, la tour dans son médaillon, l'ourlet festonné et ses glands
+    # la voile : onze lés de crème et d'écarlate, le blason dans son médaillon, l'ourlet festonné et ses glands
     def f(u, w):
         q = toile_au_vent(u, np.minimum(w, 1), 0.034)
         q[..., 1] -= 0.26 * np.abs(np.sin(np.pi * 11 * np.asarray(u))) ** 0.7 * np.clip((np.asarray(w) - 0.94) / 0.06, 0, 1)
@@ -859,23 +766,24 @@ def nef_au_cygne(e):
         rond_peint(v, f, 0.50, 0.47, 0.0, 2.62, 'laine', marine, s, 72, 0.045, nr=9)
         rond_peint(v, f, 0.50, 0.47, 2.50, 2.70, 'dorure', or_[1], s, 72, 0.070)
         rond_peint(v, f, 0.50, 0.47, 2.80, 2.86, 'dorure', or_[1], s, 72, 0.055)
-        chateau_peint(v, f, 0.50, 0.47, 1.68, s, ('dorure', (1.0, 0.90, 0.74)), ('laine', marine), 0.085, 0.45, 0.025)
+        ecu(e.partie('blason_voile'), f, *ECU_VOILE.values(), s, 12)
     for i in range(12):
         gland_(v, f(np.array([i / 11]), np.array([1.0]))[0], -Y, 4.4, dore)
     laceries(v, f, rng, 0.98, 22, 0.020)
     garcettes(v, f, (0.115,), 22, 0.55, 0.014, 0.98, rng)
-    # la flamme : écarlate, fendue, la tour d'or près du mât
-    o = Bag()
+    # la flamme : écarlate, fendue, le blason près du mât
+    o, armes = Bag(), Bag()
     g = lambda u, w: np.stack([0.03 + 3.37 * np.asarray(u, float), 0.34 * (1 - 0.55 * np.asarray(u, float)) * (1 - 2 * np.asarray(w, float)), 0.10 * np.sin(np.asarray(u, float) * 7.5) * np.asarray(u, float) ** 0.6], -1)
     U, W = np.meshgrid(np.linspace(0, 1, 19), np.linspace(0, 1, 5), indexing='ij')
     fente = 1 - 0.30 * np.clip((U - 0.6) / 0.4, 0, 1) * (1 - np.abs(2 * W - 1))
     sheet(o, 'brocart', g(U * fente, W), (0.60, 0.10, 0.085))
     for s in (-1, 1):
-        chateau_peint(o, g, 0.13, 0.5, 0.20, s, ('dorure', (1.0, 0.90, 0.74)), ('brocart', (0.60, 0.10, 0.085)), 0.012, 0.2, 0.006)
+        ecu(armes, g, *ECU_FLAMME.values(), s, 6)
         for w in (0.04, 0.96):
             u = np.linspace(0, 0.98, 15)
             cord(o, g(u, np.full(15, w)), 0.014, 4, dore) if s > 0 else None
     fl.merge(o, (0, 0, 0), -90)
+    e.partie('blason_flamme').merge(armes, (0, 0, 0), -90)
     e.salir(0.02, 0.0)
 
 
@@ -1184,16 +1092,17 @@ def corbeille_de_vigie(b, rng, ivoire, corde):
 
 CHOIX = {'numero': 130, 'element': 'Le grand navire de la salle d\'attente', 'choix': {
     1: {'titre': 'Le drakkar noir', 'texte': "chêne goudronné et ferré, dragon de proue, queue hérissée, dix-huit boucliers, voile rapiécée au corbeau pâle", 'fait': drakkar},
-    2: {'titre': 'La nef au cygne', 'texte': "cygne blanc aux ailes levées, plumes au bout doré, bordé peint, galerie sculptée, écus, vitraux, tapis et bancs de coussins, voile au château", 'fait': nef_au_cygne},
+    2: {'titre': 'La nef au blason', 'texte': "une volute à chaque bout, bordé peint, galerie sculptée, écus, vitraux, banc de coussins, le blason du joueur sur la voile, la flamme et le banc", 'fait': nef_au_blason},
     3: {'titre': 'La carcasse', 'texte': "bois flotté cousu entre les côtes d'une baleine, crâne de bête de mer, queue taillée, carapaces, filets, verre et harpons, voile à lattes d'os", 'fait': carcasse},
 }}
 
+AU_MAT = {nom: [0, 15.9, -4.4, 0, 170, 0] for nom in ('navire_flamme', 'blason_flamme')}      # le jeu pose ces pièces en tête du mât (src/view/voyage/voyage_settings.gd, FLAG)
 VUES = {'jeu': dict(ile='voyage', joueurs=5),
-        'aujourdhui': (560, [dict(decor='navire_jeu', cap=235, plongee=9, marge=1.02, ouvre={'navire_flamme': [0, 15.9, -4.4, 0, 170, 0]}, large=1.0), dict(ile='voyage', joueurs=5, large=1.30), dict(ile='voyage', joueurs=5, arrivee=1, large=1.15)]),
-        'rangs': [(820, [dict(cap=235, plongee=9, marge=1.02, ouvre={'navire_flamme': [0, 15.9, -4.4, 0, 170, 0]}, large=1.0), dict(ile='voyage', joueurs=5, large=1.30)]),
+        'aujourdhui': (560, [dict(decor='navire_jeu', cap=235, plongee=9, marge=1.02, ouvre=AU_MAT, large=1.0), dict(ile='voyage', joueurs=5, large=1.30), dict(ile='voyage', joueurs=5, arrivee=1, large=1.15)]),
+        'rangs': [(820, [dict(cap=235, plongee=9, marge=1.02, ouvre=AU_MAT, large=1.0), dict(ile='voyage', joueurs=5, large=1.30)]),
                   (560, [dict(ile='voyage', joueurs=5, arrivee=1, large=1.15), dict(ile='voyage', joueurs=5, oeil=(-2.6, 3.6, -6.4), vise=(1.2, 2.7, 2.5), champ=58, large=1.15)]),
-                  (560, [dict(cap=222, plongee=4, look=(0, 6.3, -11.6), half=3.6, sans=('navire_flamme',), large=1.0), dict(cap=205, plongee=14, look=(0.2, 3.4, 5.6), half=2.4, sans=('navire_voile',), large=1.2),
-                         dict(cap=318, plongee=8, look=(0, 4.8, 9.6), half=4.3, sans=('navire_flamme',), large=1.0)])]}
+                  (560, [dict(cap=222, plongee=4, look=(0, 6.3, -11.6), half=3.6, sans=tuple(AU_MAT), large=1.0), dict(cap=205, plongee=14, look=(0.2, 3.4, 5.6), half=2.4, sans=('navire_voile',), large=1.2),
+                         dict(cap=318, plongee=8, look=(0, 4.8, 9.6), half=4.3, sans=tuple(AU_MAT), large=1.0)])]}
 
 
 if __name__ == '__main__':

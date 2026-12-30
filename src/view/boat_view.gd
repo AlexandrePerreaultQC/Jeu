@@ -62,18 +62,23 @@ func _init(sail := 0) -> void:
 func wear(crest: String) -> void:
 	for node in _crests:
 		node.queue_free()
-	_crests.clear()
+	_crests = hoist(_sway, CRESTS, crest)
+
+
+## Pose dans parent les places du blason (model, dans assets/decor/objets), peintes de ce blason ; [] « Sans blason ».
+static func hoist(parent: Node3D, model: String, crest: String) -> Array[MeshInstance3D]:
 	if not Cosmetics.CRESTS[crest].has("shapes"):
-		return
-	_crests = PropModel.build(_sway, CRESTS)
+		return []
 	var paint := StandardMaterial3D.new()
 	paint.albedo_texture = Body.crest_picture(crest)
 	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	paint.alpha_scissor_threshold = CREST_PAINT.cut
 	paint.roughness = CREST_PAINT.roughness
 	paint.metallic_specular = CREST_PAINT.specular
-	for node in _crests:
+	var nodes := PropModel.build(parent, model)
+	for node in nodes:
 		node.material_override = paint
+	return nodes
 
 
 ## speed : son allure (m/s), pour le sillage ; grounded : elle a touché le sable.

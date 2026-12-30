@@ -4,14 +4,30 @@ extends SceneTree
 ##     --resolution 1280x720 --path . -s tools/capture_training.gd -- --seed=2 --out=captures
 ## Pour 1920×1080 : la même chose avec cette taille et --suffix=_1080.
 ## Avec --tutoriel : seulement l'écran de départ, la carte et la fin du tutoriel.
+## Avec --mannequin : seulement l'homme de paille, vu par le joueur puis de près (--mannequin=arc,face… : ces vues de DUMMY_VIEWS).
 
 const Lessons := preload("res://src/training/lessons.gd")
+const Course := preload("res://src/training/course.gd")
+
+## L'homme de paille : leçon, d'où le joueur le regarde (droite, devant), puis, pour une vue de près, la caméra dans le
+## repère du mannequin (m) et le champ (degrés) ; frames : images à attendre.
+const DUMMY_VIEWS := {
+	"arc": {"lesson": "bow", "at": Vector2(0, -2.5), "frames": 12},
+	"garde": {"lesson": "guard", "at": Vector2(0, -6.2), "frames": 30},
+	"face": {"lesson": "bow", "at": Vector2(2.5, 1.5), "eye": Vector3(0.5, 1.45, -3.0), "fov": 45.0, "frames": 12},
+	"dos": {"lesson": "bow", "at": Vector2(2.5, 1.5), "eye": Vector3(-1.4, 1.6, 2.7), "fov": 45.0, "frames": 12},
+	"buste": {"lesson": "bow", "at": Vector2(2.5, 1.5), "eye": Vector3(0.7, 1.6, -1.3), "look": 1.45, "fov": 45.0, "frames": 12},
+	"combat": {"lesson": "guard", "at": Vector2(0, -6.0), "eye": Vector3(-3.0, 1.5, -1.6), "fov": 45.0, "frames": 12},
+	"loin": {"lesson": "bow", "at": Vector2(2.5, 1.5), "eye": Vector3(4.0, 2.5, -24.0), "fov": 25.0, "frames": 12},
+}
 
 var _out := "captures"
 var _suffix := ""
 var _seed := 2
 var _main: Node
 var _tutorial := false
+var _dummy := false
+var _views := PackedStringArray()
 
 
 func _initialize() -> void:
@@ -26,6 +42,9 @@ func _run() -> void:
 			_suffix = arg.get_slice("=", 1)
 		elif arg == "--tutoriel":
 			_tutorial = true
+		elif arg.begins_with("--mannequin"):
+			_dummy = true
+			_views = arg.get_slice("=", 1).split(",") if "=" in arg else PackedStringArray(DUMMY_VIEWS.keys())
 		elif arg.begins_with("--seed="):
 			_seed = arg.get_slice("=", 1).to_int()
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -43,6 +62,10 @@ func _run() -> void:
 	await _loaded()
 	if _tutorial:
 		await _tutorial_shots()
+		return
+
+	if _dummy:
+		await _dummy_shots()
 		return
 
 	# Première leçon : depuis le départ, vers le repère.
@@ -86,6 +109,26 @@ func _tutorial_shots() -> void:
 	_press(KEY_N)
 	await create_timer(1.3).timeout
 	await _shot("tutoriel_fin", 20)
+	quit()
+
+
+func _dummy_shots() -> void:
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	for key in _views:
+		var spec: Dictionary = DUMMY_VIEWS[key]
+		var target: Vector2 = Lessons.LESSONS.filter(func(l: Dictionary) -> bool: return l.key == spec.lesson)[0].dummy.at
+		await _lesson(spec.lesson, spec.at, target)
+		camera.current = false
+		for k: int in spec.frames:
+			await process_frame
+		if spec.has("eye"):
+			var dummy: Node3D = _main._match_view._fighters[Course.DUMMY]
+			camera.fov = spec.fov
+			camera.look_at_from_position(dummy.global_transform * (spec.eye as Vector3), dummy.global_position + Vector3.UP * float(spec.get("look", 1.0)))
+			camera.current = true
+		root.canvas_cull_mask = 0 if spec.has("eye") else 0xffffffff # de près, sans l'écran de jeu
+		await _shot("mannequin_" + key, 6)
 	quit()
 
 

@@ -1,4 +1,4 @@
-"""Ce que les deux bateaux ont en commun : leurs coques à clins (cotes exactes de la première barque du jeu et de tools/blender/navire.py), leurs ponts,
+"""Ce que les deux bateaux ont en commun : leurs coques à clins (cotes exactes de la première barque et du premier navire du jeu), leurs ponts,
 leurs voiles et leurs cordages. Mètres, repère du jeu : la proue vers -z, tribord vers +x, la ligne de flottaison à y = 0.
 
 Un script eNNN_nom.py décrit un bateau : CHOIX (trois propositions, chacune une fonction qui reçoit un Bateau) et VUES (ses photos)."""

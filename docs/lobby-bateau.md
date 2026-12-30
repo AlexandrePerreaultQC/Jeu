@@ -17,7 +17,7 @@ Demande d'Alexandre (28 décembre) : un lobby où les joueurs se rejoignent, où
 | --- | --- |
 | Vitesse, distance à la côte, places, caméra, heure, couleurs, marins | `src/view/voyage/voyage_settings.gd` |
 | Route autour de l'île | `src/view/voyage/voyage_route.gd` |
-| Navire, sillage, fanaux | `src/view/voyage/ship_view.gd` ; modèle : `tools/blender/navire.py` |
+| Navire, sillage, blason du joueur | `src/view/voyage/ship_view.gd` ; modèle : [modeles.md](modeles.md), « Le navire de la salle d'attente » |
 | Personnages et noms | `src/view/voyage/crew_view.gd` |
 | Cadre des menus | `src/ui/lobby_screen.gd` (`DOCK_…`), `src/ui/finder_screen.gd` |
 | Quand on embarque et débarque | `src/main.gd` (`_update_voyage`, `_leave_voyage`) |

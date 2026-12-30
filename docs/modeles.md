@@ -17,7 +17,6 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
 | `gobelins.py` | les anciens gobelins, remplacés par les gens (plus bas ; `DROPPED` dans `graver.gd` ne les range plus) | |
 | `autels.py` | les trois autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
-| `navire.py` | le grand navire de la salle d'attente : coque, pont, voile, flamme (image `navire`) | `src/view/voyage/ship_view.gd` |
 
 ## Les trois trolls
 
@@ -216,6 +215,29 @@ Le blason (`wear` dans `src/view/boat_view.gd`) : trois parties du modèle, `bla
 toile et le bois, l'image entière sur chaque face (points d'image de 0 à 1) ; le jeu y met celle de `Cosmetics.CRESTS`. Leur place et leur taille :
 `ECU_…` dans `e129_barque.py`. Il n'y a rien à refaire pour un blason de plus, ni pour un autre moteur.
 
+## Le navire de la salle d'attente
+
+La 130.2, choisie le 30 décembre 2026, sans cygne, tapis ni lanternes, avec notre blason. Même chemin que la barque, dont elle reprend l'outil :
+
+1. `python tools/concepts/ia/bateaux/e130_navire.py <modèles> 2` (`IMAGES=<images>`)
+2. `python tools/concepts/ia/bateaux/navire_du_jeu.py <modèles> <images> <sortie>` : `FORMES` dit la finesse de chaque pièce, de près puis de loin.
+3. `graver_lieu.gd`, puis `tasser.gd`, comme la barque.
+4. Regarder : `tools/capture_voyage.gd -- --blasons=tour,soleil,aucun` (`--vues=…` : `VIEWS`).
+
+Pièces, blasons et flamme : `PIECES`, `CRESTS` et `FLAG` dans `src/view/voyage/voyage_settings.gd` ; `wear` dans `ship_view.gd`. Leur place et leur
+taille sur le modèle : `ECU_…` dans `e130_navire.py`. Les ponts et l'escalier sont ceux des marins (`voyage_settings.gd`) : ne pas les déplacer.
+
+## Le mannequin d'entraînement
+
+La 140.1, l'homme de paille, choisi le 30 décembre 2026 : un corps d'une seule pièce sur le squelette du jeu, dont les membres restent d'un bloc.
+
+1. `python tools/concepts/ia/bateaux/e140_mannequin.py <modèles> 1`
+2. `python tools/concepts/ia/bateaux/mannequin_du_jeu.py <modèles> <images> <sortie>` : cuit ses matières dans une seule image (teintes : `CHAUD`).
+3. `godot --headless --path . -s tools/blender/graver.gd -- --depuis=<sortie> --seulement=mannequin` (`STUFFED` : côté de l'image), puis `tasser.gd`.
+4. Regarder : `tools/capture_training.gd -- --mannequin`.
+
+Dans le jeu : `DUMMY_BODY` dans `src/training/lessons.gd`. Pour donner un tel corps à un autre combattant : `bodies` de `match_view.gd`.
+
 ## La nature
 
 Arbres, rochers, pierres, buissons, herbes, cultures et petites choses du sol (120 à 128) sont les propositions choisies le
@@ -350,8 +372,8 @@ Coût, calcul sans carte graphique, île 1 : le décor peint demande 1,6 à 2,1 
 
 ## Bateaux et objets proposés (129, 130, 133 à 140)
 
-Trois choix par élément, dessinés le 29 décembre 2026, en attente du choix d'Alexandre. Seule la barque est dans le jeu (« La barque du
-débarquement », plus haut). Scripts :
+Trois choix par élément, dessinés le 29 décembre 2026. La barque, le navire et le mannequin sont dans le jeu (plus haut) ; les autres n'y sont
+pas encore. Scripts :
 `tools/concepts/ia/bateaux/` (129 barque, 130 navire, 140 mannequin), `divers/` (133 convoi, 137 météorite, 138 couronne,
 139 rituel), `fermiers_betes/` (134 mouton, 135 poules et chiens, 136 oiseaux et poissons). Planches et `.glb` de toutes les
 propositions : `battle-royale/designs/ia/NNN-nom/` dans les fichiers du projet. Les modèles sont en pleine qualité : celui qui

@@ -1,12 +1,13 @@
 extends RefCounted
 ## La salle d'attente en mer (docs/lobby-bateau.md) : le navire, sa route, l'équipage et la caméra.
 ## Que des données. Repère du navire : la proue vers -Z, tribord vers +X, la ligne de flottaison à
-## y = 0 ; ses cotes sont celles de tools/blender/navire.py.
+## y = 0 ; ses cotes sont celles de tools/concepts/ia/bateaux/e130_navire.py.
 
 # --- Le navire ---
+## Ses modèles (assets/decor/objets), puis les places du blason sur la voile et le banc, et sur la flamme.
 const PIECES: Array[String] = ["navire_coque", "navire_pont", "navire_voile"]
-const FLAG := {"piece": "navire_flamme", "at": Vector3(0, 15.9, -4.4), "cap": PI, "swing": 0.35, "speed": 0.7}
-const COLORS := {"tunic": Color(0.60, 0.55, 0.45), "trim": Color(0.09, 0.20, 0.31)} ## toile et bandes
+const CRESTS := "navire_blason"
+const FLAG := {"piece": "navire_flamme", "crest": "navire_flamme_blason", "at": Vector3(0, 15.9, -4.4), "cap": PI, "swing": 0.35, "speed": 0.7}
 const DECK := 1.70      ## hauteur du pont (m)
 const AFT_DECK := 3.45  ## celle du gaillard d'arrière
 ## Mer, plus lente que pour la barque : [hauteur (m) ou angle (rad), tours par seconde].
@@ -15,9 +16,6 @@ const PITCH := [0.014, 0.11]
 const ROLL := [0.022, 0.085]
 const WAKE := {"color": Color(1, 1, 1, 0.40), "length": 34.0, "spread": 7.0, "width": 1.5,
 		"start": -11.0, "from": 0.8, "to": 4.6}
-## Fanaux allumés : [place, portée (m), force].
-const LANTERNS: Array[Array] = [[Vector3(-1.05, 5.2, 6.3), 9.0, 1.1], [Vector3(2.9, 5.2, 6.3), 9.0, 1.1]]
-const LANTERN_COLOR := Color(1.0, 0.70, 0.38)
 
 # --- Sa route ---
 const SPEED := 6.0          ## m/s : un tour de l'île prend une quinzaine de minutes

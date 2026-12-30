@@ -3,6 +3,7 @@ extends SceneTree
 ## avec l'écran de recherche (jusqu'à 5 joueurs) ou celui de l'hôte.
 ## xvfb-run -a -s "-screen 0 1600x900x24" godot --audio-driver Dummy --rendering-driver opengl3 \
 ##     --resolution 1600x900 --path . -s tools/capture_voyage.gd -- --out=captures [--joueurs=1,4,16] [--part=0.12]
+## --blasons=tour,soleil,aucun : à la place, le navire aux armes de ces joueurs (Cosmetics.CRESTS), sous plusieurs angles (VIEWS ; --vues=flanc,banc : seulement ceux-là).
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const IslandView := preload("res://src/world/island_view.gd")
@@ -14,10 +15,26 @@ const FinderClient := preload("res://src/net/finder_client.gd")
 const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
 const VoyageView := preload("res://src/view/voyage/voyage_view.gd")
 
+const VIEW_CREW := 5 ## à bord pour ces vues
+## Nom -> œil et point visé dans le repère du navire, angle ; « alone » : sans l'équipage.
+const VIEWS := {
+	"flanc": {"eye": Vector3(-25.0, 7.0, -21.0), "aim": Vector3(0.0, 6.4, -0.8), "fov": 45.0},
+	"proue": {"eye": Vector3(-7.5, 8.2, -20.5), "aim": Vector3(0.0, 5.0, -10.5), "fov": 48.0},
+	"poupe": {"eye": Vector3(-10.5, 8.6, 19.0), "aim": Vector3(0.0, 6.0, 4.0), "fov": 52.0},
+	"voile": {"eye": Vector3(-6.0, 8.5, -22.0), "aim": Vector3(0.0, 10.2, -5.0), "fov": 46.0},
+	"flamme": {"eye": Vector3(-6.0, 16.6, -5.2), "aim": Vector3(0.0, 15.7, -5.4), "fov": 45.0},
+	"pont": {"eye": Vector3(-2.4, 3.7, -6.6), "aim": Vector3(1.0, 2.6, 2.5), "fov": 62.0},
+	"banc": {"eye": Vector3(-1.2, 3.2, -1.2), "aim": Vector3(2.7, 2.0, 2.2), "fov": 58.0, "alone": true},
+	"cabine": {"eye": Vector3(-0.9, 4.3, -1.2), "aim": Vector3(0.1, 3.2, 6.4), "fov": 60.0, "alone": true},
+	"large": {"eye": Vector3(-120.0, 9.0, -40.0), "aim": Vector3(0.0, 6.0, 0.0), "fov": 16.0},
+}
+
 const NAMES: Array[String] = ["Alexandre", "Zoé", "Marc", "Julie", "Félix", "Noémie", "Hugo", "Karine", "Louis",
 		"Jade", "Simon", "Audrey", "Tom", "Rosalie", "Vincent", "Léa"]
 
 var _out := "captures"
+var _crests := PackedStringArray()
+var _views := PackedStringArray(VIEWS.keys())
 
 
 func _initialize() -> void:
@@ -34,6 +51,8 @@ func _run() -> void:
 			"--out": _out = value
 			"--seed": seed_value = value.to_int()
 			"--part": share = value.to_float()
+			"--blasons": _crests = value.split(",")
+			"--vues": _views = value.split(",")
 			"--joueurs": counts = Array(value.split(",")).map(func(n: String) -> int: return n.to_int())
 	DirAccess.make_dir_recursive_absolute(_out)
 	var data := IslandGenerator.generate(seed_value)
@@ -51,6 +70,10 @@ func _run() -> void:
 	var players: Array = []
 	for k in NAMES.size():
 		players.append({"id": k + 1, "name": NAMES[k], "look": Cosmetics.encode(Cosmetics.random_look(7, k))})
+	if not _crests.is_empty():
+		await _arms(voyage, players)
+		quit()
+		return
 	for count: int in counts:
 		voyage.crew.show_crew(players.slice(0, count), 1)
 		if count == counts[0]:
@@ -68,6 +91,26 @@ func _run() -> void:
 		await _shot("bateau_%02d" % count)
 		screen.free()
 	quit()
+
+
+## Le navire en route, arrêté au même endroit pour chaque blason.
+func _arms(voyage: VoyageView, players: Array) -> void:
+	for crest in _crests:
+		var look := Cosmetics.decode(players[0].look)
+		look.crest = crest
+		players[0].look = Cosmetics.encode(look)
+		voyage.crew.show_crew(players.slice(0, VIEW_CREW), players[0].id)
+		for person: Dictionary in voyage.crew._people.values():
+			person.at = person.goal
+			person.tag.visible = false
+		voyage.advance(0.0)
+		for name in _views:
+			var view: Dictionary = VIEWS[name]
+			voyage.crew.visible = not view.has("alone")
+			voyage.camera.fov = view.fov
+			voyage.camera.global_transform = voyage.ship.global_transform * Transform3D(Basis.IDENTITY, view.eye).looking_at(view.aim)
+			voyage._ambience.update(voyage._clock, 0.2, voyage.camera.global_position, voyage.camera.global_position)
+			await _shot("navire_%s_%s" % [crest, name])
 
 
 func _screen(players: Array) -> CanvasLayer:

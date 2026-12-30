@@ -7,6 +7,7 @@ const Cosmetics := preload("res://src/game/cosmetics.gd")
 const LandingRules := preload("res://src/game/landing_rules.gd")
 
 ## Nom -> secondes après le départ, œil et point visé dans le repère de la barque (sans eux, la caméra du jeu), angle.
+## of « ship » : dans le repère du navire qui attend au large. --vues=jeu,navire : seulement celles-là.
 const VIEWS := {
 	"jeu": {"t": 2.2},
 	"flanc": {"t": 1.4, "eye": Vector3(-6.4, 2.9, -4.2), "aim": Vector3(-0.1, 1.75, -0.35), "fov": 48.0},
@@ -14,11 +15,13 @@ const VIEWS := {
 	"dossier": {"t": 1.4, "eye": Vector3(-0.75, 1.75, 0.2), "aim": Vector3(0.0, 0.95, 2.4), "fov": 60.0, "alone": true},
 	"fanion": {"t": 1.4, "eye": Vector3(-2.6, 4.9, -1.2), "aim": Vector3(0.0, 4.1, -0.75), "fov": 40.0},
 	"sable": {"t": LandingRules.SAIL_SECONDS - 3.4, "eye": Vector3(-5.6, 2.2, -6.2), "aim": Vector3(0.0, 1.6, -0.5), "fov": 50.0},
+	"navire": {"t": 1.4, "of": "ship", "eye": Vector3(-24.0, 5.0, -24.0), "aim": Vector3(0.0, 6.0, 0.0), "fov": 45.0},
 }
 
 var _main: Node
 var _out := "captures"
 var _crests := PackedStringArray()
+var _views := PackedStringArray(VIEWS.keys())
 
 
 func _initialize() -> void:
@@ -27,6 +30,8 @@ func _initialize() -> void:
 			_out = arg.substr(6)
 		elif arg.begins_with("--blasons="):
 			_crests = arg.get_slice("=", 1).split(",")
+		elif arg.begins_with("--vues="):
+			_views = arg.get_slice("=", 1).split(",")
 	DirAccess.make_dir_recursive_absolute(_out)
 	_run.call_deferred()
 
@@ -90,20 +95,22 @@ func _arms() -> void:
 		look.crest = crest
 		_main.client.my_look = Cosmetics.encode(look)
 		view.boat.wear(crest)
+		view.offing.ship.wear(crest)
 		if view._me != null:
 			view._me.free()
 			view._ferryman.free()
 			view._me = null
-		for name: String in VIEWS:
+		for name in _views:
 			var shot: Dictionary = VIEWS[name]
 			for k in 12: # le temps que les corps prennent leur pose
 				view._play(spot, shot.t, 0.05)
 			for who: Node3D in [view._me, view._ferryman]:
 				who.visible = not shot.has("alone")
 			if shot.has("eye"):
-				var ground: float = view._data.height_at(view.boat.to_global(shot.eye).x, view.boat.to_global(shot.eye).z)
-				var eye: Vector3 = view.boat.to_global(shot.eye)
-				view.camera.look_at_from_position(Vector3(eye.x, maxf(eye.y, ground + 0.8), eye.z), view.boat.to_global(shot.aim), Vector3.UP)
+				var seen: Node3D = view.offing.ship if shot.get("of", "") == "ship" else view.boat
+				var eye: Vector3 = seen.to_global(shot.eye)
+				var ground: float = view._data.height_at(eye.x, eye.z)
+				view.camera.look_at_from_position(Vector3(eye.x, maxf(eye.y, ground + 0.8), eye.z), seen.to_global(shot.aim), Vector3.UP)
 			var wide: float = view.camera.fov
 			view.camera.fov = shot.get("fov", wide)
 			for k in 4:
