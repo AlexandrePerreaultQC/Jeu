@@ -52,6 +52,31 @@ class Grotte(At.Bete):
     def bone(self, piece):
         return super().bone(ALIAS.get(piece, piece))
 
+    def stance(self):
+        """À la taille du jeu. L'araignée, sur ses huit pattes, pliées comme _step et _bend de cave_beast_view.gd."""
+        size = np.diag([self.size, self.size, self.size, 1.0])
+        out = [(piece, name, size @ at) for piece, name, at in super().stance() if not piece.startswith('patte')]
+        if 'patte' not in self.bones:
+            return out
+        w, up = self.sizes, np.array([0, 1.0, 0])
+        for row, (hip, yaw, reach, long) in enumerate(zip(w['hips'], w['yaw'], w['reach'], w['size'])):
+            for end, side in (('d', 1.0), ('g', -1.0)):
+                a, c, foot = (v * long for v in w['bones'])
+                hip_, way = hip * [side, 1, 1], np.array([np.cos(yaw) * side, 0, -np.sin(yaw)])
+                tip = hip_ * [1, 0, 1] + way * reach
+                ankle = tip + L.unit(up * np.sqrt(max(foot ** 2 - w['lean'] ** 2, .0001)) - way * w['lean']) * foot
+                far = np.clip(np.linalg.norm(ankle - hip_), abs(a - c) + .01, a + c - .004)
+                to = L.unit(ankle - hip_)
+                pole = L.unit(up - to * (to @ up))
+                open_ = np.arccos(np.clip((a * a + far * far - c * c) / (2 * a * far), -1, 1))
+                thigh, z = to * np.cos(open_) + pole * np.sin(open_), np.cross(to, pole)
+                knee = hip_ + thigh * a
+                for piece, at, along in (('patte', hip_, thigh), ('patte_bas', knee, L.unit(ankle - knee)), ('patte_pied', ankle, L.unit(tip - ankle))):
+                    M = np.eye(4)
+                    M[:3, :3], M[:3, 3] = np.stack([along, np.cross(z, along), z], 1) * long, at
+                    out.append((piece, '%s_%s%d' % (piece, end, row + 1), size @ M))
+        return out
+
     def put(self, piece, ob, recipe=None, weight=None):
         return super().put(ALIAS.get(piece, piece), ob, recipe, weight)
 

@@ -103,8 +103,8 @@ def dye(tint):
 
 def painted(m, card, picture):
     """Matière d'un modèle qui a son image à lui."""
-    zones = {**ZONES, **card.get('zones', {})}
-    zone = next((z for start, z in reversed(list(zones.items())) if m['name'].startswith(start)), 0)
+    zones = [*ZONES.items(), *card.get('zones', {}).items()]     # la dernière qui convient l'emporte
+    zone = next((z for start, z in reversed(zones) if m['name'].startswith(start)), 0)
     pbr = {'baseColorTexture': {'index': picture}, 'metallicFactor': 0.2 if zone == METAL else 0.0, 'roughnessFactor': 0.45 if zone == METAL else 0.95}
     if zone in TINTS:
         pbr['baseColorFactor'] = dye(TINTS[zone])
@@ -143,8 +143,9 @@ def tiled(m, card, pictures):
     return out
 
 
-def upright(about):
-    """Met à leur place les pièces d'un corps, et double d'un miroir celles qui ne sont faites que pour la droite."""
+def upright(about, paired=False):
+    """Met à leur place les pièces d'un corps, et double d'un miroir celles qui ne sont faites que pour la droite. paired : « _d » sans
+    « _g » en est une aussi (PNJ 11 à 20) ; sinon ce qui manque à gauche manque exprès, comme une jambe de bois."""
     scene = about['scenes'][about.get('scene', 0)]
     names = [n.get('name', '') for n in about['nodes']]
     for node in list(about['nodes']):
@@ -154,9 +155,16 @@ def upright(about):
             continue
         x, y, z = JOINTS[limb]
         node['translation'] = [-x if name.endswith('_g') else x, y, z]
-        if limb == name and name + '_g' not in names:
-            about['nodes'].append({**node, 'name': name + '_g', 'translation': [-x, y, z], 'scale': [-1.0, 1.0, 1.0]})
+        if limb + '_g' not in names and (limb == name or paired):
+            about['nodes'].append({**node, 'name': limb + '_g', 'translation': [-x, y, z], 'scale': [-1.0, 1.0, 1.0]})
             scene['nodes'].append(len(about['nodes']) - 1)
+
+
+def stand(about, stance):
+    """Met debout une bête, dont chaque pièce est faite autour de son os : [pièce, nom, matrice], une patte pouvant servir plusieurs fois."""
+    meshes = {n['name']: n['mesh'] for n in about['nodes']}
+    about['nodes'] = [{'name': name, 'mesh': meshes[piece], 'matrix': at} for piece, name, at in stance if piece in meshes]
+    about['scenes'][about.get('scene', 0)]['nodes'] = list(range(len(about['nodes'])))
 
 
 def straighten(about, data):
@@ -192,8 +200,10 @@ def keep(source, path, told=None):
     about, data = read(source + '.glb')
     card = json.load(open(source + '.json')) if os.path.exists(source + '.json') else {}
     straighten(about, data)
-    if any(n.get('name') in ('torse', 'botte', 'tete') for n in about['nodes']):
-        upright(about)
+    if 'stance' in card:
+        stand(about, card['stance'])
+    elif any(n.get('name') in ('torse', 'botte', 'tete') for n in about['nodes']):
+        upright(about, card.get('paires', False))
     pictures = Pictures(about, data)
     if 'paints' in card:
         about['materials'] = [tiled(m, card, pictures) for m in about['materials']]

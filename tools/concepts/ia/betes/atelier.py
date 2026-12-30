@@ -136,6 +136,22 @@ class Bete:
 
     # --- sortie ---
 
+    def stance(self):
+        """La bête debout, au repos : [pièce, nom, sa place (matrice 4 x 4)]. Une patte n'est faite que pour la droite : la gauche est son miroir."""
+        out = []
+        for piece, (R, o) in self.bones.items():
+            at = np.eye(4)
+            at[:3, :3], at[:3, 3] = R, o
+            out.append((piece, piece, at))
+            if piece.startswith(('avant', 'arriere')):
+                out.append((piece, piece + '_g', np.diag([-1.0, 1.0, 1.0, 1.0]) @ at))
+        return out
+
+    def card(self):
+        """Ce que garder.py doit savoir pour ranger la bête entière : ses pièces à leur place, et les matières que le jeu ne teint pas."""
+        return {'zones': {'': 0, 'metal': 7, 'lueur': 8},
+                'stance': [['%s_%s' % (self.family, piece), name, [round(float(v), 5) for v in at.T.ravel()]] for piece, name, at in self.stance()]}
+
     def frame(self, at, radius):
         """Cadrage du gros plan : centre (repère de la bête) et rayon."""
         self.view = [round(float(v), 3) for v in at] + [radius]
@@ -160,6 +176,7 @@ class Bete:
             os.remove(file)
         if self.view:
             json.dump(self.view, open(os.path.join(self.folder, 'cadre.json'), 'w'))
+        json.dump(self.card(), open(os.path.join(self.folder, self.family + '.json'), 'w'))
         print('DURÉE %.0f s' % (time.time() - self.start), flush=True)
         return out
 
