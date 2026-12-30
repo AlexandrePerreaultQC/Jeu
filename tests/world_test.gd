@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --headless --fixed-fps 60 --path . -s tests/world_test.gd -- --seed=1
 
 const IslandData := preload("res://src/world/island_data.gd")
+const BridgeApproach := preload("res://src/world/bridge_approach.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const IslandView := preload("res://src/world/island_view.gd")
 const Weather := preload("res://src/world/weather.gd")
@@ -50,6 +51,7 @@ func _run() -> void:
 	_nav = NavGrid.new()
 	_nav.setup(_data)
 	_test_weather()
+	_test_bridges()
 	_test_walls()
 	_test_paths()
 	_test_reach()
@@ -67,6 +69,39 @@ func _run() -> void:
 	print("RÉSUMÉ : île %d, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_seed, _checks, _failures, _errors.count])
 	quit(0 if _failures == 0 and _errors.count == 0 else 1)
+
+
+## Un chemin qui passe un pont continue tout droit à ses deux bouts.
+func _test_bridges() -> void:
+	var crossed := 0
+	for bridge: Dictionary in _data.bridges:
+		var centre := Vector2(bridge.pos.x, bridge.pos.z)
+		var along := BridgeApproach.axis(bridge)
+		# Tout chemin qui coupe le travers du tablier, même loin de son milieu.
+		var across := along.orthogonal() * 7.0
+		if not _road_cuts(centre - across, centre + across):
+			continue
+		crossed += 1
+		for end: float in [-1.0, 1.0]:
+			var p := centre + along * end * (float(bridge.length) * 0.5 + 6.0)
+			_check(_road_gap(p) < 1.5, "chemin dans l'axe du pont en %s" % str(centre.round()))
+	_check(crossed > 0, "aucun pont sur un chemin")
+
+
+func _road_cuts(a: Vector2, b: Vector2) -> bool:
+	for road: PackedVector2Array in _data.roads:
+		for k in road.size() - 1:
+			if Geometry2D.segment_intersects_segment(a, b, road[k], road[k + 1]) != null:
+				return true
+	return false
+
+
+func _road_gap(p: Vector2) -> float:
+	var best := INF
+	for road: PackedVector2Array in _data.roads:
+		for k in road.size() - 1:
+			best = minf(best, Geometry2D.get_closest_point_to_segment(p, road[k], road[k + 1]).distance_to(p))
+	return best
 
 
 func _test_weather() -> void:

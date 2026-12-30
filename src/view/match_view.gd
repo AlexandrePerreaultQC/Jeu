@@ -66,6 +66,10 @@ var _shield_level := 0
 var _back: MeshInstance3D
 var _back_weapon := ""
 var _nock: MeshInstance3D
+const HOP_TILT := 0.035       ## rad par m/s de montée ou de chute en selle
+const HOP_TILT_MAX := 0.22
+const HOP_TILT_EASE := 14.0  ## vivacité du mouvement, la même à toute cadence d'images
+
 var _horse: Node3D         ## monture du joueur : une bête ou la charrette
 var _horse_shown := ""       ## sorte et race de la monture affichée
 var _sparks: MeshInstance3D
@@ -647,6 +651,9 @@ func _update_horse(kind: String, breed := 0) -> void:
 	if _horse != null:
 		var velocity: Vector3 = _player.velocity
 		_horse.lead(_player.ride_heading, Vector2(velocity.x, velocity.z).length())
+		# Au saut, l'avant se lève puis pique.
+		var tip := 0.0 if _player.is_on_floor() else clampf(velocity.y * HOP_TILT, -HOP_TILT_MAX, HOP_TILT_MAX)
+		_horse.rotation.x = lerpf(_horse.rotation.x, tip, 1.0 - exp(-HOP_TILT_EASE * get_process_delta_time()))
 	var motion: BodyMotion = _player.get("motion")
 	if motion != null: # le cavalier suit sa selle
 		motion.seat = _horse.seat() if _horse != null else {}
