@@ -59,18 +59,6 @@ def linteau(b, r, mat, tint, sors, long, y0=3.0, y1=3.6, chanfrein=0.03, jeu=0.0
     return block(b, mat, (0, (y0 + y1) / 2, (Z0 + J) / 2), (long, y1 - y0 - 0.01, E + 2 * sors), tint, None, chanfrein, jeu, r.rng, 0.4)
 
 
-def sur(b, at, rot=None):
-    """Un sac à remplir autour de l'origine, posé en « at » à la sortie : with sur(b, at) as o."""
-    class _Pose:
-        def __enter__(self):
-            self.o = Bag()
-            return self.o
-
-        def __exit__(self, *_):
-            b.merge(self.o, at, matrix=np.eye(3) if rot is None else rot)
-    return _Pose()
-
-
 # --- 1. La flèche couchée --------------------------------------------------------------------------------------------------------
 
 def fleche_de_charpente(rng, demi, L, bois, ardoise, garde, plomb=(0.46, 0.48, 0.53)):

@@ -16,6 +16,18 @@ ROUILLE = (0.50, 0.37, 0.31)
 NEIGE = (0.93, 0.95, 1.0)
 
 
+def sur(b, at, rot=None):
+    """Un sac à remplir autour de l'origine, posé en « at » à la sortie : with sur(b, at) as o."""
+    class _Pose:
+        def __enter__(self):
+            self.o = Bag()
+            return self.o
+
+        def __exit__(self, *_):
+            b.merge(self.o, at, matrix=np.eye(3) if rot is None else rot)
+    return _Pose()
+
+
 # --- Battants et planches -----------------------------------------------------------------------------------------------
 
 def plat(m, tourne=0.0):

@@ -39,8 +39,8 @@ def terre_battue(b, cx, cz, rx, rz, rng, tint):
         block(b, 'roc', (cx + math.sin(t) * rx * r, 0.012, cz + math.cos(t) * rz * r), rng.uniform(0.04, 0.10, 3) * (1.2, 0.6, 1), tints(rng, (0.66, 0.66, 0.66), 0.10), turn(rng.uniform(0, 360)), 0.012, 0.006, rng, 0.8)
 
 
-def pan(b, A, B, C, D, mat, tint, rng, creux=0.05, plis=0.008, bandes=None, n=(37, 15)):
-    """Une toile tendue entre quatre coins (en haut à gauche, en haut à droite, en bas à droite, en bas à gauche, vus de dehors) ; bandes : (teintes, nombre). Rend S(u, v) et sa normale."""
+def tendue(A, B, C, D, rng, creux=0.05, plis=0.008):
+    """La forme d'une toile tendue entre quatre coins (en haut à gauche, en haut à droite, en bas à droite, en bas à gauche, vus de dehors) : S(u, v) et sa normale."""
     A, B, C, D = (np.asarray(q, float) for q in (A, B, C, D))
     N = -unit(np.cross(B - A, D - A))
     ph = rng.uniform(0, 6.28, 2)
@@ -50,6 +50,12 @@ def pan(b, A, B, C, D, mat, tint, rng, creux=0.05, plis=0.008, bandes=None, n=(3
         p = ((A + (B - A) * u[..., None]) * (1 - v)[..., None] + (D + (C - D) * u[..., None]) * v[..., None])
         f = np.sin(np.pi * v) * np.sin(np.pi * np.clip(u, 0, 1)) ** 0.7
         return p - N * (creux * f)[..., None] + N * (plis * (np.sin(u * 23 + ph[0] + 3 * v) + 0.6 * np.sin(u * 41 + ph[1] - 4 * v)) * (0.25 + 0.75 * v))[..., None]
+    return S, N
+
+
+def pan(b, A, B, C, D, mat, tint, rng, creux=0.05, plis=0.008, bandes=None, n=(37, 15)):
+    """La même toile, dessinée ; bandes : (teintes, nombre). Rend S(u, v) et sa normale."""
+    S, N = tendue(A, B, C, D, rng, creux, plis)
     U, V_ = np.meshgrid(np.linspace(0, 1, n[0]), np.linspace(0, 1, n[1]), indexing='ij')
     cols = None
     if bandes:

@@ -317,3 +317,38 @@ def tentacule(b, pts, r0, rng, dessus, dessous, mat='lisse', n=60, cotes=11, bou
                 tournage(b, mat, [(e * 0.62, -0.10 * e), (e * 0.92, 0.12 * e), (e, 0.36 * e), (e * 0.80, 0.52 * e), (e * 0.52, 0.34 * e), (0.0, 0.10 * e)], at, o, 9, tints(rng, np.asarray(dessous) * 1.10, spread))
             q += e * 2 * serre
     return p, r
+
+
+def bouclier(b, at, normale, r, rng, motif, tons, roulis=0.0, umbo=('forge', FER_CLAIR), bord=(0.40, 0.35, 0.33)):
+    """Un bouclier rond de planches peintes : motif 'rayons' (huit pointes tournantes), 'parti', 'quartiers', 'cible' ou 'uni'."""
+    m = face(normale, UP) @ turn(0, 0, roulis)
+    o = Bag()
+    n = 24
+    bombe = lambda q: 0.050 * r / 0.42 * (1 - (q / r) ** 2)
+    a = np.linspace(0, 2 * np.pi, n + 1)
+    R = np.array((0.20, 0.45, 0.72, 0.97)) * r
+    for j in range(len(R) - 1):
+        for i in range(n):
+            t = a[i:i + 2]
+            P = np.stack([np.stack([np.cos(t) * q, np.sin(t) * q, 0 * t + bombe(q)], 1) for q in (R[j], R[j + 1])], 1)
+            if motif == 'rayons':
+                k = ((i + j * 1.0) // 3) % 2
+            elif motif == 'parti':
+                k = int(math.sin((a[i] + a[i + 1]) / 2 + 0.6) > 0)
+            elif motif == 'quartiers':
+                k = (i // (n // 4)) % 2
+            elif motif == 'cible':
+                k = j % 2
+            else:
+                k = 0
+            x = float(P[..., 0].mean())
+            c = np.asarray(tons[int(k)]) * (0.94 + 0.10 * ((math.floor(x / 0.15) * 0.37) % 1)) * (0.80 if abs((x / 0.15) % 1) < 0.10 else 1)
+            nappe(o, 'blanc', P, P[..., (1, 0)] / np.asarray(TILE['blanc']), c, np.broadcast_to(Z, P.shape))
+    q = np.stack([np.cos(a) * r, np.sin(a) * r, 0 * a], 1)
+    tube(o, 'cuir', q, 0.026 * r / 0.42, 6, tint=bord, caps=False)
+    v = np.vstack([[(0, 0, -0.02)], q * 0.98 - Z * 0.02])
+    o.add('chene', v, [(0, i + 1, i) for i in range(1, n + 1)], v[:, :2] / 0.6, (0.50, 0.46, 0.44), np.broadcast_to(-Z, v.shape))
+    tournage(o, umbo[0], [(0.115, 0.0), (0.110, 0.012), (0.076, 0.016), (0.066, 0.050), (0.036, 0.078), (0.0, 0.086)], (0, 0, bombe(0.1 * r)), Z, 14, umbo[1])
+    t = a[:-1:3]
+    semis(o, umbo[0], np.stack([np.cos(t) * 0.093, np.sin(t) * 0.093, 0 * t + bombe(0.09) + 0.010], 1), np.broadcast_to(Z, (len(t), 3)), 0.010, umbo[1])
+    return b.merge(o, at, matrix=m)
