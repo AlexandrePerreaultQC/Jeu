@@ -10,6 +10,7 @@ const PingView := preload("res://src/view/ping_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
+const CartView := preload("res://src/view/cart_view.gd")
 const BellView := preload("res://src/view/bell_view.gd")
 const WorkView := preload("res://src/view/work_view.gd")
 const ShuttersView := preload("res://src/view/shutters_view.gd")
@@ -646,6 +647,8 @@ func _update_horse(kind: String, breed := 0) -> void:
 		_horse = null
 		if kind != "":
 			_horse = CreaturesView.make(kind)
+			if _horse is CartView: # le chariot que je conduis reste celui de son lieu de départ
+				_horse.style = CartView.style_of(_data, _client.convoy_from, _player.position)
 			_player.add_child(_horse)
 			_horse.setup({"id": 0, "kind": kind, "breed": breed, "pos": Vector3.ZERO,
 					"heading": _player.ride_heading, "speed": 0.0})

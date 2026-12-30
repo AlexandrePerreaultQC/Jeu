@@ -62,6 +62,8 @@ MODELES = {
     **{'rituel_anneau_%d' % k: dict(glb='139-1', parties=('anneau_%d' % k,), famille='divers', lumiere='veilleurs', **CERCLES) for k in (1, 2, 3)},
     'rituel_flamme': dict(glb='139-1', parties=('flamme',), famille='divers', lumiere='couronne', near=0.002, far=((9.0, 0.008), (22.0, 0.025))),
     'rituel_ame': dict(glb='139-1', parties=('ame',), famille='divers', lumiere='veilleurs', near=0.0015, far=((7.0, 0.006), (18.0, 0.018)))}
+# Parties déplacées dans le jeu : nom dans le jeu -> partie -> décalage (m). La bâche du 133.2 couvrait l'avant, où s'assoit le conducteur.
+GLISSE = {'convoi_2_caisse': {'bache': (0.0, 0.0, 0.95)}}
 # Les images que des shaders du jeu posent eux-mêmes (assets/decor/images, graver_lieu.gd --decor) : nom dans le jeu -> matière.
 IMAGES = {'meteorite_manteau': 'manteau1', 'meteorite_brulure': 'brulure1'}
 COTE = 512
@@ -84,7 +86,7 @@ def tourne(q, v):
     return v + 2 * np.cross(u, np.cross(u, v) + w * v)
 
 
-def lire(path, one):
+def lire(path, one, glisse=None):
     """Les parties d'un modèle à la suite, dans les matières de sa famille ; une partie semée, à toutes ses places."""
     doc, names = noeuds(path), FAMILLES[one['famille']]
     own = [m['name'] for m in doc['materials']]
@@ -99,6 +101,8 @@ def lire(path, one):
         vues.add(nom)
         maille = next(n['name'] for n in doc['nodes'] if n.get('mesh') == node['mesh'])
         at, normal, uv, tint, layer, tris = (np.array(a) for a in LIRE(path, own, maille))
+        if nom in (glisse or {}):
+            at = at + np.array(glisse[nom])
         if seme:
             q = node.get('rotation', (0, 0, 0, 1))
             at = tourne(q, at.astype(float)) * node.get('scale', (1,))[0] + np.array(node.get('translation', (0, 0, 0)))
@@ -166,7 +170,7 @@ def allege(nom, path, one, images):
     village = one['famille'] == 'village'
     L.THIN, L.NET, L.CORES = (A.THIN, A.NET, 2) if village else ((), (), 2)
     L.S = SimpleNamespace(**{**COMMUN, 'kept': A.KEPT if village else {}}, paints=names, near=((np.inf, one['near'] * big),), far=tuple((d * big, e * big) for d, e in one['far']) or ((1e4, 1e-4),))
-    at, normal, uv, tint, layer, tris = lire(path, one)
+    at, normal, uv, tint, layer, tris = lire(path, one, GLISSE.get(nom))
     tint = eclairees(tint, layer, names, clartes(images, names), one['lumiere'])
     L.read_glb = lambda *what: (at * np.float32(big), normal, uv, tint, layer, tris)
     blob = bytearray()

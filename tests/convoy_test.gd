@@ -9,6 +9,8 @@ const MatchSettings := preload("res://src/game/match_settings.gd")
 const Rules := preload("res://src/game/rules.gd")
 const CartView := preload("res://src/view/cart_view.gd")
 const Styles := preload("res://src/world/island_styles.gd")
+const MatchView := preload("res://src/view/match_view.gd")
+const Player := preload("res://src/player/player.gd")
 const VillageLife := preload("res://src/view/village_life.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const Riding := preload("res://src/game/riding.gd")
@@ -199,5 +201,27 @@ func _init() -> void:
 			and views[0].lines == views[1].lines, "mêmes places")
 	_check(views[0].animals.size() > 10 and views[1].get_child_count() == 0, "profils")
 	_looks(a.sim.data)
+	_driven(a.sim.data)
 	print("RÉSUMÉ convoi : %d échec(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
+
+
+## Quand c'est moi qui conduis, le chariot garde le modèle de son lieu de départ.
+func _driven(data: RefCounted) -> void:
+	var view := MatchView.new()
+	view._data = data
+	view._client = MatchClient.new()
+	view._player = Player.new()
+	view._mine = {"horse": "naturelle"}
+	for style: int in CartView.LOOKS:
+		for village: Dictionary in data.villages:
+			var from := Vector3(village.pos.x, 0.0, village.pos.y)
+			if Styles.at(data, from.x, from.z) != style:
+				continue
+			view._client.convoy_from = from
+			view._update_horse("")
+			view._update_horse("cart")
+			_check(view._horse.style == style, "chariot conduit : le modèle de son départ")
+			break
+	view._player.free()
+	view.free()
