@@ -33,7 +33,7 @@ def terre_battue(b, cx, cz, rx, rz, rng, tint):
     bosse = 0.010 * np.sin(A * 4 + Q * 9) * Q * (1 - Q)
     P = np.stack([cx + np.sin(A) * R * rx, 0.034 + bosse - 0.080 * np.clip(Q - 0.80, 0, 1) / 0.20, cz + np.cos(A) * R * rz], -1)
     C = np.asarray(tint, float) * (1 - 0.10 * np.cos(Q * 5 + A * 2) * Q)[..., None]
-    grid(b, 'terre', P, P[..., [0, 2]] / np.asarray(TILE['terre']), np.clip(C, 0, 1), np.broadcast_to(UP, P.shape), np.dot(np.cross(P[1, 4] - P[0, 4], P[0, 5] - P[0, 4]), UP) < 0)
+    grid(b, 'terre', P, P[..., [0, 2]] / np.asarray(TILE['terre']), np.clip(C, 0, 1), np.broadcast_to(UP, P.shape), np.dot(np.cross(P[0, 5] - P[0, 4], P[1, 4] - P[0, 4]), UP) < 0)
     for _ in range(16):
         t, r = rng.uniform(0, 6.28), rng.uniform(0.55, 0.95)
         block(b, 'roc', (cx + math.sin(t) * rx * r, 0.012, cz + math.cos(t) * rz * r), rng.uniform(0.04, 0.10, 3) * (1.2, 0.6, 1), tints(rng, (0.66, 0.66, 0.66), 0.10), turn(rng.uniform(0, 360)), 0.012, 0.006, rng, 0.8)

@@ -150,7 +150,8 @@ Un joueur complet compte 17 à 29 maillages, 27 000 à 43 000 triangles de près
 Le reste de ce que le jeu montre, refait élément par élément, trois choix chacun. Rien n'entre dans le jeu avant
 le choix d'Alexandre. Toutes les propositions sont gardées, choisies ou non : `garder.py <modèles> <sortie>` fait d'un
 modèle un `.glb` complet (images dedans, pièces du corps à leur place), rangé à côté de sa planche dans les fichiers du
-projet. Les armes, le joueur et le butin sont dans `tools/concepts/ia/armes/` ; le décor de village (82 à 92) dans
+projet. `galerie.py` monte une page web avec les planches de plusieurs éléments, pour les montrer d'un seul lien.
+Les armes, le joueur et le butin sont dans `tools/concepts/ia/armes/` ; le décor de village (82 à 92) dans
 `village/`, la nature (120 à 128) dans `nature/`, les bâtiments (101 à 110, 141) dans `batiments/`, les meubles (93 à 100)
 dans `meubles/`. Pour `armes/` :
 
