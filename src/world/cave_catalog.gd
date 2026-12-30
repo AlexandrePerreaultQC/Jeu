@@ -92,22 +92,22 @@ const CAVES := {
 		"name": "Terrier des gobelins", "count": 2, "zones": [[0.16, 0.50], [0.50, 0.92]],
 		"must": [0.10, 0.95], "layouts": ["warren", "elbow", "passage"], "floor": Color(0.38, 0.32, 0.25), "sign": "skulls",
 		"crew": {
-			1: [["goblin", 2, "hall"], ["goblin", 2, "patrol"]],
-			2: [["goblin", 2, "hall"], ["goblin", 3, "patrol"], ["goblin_archer", 1, "hall"], ["goblin", 1, "store"]],
-			3: [["goblin_chief", 1, "hall"], ["goblin", 2, "hall"], ["goblin", 3, "patrol"],
-					["goblin_archer", 2, "store"]]},
+			1: [["goblin", 4, "hall"], ["goblin", 4, "patrol"]],
+			2: [["goblin", 4, "hall"], ["goblin", 6, "patrol"], ["goblin_archer", 2, "hall"], ["goblin", 2, "store"]],
+			3: [["goblin_chief", 1, "hall"], ["goblin", 4, "hall"], ["goblin", 6, "patrol"],
+					["goblin_archer", 4, "store"]]},
 	},
 	"bat_tunnel": {
 		"name": "Boyau des chauves-souris", "count": 1, "zones": [[0.13, 0.40]],
 		"layouts": ["passage"], "floor": Color(0.38, 0.34, 0.31), "sign": "",
-		"crew": {1: [["bat", 3, "hall"]], 2: [["bat", 4, "hall"], ["spider", 1, "store"]],
-				3: [["bat", 4, "hall"], ["spider", 2, "store"]]},
+		"crew": {1: [["bat", 6, "hall"]], 2: [["bat", 8, "hall"], ["spider", 2, "store"]],
+				3: [["bat", 8, "hall"], ["spider", 4, "store"]]},
 	},
 	"spider_den": {
 		"name": "Antre des araignées", "count": 1, "zones": [[0.30, 0.90]],
 		"layouts": ["elbow"], "floor": Color(0.36, 0.33, 0.28), "sign": "webs",
-		"crew": {1: [["spider", 2, "hall"]], 2: [["spider", 2, "hall"], ["spider", 1, "store"]],
-				3: [["brood_spider", 1, "hall"], ["spider", 2, "hall"], ["spider", 1, "store"]]},
+		"crew": {1: [["spider", 4, "hall"]], 2: [["spider", 4, "hall"], ["spider", 2, "store"]],
+				3: [["brood_spider", 1, "hall"], ["spider", 4, "hall"], ["spider", 2, "store"]]},
 	},
 }
 
@@ -146,6 +146,11 @@ const LOOT := {
 	3: {"each": [["potion", "", 1]], "random": 4, "items": [["weapon", "crossbow", Rules.WEAPON_ARROWS],
 			["weapon", "sword", 0], ["shield", "", 2], ["armor", "", 3], ["boots", "", 3]]},
 }
+
+## Le coffre caché, au fond de la salle la plus loin des entrées, dans le coin le plus reculé
+## (sans torche, hors de la grande salle) : « each » une fois chacun, puis « random » tirés dans les « items » de LOOT.
+## margin : cases entre lui et les parois.
+const CHEST := {"each": [["potion", "", 1]], "random": 2, "margin": 0.8}
 
 ## Distances minimales (m) entre le vide d'une grotte et le reste (« lair » : de milieu à
 ## milieu).

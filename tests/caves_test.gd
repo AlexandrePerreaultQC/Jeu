@@ -127,6 +127,30 @@ func _test_guard(server: MatchServer, index: int) -> void:
 		_check(sim.ground.is_free(item.pos.x, item.pos.z), "butin dans la pierre")
 		_check(not server.nav.path(cave.pos, Vector2(item.pos.x, item.pos.z)).is_empty(), "butin inaccessible")
 	_check(items == Catalog.LOOT[cave.tier].each.size() + int(Catalog.LOOT[cave.tier].random), "%d objets" % items)
+	_test_hidden_chest(server, cave)
+
+
+## Un coffre au fond de chaque grotte : dans la salle la plus loin des entrées, on le rejoint et
+## on l'ouvre ; son contenu tombe à côté.
+func _test_hidden_chest(server: MatchServer, cave: Dictionary) -> void:
+	var sim := server.sim
+	var mine: Array = sim.chests.list.filter(func(c: Dictionary) -> bool:
+		return c.home < 0 and _in_room(cave, c.pos))
+	_check(mine.size() == 1, "%d coffres cachés" % mine.size())
+	if mine.size() != 1:
+		return
+	var chest: Dictionary = mine[0]
+	var room := CaveLoot.deepest(cave)
+	var to := (Vector2(chest.pos.x, chest.pos.z) - CaveNet.spot(cave, Vector2(room.at))).abs() / CaveNet.CELL
+	_check(to.x <= room.half.x and to.y <= room.half.y, "coffre hors de la salle du fond")
+	_check(not server.nav.path(cave.pos, chest.stand).is_empty(), "coffre inaccessible")
+	var f := sim.fighters[0]
+	_put(server, chest.stand)
+	var before: int = sim.loot.size()
+	var holds: int = chest.items.size()
+	_check(holds == Catalog.CHEST.each.size() + int(Catalog.CHEST.random), "coffre à %d objets" % holds)
+	_check(sim.chests.open(sim, f, chest.id), "le coffre ne s'ouvre pas")
+	_check(sim.loot.size() == before + holds, "le contenu ne tombe pas")
 
 
 func _in_room(cave: Dictionary, p: Vector3) -> bool:

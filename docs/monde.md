@@ -231,6 +231,8 @@ de salles et d'embranchements sous la montagne. Tout est dans `cave_catalog.gd` 
 - `SHAPE`, `TORCHES`, `PATROL`, `LOOT` : forme, éclairage, rondes et butin. Monstres et butin
   dépendent du niveau du secteur (`zone_tier`) : faibles sur la côte, forts vers le centre.
   Les armes uniques restent aux boss.
+- Chaque grotte cache aussi un coffre (`CHEST`) dans un coin de la salle la plus loin des
+  entrées (`cave_loot.gd`), en plus du butin au sol.
 
 | Fichier | Rôle |
 |---|---|

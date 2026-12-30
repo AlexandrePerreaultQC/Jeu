@@ -10,7 +10,6 @@ const FighterView := preload("res://src/view/fighter_view.gd")
 const ChestView := preload("res://src/view/chest_view.gd")
 const Styles := preload("res://src/world/island_styles.gd")
 const Offing := preload("res://src/view/voyage/offing.gd")
-const HomeMesh := preload("res://src/world/home_mesh.gd")
 
 const CHEST_SIZE := Vector3(1.0, 0.6, 0.65)
 const SEA_RUN := 34.0        ## mètres parcourus par la barque
@@ -169,9 +168,9 @@ func _dry(at: Vector3) -> Vector3:
 func _show_chests() -> void:
 	for info: Dictionary in _client.beach_chests:
 		if not _chests.has(info.id):
-			var chest := ChestView.make(Styles.SEA, CHEST_SIZE)
+			var chest := ChestView.make(Styles.at(_data, info.pos.x, info.pos.z), CHEST_SIZE)
 			chest.position = info.pos - Vector3.UP * LandingRules.CHEST_HEIGHT
-			chest.rotation.y = atan2(-info.pos.x, -info.pos.z) + PI # ouvert vers la mer
+			chest.rotation.y = info.yaw
 			add_child(chest)
 			_chests[info.id] = chest
 		_chests[info.id].set_open(info.open)
