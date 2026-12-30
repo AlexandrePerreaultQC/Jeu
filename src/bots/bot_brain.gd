@@ -20,6 +20,7 @@ const Tactics := preload("res://src/bots/tactics.gd")
 const DragonHunt := preload("res://src/bots/dragon_hunt.gd")
 const LairRaid := preload("res://src/bots/lair_raid.gd")
 const Dodge := preload("res://src/bots/dodge.gd")
+const BotLevels := preload("res://src/bots/bot_levels.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW, HIDE, QUEST }
@@ -66,11 +67,8 @@ const STUCK_TIME := 5.0
 const STUCK_DIST := 3.0
 const VILLAGE_STAY := 40.0  ## temps passé au plus dans un village
 const GATE_PATROL := 70.0   ## demi-côté de la ronde autour du château fermé
-const REACT_MIN := 0.12      ## délai de réaction à un coup ou à une flèche
-const REACT_MAX := 0.25
 const GUARD_MAX := 1.2       ## une garde ne se tient pas plus longtemps
 const GUARD_TAIL := 0.1      ## garde encore tenue après l'impact prévu
-const HEAD_CHANCE := 0.04      ## part des visées à la tête, selon le niveau
 const HEAD_AIM := 1.68
 const DRAW_FULL_DIST := 35.0 ## à cette distance et au-delà, l'arc est bandé à fond
 const ARROWS_SPARE := 15     ## avec si peu de flèches et rien au corps à corps, on ne les
@@ -117,20 +115,16 @@ const CHASE_MEMORY := 10.0 ## secondes pour suivre quelqu'un perdu de vue en hau
 const CLIMB_FAR := 30.0    ## au-delà, on rejoint le pied de l'escalier par le champ
 const RUN_PACE := 6.0       ## vitesse moyenne comptée pour fuir la brume
 
-## Attaque chargée : chance par coup selon le niveau, et durée tenue (s).
-const CHARGE_CHANCE_WEAK := 0.05
-const CHARGE_CHANCE_SKILLED := 0.15
+## Attaque chargée : durée tenue (s). La chance par coup est dans bot_levels.gd.
 const CHARGE_HOLD_MIN := 0.5
 const CHARGE_HOLD_MAX := 1.1
 var _charge_until := -1.0
+var _rest_until := 0.0 ## hésite avant le coup suivant (« rest » du niveau)
 ## Hasard à part : décider de charger ne décale pas les autres tirages de la partie.
 var _charge_rng := RandomNumberGenerator.new()
 
-## Réponse à un coup chargé qu'on voit venir : chances selon le niveau (le reste ne
-## fait rien), et marge au-delà de la portée de l'arme adverse.
-const ANSWER_GUARD := Vector2(0.25, 0.45)
-const ANSWER_BACK := Vector2(0.15, 0.20)
-const ANSWER_STRIKE := Vector2(0.10, 0.30)
+## Réponse à un coup chargé qu'on voit venir (chances : bot_levels.gd) : marge au-delà
+## de la portée de l'arme adverse.
 const ANSWER_REACH := 1.0
 enum Answer {PENDING, NONE, GUARD, BACK, STRIKE}
 var _watched := 0             ## id du dernier qui a armé un coup de mêlée près de soi
@@ -148,6 +142,7 @@ var tactics := Tactics.new() ## ruses : cachette, fuite, flanc, encerclement
 var dragon := DragonHunt.new() ## la quête du Dragon de brume
 var raid := LairRaid.new()  ## expéditions contre les mini-boss
 
+var _level: Dictionary = BotLevels.LEVELS[BotLevels.NORMAL] ## gestes du niveau choisi
 var _reaction := 0.6
 var _error := 0.08          ## erreur de visée en radians
 var _move := Move.NONE
@@ -246,12 +241,15 @@ func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
 	tactics.setup(sim, fighter)
 	dragon.setup(sim, fighter, boss.hunters)
 	tactics.active = not boss.plain.has(fighter.id)
-	_reaction = sim.rng.randf_range(0.4, 0.9)
-	_error = deg_to_rad(sim.rng.randf_range(3.0, 7.0))
+	var level: int = boss.levels.get(fighter.id, MatchSettings.value(sim.data.settings, "bot_level"))
+	_level = BotLevels.LEVELS[level]
+	_reaction = sim.rng.randf_range(_level.reaction.x, _level.reaction.y)
+	_error = deg_to_rad(sim.rng.randf_range(_level.error_deg.x, _level.error_deg.y))
 	_strafe = 1.0 if sim.rng.randf() < 0.5 else -1.0
 	_patrol = sim.rng.randi_range(0, 7)
-	_skill = clampf(sim.rng.randf()
-			+ (MatchSettings.value(sim.data.settings, "bot_skill") - 50) / 50.0, 0.0, 1.0)
+	# Un niveau imposé à ce bot (essais) apporte aussi son habileté.
+	_skill = BotLevels.skill(sim.rng.randf(), _level.skill if boss.levels.has(fighter.id)
+			else MatchSettings.value(sim.data.settings, "bot_skill"))
 	_combo_max = sim.rng.randi_range(2, 4)
 	_anchor = _flat(f.pos)
 	_anchor_time = sim.time
@@ -381,9 +379,9 @@ func on_attack(sim: MatchSim, other: Fighter, weapon: String, released := false)
 	if _defence != Defence.NONE:
 		return
 	decisions.swings += 1
-	var guard := lerpf(0.30, 0.55, _skill)
-	var roll := lerpf(0.10, 0.25, _skill)
-	var parry := lerpf(0.04, 0.10, _skill)
+	var guard := _odds("guard")
+	var roll := _odds("roll")
+	var parry := _odds("parry")
 	var draw := sim.rng.randf()
 	var choice := Defence.NONE
 	if draw < guard:
@@ -416,12 +414,12 @@ func on_arrow(sim: MatchSim, other: Fighter, from: Vector3, dir: Vector3, speed:
 	if along < ARROW_SEEN or (_flat(from) + flat * along).distance_to(_flat(f.pos)) > 1.5 \
 			or not _sees(other):
 		return
-	var roll := lerpf(0.15, 0.30, _skill)
+	var roll := _odds("arrow_roll")
 	var draw := sim.rng.randf()
 	var choice := Defence.NONE
 	if draw < roll:
 		choice = Defence.ROLL
-	elif draw < roll + 0.4 and Rules.usable_shield(f.weapon(), f.shield) > 0:
+	elif draw < roll + float(_level.arrow_guard) and Rules.usable_shield(f.weapon(), f.shield) > 0:
 		choice = Defence.GUARD
 	_plan(sim, choice, other, sim.time + along / speed)
 
@@ -429,6 +427,8 @@ func on_arrow(sim: MatchSim, other: Fighter, from: Vector3, dir: Vector3, speed:
 ## Un coup à soi vient de partir.
 func on_own_attack(sim: MatchSim, weapon: String) -> void:
 	if Rules.WEAPONS[weapon].speed == 0.0:
+		if _level.rest > 0.0:
+			_rest_until = sim.time + float(Rules.WEAPONS[weapon].cooldown) + float(_level.rest)
 		_combo += 1
 		if _combo >= _combo_max:
 			_combo = 0
@@ -477,7 +477,7 @@ func _plan(sim: MatchSim, choice: Defence, other: Fighter, impact: float) -> voi
 		return
 	_defence = choice
 	_threat = other.id
-	_act_at = sim.time + sim.rng.randf_range(REACT_MIN, REACT_MAX)
+	_act_at = sim.time + _react(sim)
 	_tap = choice == Defence.GUARD
 	match choice:
 		Defence.GUARD:
@@ -506,7 +506,7 @@ func _face_charge(sim: MatchSim, nav: NavGrid) -> void:
 		if to.length() > float(stats.range) + ANSWER_REACH:
 			return
 		_answer = _pick_answer(sim, to.length())
-		_answer_at = sim.time + sim.rng.randf_range(REACT_MIN, REACT_MAX)
+		_answer_at = sim.time + _react(sim)
 	if _answer == Answer.NONE or sim.time < _answer_at:
 		return
 	var intent := f.intent
@@ -544,9 +544,9 @@ func _face_charge(sim: MatchSim, nav: NavGrid) -> void:
 
 ## Qui ne peut ni garder ni interrompre recule.
 func _pick_answer(sim: MatchSim, gap: float) -> Answer:
-	var guard := lerpf(ANSWER_GUARD.x, ANSWER_GUARD.y, _skill)
-	var back := lerpf(ANSWER_BACK.x, ANSWER_BACK.y, _skill)
-	var strike := lerpf(ANSWER_STRIKE.x, ANSWER_STRIKE.y, _skill)
+	var guard := _odds("answer_guard")
+	var back := _odds("answer_back")
+	var strike := _odds("answer_strike")
 	var draw := sim.rng.randf()
 	if draw >= guard + back + strike:
 		return Answer.NONE
@@ -560,6 +560,16 @@ func _pick_answer(sim: MatchSim, gap: float) -> Answer:
 				and gap <= float(mine.range) + ANSWER_REACH and f.stamina >= mine.cost:
 			return Answer.STRIKE
 	return Answer.NONE if reckless else Answer.BACK
+
+
+## Une chance du niveau, selon l'habileté du bot.
+func _odds(key: String) -> float:
+	var range_: Vector2 = _level[key]
+	return lerpf(range_.x, range_.y, _skill)
+
+
+func _react(sim: MatchSim) -> float:
+	return sim.rng.randf_range(_level.react.x, _level.react.y)
 
 
 ## Écrit la garde ou la roulade décidée.
@@ -1074,8 +1084,9 @@ func _fight(sim: MatchSim, nav: NavGrid, pos: Vector2, gap: float) -> void:
 	if slot != f.active_slot:
 		f.intent.slot = slot
 	_aim_noise = Vector2(sim.rng.randfn(0.0, 0.6), sim.rng.randfn(0.0, 0.6)).limit_length(1.0) * _error
-	_aim_head = sim.rng.randf() < HEAD_CHANCE * (0.5 + _skill)
-	_aim_drop = clampf(sim.rng.randfn(1.0, lerpf(DROP_ERROR_WEAK, DROP_ERROR_SKILLED, _skill)),
+	_aim_head = sim.rng.randf() < float(_level.head) * (0.5 + _skill)
+	_aim_drop = clampf(sim.rng.randfn(1.0,
+			lerpf(DROP_ERROR_WEAK, DROP_ERROR_SKILLED, _skill) * float(_level.drop)),
 			DROP_GUESS_MIN, DROP_GUESS_MAX)
 	if sim.rng.randf() < 0.12:
 		_strafe = -_strafe
@@ -1918,13 +1929,14 @@ func _shoot(sim: MatchSim, dt: float) -> void:
 		if _engaged < 0.0 or sim.time - _in_reach_at > 3.0:
 			_engaged = sim.time
 		_in_reach_at = sim.time
-		can = sim.time - _engaged >= maxf(_reaction, Rules.HUMAN_GRACE) - 0.001
+		can = sim.time - _engaged >= maxf(_reaction, Rules.HUMAN_GRACE * float(_level.grace)) - 0.001
 	if f.draw >= 0.0:
 		# Arc bandé : on tient jusqu'à la puissance voulue, puis on lâche.
 		intent.lower = not can
 		intent.attack = can and Rules.draw_power(f.draw) < _draw_goal - 0.001
 		return
-	intent.attack = can and _spends(sim, "fists" if shot and f.arrows <= 0 else weapon)
+	intent.attack = can and sim.time >= _rest_until \
+			and _spends(sim, "fists" if shot and f.arrows <= 0 else weapon)
 	_maybe_charge(sim, weapon)
 	if intent.attack and Rules.can_draw(weapon):
 		# Plus la cible est loin, plus on bande.
@@ -1938,7 +1950,7 @@ func _maybe_charge(sim: MatchSim, weapon: String) -> void:
 	# Jamais contre un mini-boss : la marche lente de la charge empêche de sortir des zones.
 	if f.intent.attack and f.cooldown < 0.001 and not f.busy() and Rules.can_charge(weapon) \
 			and _bulk() == 0.0:
-		var chance := lerpf(CHARGE_CHANCE_WEAK, CHARGE_CHANCE_SKILLED, _skill)
+		var chance := _odds("charge")
 		if _enemy.guard or _enemy.stagger_left > 0.0 or _enemy.heal_left > 0.0:
 			chance *= 2.0
 		if tactics.pouncing(sim):
