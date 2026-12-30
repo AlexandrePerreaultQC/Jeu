@@ -12,6 +12,9 @@ const PropModel := preload("res://src/view/prop_model.gd")
 const HomeFittings := preload("res://src/view/home_fittings.gd")
 const NatureLooks := preload("res://src/view/nature_looks.gd")
 const BellView := preload("res://src/view/bell_view.gd")
+const IslandData := preload("res://src/world/island_data.gd")
+const Surface := preload("res://src/view/surface_settings.gd")
+const WaterSettings := preload("res://src/view/water_settings.gd")
 ## Les bâtiments d'aujourd'hui (« maison:hut ») : la taille où les propositions sont dessinées (longueur, murs, profondeur).
 const HOMES := {
 	"hut": Vector3(7.2, 2.8, 6.2), "house": Vector3(9.6, 3.8, 7.6), "house_two": Vector3(10.0, 6.1, 7.8), "manor": Vector3(12.0, 6.5, 9.6),
@@ -96,6 +99,27 @@ static func build(key: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
 	match key:
 		"lanternes": # le mur où la lanterne s'accroche
 			mb.box(id, Vector3(-1.4, 0, -0.42), Vector3(-0.6, 2.4, -0.3), Color(0.8, 0.76, 0.68))
+		"pont":
+			_bridge(mb, 18.0)
+
+
+## Un pont de rivière (island_view.gd, _build_bridges), sans ses rampes, posé sur un sol plat.
+static func _bridge(mb: MeshBuilder, length: float) -> void:
+	var id := Transform3D(Basis.IDENTITY, Vector3(0, 1.6, 0))
+	var half := length * 0.5
+	const W := IslandData.BRIDGE_HALF_WIDTH
+	mb.box(id, Vector3(-half, -0.45, -W), Vector3(half, 0, W), Color(HomeCatalog.WOOD, Surface.PLANKS))
+	for k in int(length / 1.6):
+		var x := -half + 0.8 + k * 1.6
+		mb.box(id, Vector3(x - 0.06, 0, -W), Vector3(x + 0.06, 0.025, W), HomeCatalog.WOOD_DARK)
+	for z: float in [-W + 0.12, W - 0.12]:
+		mb.box(id, Vector3(-half, 0.95, z - 0.1), Vector3(half, 1.15, z + 0.1), HomeCatalog.WOOD_DARK)
+		var posts := maxi(int(length / 3.5), 2)
+		for k in posts + 1:
+			var x := -half + k * length / posts
+			mb.box(id, Vector3(x - 0.14, -0.4, z - 0.14), Vector3(x + 0.14, 1.15, z + 0.14), HomeCatalog.WOOD_DARK)
+	for x: float in [-half * WaterSettings.PIER_AT, half * WaterSettings.PIER_AT]:
+		mb.box(id, Vector3(x - WaterSettings.PIER_HALF, -1.6, -W + 0.2), Vector3(x + WaterSettings.PIER_HALF, -0.4, W - 0.2), Color(HomeCatalog.STONE_DARK, Surface.STONE))
 
 
 static func _spec(kind: String) -> Dictionary:

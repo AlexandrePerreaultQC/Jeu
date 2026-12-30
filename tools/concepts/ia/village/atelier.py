@@ -24,7 +24,7 @@ from chantier import (UP, Bag, Studio, along, block, boulder, coil, cord, grid, 
                       sheet, spline, sweep, tube, tufts, turn, unit, wobble)
 from matieres import PAINTS, TILE, step  # noqa: E402
 
-Ch.AIRY |= {'fetus', 'poils', 'signe1', 'signe2', 'signe3', 'verre'}
+Ch.AIRY |= {'fetus', 'poils', 'signe1', 'signe2', 'signe3', 'signe4', 'verre'}
 Ch.SOFT['vitrail'] = 0.0                                                                      # un vitrail au fond de sa baie garde ses couleurs
 X, Y, Z = np.eye(3)
 IMAGES = os.environ.get('IMAGES', '/tmp/w/images')
@@ -880,8 +880,8 @@ def cartes(bag, mat, pieds, sens, larges, long, cellules, tint=1.0, rng=None, no
     return bag
 
 
-def peau(bag, ligne, normales, large, tint=(0.62, 0.62, 0.66), dos=(0.34, 0.34, 0.38), rng=None, nu=11, nv=18, pattes=0.16, tombe=0.5, frange=0.055, epais=0.010, queue=True):
-    """Peau de bête jetée le long d'une ligne (l'échine), pattes et queue comprises. large : demi-largeur ; tombe : pente des flancs."""
+def peau(bag, ligne, normales, large, tint=(0.62, 0.62, 0.66), dos=(0.34, 0.34, 0.38), rng=None, nu=11, nv=18, pattes=0.16, tombe=0.5, frange=0.055, epais=0.010, queue=True, strie=0.14):
+    """Peau de bête jetée le long d'une ligne (l'échine), pattes et queue comprises. large : demi-largeur ; tombe : pente des flancs ; strie : ses rayures."""
     rng = rng or np.random.default_rng(12)
     L_ = spline(ligne, nv)
     N_ = unit(np.stack([np.interp(np.linspace(0, 1, nv), np.linspace(0, 1, len(normales)), np.asarray(normales, float)[:, i]) for i in range(3)], 1))
@@ -896,7 +896,7 @@ def peau(bag, ligne, normales, large, tint=(0.62, 0.62, 0.66), dos=(0.34, 0.34, 
     puff = epais * (1 - np.abs(u[:, None]) ** 4) + 0.003 * np.sin(off * 60 + t[None] * 20)
     P = L_[None] + off[..., None] * side[None] - drop[..., None] * N_[None] + puff[..., None] * N_[None]
     c = mix(tint, dos, (np.exp(-(u[:, None] / 0.30) ** 2) * (0.75 + 0.25 * np.sin(t * 9)[None]))[..., None])
-    c = c * (0.90 + 0.14 * np.sin(off * 34 + 3 * t[None]))[..., None]
+    c = c * (0.90 + strie * np.sin(off * 34 + 3 * t[None]))[..., None]
     s = lengths(L_)
     uv = np.stack([np.broadcast_to(s[None], off.shape), off], -1) / 0.5
     e1, e2 = np.gradient(P, axis=0), np.gradient(P, axis=1)

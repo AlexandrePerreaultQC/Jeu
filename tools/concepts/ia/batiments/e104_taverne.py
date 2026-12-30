@@ -341,8 +341,8 @@ def os_courbe(b, pts, r, rng, plat=0.72, cotes=9, n=0, up=UP, tint=IVOIRE):
     return tube(b, 'os', pts, r, cotes, n, plat, up, tints(rng, tint, 0.035), rng, bump=0.05, seed=int(rng.integers(99)))
 
 
-def crane_de_baleine(b, at, rng, k=1.0, yaw=0.0, pitch=0.0):
-    """Le crâne d'une baleine franche, la gueule vers +x, la nuque à l'origine ; k = 1 : 3.4 m de long."""
+def crane_de_baleine(b, at, rng, k=1.0, yaw=0.0, pitch=0.0, fanons=True):
+    """Le crâne d'une baleine franche, la gueule vers +x, la nuque à l'origine ; k = 1 : 3.4 m de long. fanons : une frange sombre sous le museau."""
     o = Bag()
     boulder(o, (0.42, 0.08, 0), (0.66, 0.46, 0.82), 7, 3, 'os', IVOIRE, cuts=5, rough=0.05, soft=0.9)
     boulder(o, (0.05, 0.02, 0), (0.34, 0.34, 0.42), 11, 2, 'os', IVOIRE, cuts=5, rough=0.05, soft=0.9)
@@ -357,8 +357,8 @@ def crane_de_baleine(b, at, rng, k=1.0, yaw=0.0, pitch=0.0):
         os_courbe(o, np.stack([xm, -0.34 - 0.34 * np.sin(np.pi * w * 0.9) + 0.02 * w, s * (0.74 * (1 - w ** 2.6) + 0.42 * np.sin(np.pi * w) + 0.05)], 1), np.interp(w, (0, 0.12, 0.6, 1), (0.21, 0.15, 0.12, 0.09)), rng, 0.8, 10)
         boulder(o, (0.62, -0.06, s * 0.70), (0.17, 0.14, 0.10), 5, 2, 'lisse', (0.10, 0.09, 0.09), rough=0.02, soft=1.0)                      # l'orbite
         os_courbe(o, [(0.42, 0.16, s * 0.62), (0.62, 0.14, s * 0.84), (0.86, 0.02, s * 0.78)], (0.10, 0.09, 0.06), rng, 0.8, 8, 8)
-        n = 34                                                                                                           # les fanons, une frange sombre
-        for i in range(n):
+        n = 34
+        for i in range(n if fanons else 0):
             u = 0.10 + 0.84 * i / n
             xx = 0.62 + 2.68 * u
             y1 = float(np.interp(xx, x, haut)) - 0.16

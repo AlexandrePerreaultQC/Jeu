@@ -7,6 +7,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const CaveMesh := preload("res://src/world/cave_mesh.gd")
 const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
+const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
 const Style := preload("res://src/world/ground_style.gd")
 const NatureLooks := preload("res://src/view/nature_looks.gd")
@@ -34,6 +35,7 @@ func _process(_delta: float) -> bool:
 		var data := IslandGenerator.generate(seed_value)
 		_test_plants(data, seed_value)
 		_test_feet(data, seed_value)
+		_test_summits(data, seed_value)
 		_test_fires(data, seed_value)
 		_test_wall_torches(data, seed_value)
 		_test_lair_blocks(data, seed_value)
@@ -90,6 +92,33 @@ func _side_air(data: IslandData, at: Vector3, slope: Vector2, radius: float) -> 
 	for k in 12:
 		var side := Vector2.from_angle(k * TAU / 12.0) * radius
 		out = maxf(out, at.y + slope.dot(side) - data.surface_at(at.x + side.x, at.z + side.y))
+	return out
+
+
+## Les sapins semés sur une montagne creuse se dessinent sur sa voûte, jamais dans la salle qu'elle couvre.
+func _test_summits(data: IslandData, seed_value: int) -> void:
+	for lair: Dictionary in data.mountains:
+		if lair.has("net"): # une grotte en réseau : ses arbres poussent sur le relief
+			continue
+		var crust := MeshBuilder.new()
+		var trees: Array[Dictionary] = []
+		CaveMesh.build(MeshBuilder.new(), crust, data, lair, lair.spec, trees)
+		var plants := NatureLooks.of_trees(data, trees)
+		_check(not trees.is_empty() and plants.size() == trees.size(), "île %d, %s : %d sapins dessinés au sommet pour %d" % [seed_value, lair.kind, plants.size(), trees.size()])
+		var worst := 0.0
+		for p in plants:
+			worst = maxf(worst, _off_rock(crust.verts, p.at.origin))
+		_check(worst <= CaveMesh.TREE_SINK + GAP, "île %d, %s : un sapin du sommet est à %.1f m de la roche" % [seed_value, lair.kind, worst])
+
+
+## Écart vertical (m) entre ce point et la face la plus proche au-dessus ou au-dessous de lui.
+func _off_rock(faces: PackedVector3Array, at: Vector3) -> float:
+	var out := INF
+	for i in range(0, faces.size(), 3):
+		for way: Vector3 in [Vector3.UP, Vector3.DOWN]:
+			var hit: Variant = Geometry3D.ray_intersects_triangle(at - way * 0.01, way, faces[i], faces[i + 1], faces[i + 2])
+			if hit != null:
+				out = minf(out, at.distance_to(hit))
 	return out
 
 

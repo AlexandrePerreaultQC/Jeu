@@ -216,8 +216,9 @@ def jupe(t, centre, d0, y0, d1, y1, rng, cv, arete=('chene', FUME, 0.055), desso
     return t
 
 
-def pignonnet(rng, demi, avance, pente, cv, bois=('chene', FUME), frise_=(1, 'tresse', GRAVE[1]), tete='dragon', k=0.6, croise=0.35, large=0.22, fond=None, recul=0.0):
-    """Un petit toit à deux pans vu de face (vers +z), à poser sur une porte ou au pied d'une flèche. L'origine : le milieu, à la hauteur de l'égout, contre le mur."""
+def pignonnet(rng, demi, avance, pente, cv, bois=('chene', FUME), frise_=(1, 'tresse', GRAVE[1]), tete='dragon', k=0.6, croise=0.35, large=0.22, fond=None, recul=0.0, ton_tete=1.12):
+    """Un petit toit à deux pans vu de face (vers +z), à poser sur une porte ou au pied d'une flèche. L'origine : le milieu, à la hauteur de l'égout, contre le mur.
+    ton_tete : l'éclat des têtes, en part de celui du bois."""
     o = Bag()
     yr = pente * demi
     k_ = math.hypot(1, pente)
@@ -234,7 +235,7 @@ def pignonnet(rng, demi, avance, pente, cv, bois=('chene', FUME), frise_=(1, 'tr
             i0, i1 = a + u * 0.08 + dec + Z * 0.031, z - u * 0.05 + dec + Z * 0.031
             frise(o, frise_[0], frise_[1], *((i0, i1) if sg < 0 else (i1, i0)), Z, large * 0.70, frise_[2], retrait=0.003)
         if tete:
-            sculpture(o, tete, bois[0], z + dec - u * 0.10, unit(u + UP * 0.12), unit(np.cross(Z, u) * (1 if np.dot(np.cross(Z, u), UP) > 0 else -1)), k, np.asarray(teinte(bois[1])) * 1.12, 2000, sg < 0)
+            sculpture(o, tete, bois[0], z + dec - u * 0.10, unit(u + UP * 0.12), unit(np.cross(Z, u) * (1 if np.dot(np.cross(Z, u), UP) > 0 else -1)), k, np.asarray(teinte(bois[1])) * ton_tete, 2000, sg < 0)
     tube(o, cv['mat'], [(0, yr + 0.06, avance + 0.03), (0, yr + 0.06, -recul)], 0.055, 7, tint=np.asarray(teinte(cv['tint'])) * 0.92)
     if fond:
         f = Mur((-demi + 0.05, 0, avance - 0.30), (demi - 0.05, 0, avance - 0.30), 0.0, pente)

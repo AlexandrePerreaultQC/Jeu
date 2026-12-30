@@ -24,23 +24,23 @@ def monter(e, tente, foyer_, camp, cap, sol=(0.62, 0.55, 0.47)):
     e.arret['places'] = {'tente': [*map(float, OU_T), float(cap)], 'feu': [float(k) for k in OU_F]}
 
 
-def terre_battue(b, cx, cz, rx, rz, rng, tint):
-    """Le sol foulé d'un camp, ses bords perdus dans l'herbe."""
+def terre_battue(b, cx, cz, rx, rz, rng, tint, haut=0.034, mat='terre'):
+    """Le sol foulé d'un camp, ses bords perdus dans l'herbe. haut : son épaisseur (sous 2 cm, il ne fait pas d'ombre autour de lui)."""
     a, q = np.linspace(0, 2 * math.pi, 61), np.linspace(0, 1, 9)
     bord = 1 + 0.10 * np.sin(3 * a + 1.0) + 0.07 * np.sin(5 * a + 2.2) + 0.04 * np.sin(9 * a)
     A, Q = np.meshgrid(a, q, indexing='ij')
     R = Q * bord[:, None]
-    bosse = 0.010 * np.sin(A * 4 + Q * 9) * Q * (1 - Q)
-    P = np.stack([cx + np.sin(A) * R * rx, 0.034 + bosse - 0.080 * np.clip(Q - 0.80, 0, 1) / 0.20, cz + np.cos(A) * R * rz], -1)
+    bosse = 0.29 * haut * np.sin(A * 4 + Q * 9) * Q * (1 - Q)
+    P = np.stack([cx + np.sin(A) * R * rx, haut + bosse - 2.35 * haut * np.clip(Q - 0.80, 0, 1) / 0.20, cz + np.cos(A) * R * rz], -1)
     C = np.asarray(tint, float) * (1 - 0.10 * np.cos(Q * 5 + A * 2) * Q)[..., None]
-    grid(b, 'terre', P, P[..., [0, 2]] / np.asarray(TILE['terre']), np.clip(C, 0, 1), np.broadcast_to(UP, P.shape), np.dot(np.cross(P[0, 5] - P[0, 4], P[1, 4] - P[0, 4]), UP) < 0)
+    grid(b, mat, P, P[..., [0, 2]] / np.asarray(TILE[mat]), np.clip(C, 0, 1), np.broadcast_to(UP, P.shape), np.dot(np.cross(P[0, 5] - P[0, 4], P[1, 4] - P[0, 4]), UP) < 0)
     for _ in range(16):
         t, r = rng.uniform(0, 6.28), rng.uniform(0.55, 0.95)
         block(b, 'roc', (cx + math.sin(t) * rx * r, 0.012, cz + math.cos(t) * rz * r), rng.uniform(0.04, 0.10, 3) * (1.2, 0.6, 1), tints(rng, (0.66, 0.66, 0.66), 0.10), turn(rng.uniform(0, 360)), 0.012, 0.006, rng, 0.8)
 
 
-def pan(b, A, B, C, D, mat, tint, rng, creux=0.05, plis=0.008, bandes=None, n=(37, 15)):
-    """Une toile tendue entre quatre coins (en haut à gauche, en haut à droite, en bas à droite, en bas à gauche, vus de dehors) ; bandes : (teintes, nombre). Rend S(u, v) et sa normale."""
+def tendue(A, B, C, D, rng, creux=0.05, plis=0.008):
+    """La forme d'une toile tendue entre quatre coins (en haut à gauche, en haut à droite, en bas à droite, en bas à gauche, vus de dehors) : S(u, v) et sa normale."""
     A, B, C, D = (np.asarray(q, float) for q in (A, B, C, D))
     N = -unit(np.cross(B - A, D - A))
     ph = rng.uniform(0, 6.28, 2)
@@ -50,6 +50,12 @@ def pan(b, A, B, C, D, mat, tint, rng, creux=0.05, plis=0.008, bandes=None, n=(3
         p = ((A + (B - A) * u[..., None]) * (1 - v)[..., None] + (D + (C - D) * u[..., None]) * v[..., None])
         f = np.sin(np.pi * v) * np.sin(np.pi * np.clip(u, 0, 1)) ** 0.7
         return p - N * (creux * f)[..., None] + N * (plis * (np.sin(u * 23 + ph[0] + 3 * v) + 0.6 * np.sin(u * 41 + ph[1] - 4 * v)) * (0.25 + 0.75 * v))[..., None]
+    return S, N
+
+
+def pan(b, A, B, C, D, mat, tint, rng, creux=0.05, plis=0.008, bandes=None, n=(37, 15)):
+    """La même toile, dessinée ; bandes : (teintes, nombre). Rend S(u, v) et sa normale."""
+    S, N = tendue(A, B, C, D, rng, creux, plis)
     U, V_ = np.meshgrid(np.linspace(0, 1, n[0]), np.linspace(0, 1, n[1]), indexing='ij')
     cols = None
     if bandes:
@@ -64,7 +70,7 @@ def sur(S, N, u0, u1, v0, v1, n=(17, 17), d=0.008):
     return S(U, V_) + N * d
 
 
-def rabat(b, sx, z, w, faite, coin, mat, tint, rng, ouvert=0.0, lien=0.52, plis=4, ample=0.030, bandes=None, bord=None, n=(25, 17)):
+def rabat(b, sx, z, w, faite, coin, mat, tint, rng, ouvert=0.0, lien=0.52, plis=4, ample=0.030, bandes=None, bord=None, n=(25, 17), serre=0.0):
     """Un pan de l'entrée, du faîte au sol. sx : -1 à gauche, 1 à droite ; coin : hauteur du bas de la pente (sous elle, le bord est droit) ; ouvert : de 0 (fermé) à 1 (tiré et noué)."""
     U, V_ = np.meshgrid(np.linspace(0, 1, n[0]), np.linspace(0, 1, n[1]), indexing='ij')                                    # u : 0 dehors, 1 au milieu
     x = w * (1 - U)                                                                                                        # la place de chaque fil, une fois fermé
@@ -91,6 +97,7 @@ def rabat(b, sx, z, w, faite, coin, mat, tint, rng, ouvert=0.0, lien=0.52, plis=
     if ouvert:
         j = int(round(lien * (n[1] - 1)))
         a, c = P[0, j], P[-1, j]
+        a, c = (a + (c - a) * serre, c) if sx < 0 else (a, c + (a - c) * serre)             # serre : la part du pan, du côté de la pente, que le lien laisse libre
         m = (a + c) / 2
         t = np.linspace(0, 2 * math.pi, 21)
         cord(b, np.stack([m[0] + np.sin(t) * (abs(a[0] - c[0]) / 2 + 0.014), np.full(21, m[1]), m[2] + np.cos(t) * (ample + 0.026)], 1), 0.012, 6, 0.95)

@@ -112,10 +112,19 @@ static func _summit(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandDat
 	mb.set_layers(PackedByteArray(ALL_ROCK))
 	for k in 80:
 		var ring := rng.randi_range(2, shares.size() - 2)
-		var at: Vector3 = (grid[ring] as PackedVector3Array)[rng.randi_range(0, SEGMENTS - 1)]
+		var spoke := rng.randi_range(0, SEGMENTS - 1)
+		var at: Vector3 = (grid[ring] as PackedVector3Array)[spoke]
 		var size := rng.randf_range(0.8, 1.4)
 		trees.append({"kind": "pine", "pos": at + Vector3.DOWN * TREE_SINK, "rot": rng.randf_range(0.0, TAU),
-				"scale": size * TREE_SIZE, "bare": true})
+				"scale": size * TREE_SIZE, "slope": _lean(grid, ring, spoke)})
+
+
+## La pente du sommet (montée par mètre vers x et vers z) à ce point de sa trame, d'après ses quatre voisins.
+static func _lean(grid: Array, ring: int, spoke: int) -> Vector2:
+	var along: Vector3 = grid[ring + 1][spoke] - grid[ring - 1][spoke]
+	var across: Vector3 = grid[ring][(spoke + 1) % SEGMENTS] - grid[ring][posmod(spoke - 1, SEGMENTS)]
+	return Vector2(along.y * across.z - along.z * across.y, along.x * across.y - along.y * across.x) \
+			/ (along.x * across.z - along.z * across.x)
 
 
 ## Galerie d'entrée : sa voûte, le dos de roche au-dessus et la face de la falaise, percée.

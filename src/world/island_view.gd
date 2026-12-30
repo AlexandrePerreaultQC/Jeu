@@ -1154,8 +1154,6 @@ func _build_vegetation() -> void:
 	nature.plant(plants, display)
 	var trunk_shapes := {}
 	for t in data.trees:
-		if t.get("bare", false):
-			continue
 		# Une forme par type et par taille arrondie : l'échelle est dans la forme.
 		var size := snappedf(t.scale, 0.1)
 		var id := [t.kind, size]
