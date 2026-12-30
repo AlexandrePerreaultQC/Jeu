@@ -123,8 +123,8 @@ func _test_refused() -> void:
 				f.intent.trade = 3
 			"mort":
 				_server.sim.population.kill(_merchant(), 0)
-				for id: int in _server.sim.loot.keys():
-					_server.sim.remove_loot(id) # ses bandages au sol se ramassent en passant, sans échange
+				for id: int in _server.sim.loot.keys(): # ses soins au sol, ramassés en passant, ne sont pas un échange
+					_server.sim.remove_loot(id)
 		var had: int = f.supplies.bandage
 		var shield := f.shield
 		_server.sim.step()
