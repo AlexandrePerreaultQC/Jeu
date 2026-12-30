@@ -1,6 +1,6 @@
 """Photographie les trois choix d'un élément du village (photo.gd), puis monte sa planche, comme ../armes/planche.py.
 python planche.py <script eNN_nom> <dossier des modèles> <dossier des planches> [choix,…] [brouillon]
-Le script dit ses vues : VUES = {'jeu': photo de ce que le jeu montre aujourd'hui, 'rangs': [(hauteur, [photo…]), …]} ;
+Le script dit ses vues : VUES = {'jeu': photo de ce que le jeu montre aujourd'hui (ou {'image': fichier} si elle est déjà prise), 'rangs': [(hauteur, [photo…]), …]} ;
 une photo : les clés de photo.gd, plus 'large' (sa part de la rangée) ; un choix peut avoir ses propres 'vues'."""
 import importlib
 import json
@@ -11,7 +11,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '../armes')]
 
-from PIL import Image, ImageDraw  # noqa: E402
+from PIL import Image, ImageDraw, ImageOps  # noqa: E402
 
 import importlib.util  # noqa: E402
 
@@ -29,7 +29,9 @@ def plan(mod, models, shots, choices, scale):
         for _, _, wide, tall, name, p in A.rangees(mod, k):
             base = {} if 'decor' in p else {'modele': os.path.join(models, '%s-%d.json' % (n, k))}
             out.append({**base, **{q: v for q, v in p.items() if q != 'large'}, 'out': os.path.join(shots, '%s-%d_%s.png' % (n, k, name)), 'size': [int(wide * scale), int(tall * scale)]})
-    if mod.VUES.get('jeu'):
+    if os.path.exists(mod.VUES.get('jeu', {}).get('image', '')):
+        ImageOps.fit(Image.open(mod.VUES['jeu']['image']).convert('RGB'), (760, 380), Image.LANCZOS).save(os.path.join(shots, '%s-actuel.png' % n))
+    elif mod.VUES.get('jeu') and 'image' not in mod.VUES['jeu']:
         out.append({'marge': 1.06, 'cap': 25, 'plongee': 12, **mod.VUES['jeu'], 'out': os.path.join(shots, '%s-actuel.png' % n), 'size': [760 * scale, 380 * scale]})
     return out
 

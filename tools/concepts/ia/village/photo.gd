@@ -3,6 +3,10 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ## Une seule partie de Godot fait toutes les photos d'un plan :
 ##   xvfb-run -a godot --audio-driver Dummy --rendering-driver opengl3 --path <jeu> \
 ##     -s tools/concepts/ia/village/photo.gd -- plan.json
+##   sous la roche : la seule lumière est celle des lampes ("nuit": 1) et d'un fond sombre (« clarte » : combien de fois celui du jeu) ;
+##     "jour": 0.4 : une part de soleil, pour une maquette ouverte ; "brume": 0.0 : sans la brume qui noie le fond ;
+##   un modèle peut dire ses « rayons » : [x, y du haut, z, y du bas, rayon en haut, en bas, couleur, force], la lumière qui tombe d'un puits ;
+##   "penombre": [demi-largeur, hauteur, z0, z1, nombre, voile] : le noir qui s'épaissit dans une galerie vue du dehors ;
 ## Plan : {"cour": dossier de cour.py, "images": dossier des matières, "photos": [ {…}, … ]}. Une photo :
 ##   "out", "size": [l, h] ; "nuit": 1 : la nuit, lanternes allumées ;
 ##   "teintes": {matière de feuillage: [r, v, b]} : une autre saison ;
@@ -12,7 +16,7 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ##     sans « look », la photo se cadre toute seule sur l'objet, avec "marge" ;
 ##   "riviere": {"pont": 18.0, "eau": -0.75, "piles": true} : une rivière coule sous un pont de cette longueur (l'eau et l'écume du jeu), entre ses berges, le long de z ;
 ##   "loin": 4 : pour un château, le pré et son horizon s'éloignent d'autant ; "clarte": 1.6 : une nuit plus claire, pour une pierre noire ;
-##   "scene": 1 : dans un coin de cour, 2 : dans un pré (../nature/pre.py, « pre » du plan), 3 : sur le sable, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] et "betes": [[sorte, x, z, cap, race]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
+##   "scene": 1 : dans un coin de cour, 2 : dans un pré (../nature/pre.py, « pre » du plan), 3 : sur le sable, 4 : sous la roche, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] et "betes": [[sorte, x, z, cap, race]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
 
 const Aujourdhui := preload("res://tools/concepts/ia/village/aujourdhui.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -30,6 +34,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuiltShader := preload("res://shaders/built.gdshader")
 const Decor := preload("res://src/view/decor.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
+const CaveSettings := preload("res://src/view/cave_settings.gd")
 ## La lumière du jeu en plein jour et la nuit (sky_3d : MOMENTS).
 const DAY := {"ambient": Color(0.600, 0.700, 0.755), "energy": 0.62, "sun": Color(0.970, 0.918, 0.810), "force": 1.02, "rim": 0.26}
 const NIGHT := {"ambient": Color(0.322, 0.408, 0.620), "energy": 0.34, "sun": Color(0.651, 0.769, 0.933), "force": 0.22, "rim": 0.10}
@@ -104,6 +109,18 @@ void fragment() {
 	float far = smoothstep(fade.x, fade.y, length(p));
 	ALBEDO *= 1.0 - far;
 	EMISSION = haze * far;
+}
+"""
+const BEAM := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec3 tone : source_color;
+uniform float force = 0.3;
+void fragment() {
+	float side = pow(abs(dot(normalize(NORMAL), normalize(VIEW))), 1.7);
+	float along = 0.62 + 0.38 * sin(UV.x * 75.0 + 1.3) * sin(UV.x * 31.0 + 0.4);
+	ALBEDO = tone * force * side * along * smoothstep(1.0, 0.25, UV.y) * smoothstep(0.0, 0.06, UV.y);
+	ALPHA = 1.0;
 }
 """
 const LENS := 18.0
@@ -206,6 +223,8 @@ func _photo(shot: Dictionary) -> void:
 		_field.set_shader_parameter("shore", -0.34 if shot.has("riviere") else 0.0)
 	if shot.has("riviere"):
 		_river(shot.riviere, night)
+	if shot.has("penombre"):
+		_dim(shot.penombre)
 	for p: Array in shot.get("gens", []):
 		_someone(p)
 	for p: Array in shot.get("betes", []):
@@ -220,6 +239,7 @@ func _light(turned: Basis, night: float, scene: bool) -> void:
 		mood[key] = lerp(DAY[key], NIGHT[key], night)
 	_env.ambient_light_color = mood.ambient
 	_env.ambient_light_energy = mood.energy * (1.0 if scene else 1.18) * float(_view.get("clarte", 1.0))
+	_env.fog_enabled = false
 	_sun.light_color = mood.sun
 	_sun.light_energy = mood.force * float(_view.get("clarte", 1.0))
 	_rim.light_energy = mood.rim
@@ -237,6 +257,8 @@ func _light(turned: Basis, night: float, scene: bool) -> void:
 		var t: Array = seasons.get(m.resource_name, [1.0, 1.0, 1.0])
 		m.set_shader_parameter("tint", Vector3(t[0], t[1], t[2]))
 	_env.background_color = Color(0.62, 0.71, 0.76).lerp(Color(0.045, 0.065, 0.10), night)
+	if int(_view.get("scene", 0)) == 4:
+		_underground()
 	for lamp in _lamps:
 		lamp.light_energy = lerpf(lamp.get_meta("day"), lamp.get_meta("force"), night)
 		lamp.visible = lamp.light_energy > 0.0
@@ -248,6 +270,37 @@ func _light(turned: Basis, night: float, scene: bool) -> void:
 		var g: Array = m.get_meta("glow")
 		m.set_shader_parameter("glow", lerpf(float(g[0]), float(g[1]), night))
 		m.set_shader_parameter("cold", float(m.get_meta("cold")) * (1.0 - night))
+
+
+## L'ambiance du jeu au fond d'une grotte : ni ciel ni soleil, et l'air qui s'assombrit au loin.
+func _underground() -> void:
+	var deep := CaveSettings.AMBIENT
+	_env.ambient_light_color = deep.color
+	_env.ambient_light_energy = deep.energy * float(_view.get("clarte", 1.0))
+	_env.background_color = deep.haze
+	_env.fog_enabled = true
+	_env.fog_light_color = deep.haze
+	_env.fog_density = 0.012 * float(_view.get("brume", 1.0))
+	_env.fog_sky_affect = 0.0
+	_sun.light_energy = DAY.force * float(_view.get("jour", 0.0))
+	_rim.light_energy = 0.0
+
+
+## Des voiles noirs dans la galerie : vue du plein jour, on n'en devine que l'entrée.
+func _dim(spec: Array) -> void:
+	for k in int(spec[4]):
+		var veil := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(float(spec[0]) * 2.0, float(spec[1]))
+		veil.mesh = quad
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.035, 0.040, 0.055, float(spec[5]))
+		veil.material_override = m
+		veil.position = Vector3(0, float(spec[1]) * 0.5, lerpf(float(spec[2]), float(spec[3]), k / maxf(1.0, spec[4] - 1.0)))
+		veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_vp.add_child(veil)
 
 
 func _aim(shot: Dictionary, shown: Array, turned: Basis) -> void:
@@ -339,6 +392,8 @@ func _model(path: String, place: Transform3D, without: Array, opened: Dictionary
 	_plan = card
 	_frame = place
 	_lights()
+	for ray: Array in card.get("rayons", []):
+		_beam(ray)
 	_frame = Transform3D.IDENTITY
 	return out
 
@@ -356,6 +411,29 @@ func _ground_shadow(shade: Array, place: Transform3D) -> void:
 	m.albedo_texture = ImageTexture.create_from_image(Image.load_from_file(shade[0]))
 	node.material_override = m
 	node.transform = place * Transform3D(Basis.IDENTITY, Vector3((shade[1] + shade[2]) * 0.5, 0.004, (shade[3] + shade[4]) * 0.5))
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vp.add_child(node)
+
+
+## Un rayon de jour dans l'air poussiéreux : un cône qui s'efface vers le bas et sur ses bords.
+func _beam(ray: Array) -> void:
+	var node := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.height = float(ray[1]) - float(ray[3])
+	cone.top_radius = float(ray[4])
+	cone.bottom_radius = float(ray[5])
+	cone.radial_segments = 40
+	cone.cap_top = false
+	cone.cap_bottom = false
+	node.mesh = cone
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = BEAM
+	m.render_priority = 3
+	m.set_shader_parameter("tone", Color(ray[6]))
+	m.set_shader_parameter("force", float(ray[7]))
+	node.material_override = m
+	node.position = _frame * Vector3(ray[0], (float(ray[1]) + float(ray[3])) * 0.5, ray[2])
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_vp.add_child(node)
 
