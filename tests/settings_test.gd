@@ -3,6 +3,7 @@ extends "res://tests/run_tests.gd"
 ## godot --headless --path . -s tests/settings_test.gd
 
 const MatchSettings := preload("res://src/game/match_settings.gd")
+const BotLevels := preload("res://src/bots/bot_levels.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Weather := preload("res://src/world/weather.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
@@ -57,7 +58,14 @@ func _test_clean() -> void:
 			and normal.bot_damage == roundi(Rules.BOT_VS_HUMAN * 100.0)
 			and normal.day_minutes == roundi(Weather.DAY_SECONDS / 60.0)
 			and normal.mist_delay == roundi(Rules.MIST[0][0]), "défauts différents des règles")
-	_expect(MatchSettings.SETTINGS[15].choices.size() == Weather.KINDS.size() + 1, "liste des temps")
+	_expect(MatchSettings.SETTINGS.filter(func(e: Dictionary) -> bool:
+			return e.key == "weather")[0].choices.size() == Weather.KINDS.size() + 1, "liste des temps")
+	var hard := MatchSettings.clean({"bot_level": 2})
+	_expect(hard.bot_skill == 100 and hard.bot_damage == 100, "niveau seul : curseurs pas suivis")
+	_expect(MatchSettings.clean({"bot_level": 2, "bot_damage": 80}).bot_damage == 80,
+			"le curseur donné passe avant le niveau")
+	for i in BotLevels.LEVELS.size():
+		_expect(MatchSettings.SETTINGS[2].choices[i] == BotLevels.LEVELS[i].name, "noms des niveaux")
 
 
 func _test_file() -> void:

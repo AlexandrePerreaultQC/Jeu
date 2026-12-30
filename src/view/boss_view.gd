@@ -167,6 +167,7 @@ func setup(info: Dictionary) -> void:
 	add_child(_wake_marks)
 	_woken = info.get("wake", 1.0)
 	apply(info)
+	_process(0.0) # posé dès sa création : sinon son arme saute au poing à la première image
 
 
 func apply(info: Dictionary) -> void:
