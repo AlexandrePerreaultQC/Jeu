@@ -9,7 +9,7 @@ from camp import os_long
 from colosses import HEAUMES, fente_
 from e92_lanternes import braises, feu
 from e99_camp import terre_battue
-from grottes import surface
+from grottes import nuage, surface
 from pierres import ribbon
 from ruine import Ruine, eboulis, lambeau
 
@@ -36,6 +36,16 @@ def coupe_en_faisceau(R=0.44, d=0.49, r=0.165, n=8, m=81):
     return t, q
 
 
+def plan_brise(y1, casse, graine):
+    """Le dessus d'une pierre rompue : un plan penché et ses éclats, en marches."""
+    a = graine * 2.4
+    def dessus(x, z):
+        x, z = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float))
+        n = nuage(np.stack([x, 0 * x, z], -1).reshape(-1, 3), 0.34, 1.0, 0.34, graine, 2).reshape(x.shape)
+        return y1 - casse * (0.5 + 0.62 * (x * math.sin(a) + z * math.cos(a)) + 0.16 * np.floor(n * 3) / 3 + 0.06 * n)
+    return dessus
+
+
 def fut(b, rng, y0, y1, casse=0.0, rang=0.62, tint=PIERRE, base=True):
     """Le fût en faisceau, une assise après l'autre ; casse : de combien son bout est brisé. Rend de quoi y faire grimper du lierre."""
     t, q = coupe_en_faisceau()
@@ -56,8 +66,8 @@ def fut(b, rng, y0, y1, casse=0.0, rang=0.62, tint=PIERRE, base=True):
     H, K = np.array(rangs).T
     A, Y_ = np.meshgrid(t, H, indexing='ij')
     if casse:
-        bord = y1 - casse * (0.5 + 0.32 * np.sin(A * 2 + 1.0) + 0.18 * np.sin(A * 5 + 2.0))
-        Y_ = np.minimum(Y_, bord)
+        dessus = plan_brise(y1, casse, int(rng.integers(99)))
+        Y_ = np.minimum(Y_, dessus(np.sin(A) * q[:, None], np.cos(A) * q[:, None]))
     R = q[:, None] * K[None]
     P = np.stack([np.sin(A) * R, Y_, np.cos(A) * R], -1)
     s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(np.sin(t) * q), np.diff(np.cos(t) * q)))])
@@ -66,13 +76,17 @@ def fut(b, rng, y0, y1, casse=0.0, rang=0.62, tint=PIERRE, base=True):
     C = C * (0.80 + 0.20 * np.clip(Y_ / 0.9, 0, 1))[..., None]
     uv = np.stack([s[:, None] * np.ones(len(H)), -Y_], -1) / np.asarray(TILE['taille'])
     surface(b, 'taille', P, uv, np.clip(C, 0, 1), (0, 3, 0, 1))
-    if casse:                                                                                    # la chair de la cassure
-        k = int(np.argmin(np.abs(H - y1)))
-        bord = P[:, -1]
-        mid = np.array((0.02, y1 - casse * 0.62, 0.0))
-        S = np.stack([bord, mid + (bord - mid) * 0.55 + UP * 0.05 * np.sin(np.arange(len(t)) * 1.7)[:, None], np.broadcast_to(mid, bord.shape)], 1)
-        surface(b, 'roc', S, S[..., [0, 2]] / 1.1, tint * 0.98, UP)
-        del k
+    if casse:                                                                                    # la chair de la cassure : des éclats, du bord vers le cœur
+        bord = P[:-1, -1]
+        n = len(bord)
+        rangs_ = [bord]
+        for w in (0.80, 0.58, 0.36, 0.16):
+            x, z = bord[:, 0] * w, bord[:, 2] * w
+            rangs_.append(np.stack([x, dessus(x, z), z], 1))
+        v = np.vstack(rangs_ + [[(0.0, float(dessus(0.0, 0.0)), 0.0)]])
+        i, k = np.arange(n), (np.arange(n) + 1) % n
+        f = [np.stack([j * n + i, j * n + k, (j + 1) * n + k], 1) for j in range(4)] + [np.stack([j * n + i, (j + 1) * n + k, (j + 1) * n + i], 1) for j in range(4)] + [np.stack([4 * n + i, 4 * n + k, np.full(n, 5 * n)], 1)]
+        b.boxed('roc', v, np.concatenate(f), tint * 1.12, 0.15, rng)
     N = unit(np.stack([np.sin(A), 0 * A, np.cos(A)], -1))
     ligne = np.array([(0, y0, 0), (0, (y0 + y1) / 2, 0), (0, y1, 0)])
     return ligne, np.full(3, 0.5), np.swapaxes(P, 0, 1), np.swapaxes(N, 0, 1)
@@ -176,7 +190,8 @@ def gardien(rng, taille=36.0, socle=1.05, allume=True, lierre=False):
     at = np.array((0, socle, -0.05))
     sculpture(b, 'chevalier', 'roc', at, Z, UP, 1.0, STATUE, 12000, taille=taille, creux=0.36, grain=1.0)
     if allume:
-        lueur_du_heaume(b, 'chevalier', at, Z, UP, taille)
+        q = lueur_du_heaume(b, 'chevalier', at, Z, UP, taille)
+        b.halos.append([*(q + Z * 0.08), '9a62ff', 0.42])
     if lierre:
         plantes(b, rng, [(x, socle, 0.72) for x in (-0.8, -0.5, 0.75)], 0, (0.24, 0.40), (0.80, 0.90, 0.78))
     plantes(b, rng, [(x, 0, z) for x, z in ((-1.3, 0.5), (-1.1, 1.0), (1.25, 0.8), (1.35, 0.1), (0.4, 1.08))], 0, (0.30, 0.52), (0.80, 0.90, 0.78))
@@ -246,7 +261,7 @@ def gisant(rng, allume=True):
     for x, z, h in ((-0.76, 1.18, 0.16), (-0.70, 1.02, 0.09), (0.78, 1.22, 0.12), (-0.78, -1.10, 0.13), (0.80, -1.20, 0.18), (0.72, -1.05, 0.08)):
         cierge(b, (x, 0.06, z), h)
     if allume:
-        b.lights.append([0, 0.9, 0, 'a070ff', 8.5, 2.1, 0.0])
+        b.lights.append([0, 0.8, 0.5, 'a070ff', 8.5, 1.35, 0.0])
         b.pools.append([0, 0.07, 0, '9a62ff', 4.4, 0.30])
         b.halos.append([0, 0.35, 0, '9a62ff', 2.2])
     return b
@@ -304,7 +319,7 @@ def stele(rng, sorte=0):
     frise(o, 2, 'arcs', (-0.40, 0.29, e / 2 + 0.002), (0.40, 0.29, e / 2 + 0.002), Z, 0.20, PIERRE * 1.10)
     M = dict(yaw=(3, -4, 5)[sorte], pitch=(-3, -7, 2)[sorte], roll=(2, 6, -2)[sorte])
     if sorte == 2:
-        sculpture(o, 'heaume', 'acier', (0.0, h + 0.055, 0.03), turn(14) @ Z, UP, 1.0, (0.56, 0.57, 0.63), 3600, taille=3.7, creux=0.30, grain=1.0)
+        sculpture(o, 'heaume', 'acier', (0.0, h - 0.070, 0.03), turn(14) @ Z, UP, 1.0, (0.56, 0.57, 0.63), 3600, taille=3.7, creux=0.30, grain=1.0)
     b.merge(o, (0, 0.18, 0), **M)
     if sorte == 1:
         block(b, 'taille', (0.46, 0.10, 0.52), (0.46, 0.24, 0.40), PIERRE * 0.93, turn(38, 12, 8), 0.05, 0.03, rng, 0.3)
@@ -367,7 +382,7 @@ def plastron(b, at, rot, rng, k=1.0, tint=(0.56, 0.57, 0.62)):
     b.merge(o, at, matrix=rot)
 
 
-def barde(b, rng, a, z, k0, k1, haut, ouvre, w, t0=0.04, t1=0.86, tint=(0.56, 0.57, 0.62), n=9):
+def barde(b, rng, a, z, k0, k1, haut, ouvre, w, t0=0.04, t1=0.86, tint=(0.66, 0.67, 0.72), n=9, embleme=None, tissu=False):
     """Une plaque d'acier encore posée sur les côtes d'une cage_d_os (mêmes a, z, haut, ouvre) : de la côte k0 à la côte k1, du côté w."""
     a, z = np.asarray(a, float), np.asarray(z, float)
     s = np.cross(UP, unit((z - a) * (1, 0, 1)))
@@ -382,15 +397,28 @@ def barde(b, rng, a, z, k0, k1, haut, ouvre, w, t0=0.04, t1=0.86, tint=(0.56, 0.
         rangs.append(p[int(t0 * 23):int(t1 * 23) + 1])
     P = np.array(rangs)
     fuite = np.append(ligne[20] - UP * 0.25, 1)
-    uv = np.stack([np.linspace(0, 0.25, 5)[:, None] * np.ones(P.shape[1]), np.linspace(0, 0.5, P.shape[1])[None] * np.ones((5, 1))], -1) / 0.5
+    uv = np.stack([np.linspace(0, 0.5, P.shape[1])[None] * np.ones((5, 1)), np.linspace(0, 0.25, 5)[:, None] * np.ones(P.shape[1])], -1) / 0.8
     surface(b, 'acier', P, uv, tints(rng, tint, 0.05), fuite)
     surface(b, 'acier', P - unit(P - fuite[:3]) * 0.010, uv, np.asarray(tint) * 0.45, (*(P.mean((0, 1)) * 2 - fuite[:3]), 1))
     bord = np.vstack([P[0], P[1:, -1], P[-1, ::-1][1:], P[::-1, 0][1:]])
-    tube(b, 'laiton', bord, 0.0075, 5, tint=(0.72, 0.64, 0.52), caps=False)
+    tube(b, 'acier', bord, 0.0085, 5, tint=(0.74, 0.75, 0.80), caps=False)
     for i in range(2, P.shape[1] - 1, 4):
         for j in (0, -1):
             d = unit(P[j, i] - fuite[:3])
             rivet(b, P[j, i] + (P[2, i] - P[j, i]) * 0.16 + d * 0.004, d, 0.010, 'laiton', (0.78, 0.70, 0.56))
+    if embleme:                                                                                                # repoussé et doré, au milieu de la plaque
+        i0, i1 = P.shape[1] // 5, P.shape[1] * 4 // 5
+        g = np.stack([[np.interp(v, np.arange(P.shape[1]), P[:, :, c][u]) for v in np.linspace(i0, i1, 9)] for c in range(3) for u in range(5)], -1).reshape(9, 3, 5).transpose(2, 0, 1)
+        g = np.stack([[np.interp(x, np.arange(5), g[:, j, c]) for x in np.linspace(0.6, 3.4, 9)] for c in range(3) for j in range(9)], -1).reshape(9, 3, 9).transpose(0, 2, 1)
+        n = unit(g - fuite[:3])
+        signe_sur(b, 2, embleme, (g + n * 0.006) if w < 0 else (g + n * 0.006)[::-1], OR_)
+    if tissu:                                                                                                  # ce qui reste du caparaçon
+        q0, q1 = P[0, -1], P[-1, -1]
+        dehors_ = unit((P[2, -1] - fuite[:3]) * (1, 0, 1))
+        q0, q1 = (q0, q1) if np.dot(np.cross(q1 - q0, -UP), dehors_) < 0 else (q1, q0)
+        h = max(q0[1], q1[1]) - 0.01
+        S = lambda u, v: q0 + (q1 - q0) * u[..., None] + dehors_ * (0.01 + 0.10 * v ** 2 + 0.02 * np.sin(u * 9))[..., None] - UP * (h * v)[..., None]
+        lambeau(b, S, rng, float(np.linalg.norm(q1 - q0)), h * 1.1, ETOFFE, 'laine', 0.45, (0.0, 0.0, 0.0), ((0.6, 0.7, 0.2),), (13, 9), None, 0.04, 0.004)
 
 
 def ossements(rng):
@@ -398,9 +426,9 @@ def ossements(rng):
     b = Bag()
     cage = ((-0.40, 0.34, -0.34), (0.46, 0.28, 0.02))
     cage_d_os(b, rng, *cage, 9, 0.36, 0.29, OS_, 0.021, ((1, 1), (7, -1)))
-    for k0, k1, t1 in ((0.1, 2.3, 0.80), (2.5, 4.7, 0.92)):                                                    # deux plaques tiennent encore, une troisième est tombée
-        barde(b, rng, *cage, k0, k1, 0.36, 0.29, -1, 0.10, t1)
-    barde(b, rng, *cage, 4.6, 7.0, 0.36, 0.29, 1, 0.10, 0.80)
+    for k0, k1, t1, signe_, tissu in ((0.1, 2.2, 0.62, None, True), (2.3, 5.2, 0.66, 'soleil', True)):           # deux plaques tiennent encore de ce côté, une de l'autre
+        barde(b, rng, *cage, k0, k1, 0.36, 0.29, -1, 0.10, t1, embleme=signe_, tissu=tissu)
+    barde(b, rng, *cage, 4.6, 7.0, 0.36, 0.29, 1, 0.10, 0.62, tissu=True)
     plastron(b, (0.40, 0.06, 0.54), turn(50) @ turn(0, 74, 0), rng, 1.0)
     sculpture(b, 'heaume', 'acier', (0.72, 0.05, 0.34), turn(70) @ Z, turn(0, 0, 40) @ UP, 1.0, (0.54, 0.55, 0.61), 3600, taille=3.2, creux=0.30)
     lance(b, (-0.74, 0.03, 0.56), (0.02, 0.05, 0.66), rng, 0.30, 0.07, UP, (0.62, 0.40, 0.42))
@@ -498,7 +526,8 @@ def tete_tombee(rng, allume=True):
     at = np.array((-0.52, -0.42, -0.05))
     sculpture(b, 'tete', 'roc', at, avant, haut, 1.0, STATUE * 0.97, 16000, taille=T, creux=0.34, grain=1.0)
     if allume:
-        lueur_du_heaume(b, 'tete', at, avant, haut, T)
+        q = lueur_du_heaume(b, 'tete', at, avant, haut, T)
+        b.halos.append([*(q + avant * 0.12), '9a62ff', 0.8])
     for x, z, s in ((1.45, 0.75, 0.55), (-1.35, 0.95, 0.42), (1.25, 1.25, 0.32), (-1.55, -0.45, 0.48), (0.65, 1.55, 0.26)):
         p, f = rocher(rng, (s * 1.3, s * 0.9, s), 12, 2, 0.03, None, ((0.8, 0.04),), 0.8, 0.40)
         poser_rocher(b, rng, p, f, (x, 0, z), 'roc', STATUE * rng.uniform(0.86, 1.0), 0.25, rng.uniform(0, 360), 0.05)
@@ -548,7 +577,7 @@ def arene(e):
     demi = pas / 2
     y = 4.55 - 0.02 + 0.72
     entier, casse_ = pilier(rng, lierre=3.2), pilier(rng, 3.1, 0.7, lierre=2.0, souche=(90, 1.8))
-    bas = pilier(rng, 1.9, 0.5, lierre=1.2, souche=(-90, 1.3))
+    bas = pilier(rng, 1.9, 0.5, lierre=1.2)
     for a in (165, 195, 225, 135, 255, 105):
         poser(ou(a), entier, a, RAYON)
     for a, m in ((285, casse_), (75, casse_), (315, bas), (45, bas)):
@@ -591,6 +620,6 @@ def arene(e):
         plantes(sol, rng, [(x + rng.normal(0, 0.5), 0, z + rng.normal(0, 0.5)) for _ in range(5)], (6, 0, 0, 2)[int(rng.integers(4))], (0.24, 0.50), (0.80, 0.90, 0.78))
 
 
-PIECES = {'menhir': (lambda rng: pilier(rng, arcs=((62, BRANCHES, 0.62), (-90, BRANCHES, 0.40)), lierre=3.0, souche=(-90, 2.4)), 3.4), 'mur': (mur_gothique, 6.6), 'gardien': (gardien, 2.5), 'tombe': (stele, 1.6),
+PIECES = {'menhir': (lambda rng: pilier(rng, arcs=((62, BRANCHES, 0.20), (-90, BRANCHES, 0.10)), lierre=3.0, souche=(-90, 2.4)), 3.4), 'mur': (mur_gothique, 6.6), 'gardien': (gardien, 2.5), 'tombe': (stele, 1.6),
           'tertre': (lambda rng: gisant(rng, False), 2.0), 'relique': (relique, 1.2), 'os': (ossements, 1.9), 'vasque': (lambda rng: couronne_de_feu(rng, allumee=False), 1.3), 'arbre': (lambda rng: if_aux_ecus(rng, 1.0, False), 4.4),
-          'rocher': (tete_tombee, 3.4)}
+          'rocher': (tete_tombee, 4.2)}

@@ -152,7 +152,7 @@ modèle un `.glb` complet (images dedans, pièces du corps à leur place), rang�
 projet. `galerie.py` monte une page web avec les planches de plusieurs éléments, pour les montrer d'un seul lien.
 Les armes, le joueur et le butin sont dans `tools/concepts/ia/armes/` ; le décor de village (82 à 92) dans
 `village/`, la nature (120 à 128) dans `nature/`, les bâtiments (101 à 110, 141) dans `batiments/`, les meubles (93 à 100)
-dans `meubles/`, les lieux isolés (111 à 119) et les cavernes (131) dans `isoles/`. Pour `armes/` :
+dans `meubles/`, les lieux isolés (111 à 119), les cavernes (131) et les repaires des boss (132) dans `isoles/`. Pour `armes/` :
 
 - `forge.py` : l'établi (lames, manches, tôles découpées, ligatures, cordages) et les recettes de matières (acier
   corroyé, laiton, os, vert-de-gris, cuir, bois) ; `dessin.py` : entrelacs, runes et rinceaux tracés à plat.

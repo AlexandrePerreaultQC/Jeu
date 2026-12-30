@@ -1,6 +1,7 @@
 """Une planche d'ensemble pour un groupe d'éléments : une ligne par élément, ce que le jeu montre aujourd'hui puis les
 trois choix, avec leurs numéros et leurs noms. Les photos sont celles de planche.py.
-python groupe.py <titre> <sortie.jpg> <script eNN_nom>:<dossier des modèles> …"""
+python groupe.py <titre> <sortie.jpg> <script eNN_nom>:<dossier des modèles> …
+HAUT=330 : la hauteur d'une photo ; COLONNES=1 : une colonne par élément et un choix par ligne, pour des photos très larges."""
 import importlib
 import os
 import sys
@@ -12,6 +13,7 @@ sys.path.insert(0, HERE)
 from planche import BAND, INK, PAPER, SOFT, TONE, backdrop, font, fitted, laid  # noqa: E402
 
 WIDE, NOW, GAP = 2400, 420, 12
+HEAD, LINE = 96, 46  # les bandeaux du titre et de chaque ligne
 CELL = (WIDE - NOW - 3 * GAP) // 3
 SEUIL = 12  # l'opacité à partir de laquelle un point compte comme l'objet
 
@@ -39,40 +41,60 @@ def trimmed(path, size, margin=1.12):
     return out
 
 
-def main(argv):
-    title, dest, rows = argv[1], argv[2], [a.rsplit(':', 1) for a in argv[3:]]
-    tall = int(os.environ.get('HAUT', 210))
-    head, line = 96, 46
-    # VUES['groupe_haut'] : la hauteur d'une ligne, quand un élément demande plus ou moins de place que les autres
-    talls = [importlib.import_module(script).VUES.get('groupe_haut', tall) for script, _ in rows]
-    sheet = Image.new('RGB', (WIDE, head + sum(talls) + (line + GAP) * len(rows)), PAPER)
+def case(sheet, draw, mod, shots, k, x, y, large, haut):
+    """Un choix : son numéro, son titre, puis ses photos (VUES['groupe'] : lesquelles, et leur part de la case ; sinon la vue entière)."""
+    n, titre = mod.CHOIX['numero'], mod.CHOIX['choix'][k]['titre']
+    draw.rectangle((x, y, x + large, y + LINE), fill=BAND)
+    draw.rectangle((x, y, x + 84, y + LINE), fill=TONE)
+    draw.text((x + 42, y + LINE // 2), '%d.%d' % (n, k), font=font(26), fill=(255, 255, 255), anchor='mm')
+    draw.text((x + 98, y + LINE // 2), titre, font=fitted(draw, titre, large - 110, 26), fill=INK, anchor='lm')
+    for name, wide in mod.VUES.get('groupe', [('entier', 1.0)]):
+        sheet.paste(trimmed(os.path.join(shots, '%s-%d_%s.png' % (n, k, name)), (int(large * wide), haut)), (x, y + LINE))
+        x += int(large * wide)
+
+
+def feuille(title, haut):
+    sheet = Image.new('RGB', (WIDE, haut), PAPER)
     draw = ImageDraw.Draw(sheet)
-    draw.text((26, head // 2), title, font=font(46), fill=INK, anchor='lm')
-    y = head
-    for (script, models), tall in zip(rows, talls):
-        mod = importlib.import_module(script)
+    draw.text((26, HEAD // 2), title, font=font(46), fill=INK, anchor='lm')
+    return sheet, draw
+
+
+def en_lignes(title, rows, tall):
+    # VUES['groupe_haut'] : la hauteur d'une ligne, quand un élément demande plus ou moins de place que les autres ; 0 : comme les autres
+    talls = [mod.VUES.get('groupe_haut') or tall for mod, _ in rows]
+    sheet, draw = feuille(title, HEAD + sum(talls) + (LINE + GAP) * len(rows))
+    y = HEAD
+    for (mod, shots), tall in zip(rows, talls):
         c = mod.CHOIX
-        n = c['numero']
-        shots = os.path.join(models, 'photos')
-        draw.rectangle((0, y, WIDE, y + line), fill=BAND)
-        name = '%d. %s' % (n, c['element'])
-        draw.text((14, y + line // 2), name, font=fitted(draw, name, NOW - 24, 28), fill=INK, anchor='lm')
-        now = os.path.join(shots, '%s-actuel.png' % n)
+        draw.rectangle((0, y, WIDE, y + LINE), fill=BAND)
+        name = '%d. %s' % (c['numero'], c['element'])
+        draw.text((14, y + LINE // 2), name, font=fitted(draw, name, NOW - 24, 28), fill=INK, anchor='lm')
+        now = os.path.join(shots, '%s-actuel.png' % c['numero'])
         if os.path.exists(now):
-            sheet.paste(trimmed(now, (NOW, tall), 1.25), (0, y + line))
-            draw.text((12, y + line + tall - 10), "aujourd'hui", font=font(20, False), fill=INK, anchor='lb', stroke_width=3, stroke_fill=PAPER)
+            sheet.paste(trimmed(now, (NOW, tall), 1.25), (0, y + LINE))
+            draw.text((12, y + LINE + tall - 10), "aujourd'hui", font=font(20, False), fill=INK, anchor='lb', stroke_width=3, stroke_fill=PAPER)
         for q, k in enumerate(sorted(c['choix'])):
-            x = NOW + GAP + q * (CELL + GAP)
-            draw.rectangle((x, y, x + 84, y + line), fill=TONE)
-            draw.text((x + 42, y + line // 2), '%d.%d' % (n, k), font=font(26), fill=(255, 255, 255), anchor='mm')
-            draw.text((x + 98, y + line // 2), c['choix'][k]['titre'], font=fitted(draw, c['choix'][k]['titre'], CELL - 110, 26), fill=INK, anchor='lm')
-            # VUES['groupe'] : les photos à mettre côte à côte et leur part de la case ; sinon la vue entière
-            for name, wide in mod.VUES.get('groupe', [('entier', 1.0)]):
-                sheet.paste(trimmed(os.path.join(shots, '%s-%d_%s.png' % (n, k, name)), (int(CELL * wide), tall)), (x, y + line))
-                x += int(CELL * wide)
-        y += line + tall + GAP
-    sheet.save(dest, quality=90)
-    print(dest, sheet.size)
+            case(sheet, draw, mod, shots, k, NOW + GAP + q * (CELL + GAP), y, CELL, tall)
+        y += LINE + tall + GAP
+    return sheet
+
+
+def en_colonnes(title, rows, tall):
+    """Une colonne par élément, un choix par ligne : pour des photos bien plus larges que hautes."""
+    large = (WIDE - GAP * (len(rows) - 1)) // len(rows)
+    sheet, draw = feuille(title, HEAD + 3 * (LINE + tall + GAP))
+    for i, (mod, shots) in enumerate(rows):
+        for q, k in enumerate(sorted(mod.CHOIX['choix'])):
+            case(sheet, draw, mod, shots, k, i * (large + GAP), HEAD + q * (LINE + tall + GAP), large, tall)
+    return sheet
+
+
+def main(argv):
+    rows = [(importlib.import_module(script), os.path.join(models, 'photos')) for script, models in (a.rsplit(':', 1) for a in argv[3:])]
+    sheet = (en_colonnes if os.environ.get('COLONNES') else en_lignes)(argv[1], rows, int(os.environ.get('HAUT', 210)))
+    sheet.save(argv[2], quality=90)
+    print(argv[2], sheet.size)
 
 
 if __name__ == '__main__':

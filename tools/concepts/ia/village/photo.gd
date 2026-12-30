@@ -10,7 +10,7 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ## Plan : {"cour": dossier de cour.py, "images": dossier des matières, "photos": [ {…}, … ]}. Une photo :
 ##   "out", "size": [l, h] ; "nuit": 1 : la nuit, lanternes allumées ; "soir": 1 : le crépuscule du jeu, un soleil bas et les feux allumés ;
 ##   "teintes": {matière de feuillage: [r, v, b]} : une autre saison ;
-##   ce qu'on voit : "modele": NN-k.json d'atelier.py (devant vers +z, posé sur y = 0), "sans": [parties à taire], "ouvre": {partie: [x, y, z, tangage, cap, roulis]}, "glisse": [x, y, z] : tout le modèle déplacé ;
+##   ce qu'on voit : "modele": NN-k.json d'atelier.py (devant vers +z, posé sur y = 0), "sans": [parties à taire, leurs lumières avec elles], "ouvre": {partie: [x, y, z, tangage, cap, roulis]}, "glisse": [x, y, z] : tout le modèle déplacé ;
 ##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ou d'aujourdhui.gd ; "avec": [[clé ou .json, x, y, z, cap, parties à taire, échelle], …] : d'autres choses à côté ;
 ##   d'où : "cap" (degrés, 0 : de face, 90 : de son côté droit), "plongee" (degrés vers le bas), "look": [x, y, z], "half" : demi-hauteur de l'image (m) ;
 ##     sans « look », la photo se cadre toute seule sur l'objet, avec "marge" ;
@@ -395,12 +395,23 @@ func _model(path: String, place: Transform3D, without: Array, opened: Dictionary
 		out.append(node)
 	if shadow and card.has("ombre"):
 		_ground_shadow(card.ombre, place)
-	_plan = card
+	_plan = _lit(card, without)
 	_frame = place
 	_lights()
 	for ray: Array in card.get("rayons", []):
 		_beam(ray)
 	_frame = Transform3D.IDENTITY
+	return out
+
+
+## La carte du modèle sans les lumières ni les flammes des parties tues (« de » : la partie de chacune).
+func _lit(card: Dictionary, without: Array) -> Dictionary:
+	if without.is_empty() or not card.has("de"):
+		return card
+	var out := card.duplicate()
+	for kind: String in card.de:
+		var names: Array = card.de[kind]
+		out[kind] = range(names.size()).filter(func(i: int) -> bool: return names[i] not in without).map(func(i: int) -> Array: return card[kind][i])
 	return out
 
 

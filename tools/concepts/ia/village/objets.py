@@ -40,20 +40,25 @@ def fer_de_hache(b, at, manche, tranchant, normale, long, rng, mat='fer', tint=0
     return b
 
 
-def lanterne(fam, taille=1.0, rng=None, lumiere=True):
-    """Lanterne de voyage de chaque famille, pendue par son anneau (l'origine). 1 : fer à six pans, 2 : laiton crénelé, 3 : flotteur de verre dans son filet."""
+def lanterne(fam, taille=1.0, rng=None, lumiere=True, mailles=(3, 1)):
+    """Lanterne de voyage de chaque famille, pendue par son anneau (l'origine). 1 : fer à six pans, 2 : laiton crénelé, 3 : flotteur de verre dans son filet.
+    mailles : les tours de corde debout et couchés du filet ; pour un très gros flotteur, (5, 2), qui ne dessine pas de croix dans le verre."""
     b = Bag()
     if fam == 3:
         r = 0.075
         tournage(b, 'verre', [(np.cos(t) * r if abs(t) < 1.5 else 0, np.sin(t) * r) for t in np.linspace(-np.pi / 2, np.pi / 2, 9)], (0, -0.205, 0), cotes=14, tint=(0.66, 0.86, 0.82))
         tournage(b, 'lueur', [(0, -0.018), (0.013, -0.006), (0.009, 0.020), (0, 0.045)], (0, -0.215, 0), cotes=7, tint=(1.0, 0.80, 0.42))
-        for ax in (X, unit((0.5, 0, 0.87)), unit((-0.5, 0, 0.87))):
-            a = np.linspace(0, 2 * np.pi, 19)
+        a = np.linspace(0, 2 * np.pi, 19 if mailles[0] < 4 else 31)
+        fil = 0.0050 * (3 / mailles[0]) ** 0.8
+        for k in range(mailles[0]):
+            ax = np.array((np.cos(np.pi * k / mailles[0]), 0, np.sin(np.pi * k / mailles[0])))
             p = np.stack([np.sin(a) * 0, np.cos(a), np.sin(a)], 1) * r * 1.035
             m = np.stack([ax, Y, np.cross(ax, Y)], 1)
-            cord(b, p @ m.T + (0, -0.205, 0), 0.0050, 5, 0.92)
-        a = np.linspace(0, 2 * np.pi, 19)
-        cord(b, np.stack([np.sin(a) * r * 1.04, 0 * a - 0.205, np.cos(a) * r * 1.04], 1), 0.0055, 5, 0.92)
+            cord(b, p @ m.T + (0, -0.205, 0), fil, 5, 0.92)
+        for k in range(mailles[1]):
+            h = np.sin(np.radians(60) * ((k + 0.5) / mailles[1] * 2 - 1))
+            g = np.sqrt(1 - h * h)
+            cord(b, np.stack([np.sin(a) * r * 1.04 * g, 0 * a - 0.205 + h * r * 1.04, np.cos(a) * r * 1.04 * g], 1), fil * 1.1, 5, 0.92)
         cord(b, [(0, -0.128, 0), (0, -0.05, 0), (0, 0.0, 0)], 0.0065, 5, 0.92)
         boule(b, 'corde', (0, -0.124, 0), 0.015, 0.9, 7, 4)
         ton, tache, y = '8fe8c0', '6fd8b0', -0.205

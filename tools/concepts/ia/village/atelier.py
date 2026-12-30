@@ -1141,6 +1141,9 @@ class Objet(Studio):
         plus = dict(boite=[[round(float(x), 3) for x in lo], [round(float(x), 3) for x in hi]], triangles=sum(b.triangles() for b in self.objects.values()))
         if self.pose:
             plus['ombre'] = self.ombre(os.path.join(dossier, self.name + '_ombre.png'))
+        plus['de'] = {sorte: [''] * len(getattr(self, sorte)) + [nom for nom, bag in self.objects.items() for _ in getattr(bag, sorte)] for sorte in ('lights', 'halos', 'pools', 'flames')}      # la partie de chaque lumière : taire l'une éteint l'autre
+        fumees = [('', q) for q in self.smokes] + [(nom, q) for nom, bag in self.objects.items() for q in bag.smokes]
+        plus['de']['smokes'] = [q[0] for k, q in enumerate(fumees) if k % 3 != 1 or q[1][3] > 1.5]                       # le tri de chantier.py write()
         return self.write(dossier, IMAGES, {}, {**plus, **self.arret})
 
 

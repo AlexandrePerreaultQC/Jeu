@@ -489,7 +489,7 @@ def rangs(passant, bosse=0.0, detail=None, **k):
                    {**vue_, **la(-1.5, 0.3, 82), 'look': [5.4, 2.1, 0], 'half': 4.7, 'cap': 47, 'plongee': 6, 'large': 1.12, 'nuit': True}])]
 
 
-VUES = {'groupe_haut': 0, 'jeu': {'decor': 'pont', 'cap': 24, 'plongee': 14}, 'groupe': [('r0_0', 1.0)], 'rangs': rangs(('militia', 0), 0.0, {'look': [4.6, 0.75, 2.7], 'half': 2.05})}
+VUES = {'groupe_haut': 330, 'jeu': {'decor': 'pont', 'cap': 24, 'plongee': 14}, 'groupe': [('r0_0', 1.0)], 'rangs': rangs(('militia', 0), 0.0, {'look': [4.6, 0.75, 2.7], 'half': 2.05})}
 CHOIX['choix'][2]['vues'] = {'rangs': rangs(('burgher', 2), 0.75, {'look': [4.6, 1.9, 3.2], 'half': 3.3, 'cap': 38}, passage={'look': [7.6, 2.55, 0.75], 'half': 4.5})}
 CHOIX['choix'][3]['vues'] = {'rangs': rangs(('pauper', 0), -0.27, {'look': [5.4, 0.9, 3.0], 'half': 2.5, 'cap': 36}, scene=3, creux=[-13.4, 13.4, -200, 200])}
 

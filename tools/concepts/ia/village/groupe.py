@@ -1,5 +1,5 @@
 """La planche d'ensemble d'un groupe d'éléments du village : celle de ../armes/groupe.py, avec les photos d'ici (l'ombre au sol est déjà dans la photo).
-HAUT=330 python groupe.py <titre> <sortie.jpg> <script eNN_nom>:<dossier des modèles> …"""
+HAUT=330 [COLONNES=1] python groupe.py <titre> <sortie.jpg> <script eNN_nom>:<dossier des modèles> …"""
 import importlib.util
 import os
 import sys
