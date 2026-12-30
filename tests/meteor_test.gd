@@ -12,6 +12,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Creatures := preload("res://src/creatures/creature_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const Gestures := preload("res://src/view/boss_gestures.gd")
+const Scorch := preload("res://src/view/scorch.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _errors := 0
@@ -103,6 +104,9 @@ func _hugs(data: RefCounted) -> void:
 				above = minf(above, over)
 	_check(low > -0.6 and high < 1.8, "cratère sur une pente de %.2f : de %.2f à %.2f m du sol" % [most, low, high])
 	_check(above > 0.02 and above < 0.2, "la suie est à %.2f m du sol" % above)
+	var late := ShaderMaterial.new() # une plante dépliée après la chute brûle aussi
+	Scorch.watch(late)
+	_check(Scorch.area().z > 0.0 and late.get_shader_parameter("scorched") == Scorch.area(), "l'herbe du cratère n'a pas brûlé")
 	view.free()
 
 

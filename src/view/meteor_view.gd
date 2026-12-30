@@ -15,6 +15,7 @@ const SiteGlows := preload("res://src/view/site_glows.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
 const FlameCard := preload("res://src/view/flame_card.gd")
 const MantleShader := preload("res://shaders/meteor_mantle.gdshader")
+const Scorch := preload("res://src/view/scorch.gd")
 const ScorchShader := preload("res://shaders/meteor_scorch.gdshader")
 
 # --- Réglages (mètres et secondes) ---
@@ -283,7 +284,7 @@ func _patch(arrays: Array, material: Material) -> MeshInstance3D:
 
 ## Jusqu'à quelle distance de l'impact l'herbe a brûlé (m).
 func _burn(radius: float) -> void:
-	RenderingServer.global_shader_parameter_set("scorched", Vector4(_spot.x, _spot.z, radius, 0.0) if radius > 0.0 else Vector4.ZERO)
+	Scorch.burn(Vector4(_spot.x, _spot.z, radius, 0.0) if radius > 0.0 else Vector4.ZERO)
 
 
 func _settle() -> void:

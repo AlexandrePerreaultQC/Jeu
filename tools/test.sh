@@ -132,7 +132,7 @@ elif [ "$MODE" = rapide ]; then
 			src/view/cart_view.gd|assets/decor/objets/convoi*) sel[convoy]=1 ;;
 			src/view/crown_view.gd) sel[crown]=1 ;;
 			src/view/ritual_view.gd|assets/decor/objets/rituel*) sel[revive]=1 ;;
-			src/view/ground_patch.gd|shaders/meteor_*|shaders/scorched*|assets/decor/objets/cratere*|assets/decor/objets/meteorite*) sel[meteor]=1 ;;
+			src/view/ground_patch.gd|src/view/scorch.gd|shaders/meteor_*|shaders/scorched*|assets/decor/objets/cratere*|assets/decor/objets/meteorite*) sel[meteor]=1 ;;
 		esac
 		case $f in
 			src/view/nature_*|src/view/ground_details.gd|src/world/ground_style.gd|assets/decor/nature/*|tests/nature_test.gd) sel[nature]=1; sel[sol]=1; sel[view]=1 ;;

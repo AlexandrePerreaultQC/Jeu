@@ -46,6 +46,7 @@ const AltarView := preload("res://src/view/powers/altar_view.gd")
 const VillageDressing := preload("res://src/view/village_dressing.gd")
 const Surface := preload("res://src/view/surface_settings.gd")
 const BuiltShader := preload("res://shaders/built.gdshader")
+const Scorch := preload("res://src/view/scorch.gd")
 const BladesShader := preload("res://shaders/blades.gdshader")
 const Decor := preload("res://src/view/decor.gd")
 const CountrysideView := preload("res://src/view/countryside_view.gd")
@@ -225,6 +226,7 @@ func _build_details() -> void:
 	if display.surface_detail:
 		_lawn = ShaderMaterial.new()
 		_lawn.shader = BladesShader
+		Scorch.watch(_lawn)
 		_lawn.render_priority = ScreenEffects.CREVICES.rank + 1
 		_lawn.set_shader_parameter("reach", Style.LAWN.range)
 		Decor.dress(_lawn, Decor.BLADES)

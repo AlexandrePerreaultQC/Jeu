@@ -27,13 +27,6 @@ window/stretch/aspect="expand"
 
 3d/physics_engine="Jolt Physics"
 
-[shader_globals]
-
-scorched={
-"type": "vec4",
-"value": Vector4(0, 0, 0, 0)
-}
-
 [rendering]
 
 textures/vram_compression/import_etc2_astc=true
