@@ -22,6 +22,7 @@ const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const StartPlaces := preload("res://src/world/start_places.gd")
 const Countryside := preload("res://src/world/countryside.gd")
 const StablePlan := preload("res://src/world/stable_plan.gd")
+const BridgeApproach := preload("res://src/world/bridge_approach.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -97,6 +98,8 @@ const GRASS_PATCHES := {"gap": 20.0, "group": 4, "anywhere": 0.07, "meadow": 0.4
 
 var d: IslandData
 var rng := RandomNumberGenerator.new()
+const GATE_CLEAR := 2.5 ## m : un chemin redressé ne s'approche pas plus d'un pilier de porte
+
 var _levels := {}             ## point de grille -> altitude imposée par une maison
 var _coarse_river := PackedByteArray()
 var _size := 1.0              ## facteur du rayon de l'île (réglage « map_size »)
@@ -126,6 +129,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	_place_houses()
 	_place_gates()
 	TownPlan.gate_bridges(d)
+	_align_roads() # les portes ont pu dévier un chemin, et les douves ajouter des ponts
 	_place_stairs() # après les portes : un pilier peut couper le chemin d'un escalier
 	_place_places(false)
 	_mark_blocked()
@@ -695,6 +699,7 @@ func _build_roads() -> void:
 	var used := {}
 	var road_y := PackedFloat32Array()
 	road_y.resize(N * N)
+	var lines: Array[PackedVector3Array] = []
 	for v in d.villages:
 		var gate: Vector2 = v.get("gate", v.pos)
 		var c := roundi((gate.y + HALF) / 16.0) * CN + roundi((gate.x + HALF) / 16.0)
@@ -709,11 +714,18 @@ func _build_roads() -> void:
 			used[c] = true
 			c = prev[c]
 		var line := _smooth(pts)
+		var raw := PackedVector2Array()
+		for p in line:
+			raw.append(Vector2(p.x, p.z))
+		_find_bridges(raw)
+		lines.append(line)
+	# Tous les ponts connus : chaque chemin les prend dans leur axe, puis façonne le terrain.
+	for straight in lines:
+		var line := BridgeApproach.align(straight, d.bridges, d.height_at)
 		var flat := PackedVector2Array()
 		for p in line:
 			flat.append(Vector2(p.x, p.z))
 		d.roads.append(flat)
-		_find_bridges(flat)
 		for k in line.size() - 1:
 			for s in 2:
 				var p := line[k].lerp(line[k + 1], s * 0.5)
@@ -725,6 +737,39 @@ func _build_roads() -> void:
 		var give := maxf(dist - 3.0, 0.0) * 0.5
 		d.heights[i] = clampf(d.heights[i], road_y[i] - give, road_y[i] + give)
 	_grade_roads()
+
+
+## Combien de piliers et de battants de porte ce tracé serre de trop près.
+func _posts_crowded(road: PackedVector2Array) -> int:
+	var count := 0
+	for b: Dictionary in d.buildings:
+		if not (b.kind as String).begins_with("gate_"):
+			continue
+		var at := Vector2(b.pos.x, b.pos.z)
+		for k in road.size() - 1:
+			if Geometry2D.get_closest_point_to_segment(at, road[k], road[k + 1]).distance_to(at) < GATE_CLEAR:
+				count += 1
+				break
+	return count
+
+
+## Redresse les tracés aux ponts après coup, et la distance au chemin avec eux.
+func _align_roads() -> void:
+	for n in d.roads.size():
+		var line := PackedVector3Array()
+		for p: Vector2 in d.roads[n]:
+			line.append(Vector3(p.x, 0, p.y))
+		var straight := BridgeApproach.align(line, d.bridges, d.height_at)
+		var flat := PackedVector2Array()
+		for p in straight:
+			flat.append(Vector2(p.x, p.z))
+		if flat == d.roads[n] or _posts_crowded(flat) > _posts_crowded(d.roads[n]):
+			continue # jamais dans un pilier de porte : ce chemin garde son tracé
+		d.roads[n] = flat
+		for bridge: Dictionary in d.bridges:
+			var centre := Vector2(bridge.pos.x, bridge.pos.z)
+			if Array(flat).any(func(p: Vector2) -> bool: return p.distance_to(centre) < 30.0):
+				_repaint_roads(centre)
 
 
 ## Adoucit les routes à flanc de montagne : entre deux points voisins proches
