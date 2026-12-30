@@ -21,6 +21,7 @@ const DragonHunt := preload("res://src/bots/dragon_hunt.gd")
 const LairRaid := preload("res://src/bots/lair_raid.gd")
 const Dodge := preload("res://src/bots/dodge.gd")
 const BotLevels := preload("res://src/bots/bot_levels.gd")
+const Survival := preload("res://src/bots/survival.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 
 enum Mode { IDLE, MIST, HEAL, FLEE, FIGHT, LOOT, TRAVEL, HUNT, FOLLOW, HIDE, QUEST }
@@ -139,6 +140,7 @@ var tracker := Tracker.new() ## pistage
 var powers := PowerUse.new() ## autels et pouvoirs
 var _obstacles := Obstacles.new() ## troncs et rochers de la partie (vide avant le premier pas)
 var tactics := Tactics.new() ## ruses : cachette, fuite, flanc, encerclement
+var survival := Survival.new() ## règles de survie qu'il suit (selon son niveau)
 var dragon := DragonHunt.new() ## la quête du Dragon de brume
 var raid := LairRaid.new()  ## expéditions contre les mini-boss
 
@@ -172,6 +174,7 @@ var _mark_id := 0             ## cible dont on compte les flèches sans effet
 var _mark_hp := 0.0           ## sa vie à la dernière flèche utile
 var _mark_arrows := 0         ## et les flèches qu'on avait alors
 var _flee_until := 0.0
+var _break_off_until := -INF ## duel rompu (règle « break »)
 var _fled := 0              ## celui qu'on fuit
 var _last_threat := Vector2.INF
 
@@ -251,6 +254,7 @@ func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
 	_skill = BotLevels.skill(sim.rng.randf(), _level.skill if boss.levels.has(fighter.id)
 			else MatchSettings.value(sim.data.settings, "bot_skill"))
 	_combo_max = sim.rng.randi_range(2, 4)
+	survival.setup(hash([sim.rng.seed, fighter.id]), _level.discipline)
 	_anchor = _flat(f.pos)
 	_anchor_time = sim.time
 
@@ -725,7 +729,8 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 		mode = Mode.HEAL
 		_move = Move.NONE
 		return
-	if f.hp < HEAL_UNDER and Rules.bag_count(f.supplies) > 0 and gap >= SAFE_GAP:
+	var heal_under := Survival.HEAL_UNDER if _enemy == null and _careful_heal(sim) else HEAL_UNDER
+	if f.hp < heal_under and Rules.bag_count(f.supplies) > 0 and gap >= SAFE_GAP:
 		if tactics.heal_in_cover(sim, self, nav, pos, _last_threat, safe):
 			return
 		mode = Mode.HEAL
@@ -737,7 +742,7 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	var early := sim.gate_time < 0.0 and sim.time < BOLD_AFTER
 	if _enemy != null and not tactics.at_bay(sim) and ((Rules.bag_count(f.supplies) > 0
 			and (f.hp < FLEE_UNDER or (f.hp < HEAL_UNDER and sim.time < _flee_until)))
-			or (early and f.hp < EARLY_FLEE)
+			or (early and f.hp < EARLY_FLEE) or _losing(sim)
 			or tactics.wants_out(sim, self, nav, pos, gap, _enemy, safe)):
 		_flee(sim, nav, pos, _flat(_enemy.pos))
 		return
@@ -851,6 +856,28 @@ func _decide(sim: MatchSim, nav: NavGrid) -> void:
 	team.wait(sim, self)
 
 
+## Au début, sans protection : on passe son chemin tant qu'on n'est pas attaqué.
+func _keeps_clear(sim: MatchSim, other: Fighter, gap: float) -> bool:
+	return survival.keeps("calm") and other.kind == "" and sim.time < Survival.CALM_SECONDS \
+			and sim.alive_count > Survival.CROWD and other.weapons[other.active_slot] != "" \
+			and gap > Survival.CALM_GAP and f.armor + f.shield == 0 \
+			and not (other.id == f.last_hurt_by and sim.time - f.last_hurt_time < CHASE_FORGET) \
+			and not sim.loot_near(f.pos, LOOT_REACH).is_empty()
+
+
+## En train de perdre un duel : on le rompt, pour un moment.
+func _losing(sim: MatchSim) -> bool:
+	if sim.time < _break_off_until:
+		return true
+	if not survival.keeps("break") or sim.time >= BOLD_AFTER or sim.alive_count <= Survival.CROWD \
+			or _enemy.kind != "" \
+			or sim.time < _break_off_until + Survival.BREAK_AGAIN \
+			or f.hp >= Survival.BREAK_HP or _enemy.hp - f.hp < Survival.BREAK_BEHIND:
+		return false
+	_break_off_until = sim.time + Survival.BREAK_SECONDS
+	return true
+
+
 func _pressed(pos: Vector2) -> bool:
 	return _enemy != null and pos.distance_to(_flat(_enemy.pos)) < ReviveRules.BOT_GUARD
 
@@ -922,6 +949,8 @@ func _shuns(other: Fighter) -> bool:
 		return _frail()
 	if other.stats.has("domain"):
 		return not _fit_for_lord()
+	if other.stats.temper == "guard" and survival.keeps("guards"):
+		return true # ils ne suivent pas loin
 	return other.stats.has("moves") and (f.hp < raid.floor_hp(other) or f.armor < LairRaid.ARMOR
 			or not _armed())
 
@@ -1016,7 +1045,7 @@ func _look(sim: MatchSim, pos: Vector2) -> void:
 		var gap := pos.distance_to(_flat(other.pos))
 		if other.crouched and other != _enemy and gap > reach * sim.sight_factor(other):
 			continue
-		if _overlooks(sim, other, gap) or not team.accepts(f, other):
+		if _overlooks(sim, other, gap) or not team.accepts(f, other) or _keeps_clear(sim, other, gap):
 			continue
 		if not sim.ground.line_clear(eye, other.pos + Vector3.UP * Rules.SHOT_HEIGHT):
 			continue
@@ -1301,12 +1330,19 @@ func _run_off(sim: MatchSim, nav: NavGrid, pos: Vector2, threat: Vector2) -> boo
 	return false
 
 
+## Règle « heal » : en début de partie seulement, ensuite il faut se battre.
+func _careful_heal(sim: MatchSim) -> bool:
+	return survival.keeps("heal") and sim.time < BOLD_AFTER
+
+
 ## Intérêt d'un objet, 0 s'il est inutile.
 func _worth(item: Dictionary) -> float:
 	if item.kind == "soul":
 		return ReviveRules.SOUL_WORTH
 	if Rules.CONSUMABLES.has(item.kind):
 		if Rules.bag_room(f.supplies, item.kind) > 0:
+			if _careful_heal(director.get_ref().sim) and Rules.bag_count(f.supplies) == 0:
+				return Survival.SEEK_WORTH
 			return 2.5 if Rules.bag_count(f.supplies) < 2 else 1.0
 		return 1.0 if _spare_supply(item.kind) >= 0 else 0.0
 	match item.kind:
@@ -1393,7 +1429,9 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> bool:
 	if item.is_empty():
 		_loot = -1
 		var best := 0.0
-		for candidate in sim.loot_near(f.pos, LOOT_REACH):
+		var reach := Survival.SEEK_REACH if _careful_heal(sim) \
+				and Rules.bag_count(f.supplies) == 0 else LOOT_REACH
+		for candidate in sim.loot_near(f.pos, reach):
 			if _ignored.get(candidate.id, 0.0) > sim.time or not team.may_take(candidate):
 				continue
 			var p := _flat(candidate.pos)
@@ -1422,7 +1460,7 @@ func _pick_loot(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> bool:
 			if f.weapons[0] != "" and f.weapons[1] != "" and slot != f.active_slot:
 				f.intent.slot = slot
 				return true
-		if item.owner >= 0 and _skill >= BOLD_THIEF and not f.wanted \
+		if item.owner >= 0 and (_skill >= BOLD_THIEF or survival.keeps("guards")) and not f.wanted \
 				and sim.population.theft_seen(f):
 			_ignored[_loot] = sim.time + 12.0 # on le voit : il reviendra plus tard
 			_loot = -1
@@ -1545,7 +1583,7 @@ func _find_chest(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> bool
 	_loot_gap = pos.distance_to(chest.stand)
 	if sim.chests.available(sim, f).get("id", -1) == chest.id:
 		_move = Move.NONE
-		if chest.village >= 0 and _skill >= BOLD_THIEF and not f.wanted \
+		if chest.village >= 0 and (_skill >= BOLD_THIEF or survival.keeps("guards")) and not f.wanted \
 				and sim.population.seen(f, Catalog.WITNESS_SIGHT):
 			_ignored_chests[_chest] = sim.time + 12.0 # on le voit : il reviendra plus tard
 			_chest = -1
@@ -1654,7 +1692,8 @@ func _hunt(sim: MatchSim, nav: NavGrid, pos: Vector2, reach: float, safe: float)
 	var best := INF
 	for other in sim.fighters_near(f.pos, reach):
 		if other == f or Fighter.allied(f, other) or _ignored.get(-other.id, 0.0) > sim.time \
-				or _gave_up(sim, other) or _barred(sim, _flat(other.pos)):
+				or _gave_up(sim, other) or _barred(sim, _flat(other.pos)) \
+				or _keeps_clear(sim, other, pos.distance_to(_flat(other.pos))):
 			continue
 		var dist := pos.distance_to(_flat(other.pos))
 		if dist < best and _flat(other.pos).length() < safe \

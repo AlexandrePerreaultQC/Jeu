@@ -13,6 +13,10 @@ parade, coups chargés) sont dans `src/bots/bot_levels.gd`. Mesures :
 `tools/bench_duel.gd` (un contre un) et `tools/bench_levels.gd` (parties entières). Dans les
 parties rapides en ligne, le serveur garde ses dégâts à 100 %.
 
+Chaque niveau a aussi une « discipline » : la chance qu'un bot suive chacune des règles de
+survie de `src/bots/survival.gd` (éviter les bagarres sans protection au début, rompre un duel
+perdu, se soigner tôt, ne pas défier les gardes). Facile 25 %, Normal 70 %, Difficile 100 %.
+
 ## Fichier
 
 Chaque changement est écrit dans `reglages.json` :

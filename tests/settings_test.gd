@@ -64,6 +64,8 @@ func _test_clean() -> void:
 	_expect(hard.bot_skill == 100 and hard.bot_damage == 100, "niveau seul : curseurs pas suivis")
 	_expect(MatchSettings.clean({"bot_level": 2, "bot_damage": 80}).bot_damage == 80,
 			"le curseur donné passe avant le niveau")
+	_expect(MatchSettings.SETTINGS[2].max == BotLevels.LEVELS.size() - 1
+			and MatchSettings.SETTINGS[2].choices.size() == BotLevels.LEVELS.size(), "nombre de niveaux")
 	for i in BotLevels.LEVELS.size():
 		_expect(MatchSettings.SETTINGS[2].choices[i] == BotLevels.LEVELS[i].name, "noms des niveaux")
 
