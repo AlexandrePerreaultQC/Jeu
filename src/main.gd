@@ -48,6 +48,8 @@ const MainMenu := preload("res://src/ui/main_menu.gd")
 const Crown := preload("res://src/game/crown.gd")
 const Spectator := preload("res://src/player/spectator.gd")
 const Records := preload("res://src/game/records.gd")
+const Rank := preload("res://src/game/rank.gd")
+const BotLevels := preload("res://src/bots/bot_levels.gd")
 const NextMatch := preload("res://src/game/next_match.gd")
 const Challenges := preload("res://src/game/challenges.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
@@ -115,6 +117,8 @@ var _training_panel: TrainingPanel
 var crown_memory := "" ## qui a gagné la partie précédente (crown.gd)
 var _keep_saves := false ## écrire sur le disque (couronne, records) : le jeu, pas un test
 var records := {}         ## records personnels (records.gd)
+var elo := Rank.START     ## cote du joueur (rank.gd)
+var _elo_before := -1     ## cote à l'entrée de la partie classée en cours ; -1 : aucune
 var _recorded := false    ## la partie en cours y est déjà comptée
 var challenges := Challenges.empty() ## avancement des défis (challenges.gd)
 var _challenge_panel: ChallengePanel
@@ -296,6 +300,8 @@ func _ready() -> void:
 		_load_match_settings()
 		crown_memory = Crown.load_memory()
 		records = Records.load_records()
+		elo = Rank.load_elo()
+		_settings_panel.elo = elo
 		challenges = Challenges.load_state()
 		look = Cosmetics.load_look()
 		first_time = not TrainingMemory.seen()
@@ -1043,6 +1049,7 @@ func _online_process(delta: float) -> void:
 		var link := session.match_link()
 		client.setup(link, null)
 		client.my_look = Cosmetics.encode(look)
+		client.my_elo = elo
 		client.update(0.0)
 		if client.my_id == 0:
 			client = null
@@ -1601,6 +1608,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 		client = MatchClient.new()
 		client.setup(_link, data)
 		client.my_look = Cosmetics.encode(look)
+		client.my_elo = 0 if training else elo
+		if not training: # avant le premier tic : les bots naissent à la bonne force
+			server.declare_elo(1, elo)
 		server.snapshot_ticks = 1
 		client.view_delay = OFFLINE_DELAY
 		if not training: # ni records, ni défis, ni couronne, ni partie préparée
@@ -1608,6 +1618,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 	if client != null:
 		client.data = data
 		client.update(0.0) # accueil et position de départ
+		if not training:
+			_follow_rating()
 
 
 	player = Player.new()
@@ -1747,6 +1759,44 @@ func _record() -> void:
 	_hud.new_records = result.news
 	_record_challenges(rank)
 	_prepare_next(_random_seed())
+
+
+## Partie classée, hors ligne ou en réseau : la défaite la plus lourde est inscrite dès
+## l'entrée, pour qu'un abandon ne l'efface pas ; le vrai résultat la remplace.
+func _follow_rating() -> void:
+	_elo_before = -1
+	if MatchSettings.value(client.settings, "bot_level") != BotLevels.RANKED:
+		return
+	_elo_before = elo
+	_keep_elo(Rank.after(elo, _teams(), _teams(), 0))
+	client.match_over.connect(func(_id: int) -> void: _record_elo())
+	client.fighter_died.connect(func(_id: int, _by: int, _cause: String, _rank: int) -> void:
+		if not client.me.alive and not client.allies.values().any(
+				func(a: Dictionary) -> bool: return a.alive):
+			_record_elo())
+
+
+func _record_elo() -> void:
+	var rank: int = 1 if client.won() else int(client.me.rank)
+	if _elo_before < 0 or rank <= 0:
+		return
+	var before := _elo_before
+	_elo_before = -1
+	_keep_elo(Rank.after(before, rank, _teams(), client.me.kills))
+	# Après les records, qui écrivent le même texte.
+	(func() -> void: _hud.records_text = "\n".join([_hud.records_text,
+			"%s (%+d)" % [Rank.line(elo), elo - before]]).strip_edges()).call_deferred()
+
+
+func _teams() -> int:
+	return ceili(float(client.fighter_count) / Rules.MODES[client.mode].team_size)
+
+
+func _keep_elo(value: int) -> void:
+	elo = value
+	_settings_panel.elo = value
+	if _keep_saves:
+		Rank.save_elo(value)
 
 
 ## Prépare d'avance une partie hors ligne sur cette île.

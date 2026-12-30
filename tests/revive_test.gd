@@ -4,8 +4,8 @@ extends "res://tests/team_test.gd"
 
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const ReviveRules := preload("res://src/game/revive_rules.gd")
-const ChurchPlan := preload("res://src/world/church_plan.gd")
 const RitualView := preload("res://src/view/ritual_view.gd")
+const ChurchPlan := preload("res://src/world/church_plan.gd")
 
 
 func _tests() -> void:
