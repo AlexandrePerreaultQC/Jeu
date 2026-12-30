@@ -244,14 +244,16 @@ func setup(sim: MatchSim, fighter: Fighter, boss: RefCounted) -> void:
 	tactics.setup(sim, fighter)
 	dragon.setup(sim, fighter, boss.hunters)
 	tactics.active = not boss.plain.has(fighter.id)
-	var level: int = boss.levels.get(fighter.id, MatchSettings.value(sim.data.settings, "bot_level"))
-	_level = BotLevels.LEVELS[level]
+	var choice := MatchSettings.value(sim.data.settings, "bot_level")
+	var by_elo := choice >= BotLevels.BY_ELO
+	_level = BotLevels.profile(float(boss.levels.get(fighter.id,
+			boss.elo_level if by_elo else float(choice))))
 	_reaction = sim.rng.randf_range(_level.reaction.x, _level.reaction.y)
 	_error = deg_to_rad(sim.rng.randf_range(_level.error_deg.x, _level.error_deg.y))
 	_strafe = 1.0 if sim.rng.randf() < 0.5 else -1.0
 	_patrol = sim.rng.randi_range(0, 7)
 	# Un niveau imposé à ce bot (essais) apporte aussi son habileté.
-	_skill = BotLevels.skill(sim.rng.randf(), _level.skill if boss.levels.has(fighter.id)
+	_skill = BotLevels.skill(sim.rng.randf(), int(_level.skill) if by_elo or boss.levels.has(fighter.id)
 			else MatchSettings.value(sim.data.settings, "bot_skill"))
 	_combo_max = sim.rng.randi_range(2, 4)
 	survival.setup(hash([sim.rng.seed, fighter.id]), _level.discipline)

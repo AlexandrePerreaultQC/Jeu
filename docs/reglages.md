@@ -6,7 +6,11 @@ dans la salle ; ses réglages valent pour tous. Ils s'appliquent à la partie su
 
 ## Niveaux des bots
 
-« Niveau des bots » propose Facile, Normal (le jeu d'origine) et Difficile. Choisir un niveau
+« Niveau des bots » propose Facile, Normal, Difficile, « Selon ma cote » (le défaut) et
+« Partie classée ». Les rangs, la cote et la force des bots qui en découle sont dans
+`src/game/rank.gd` : les bots suivent la moyenne des cotes des joueurs, et hors classement
+80 % de celle-ci. Seule une partie classée change la cote (gardée dans `user://cote.json`) ;
+elle reprend tous les réglages d'origine. Choisir Facile, Normal ou Difficile
 règle aussi « Habileté » et « Dégâts des bots » (20 et 40 %, 50 et 60 %, 100 et 100 %), que
 l'on peut ensuite retoucher. Les gestes de chaque niveau (réaction, visée, garde, roulade,
 parade, coups chargés) sont dans `src/bots/bot_levels.gd`. Mesures :

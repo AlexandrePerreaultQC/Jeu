@@ -4,6 +4,7 @@ extends "res://tests/run_tests.gd"
 
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const BotLevels := preload("res://src/bots/bot_levels.gd")
+const Rank := preload("res://src/game/rank.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Weather := preload("res://src/world/weather.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
@@ -64,8 +65,17 @@ func _test_clean() -> void:
 	_expect(hard.bot_skill == 100 and hard.bot_damage == 100, "niveau seul : curseurs pas suivis")
 	_expect(MatchSettings.clean({"bot_level": 2, "bot_damage": 80}).bot_damage == 80,
 			"le curseur donné passe avant le niveau")
-	_expect(MatchSettings.SETTINGS[2].max == BotLevels.LEVELS.size() - 1
-			and MatchSettings.SETTINGS[2].choices.size() == BotLevels.LEVELS.size(), "nombre de niveaux")
+	_expect(MatchSettings.SETTINGS[2].max == BotLevels.RANKED
+			and MatchSettings.SETTINGS[2].choices.size() == BotLevels.RANKED + 1, "nombre de choix")
+	var ranked := MatchSettings.clean({"bot_level": BotLevels.RANKED, "damage": 25})
+	_expect(ranked.damage == 100 and ranked.bot_level == BotLevels.RANKED, "classée : réglages d'origine")
+	_expect(Rank.bot_level([], true) == 1.0 and Rank.bot_level([800], true) == 0.0
+			and Rank.bot_level([1600, 2000], true) == 2.0, "niveau selon la cote moyenne")
+	_expect(Rank.bot_level([1500], false) == 1.0, "non classé : la cote moins 20 %")
+	_expect(Rank.change(1, 50, 0) == 30 and Rank.change(50, 50, 0) == -30
+			and Rank.after(Rank.FLOOR, 50, 50, 0) == Rank.FLOOR, "cote après une partie")
+	_expect(BotLevels.profile(1.0) == BotLevels.LEVELS[1], "niveau entier inchangé")
+	_expect(is_equal_approx(BotLevels.profile(1.5).damage, 80.0), "mélange de niveaux")
 	for i in BotLevels.LEVELS.size():
 		_expect(MatchSettings.SETTINGS[2].choices[i] == BotLevels.LEVELS[i].name, "noms des niveaux")
 

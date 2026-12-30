@@ -4,6 +4,9 @@ extends RefCounted
 const IslandPrint := preload("res://src/world/island_print.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Rank := preload("res://src/game/rank.gd")
+const BotLevels := preload("res://src/bots/bot_levels.gd")
+const MatchSettings := preload("res://src/game/match_settings.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
@@ -42,6 +45,8 @@ var _clicked := {} ## id -> attaque vue depuis le dernier tic (un clic bref comp
 var _sent := {}    ## id -> traces déjà envoyées (Tracks.new_sent)
 var _spectate := Spectate.new() ## ce que regardent les joueurs morts
 var looks := {}    ## id -> apparence (Cosmetics.encode), pour tous les combattants
+var _elos := {}              ## id -> cote déclarée
+var fixed_damage := false    ## vrai : la cote ne change pas les dégâts des bots (parties en ligne)
 var _chosen := {}  ## id -> true : ce joueur a déjà choisi
 ## En réseau : ne pas envoyer les adversaires lointains et cachés (visibility.gd).
 var hide_unseen := false
@@ -81,6 +86,7 @@ func start(data: IslandData, match_seed: int, humans: int,
 	_spectate.clear()
 	looks.clear()
 	_chosen.clear()
+	_elos.clear()
 	_sight.clear()
 	_shots.clear()
 	hide_unseen = public_seed != 0
@@ -369,6 +375,7 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 			_spectate.request(sim, f, msg.v)
 		return
 	if kind == "look": # une seule fois : on ne change pas de couleurs en plein combat
+		declare_elo(fighter_id, msg.get("elo"))
 		_receive_look(fighter_id, msg.get("v"))
 		return
 	if landing != null and landing.active(): # rien d'autre ne compte avant la partie
@@ -414,6 +421,21 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 		elif a == "swap":
 			# Depuis l'ensemble déjà demandé : un double clic revient au départ.
 			f.intent.slot = 1 - (f.intent.slot if f.intent.slot >= 0 else f.active_slot)
+
+
+## La cote qu'un joueur déclare : la force des bots suit la moyenne (game/rank.gd). Seulement
+## avant la fin de la trêve ; les cerveaux déjà faits sont refaits.
+func declare_elo(id: int, elo: Variant) -> void:
+	if (typeof(elo) != TYPE_INT and typeof(elo) != TYPE_FLOAT) or is_nan(elo) or sim.time > sim.truce:
+		return
+	_elos[id] = clampi(int(elo), Rank.FLOOR, Rank.CEILING)
+	var choice := MatchSettings.value(sim.data.settings, "bot_level")
+	if choice < BotLevels.BY_ELO:
+		return
+	bots.elo_level = Rank.bot_level(_elos.values(), choice == BotLevels.RANKED)
+	bots.brains.clear()
+	if not fixed_damage:
+		sim.bot_damage = float(BotLevels.profile(bots.elo_level).damage) / 100.0
 
 
 func _receive_look(id: int, code: Variant) -> void:

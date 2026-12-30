@@ -14,6 +14,9 @@ extends RefCounted
 ## entre deux coups ; discipline : chance de suivre chaque règle de survie (survival.gd).
 
 const NORMAL := 1
+## Choix du réglage après les niveaux : la force suit la cote des joueurs (game/rank.gd).
+const BY_ELO := 3
+const RANKED := 4
 
 const LEVELS: Array[Dictionary] = [
 	{"name": "Facile", "skill": 20, "damage": 40,
@@ -46,3 +49,19 @@ const LEVELS: Array[Dictionary] = [
 ## Habileté d'un bot (0 à 1) : un tirage décalé par le curseur (0 à 100).
 static func skill(draw: float, slider: int) -> float:
 	return clampf(draw + (slider - 50) / 50.0, 0.0, 1.0)
+
+
+## Un niveau, ou un mélange de deux voisins (1,5 : entre Normal et Difficile).
+static func profile(level: float) -> Dictionary:
+	var low := clampi(floori(level), 0, LEVELS.size() - 1)
+	var part := clampf(level - low, 0.0, 1.0)
+	if part <= 0.0 or low + 1 >= LEVELS.size():
+		return LEVELS[low]
+	var out := LEVELS[low].duplicate()
+	var high := LEVELS[low + 1]
+	for key: String in out:
+		if typeof(out[key]) == TYPE_VECTOR2:
+			out[key] = (out[key] as Vector2).lerp(high[key], part)
+		elif typeof(out[key]) != TYPE_STRING:
+			out[key] = lerpf(out[key], high[key], part)
+	return out

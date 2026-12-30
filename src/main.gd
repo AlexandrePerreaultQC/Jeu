@@ -47,6 +47,8 @@ const MainMenu := preload("res://src/ui/main_menu.gd")
 const Crown := preload("res://src/game/crown.gd")
 const Spectator := preload("res://src/player/spectator.gd")
 const Records := preload("res://src/game/records.gd")
+const Rank := preload("res://src/game/rank.gd")
+const BotLevels := preload("res://src/bots/bot_levels.gd")
 const NextMatch := preload("res://src/game/next_match.gd")
 const Challenges := preload("res://src/game/challenges.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
@@ -114,6 +116,7 @@ var _training_panel: TrainingPanel
 var crown_memory := "" ## qui a gagné la partie précédente (crown.gd)
 var _keep_saves := false ## écrire sur le disque (couronne, records) : le jeu, pas un test
 var records := {}         ## records personnels (records.gd)
+var elo := Rank.START     ## cote du joueur (rank.gd)
 var _recorded := false    ## la partie en cours y est déjà comptée
 var challenges := Challenges.empty() ## avancement des défis (challenges.gd)
 var _challenge_panel: ChallengePanel
@@ -294,6 +297,8 @@ func _ready() -> void:
 		_load_match_settings()
 		crown_memory = Crown.load_memory()
 		records = Records.load_records()
+		elo = Rank.load_elo()
+		_settings_panel.elo = elo
 		challenges = Challenges.load_state()
 		look = Cosmetics.load_look()
 		first_time = not TrainingMemory.seen()
@@ -1038,6 +1043,7 @@ func _online_process(delta: float) -> void:
 		var link := session.match_link()
 		client.setup(link, null)
 		client.my_look = Cosmetics.encode(look)
+		client.my_elo = elo
 		client.update(0.0)
 		if client.my_id == 0:
 			client = null
@@ -1541,6 +1547,9 @@ func _show_island(island: IslandData, map: Image) -> void:
 		client = MatchClient.new()
 		client.setup(_link, data)
 		client.my_look = Cosmetics.encode(look)
+		client.my_elo = elo
+		if not training: # avant le premier tic : les bots naissent à la bonne force
+			server.declare_elo(1, elo)
 		server.snapshot_ticks = 1
 		client.view_delay = OFFLINE_DELAY
 		if not training: # ni records, ni défis, ni couronne, ni partie préparée
@@ -1683,8 +1692,22 @@ func _record() -> void:
 		Records.save_records(records)
 	_hud.records_text = Records.summary(records, match_mode)
 	_hud.new_records = result.news
+	_record_elo(rank)
 	_record_challenges(rank)
 	_prepare_next(_random_seed())
+
+
+## La cote ne bouge que dans une partie classée.
+func _record_elo(rank: int) -> void:
+	if MatchSettings.value(client.settings, "bot_level") != BotLevels.RANKED:
+		return
+	var teams := ceili(float(client.fighter_count) / Rules.MODES[match_mode].team_size)
+	var before := elo
+	elo = Rank.after(elo, rank, teams, client.me.kills)
+	_settings_panel.elo = elo
+	if _keep_saves:
+		Rank.save_elo(elo)
+	_hud.records_text += "\n%s (%+d)" % [Rank.line(elo), elo - before]
 
 
 ## Prépare d'avance une partie hors ligne sur cette île.
