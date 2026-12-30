@@ -13,6 +13,8 @@ const Rules := preload("res://src/update/update_rules.gd")
 const Boot := preload("res://src/boot/boot.gd")
 const Version := preload("res://src/update/version.gd")
 
+const PACK_MARK := "GDPC" ## derniers octets d'un programme Godot qui contient son pack
+
 ## Lancé dans un projet vide : on n'y voit que ce que le pack apporte.
 const PROBE := """extends SceneTree
 func _initialize() -> void:
@@ -64,6 +66,9 @@ func _sign(options: Dictionary) -> int:
 	if not packed.is_empty() and pack_version(packed[0]) != options.version:
 		printerr("ÉCHEC : le pack de --data ne contient pas le jeu à la version %s" % options.version)
 		return 1
+	if part[3].ends_with(".exe") and not embeds_game(part[1], part[3]):
+		printerr("ÉCHEC : %s ne contient pas le jeu ; prendre le préréglage « Windows », en un seul fichier" % part[3])
+		return 1
 	var package := _describe(part[1], part[2])
 	package["file"] = part[3]
 	if not packed.is_empty():
@@ -82,6 +87,16 @@ func _sign(options: Dictionary) -> int:
 	FileAccess.open(path + Rules.SIGNATURE_SUFFIX, FileAccess.WRITE).store_buffer(signature)
 	print("Écrit : %s et sa signature" % path)
 	return 0
+
+
+## La mise à jour ne remplace que ce fichier : le jeu doit être dedans, pas dans un .pck à côté.
+static func embeds_game(archive: String, file: String) -> bool:
+	var zip := ZIPReader.new()
+	if zip.open(archive) != OK:
+		return false
+	var program := zip.read_file(file) if zip.file_exists(file) else PackedByteArray()
+	zip.close()
+	return program.slice(-PACK_MARK.length()).get_string_from_ascii() == PACK_MARK
 
 
 ## La version du jeu que contient un pack, "" si on ne l'y trouve pas.
