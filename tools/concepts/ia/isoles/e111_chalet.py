@@ -33,11 +33,6 @@ SILHOUETTES.update(cachalot=adoucir([(-0.50, 0.10), (-0.46, 0.17), (-0.36, 0.20)
                                      (0.545, 0.29), (0.49, 0.22), (0.44, 0.12), (0.32, 0.045), (0.14, 0.0), (-0.03, -0.02), (-0.06, -0.10), (-0.13, -0.11), (-0.12, -0.03), (-0.27, -0.03), (-0.40, -0.015), (-0.49, 0.01)]))
 
 
-def plat(m, tourne=0.0):
-    """Pour poser contre ce mur un objet debout qui regarde +z ; tourne : ses degrés, dans le plan du mur."""
-    return np.stack([m.d, UP, m.n], 1) @ turn(0, 0, tourne)
-
-
 def empreinte(marge=0.0):
     return lambda x, z: (np.abs(x) < A - 0.2 + marge) & (np.abs(z) < Z0 - 0.2 + marge)
 

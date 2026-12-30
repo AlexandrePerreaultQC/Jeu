@@ -18,6 +18,11 @@ NEIGE = (0.93, 0.95, 1.0)
 
 # --- Battants et planches -----------------------------------------------------------------------------------------------
 
+def plat(m, tourne=0.0):
+    """Pour poser contre ce mur un objet debout qui regarde +z ; tourne : ses degrés, dans le plan du mur."""
+    return np.stack([m.d, UP, m.n], 1) @ turn(0, 0, tourne)
+
+
 def rouler(leaf, pivot, degres):
     """Le même battant, tourné dans son plan autour d'un de ses gonds."""
     a = math.radians(degres)
