@@ -21,6 +21,7 @@ var _gone := INF           ## secondes depuis l'impact, négatif avant
 var _from := Transform3D.IDENTITY
 var _end := Transform3D.IDENTITY ## où elle s'abat
 var _tail := 0.0           ## de sa poignée au bout où la corde est nouée (m, taille 1)
+var _head := Vector3.ZERO  ## son autre bout, dans son repère (m, taille 1)
 var _bed := 0.0            ## hauteur du sol là-bas
 var _landed := false
 var _dragged := 0.0
@@ -35,6 +36,7 @@ func cast(how: Dictionary, seconds: float, from: Vector3, tip: Vector3, size: fl
 	_landed = false
 	_dragged = 0.0
 	_tail = tail
+	_head = Vector3(0, 0, -reach)
 	_bed = tip.y
 	var way := (tip - from) * Vector3(1, 0, 1)
 	var basis := Basis.looking_at(way.normalized() if way.length() > 0.01 else Vector3.FORWARD) * Basis(Vector3.RIGHT, DIVE)
@@ -76,6 +78,9 @@ func carry(hand: Transform3D) -> Transform3D:
 		var u := (_gone + half) / float(_how.out)
 		now = _from.interpolate_with(_end, smoothstep(0.0, TURNED, u))
 		now.origin = _from.origin.lerp(_end.origin, u) + Vector3.UP * LOB * _from.origin.distance_to(_end.origin) * 4.0 * u * (1.0 - u)
+		# Une grande massue qui pivote pointerait plus loin que là où elle s'abat (un rocher) : elle recule d'autant.
+		var way := ((_end * _head - _end.origin) * Vector3(1, 0, 1)).normalized()
+		now.origin -= way * maxf((now * _head - _end * _head).dot(way), 0.0)
 	elif not _landed:
 		_landed = true
 		Dust.burst(self, Vector3(_end.origin.x, _bed, _end.origin.z), _end.basis.get_scale().x, 0.7)

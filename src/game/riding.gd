@@ -14,6 +14,9 @@ const REACH := 3.0            ## distance où l'on peut se mettre en selle
 const RIDER_HEIGHT := 1.2     ## un coup plus haut que cela touche le cavalier, sinon la monture
 const CHARGE := 1.3           ## facteur des dégâts de mêlée au galop
 const CHARGE_SPEED := 7.0     ## vitesse (m/s) à partir de laquelle on charge
+## Au-dessus de la selle, à partir de la taille. Un coup droit porté à pied (Rules.SHOT_HEIGHT)
+## y arrive, même sur la plus haute monture.
+const UNSEAT_HEIGHT := 0.65
 const FALL_STAGGER := 0.8     ## vacillement quand la monture est tuée sous soi
 const LEGS := Vector2(1.0, 0.45) ## pose en selle : cuisses en avant et écartées (radians)
 const STEP_ASIDE := 1.3       ## écart de la monture quand on descend
@@ -172,6 +175,13 @@ static func part(sim: RefCounted, target: Fighter, height: float) -> Fighter:
 	if rider == null:
 		return target
 	return rider if height >= RIDER_HEIGHT else rider.mount
+
+
+## Un coup à cette hauteur (au-dessus du sol, comme « part ») fait-il tomber de cheval ?
+## La charrette n'est pas un cheval : son conducteur y reste.
+static func unseats(target: Fighter, height: float) -> bool:
+	return target.mount != null and Catalog.KINDS[target.mount.kind].has("ride") \
+			and height - target.lift >= UNSEAT_HEIGHT
 
 
 ## Hauteur de ce que les flèches peuvent toucher, cavalier compris.

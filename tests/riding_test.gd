@@ -301,6 +301,9 @@ func _test_blows() -> void:
 		_run_for(0.5)
 		_check((f.hp < Rules.MAX_HP) != low, "coup %s : cavalier à %.0f PV" % ["bas" if low else "droit", f.hp])
 		_check((horse.hp < float(horse.stats.hp)) == low, "coup %s : monture à %.0f PV" % ["bas" if low else "droit", horse.hp])
+		# Touché au torse ou plus haut, on tombe ; sur la monture, on reste en selle.
+		_check((f.mount == null) == (not low) and (horse.rider == 0) == (not low),
+				"coup %s : en selle ou à terre" % ("bas" if low else "droit"))
 		# Et une flèche, tirée bien à plat à la hauteur voulue.
 		f = _rider("horse")
 		horse = f.mount
@@ -313,6 +316,15 @@ func _test_blows() -> void:
 		_run_for(0.5)
 		_check((f.hp < Rules.MAX_HP) != low and (horse.hp < float(horse.stats.hp)) == low,
 				"flèche %s : cavalier %.0f, monture %.0f" % ["basse" if low else "haute", f.hp, horse.hp])
+		_check((f.mount == null) == (not low), "flèche %s : en selle ou à terre" % ("basse" if low else "haute"))
+	# Un coup droit porté à pied désarçonne de toutes les montures.
+	for kind: String in Catalog.KINDS:
+		if Catalog.KINDS[kind].has("ride"):
+			_check(Riding.unseats(_rider(kind), Rules.SHOT_HEIGHT), "%s : un coup droit ne désarçonne pas" % kind)
+	# La cuisse du cavalier : touchée, mais pas désarçonnée.
+	var rider := _rider("warhorse")
+	_check(Riding.part(_server.sim, rider, 1.25) == rider and not Riding.unseats(rider, 1.25),
+			"un coup à la cuisse désarçonne")
 
 
 func _test_charge() -> void:
