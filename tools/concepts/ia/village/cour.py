@@ -1,4 +1,4 @@
-"""Le décor des photos : l'herbe et les cailloux d'un coin de cour (cour.glb) et un lointain de brume (horizon.png, nuit.png).
+"""Le décor des photos : l'herbe et les cailloux d'un coin de cour (cour.glb) et un lointain de brume (horizon.png, nuit.png, soir.png).
 python cour.py <dossier>"""
 import os
 import sys
@@ -94,7 +94,13 @@ def horizon(size=(2048, 700), seed=4):
     glow = np.asarray(feu.filter(ImageFilter.GaussianBlur(5)), float)[..., None] / 255
     wide = np.asarray(feu.filter(ImageFilter.GaussianBlur(34)), float)[..., None] / 255
     night = night + glow * np.array((1.0, 0.58, 0.20)) * 0.9 + wide * np.array((1.0, 0.50, 0.16)) * 0.8
-    return [Image.fromarray((np.clip(a, 0, 1) * 255).astype('uint8')) for a in (day, night)]
+    haut = np.arange(h)[:, None, None] / ground                                                                 # le soir : un ciel lilas qui s'embrase au ras des collines
+    ciel = np.stack([np.interp(haut, (0, 0.45, 0.78, 1.0), q) for q in ((0.34, 0.62, 0.93, 0.95), (0.39, 0.53, 0.66, 0.62), (0.56, 0.66, 0.60, 0.52))], -1)[:, :, 0]
+    part = np.clip(lum / base.mean(-1, keepdims=True), 0, 1.1)
+    loin = np.clip((1 - part) / 0.34, 0, 1)
+    soir = mix(ciel * part ** 1.2, np.array((0.36, 0.32, 0.45)), loin * 0.86)
+    soir = mix(soir, np.array((0.49, 0.42, 0.49)), low) + glow * np.array((1.0, 0.62, 0.26)) * 0.5
+    return [Image.fromarray((np.clip(a, 0, 1) * 255).astype('uint8')) for a in (day, night, soir)]
 
 
 if __name__ == '__main__':
@@ -104,5 +110,5 @@ if __name__ == '__main__':
     e.shade(cell=0.06, strength=0.5, least=0.5)
     e.write(out, IMAGES, {})
     V.make(IMAGES, [m for m in ('terre', 'gazon', 'herbe', 'roc') if not os.path.exists(os.path.join(IMAGES, m + '_a.png'))])
-    for name, im in zip(('horizon', 'nuit'), horizon()):
+    for name, im in zip(('horizon', 'nuit', 'soir'), horizon()):
         im.save(os.path.join(out, name + '.png'))

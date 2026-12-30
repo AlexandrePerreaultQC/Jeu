@@ -8,7 +8,7 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ##   un modèle peut dire ses « rayons » : [x, y du haut, z, y du bas, rayon en haut, en bas, couleur, force], la lumière qui tombe d'un puits ;
 ##   "penombre": [demi-largeur, hauteur, z0, z1, nombre, voile] : le noir qui s'épaissit dans une galerie vue du dehors ;
 ## Plan : {"cour": dossier de cour.py, "images": dossier des matières, "photos": [ {…}, … ]}. Une photo :
-##   "out", "size": [l, h] ; "nuit": 1 : la nuit, lanternes allumées ;
+##   "out", "size": [l, h] ; "nuit": 1 : la nuit, lanternes allumées ; "soir": 1 : le crépuscule du jeu, un soleil bas et les feux allumés ;
 ##   "teintes": {matière de feuillage: [r, v, b]} : une autre saison ;
 ##   ce qu'on voit : "modele": NN-k.json d'atelier.py (devant vers +z, posé sur y = 0), "sans": [parties à taire], "ouvre": {partie: [x, y, z, tangage, cap, roulis]}, "glisse": [x, y, z] : tout le modèle déplacé ;
 ##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ou d'aujourdhui.gd ; "avec": [[clé ou .json, x, y, z, cap, parties à taire, échelle], …] : d'autres choses à côté ;
@@ -16,7 +16,7 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ##     sans « look », la photo se cadre toute seule sur l'objet, avec "marge" ;
 ##   "riviere": {"pont": 18.0, "eau": -0.75, "piles": true} : une rivière coule sous un pont de cette longueur (l'eau et l'écume du jeu), entre ses berges, le long de z ;
 ##   "loin": 4 : pour un château, le pré et son horizon s'éloignent d'autant ; "clarte": 1.6 : une nuit plus claire, pour une pierre noire ;
-##   "scene": 1 : dans un coin de cour, 2 : dans un pré (../nature/pre.py, « pre » du plan), 3 : sur le sable, 4 : sous la roche, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] et "betes": [[sorte, x, z, cap, race]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
+##   "scene": 1 : dans un coin de cour, 2 : dans un pré (../nature/pre.py, « pre » du plan), 3 : sur le sable, 4 : sous la roche, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] et "betes": [[sorte, x, z, cap, race]] (un boss aussi) ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
 
 const Aujourdhui := preload("res://tools/concepts/ia/village/aujourdhui.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
@@ -25,6 +25,8 @@ const PropModel := preload("res://src/view/prop_model.gd")
 const NatureModel := preload("res://src/view/nature_model.gd")
 const NatureView := preload("res://src/view/nature_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
+const BossView := preload("res://src/view/boss_view.gd")
+const CreatureCatalog := preload("res://src/creatures/creature_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const WaterView := preload("res://src/view/water_view.gd")
@@ -37,6 +39,7 @@ const Surface := preload("res://src/view/surface_settings.gd")
 const CaveSettings := preload("res://src/view/cave_settings.gd")
 ## La lumière du jeu en plein jour et la nuit (sky_3d : MOMENTS).
 const DAY := {"ambient": Color(0.600, 0.700, 0.755), "energy": 0.62, "sun": Color(0.970, 0.918, 0.810), "force": 1.02, "rim": 0.26}
+const DUSK := {"ambient": Color(0.576, 0.627, 0.816), "energy": 0.74, "sun": Color(1.000, 0.640, 0.430), "force": 1.05, "rim": 0.42}
 const NIGHT := {"ambient": Color(0.322, 0.408, 0.620), "energy": 0.34, "sun": Color(0.651, 0.769, 0.933), "force": 0.22, "rim": 0.10}
 ## Un feuillage découpé : éclairé comme la masse qui le porte (sa normale vaut des deux côtés), plein au loin, traversé par le soleil. Comme leaves.gdshader.
 const LEAF := """
@@ -185,7 +188,7 @@ func _photo(shot: Dictionary) -> void:
 	_glows.clear()
 	_view = shot
 	var scene: bool = shot.get("scene", 0) > 0
-	var night: float = shot.get("nuit", 0)
+	var night: float = 0.75 if shot.has("soir") else shot.get("nuit", 0)
 	_vp.size = Vector2i(int(shot.size[0]), int(shot.size[1]))
 	_vp.transparent_bg = not scene
 	_env.background_mode = Environment.BG_COLOR if scene else Environment.BG_CLEAR_COLOR
@@ -234,8 +237,9 @@ func _photo(shot: Dictionary) -> void:
 
 ## Le soleil se place selon la caméra pour éclairer les deux faces qu'elle voit (« soleil » : son écart à la caméra, en degrés).
 func _light(turned: Basis, night: float, scene: bool) -> void:
-	var mood := {}
-	for key: String in DAY:
+	var evening: bool = _view.has("soir")
+	var mood := DUSK if evening else {}
+	for key: String in DAY if not evening else {}:
 		mood[key] = lerp(DAY[key], NIGHT[key], night)
 	_env.ambient_light_color = mood.ambient
 	_env.ambient_light_energy = mood.energy * (1.0 if scene else 1.18) * float(_view.get("clarte", 1.0))
@@ -243,15 +247,17 @@ func _light(turned: Basis, night: float, scene: bool) -> void:
 	_sun.light_color = mood.sun
 	_sun.light_energy = mood.force * float(_view.get("clarte", 1.0))
 	_rim.light_energy = mood.rim
+	_rim.light_color = Color(1.0, 0.62, 0.47) if evening else Color(0.72, 0.84, 1.0)
 	var heading := turned.get_euler().y
 	var side := (floorf(heading / (PI / 2.0)) + 0.5) * PI / 2.0      # entre les deux faces que l'on voit : les deux sont éclairées
 	var from: float = heading + deg_to_rad(_view.soleil) if _view.has("soleil") else lerp_angle(heading, side + 0.20 * signf(heading - side), 0.85)
-	_sun.basis = Basis(Vector3.UP, from) * Basis(Vector3.RIGHT, deg_to_rad(-42))
+	_sun.basis = Basis(Vector3.UP, from) * Basis(Vector3.RIGHT, deg_to_rad(-20 if evening else -42))
 	_rim.basis = Basis(Vector3.UP, heading + deg_to_rad(152)) * Basis(Vector3.RIGHT, deg_to_rad(-24))
-	_back.albedo_texture = _picture("nuit" if night > 0.5 else "horizon")
+	var sky := "soir" if evening else ("nuit" if night > 0.5 else "horizon")
+	_back.albedo_texture = _picture(sky)
 	for ground in [_haze, _field]:
 		if ground != null:
-			ground.set_shader_parameter("haze", _shared["brume:" + ("nuit" if night > 0.5 else "horizon")])
+			ground.set_shader_parameter("haze", _shared["brume:" + sky])
 	var seasons: Dictionary = _view.get("teintes", {})
 	for m: ShaderMaterial in _shared.values().filter(func(x: Variant) -> bool: return x is ShaderMaterial and x.shader == _leaf):
 		var t: Array = seasons.get(m.resource_name, [1.0, 1.0, 1.0])
@@ -515,12 +521,15 @@ func _someone(p: Array) -> void:
 
 
 func _beast(p: Array) -> void:
-	var beast := AnimalView.new()
+	var boss: bool = CreatureCatalog.KINDS.get(p[0], {}).has("figure")
+	var beast: Node3D = BossView.new() if boss else AnimalView.new()
 	_vp.add_child(beast)
 	beast.setup({"id": 1, "kind": p[0], "pos": Vector3(p[1], 0.0, p[2]), "heading": deg_to_rad(p[3]) + PI, "health": 1.0, "speed": 0.0, "breed": int(p[4]) if p.size() > 4 else 0})
-	if not _view.has("nuit"):
+	if not _view.has("nuit") and not _view.has("soir"):
 		for lamp: Light3D in beast.find_children("*", "Light3D", true, false):
 			lamp.visible = false
+	for label: Node in beast.find_children("*", "Label3D", true, false):
+		label.visible = false
 
 
 # --- Matières, coin de cour et pré --------------------------------------------------------------------------------------
