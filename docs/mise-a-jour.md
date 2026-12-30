@@ -36,10 +36,13 @@ Le premier revenu en devient le chef. Un serveur plus ancien : un nouveau groupe
 publiée) : l'annonce est sur https://brume-nordique.github.io/.
 `FEED_URL` est dans `src/update/update_rules.gd`, la clé publique dans `src/boot/boot.gd`. Sans annonce en ligne, rien n'est proposé.
 
-Le site et les programmes sont dans un dépôt à part, `brume-nordique/brume-nordique.github.io`,
-publié tel quel par GitHub Pages. Le programme y porte le nom fixe `BattleRoyale-Windows.zip`,
-à la racine, à côté de `annonce.json` (contenu : voir « Deux emballages pour Windows »). Il n'est pas dans les « Releases » : elles affichent le
-compte de la personne qui publie. Aucun nom de personne dans ce dépôt, auteur des commits compris.
+Le site est dans un dépôt à part, `brume-nordique/brume-nordique.github.io`, publié tel quel par
+GitHub Pages (branche `main`) : la page, `annonce.json` et sa signature. Depuis la 0.7.0, les
+programmes sont dans les « Releases » de ce dépôt (2 Go par fichier, au lieu de 105 Mo dans le
+dépôt). Aucun nom de personne dans ce dépôt, auteur des commits compris : une Release affiche le
+compte qui la publie, donc seul le robot de GitHub en publie, jamais une personne. Le script est
+`.github/workflows/publier.yml`, sur la branche `claude/project-thread-u3jjpm` de ce dépôt.
+Contenu des deux zips Windows : voir « Deux emballages pour Windows ».
 
 ## Sécurité
 
@@ -84,7 +87,11 @@ Fabriquer tous les zips depuis le même commit, sinon les joueurs ne peuvent pas
    `--data` ajoute le pack, après avoir vérifié qu'il contient le jeu à cette version ; les clients 0.4.0 l'ignorent et prennent le programme entier,
    une dernière fois, ce qui les fait passer à ce système. Le programme doit donc toujours
    être en ligne, à la même version.
-4. Mettre en ligne le zip et le pack d'abord, puis les deux fichiers.
+4. Mettre en ligne les zips (et le pack) d'abord : sur la branche du script, les zips en morceaux de
+   moins de 100 Mo dans `morceaux/`, `empreintes.txt` (sha256sum), `version.txt`, et `brouillon` dans
+   `etat.txt`. Pousser, lire dans le journal l'auteur et les empreintes, puis `public`.
+5. Ensuite seulement, dans `main` : `annonce.json`, sa signature et la page. L'adresse de l'annonce
+   est `…/releases/download/vX.Y.Z/BattleRoyale-Windows-maj.zip`.
 
 Le remplacement du programme renomme le fichier en marche en `.ancien`, puis met le nouveau à
 sa place ; `.ancien` est effacé au lancement suivant. **À essayer sous un vrai Windows avant
