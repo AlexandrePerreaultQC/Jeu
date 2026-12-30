@@ -41,7 +41,8 @@ la partie ni sur le réseau (`src/view/wildlife_view.gd`).
 
 | Pour changer | Aller dans |
 | --- | --- |
-| Une sorte d'oiseau (nombre, lieux, taille, couleurs, vol) ou en ajouter une | `BIRDS`, `src/view/wildlife_catalog.gd` |
+| Une sorte d'oiseau (nombre, lieux, taille, modèle, vol) ou en ajouter une | `BIRDS`, `src/view/wildlife_catalog.gd` |
+| Les gestes des oiseaux (picorer, queue, ailes) | `BIRD_MOVES`, même fichier ; articulations : `JOINTS`, `src/view/small_beasts.gd` |
 | Les distances d'envol, la durée de la ronde | `DISTURB`, `FLIGHT`, même fichier |
 | Fumée, papillons, lucioles | `SMOKE`, `BUTTERFLY`, `FIREFLY`, même fichier |
 | Portées et nombres par niveau d'affichage | `bird_*`, `smoke_*`, `butterflies`, `fireflies` dans `src/view/display_settings.gd` |
@@ -50,11 +51,13 @@ la partie ni sur le réseau (`src/view/wildlife_view.gd`).
 Le niveau léger coupe papillons et lucioles, dessine la moitié des oiseaux de chaque groupe
 et moins loin, et moins de cheminées. Les envols sont les mêmes.
 
-Images : `tools/capture_wildlife.gd`, `tools/capture_life.gd`. Essais : `tests/wildlife_test.gd`,
+Images : `tools/capture_betes.gd` (chaque variante de près), `tools/capture_wildlife.gd`, `tools/capture_life.gd`. Essais : `tests/wildlife_test.gd`,
 `tests/life_test.gd`.
 
 ## Cours des villages
 
 Poules (elles fuient qui approche), chiens et cordes à linge : décor seul, mêmes places chez
-tous. Le linge pend au-dessus des têtes. Rien au profil « minimal ». Valeurs :
+tous. Un village n'a qu'une sorte de poules et une sorte de chiens, celles de son lieu ; de même une volée d'oiseaux et un banc
+de poissons (docs/modeles.md, « Bêtes de ferme »). La poule marche, picore à l'arrêt et bat des ailes en fuyant (`HEN`).
+Le linge pend au-dessus des têtes. Rien au profil « minimal ». Valeurs :
 `src/view/village_life_catalog.gd`.

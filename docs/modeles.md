@@ -339,8 +339,10 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 ## Ajouter
 
 - Une arme : une ligne dans `CHOSEN` de `tools/concepts/ia/armes/integrer.py` (modèle à la poignée à l'origine, pointe vers -z, le fil selon x) et une entrée dans `WEAPONS`. Une lame à un seul tranchant le tourne vers +x (à ajouter à `ONE_EDGED`, `tests/gestures_test.gd`) ; un fer tourné vers -y, comme une hache, se déclare par `edge` dans `CARRY` (`gestures.gd`).
-- Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Seul le mouton est fait par le jeu (`built`, `sheep_mesh.gd`).
+- Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`.
 - Une personne : une ligne dans `LOOKS` de `folk.gd` (`creatures.md`), son numéro dans `CHOSEN` de `gens.py`, sa taille d'image dans `FOLK` de `graver.gd`, et son script dans `tools/concepts/ia/`.
+
+- Une petite bête (oiseau, poule, poisson) : « Bêtes de ferme, de cour, du ciel et de l'eau », plus bas.
 
 ## Voir
 
@@ -348,10 +350,25 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 
 Coût, calcul sans carte graphique, île 1 : le décor peint demande 1,6 à 2,1 fois plus de temps par image que l'ancien ; les personnages, armes et bêtes en ajoutent environ 3 % (vue `combat`). Jamais mesuré sur une vraie carte graphique.
 
+## Bêtes de ferme, de cour, du ciel et de l'eau (134, 135, 136)
+
+Alexandre a gardé les trois variantes de chacune ; le rang du lieu est à la fin du nom (`brebis_3` au rivage, `_2` dans les hauts lieux, `_1` ailleurs). Un élevage, un village, une volée ou un banc n'en a qu'une (`of_beasts` et `of_village`, `src/world/island_styles.gd`). Il n'y a pas d'agneau dans le jeu ; les chats restent une forme simple, faute de modèle.
+
+    python tools/concepts/ia/fermiers_betes/integrer_betes.py <designs/ia> <sortie> [noms]
+    godot --headless --path . -s tools/blender/graver.gd -- --depuis=<sortie> --seulement=<noms>
+    godot --headless --path . -s tools/blender/tasser.gd
+
+- **Brebis et chiens** ont des os, comme les autres bêtes (`animal_view.gd`, `beast_flex.gd`, `beast_manners.gd`) ; environ 10 000 triangles de près, et les formes lointaines de `maille_fine.gd`.
+- **Poules, oiseaux, poissons** tiennent chacun en une maille par pose et par distance (`_pres`, `_moyen`, `_loin` : 1 000 à 1 900 triangles, puis 150 à 820, puis 50 à 200), toutes les bêtes d'une sorte dessinées d'un coup (`src/view/small_beasts.gd`). `shaders/small_beast.gdshader` les plie : le vert d'un sommet dit sa partie, le bleu sa souplesse ; `JOINTS` donne les articulations.
+- Les triangles allégés qui débordent de leur morceau d'image (des taches rouges ou noires sur les plumes) sont recollés (`mended`, `STAIN`). Une image trop sombre dans le jeu s'éclaircit par `LIFT`.
+- Ajouter une petite bête : son modèle dans `SMALL` (`integrer_betes.py`) et `SMALL_BEASTS` (`graver.gd`), ses articulations dans `JOINTS`, puis une ligne dans `BIRDS`, `FISH` ou `PETS`.
+
+Les voir dans le jeu : `tools/capture_betes.gd` (`--seules=cour_2,brebis`).
+
 ## Bateaux et objets proposés (129, 130, 133 à 140)
 
-Trois choix par élément, dessinés le 29 décembre 2026, en attente du choix d'Alexandre. Seule la barque est dans le jeu (« La barque du
-débarquement », plus haut). Scripts :
+Trois choix par élément, dessinés le 29 décembre 2026, en attente du choix d'Alexandre. Sont dans le jeu : la barque (« La barque du débarquement », plus haut)
+et les bêtes 134 à 136 (ci-dessus). Scripts :
 `tools/concepts/ia/bateaux/` (129 barque, 130 navire, 140 mannequin), `divers/` (133 convoi, 137 météorite, 138 couronne,
 139 rituel), `fermiers_betes/` (134 mouton, 135 poules et chiens, 136 oiseaux et poissons). Planches et `.glb` de toutes les
 propositions : `battle-royale/designs/ia/NNN-nom/` dans les fichiers du projet. Les modèles sont en pleine qualité : celui qui

@@ -95,7 +95,7 @@ func setup(sim: RefCounted, match_seed: int, reach: PackedInt32Array) -> void:
 	rng.seed = sim.seed_for("ecuries")
 	_place_stabled(sim)
 	rng.seed = sim.seed_for("races")
-	Breeds.assign(list, _lairs(), rng)
+	Breeds.assign(list, _lairs(), rng, sim.data)
 	rng.seed = sim.seed_for("gens")
 	Folk.assign(list, rng)
 	rng.state = kept

@@ -5,14 +5,19 @@ extends RefCounted
 ## Mode d'emploi : docs/creatures.md. Modèles choisis par Alexandre : docs/styles.md.
 
 const Creature := preload("res://src/creatures/creature.gd")
+const IslandData := preload("res://src/world/island_data.gd")
+const IslandStyles := preload("res://src/world/island_styles.gd")
 
 ## Les races de chaque bête, la plus courante d'abord.
 ##   model  modèle et image, dans assets/decor (tools/blender/graver.gd)
 ##   boss   seulement sur une île où ce boss a son repaire, et dans les bandes les plus proches de lui
 ##   share  avec « boss » : part des bêtes ; au moins un territoire, jamais tous
+##   style  la race de ce lieu (island_styles.gd) : un élevage n'en a qu'une
 const BREEDS := {
 	"rabbit": [{"model": "lapin_garenne"}],
 	"fox": [{"model": "renard_bruyeres"}],
+	"sheep": [{"model": "brebis_1", "style": IslandStyles.MIST}, {"model": "brebis_2", "style": IslandStyles.GUILD},
+			{"model": "brebis_3", "style": IslandStyles.SEA}],
 	"deer": [{"model": "cerf_futaies"}],
 	"boar": [{"model": "sanglier_solitaire"}],
 	"wolf": [{"model": "loup_gris"}, {"model": "loup_enchaine"}],
@@ -52,10 +57,14 @@ static func kind_of(model: String) -> String:
 	return ""
 
 
-## Donne sa race à chaque bête d'une partie. homes : boss présents -> place de leur repaire.
-static func assign(beasts: Array[Creature], homes: Dictionary, rng: RandomNumberGenerator) -> void:
+## Donne sa race à chaque bête d'une partie. homes : boss présents -> place de leur repaire ; data : l'île, dont le lieu
+## donne la race de qui a un « style » (sans elle, la première).
+static func assign(beasts: Array[Creature], homes: Dictionary, rng: RandomNumberGenerator, data: IslandData = null) -> void:
 	for kind: String in BREEDS:
 		var lands := territories(kind, beasts.filter(func(c: Creature) -> bool: return c.kind == kind))
+		if of(kind)[0].has("style"): # aucun tirage : le lieu décide
+			_settle(kind, lands, data)
+			continue
 		var free: Array[int] = [] # races de partout
 		for breed: int in of(kind).size():
 			var line: Dictionary = of(kind)[breed]
@@ -91,6 +100,21 @@ static func territories(kind: String, beasts: Array) -> Array[Array]:
 		others.append(joined)
 		lands = others
 	return lands
+
+
+## À chaque territoire, la race du lieu où il est.
+static func _settle(kind: String, lands: Array[Array], data: IslandData) -> void:
+	if data == null:
+		return
+	var spots := PackedVector2Array()
+	for land in lands:
+		var middle := Vector2.ZERO
+		for c: Creature in land:
+			middle += c.home / land.size()
+		spots.append(middle)
+	var styles := IslandStyles.of_beasts(data, spots)
+	for k in lands.size():
+		_dye(lands[k], maxi(of(kind).find_custom(func(breed: Dictionary) -> bool: return breed.style == styles[k]), 0))
 
 
 static func _gap(land: Array, to: Vector2) -> float:

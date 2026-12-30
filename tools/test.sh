@@ -141,7 +141,7 @@ elif [ "$MODE" = rapide ]; then
 			src/world/cave_*|src/world/massif.gd|src/world/lair_plan.gd|src/game/cave_loot.gd|src/view/cave_beast_view.gd|src/ui/map_marks.gd|src/creatures/creature_catalog.gd|tests/caves_test.gd) sel[caves]=1 ;;
 		esac
 		case $f in
-			src/creatures/breeds.gd|src/creatures/population.gd|src/creatures/creature_catalog.gd|src/view/breed_looks.gd|src/view/packed_mesh.gd|src/view/animal_view.gd|src/view/cave_beast_view.gd|src/view/body_parts.gd|src/view/decor.gd|assets/decor/corps/*|tests/breeds_test.gd) sel[races]=1 ;;
+			src/creatures/breeds.gd|src/creatures/population.gd|src/creatures/creature_catalog.gd|src/world/island_styles.gd|src/view/breed_looks.gd|src/view/packed_mesh.gd|src/view/animal_view.gd|src/view/cave_beast_view.gd|src/view/body_parts.gd|src/view/decor.gd|assets/decor/corps/*|tests/breeds_test.gd) sel[races]=1 ;;
 		esac
 		case $f in
 			src/creatures/folk.gd|src/creatures/population.gd|src/creatures/creature_catalog.gd|src/view/folk_looks.gd|src/view/breed_looks.gd|src/view/packed_mesh.gd|src/view/fighter_view.gd|src/view/resident_view.gd|src/view/body_rig.gd|src/view/body_parts.gd|src/view/soft_joints.gd|src/view/loot_view.gd|src/view/decor.gd|src/view/display_settings.gd|src/view/warmup.gd|shaders/body*|assets/decor/corps/*|tests/folk_test.gd) sel[gens]=1 ;;
@@ -156,7 +156,10 @@ elif [ "$MODE" = rapide ]; then
 			boss_lab/*|tests/boss_lab_test.gd|export_presets.cfg|project.godot|src/main.gd|src/creatures/creature_catalog.gd|src/world/lair_*) sel[essai]=1 ;;
 		esac
 		case $f in
-			src/view/wildlife_*|src/view/work_view.gd|src/view/work_catalog.gd|src/view/shutters_view.gd|src/view/tracks_view.gd|src/view/village_*|src/world/work_spots.gd|tests/life_test.gd) sel[vie]=1 ;;
+			src/view/small_beasts.gd|src/view/village_life*|src/view/wildlife_*|shaders/small_beast.gdshader|src/view/animal_view.gd|src/view/body_parts.gd) sel[wildlife]=1; sel[convoy]=1 ;;
+		esac
+		case $f in
+			src/view/small_beasts.gd|src/view/wildlife_*|src/view/work_view.gd|src/view/work_catalog.gd|src/view/shutters_view.gd|src/view/tracks_view.gd|src/view/village_*|src/world/work_spots.gd|tests/life_test.gd) sel[vie]=1 ;;
 		esac
 		case $f in
 			src/game/*|src/net/*|src/world/*|src/ui/match_settings_panel.gd|src/creatures/population.gd) sel[settings]=1 ;;

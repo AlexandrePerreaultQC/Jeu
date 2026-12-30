@@ -8,6 +8,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.abspath(os.path.join(HERE, '../../../..'))
+BEFORE = '123f6d43'               # le jeu juste avant qu'elles y entrent : ses fichiers ont les lignes que main() change
 MODELS = {'sheep': ['134-1', '134-2', '134-3'], 'dog': ['135-1-chien', '135-2-chien', '135-3-chien']}
 ## Le chien du jeu est une boîte : la même taille, en forme d'animal_view.gd. Lu aussi par e135_poules_chiens.py.
 DOG = {'leg': 0.34, 'long': 0.78, 'wide': 0.28, 'deep': 0.26, 'hump': 0.02, 'neck': [0.13, 0.12], 'head': [0.18, 0.18, 0.22], 'snout': [0.09, 0.08, 0.15],
@@ -27,6 +28,7 @@ def edit(path, change):
 def main(copy):
     if not os.path.isdir(os.path.join(copy, '.git')):
         subprocess.check_call(['git', 'clone', '-q', '--shared', GAME, copy])
+        subprocess.check_call(['git', '-C', copy, 'checkout', '-q', '--detach', BEFORE])
     if os.path.realpath(copy) == os.path.realpath(GAME):
         raise SystemExit('jamais sur le jeu lui-même')
     subprocess.check_call(['git', '-C', copy, 'checkout', '-q', '--', 'src'])

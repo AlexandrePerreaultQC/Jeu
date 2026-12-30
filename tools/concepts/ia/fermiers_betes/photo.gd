@@ -9,12 +9,9 @@ extends "res://tools/concepts/ia/village/photo.gd"
 ##   "scene": 4 : un sol nu de studio, 5 : le ciel, vu d'en bas ou de côté, 6 : l'eau claire (surface à y = 0), sur du sable ;
 ##   "fond": [r, v, b] du studio.
 
-const Wildlife := preload("res://src/view/wildlife_view.gd")
-const Birds := preload("res://src/view/wildlife_catalog.gd")
-const Yard := preload("res://src/view/village_life_catalog.gd")
-const SheepMesh := preload("res://src/view/sheep_mesh.gd")
+const Before := preload("res://tools/concepts/ia/fermiers_betes/avant.gd")
+const SheepMesh := preload("res://tools/concepts/ia/fermiers_betes/ancien_mouton.gd")
 const PartsShader := preload("res://shaders/body.gdshader")
-const Bodies := preload("res://src/view/body_parts.gd")
 const ZONES := {"metal": 7.0, "lueur": 8.0} ## comme graver.gd : par le début du nom de la matière
 const STEP := 1.0 / 60.0
 const EARTH := [Color(0.225, 0.225, 0.185), Color(0.30, 0.29, 0.235)] ## le sol du studio : deux teintes mêlées
@@ -275,14 +272,14 @@ func _as_today(p: Array) -> Node3D:
 	match String(p[0]):
 		"sheep": _old_sheep(whole)
 		"hen", "dog", "cat": _old_box(whole, p[0], pick)
-		"fish": _old_wild(whole, Wildlife._fish_mesh(), Transform3D(Basis.from_scale(Vector3.ONE * float(Birds.FISH.size)), Vector3.ZERO), Color.WHITE)
+		"fish": _old_wild(whole, Before.fish_mesh(), Transform3D(Basis.from_scale(Vector3.ONE * float(Before.FISH.size)), Vector3.ZERO), Color.WHITE)
 		_: _old_bird(whole, p[0], p.size() > 6 and p[6] == "vole")
 	whole.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(p[4])) + PI), Vector3(p[1], p[2], p[3]))
 	return whole
 
 
 func _old_sheep(whole: Node3D) -> void:
-	var paint := Bodies.plain_paint()
+	var paint := Before.paint()
 	var down := 0.46
 	for part: String in ["corps", "tete", "avant", "avant_bas", "avant_pied", "arriere", "arriere_bas", "arriere_pied"]:
 		for side: float in ([1.0] if part in ["corps", "tete"] else [-1.0, 1.0]):
@@ -307,12 +304,12 @@ func _old_sheep(whole: Node3D) -> void:
 			whole.add_child(node)
 
 
-## Les boîtes de village_life.gd (_add_animal), recopiées : elles n'ont pas de fonction à elles.
+## Les boîtes qu'étaient les poules et les chiens.
 func _old_box(whole: Node3D, kind: String, pick: int) -> void:
 	var mb := MeshBuilder.new()
 	var id := Transform3D.IDENTITY
 	if kind == "dog":
-		var coat: Color = Yard.DOG_COLORS[pick % Yard.DOG_COLORS.size()]
+		var coat: Color = Before.DOG_COLORS[pick % Before.DOG_COLORS.size()]
 		mb.box(id, Vector3(-0.15, 0.3, -0.35), Vector3(0.15, 0.6, 0.35), coat)
 		mb.box(id, Vector3(-0.13, 0.5, -0.62), Vector3(0.13, 0.78, -0.32), coat.lightened(0.1))
 		mb.box(id, Vector3(-0.07, 0.52, -0.76), Vector3(0.07, 0.62, -0.6), coat.darkened(0.5))
@@ -321,7 +318,7 @@ func _old_box(whole: Node3D, kind: String, pick: int) -> void:
 			for z: float in [-0.32, 0.24]:
 				mb.box(id, Vector3(x, 0.0, z), Vector3(x + 0.08, 0.32, z + 0.08), coat.darkened(0.2))
 	else:
-		var coat: Color = Yard.HEN_COLORS[pick % Yard.HEN_COLORS.size()]
+		var coat: Color = Before.HEN_COLORS[pick % Before.HEN_COLORS.size()]
 		mb.box(id, Vector3(-0.1, 0.14, -0.14), Vector3(0.1, 0.34, 0.16), coat)
 		mb.box(id, Vector3(-0.06, 0.3, -0.22), Vector3(0.06, 0.48, -0.1), coat)
 		mb.box(id, Vector3(-0.025, 0.36, -0.28), Vector3(0.025, 0.4, -0.22), Color(0.95, 0.66, 0.1))
@@ -338,15 +335,15 @@ func _old_box(whole: Node3D, kind: String, pick: int) -> void:
 
 
 func _old_bird(whole: Node3D, kind: String, flying: bool) -> void:
-	var entry: Dictionary = Birds.BIRDS[kind]
-	var solid := Wildlife._material(false, false)
+	var entry: Dictionary = Before.BIRDS[kind]
+	var solid := Before.paint()
 	var size := float(entry.size)
-	_old_wild(whole, Wildlife._body_mesh(entry, solid), Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3.ZERO), Color.WHITE)
+	_old_wild(whole, Before.body_mesh(entry, solid), Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3.ZERO), Color.WHITE)
 	if not flying:
 		return
 	for side: float in [-1.0, 1.0]:
 		var wide := Vector3(float(entry.span) * 0.5 - size * 0.12, size, size)
-		_old_wild(whole, Wildlife._wing_mesh(side, solid), Transform3D(Basis(Vector3.BACK, side * 0.35) * Basis.from_scale(wide), Vector3(side * 0.12, 0.45, 0.0) * size), entry.wing)
+		_old_wild(whole, Before.wing_mesh(side, solid), Transform3D(Basis(Vector3.BACK, side * 0.35) * Basis.from_scale(wide), Vector3(side * 0.12, 0.45, 0.0) * size), entry.wing)
 
 
 func _old_wild(whole: Node3D, mesh: Mesh, at: Transform3D, tint: Color) -> void:

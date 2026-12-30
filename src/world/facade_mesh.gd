@@ -24,12 +24,12 @@ const COURSE := 0.55       ## hauteur d'une assise de pierre
 const STONE_LONG := 1.1    ## longueur moyenne d'une pierre
 const LOG := 0.32          ## hauteur d'un rondin
 const QUOIN_DEEP := 0.2    ## profondeur d'une pierre d'angle sous la face du mur
-## Couvertures : rangs par pan, largeur d'une tuile, part de tuiles d'une autre teinte.
+## Couvertures : rangs par pan, largeur d'une tuile, part de tuiles d'une autre teinte ; ridge : de combien le faîtage dépasse le toit (m).
 const COVERS := {
-	"thatch": {"rows": 4, "tile": 0.3, "odd": 0.0},
-	"tiles": {"rows": 7, "tile": 0.55, "odd": 0.22},
-	"slate": {"rows": 8, "tile": 0.6, "odd": 0.2},
-	"shingle": {"rows": 6, "tile": 0.5, "odd": 0.3},
+	"thatch": {"rows": 4, "tile": 0.3, "odd": 0.0, "ridge": 0.2},
+	"tiles": {"rows": 7, "tile": 0.55, "odd": 0.22, "ridge": 0.11},
+	"slate": {"rows": 8, "tile": 0.6, "odd": 0.2, "ridge": 0.11},
+	"shingle": {"rows": 6, "tile": 0.5, "odd": 0.3, "ridge": 0.11},
 }
 ## Écarts de clarté d'une pièce à l'autre. Discrets : la matière vient des textures, et des
 ## rectangles trop marqués donnent un air de jeu de blocs.
@@ -430,7 +430,7 @@ static func _ridge(mb: MeshBuilder, xf: Transform3D, style: Dictionary, line: Di
 	var reach: float = line.reach
 	var low := RoofPlan.eave_edge(line)
 	var color := roof.darkened(0.25) if cover != "thatch" else roof.darkened(0.15)
-	var thick := 0.2 if cover == "thatch" else 0.11
+	var thick: float = COVERS[cover].ridge
 	var x0: float = minf(line.from, line.to) - (0.04 if line.open[0] else 0.0)
 	var x1: float = maxf(line.from, line.to) + (0.04 if line.open[1] else 0.0)
 	mb.box(f, Vector3(x0, top - 0.06, mid - thick), Vector3(x1, top + thick, mid + thick), color)
