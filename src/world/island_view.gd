@@ -805,7 +805,7 @@ func _build_lair_roofs() -> void:
 		rock.set_faces(CaveMesh.build(chunk.mb, crust, data, lair, spec, _peak_trees))
 		_build_crust(crust, centre)
 		var torches := CaveMesh.wall_torches(data, lair, spec)
-		var fires := CaveMesh.fires(data, lair)
+		var fires := Themes.fires(data, lair)
 		var room: Dictionary = LairRooms.ROOMS.get(lair.boss, {})
 		if not room.is_empty(): # salle à thème : ne restent que les torches de la galerie
 			var hall := float(spec.radius) + 2.0

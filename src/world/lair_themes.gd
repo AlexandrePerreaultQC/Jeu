@@ -12,6 +12,7 @@ extends RefCounted
 ##           RING_FIRES.
 ## frame, porch, ahead : dans une grotte, l'étai des galeries, l'ouvrage de chaque entrée, et de combien il s'avance (m).
 
+const IslandData := preload("res://src/world/island_data.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 
 const THEMES := {
@@ -44,6 +45,8 @@ const THEMES := {
 }
 ## Les feux d'un repaire à ciel ouvert : à cette part du rayon de la salle, à ces angles de l'entrée.
 const RING_FIRES := {"at": 0.74, "angles": [65.0, 185.0, 305.0]}
+const FIRE_FOOT := 1.1 ## m : le rayon de sol plat qu'il faut à un feu
+const FIRE_STEP := 0.25 ## m : le dénivelé toléré sous lui
 ## Ce que la simulation connaît de chaque ouvrage : [x, z, taille, tour en degrés], vers +z ce qu'il regarde.
 const SOLID := "lair_post"
 const RIB := Vector3(1.9, 2.0, 0.9) ## le pied d'une côte
@@ -93,8 +96,27 @@ static func staged(lair: Dictionary) -> bool:
 	return lair.boss in theme.get("bosses", [lair.boss])
 
 
-## Les places de ses feux dans une caverne, [vers l'entrée, en travers] (m).
-static func fires(lair: Dictionary) -> Array:
+## Où brûlent les feux d'un repaire, posés au sol. Dans une caverne, là où il n'est pas plat sous l'un d'eux (parois de la
+## galerie), il est ramené vers l'axe.
+static func fires(data: IslandData, lair: Dictionary) -> PackedVector3Array:
+	if not lair.spec.has("fires"): # à ciel ouvert
+		return ring_fires(lair)
+	var out := PackedVector3Array()
+	var dir := Vector2.from_angle(lair.rot)
+	for at: Array in _hall_fires(lair):
+		var p := Vector2.ZERO
+		var low := 0.0
+		for k in 9:
+			p = lair.pos + dir * float(at[0]) + dir.orthogonal() * float(at[1]) * (1.0 - k * 0.1)
+			low = data.low_ground(p.x, p.y, FIRE_FOOT)
+			if data.height_at(p.x, p.y) - low <= FIRE_STEP:
+				break
+		out.append(Vector3(p.x, low, p.y))
+	return out
+
+
+## [vers l'entrée, en travers] (m).
+static func _hall_fires(lair: Dictionary) -> Array:
 	if staged(lair):
 		return THEMES[lair.spec.theme].get("fires", lair.spec.fires)
 	# Une salle à thème (lair_room_settings.gd) a ses propres lueurs : ne restent que les feux de la galerie.

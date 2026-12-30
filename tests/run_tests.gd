@@ -8,6 +8,7 @@ const Homes := preload("res://src/world/homes.gd")
 const StartPlaces := preload("res://src/world/start_places.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 const CoastCatalog := preload("res://src/world/coast_catalog.gd")
+const BridgeCatalog := preload("res://src/world/bridge_catalog.gd")
 const GameRules := preload("res://src/game/rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -132,6 +133,13 @@ func _check_caves(d: IslandData, next: PackedInt32Array) -> void:
 				_fail("%s : on monte sur la montagne" % cave.kind)
 	if d.caves.is_empty():
 		_fail("aucune grotte traversante")
+
+
+## Ce pilier est-il un de ceux de ce pont, à sa hauteur ?
+func _on_bridge(bridge: Dictionary, post: Dictionary) -> bool:
+	return BridgeCatalog.solids(bridge).any(func(solid: Array) -> bool:
+		var at: Vector2 = Vector2(bridge.pos.x, bridge.pos.z) + (solid[0] as Vector2).rotated(-bridge.rot)
+		return at.distance_to(Vector2(post.pos.x, post.pos.z)) < 0.01 and absf(post.pos.y - bridge.pos.y) < 0.01)
 
 
 ## Vrai si le chemin partant de la case i finit à une porte.
@@ -339,6 +347,10 @@ func _check_villages(d: IslandData, next: PackedInt32Array) -> void:
 			var tip: Vector3 = b.pos + turn * Vector3(deck.walk[-1].x, 0, deck.walk[-1].y)
 			if d.height_at(tip.x, tip.z) >= 0.0 or not _reaches_gate(d, next, d.index_at(foot.x, foot.z)):
 				_fail("ponton %s hors de l'eau, ou coupé de l'île, en (%.0f, %.0f)" % [b.kind, b.pos.x, b.pos.z])
+		if b.kind == BridgeCatalog.SOLID: # un pilier de pont se tient au-dessus de la rivière : il est au bord d'un tablier
+			if not d.bridges.any(func(bridge: Dictionary) -> bool: return _on_bridge(bridge, b)):
+				_fail("pilier sans pont en (%.0f, %.0f)" % [b.pos.x, b.pos.z])
+			continue
 		var i := d.index_at(foot.x, foot.z)
 		if d.height_at(foot.x, foot.z) <= 0.0 or d.river_dist[i] <= 0.0:
 			_fail("bâtiment %s dans l'eau en (%.0f, %.0f)" % [b.kind, b.pos.x, b.pos.z])

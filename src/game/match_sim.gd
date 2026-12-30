@@ -55,6 +55,7 @@ const CLAIM_STANDING := 0.5  ## écart au sol en deçà duquel un humain est pos
 const CLAIM_UNDER := 2.0     ## plus bas que cela sous le sol, il serait sous terre
 const CLAIM_HOVER := 15.0    ## plus haut que cela au-dessus du sol, ce ne peut être qu'une chute (_fall_from)
 const CLAIM_LATE := 0.8      ## secondes de retard admis, au plus, d'une position sur cette chute
+const CLAIM_PERCH := 2.5     ## mètres de paroi où porte un grand saut, au plus, depuis le dernier point hors de la roche
 const CLAIM_HUNG := 1.5      ## secondes de refus d'affilée, en l'air, avant de reposer un joueur (_unhang)
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const WADE_LOOK := 1.5       ## alentours regardés pour l'eau d'un humain (m)
@@ -118,6 +119,7 @@ var _structures := PackedByteArray() ## cases couvertes par un bâtiment ou un d
 var _footing := {}           ## id humain -> hauteur du dernier appui
 var _stood := {}             ## id humain -> où il s'est appuyé en dernier
 var _fall := {}              ## id humain -> (hauteur, heure) de la dernière place d'où il ait pu tomber
+var _perch := {}             ## id humain sur le flanc d'une paroi après un grand saut -> d'où il a sauté
 var _hung := {}              ## id humain -> heure du premier refus, en l'air, depuis sa dernière position admise
 var _grace := {}             ## id humain -> mètres rendus après un gel du serveur
 var _grace_until := 0        ## dernier tic où ils servent
@@ -164,6 +166,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_stood.clear()
 	_fall.clear()
 	_hung.clear()
+	_perch.clear()
 	_jumped.clear()
 	_structures.clear()
 	_grace.clear()
@@ -1152,11 +1155,16 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		ok = _in_castle(claim) == _in_castle(f.pos)
 	if ok:
 		ok = not _through_wall(f.pos, claim) and not ground.decks.through_roof(f.pos, claim)
-	# On n'entre pas dans la roche d'une montagne ; un grand saut porte sur son flanc, pas plus loin. Qui s'y trouve
-	# déjà peut bouger et sortir.
-	if ok and Massif.is_wall(data, claim):
-		ok = not Massif.goes_deeper(data, f.pos, claim) \
-				and (Massif.is_wall(data, f.pos) or (f.leap_left > 0.0 and Massif.on_face(data, claim)))
+	# On n'entre pas dans la roche d'une montagne ; qui s'y trouve déjà peut bouger et sortir. Un grand saut porte un
+	# peu sur son flanc : on y reste près d'où l'on a sauté, donc du même côté, jusqu'à en redescendre.
+	var walled := ok and Massif.is_wall(data, claim)
+	var perch: Vector3 = f.pos
+	if Massif.is_wall(data, f.pos):
+		if _perch.has(f.id):
+			perch = _perch[f.id]
+			ok = ok and _near_perch(f, perch, claim)
+	elif walled:
+		ok = f.leap_left > 0.0 and _near_perch(f, perch, claim)
 	ok = ok and dragon.claim_ok(self, f, claim)
 	if ok:
 		if claim.y - maxf(ground.support_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
@@ -1167,6 +1175,10 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		elif low:
 			_fall[f.id] = Vector2(claim.y, time)
 		_hung.erase(f.id)
+		if not walled:
+			_perch.erase(f.id)
+		elif not Massif.is_wall(data, f.pos):
+			_perch[f.id] = perch
 		f.pos = claim
 		_turn[f.id] = _turn.get(f.id, CLAIM_TURN) - forgiven
 		_slide[f.id] = _slide.get(f.id, CLAIM_SLIDE_BANK) - carried
@@ -1179,6 +1191,14 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		_unhang(f)
 		refused.append(f.id)
 	return ok
+
+
+## Ce point est-il à portée de « from », d'où ce joueur a sauté sur la paroi ? Qui en a été poussé plus loin peut toujours s'en
+## rapprocher.
+func _near_perch(f: Fighter, from: Vector3, claim: Vector3) -> bool:
+	var far := Vector2(claim.x - from.x, claim.z - from.z).length()
+	return claim.y <= maxf(from.y + float(Rules.JUMP.height) + CLAIM_AIR, f.pos.y) \
+			and far <= maxf(CLAIM_PERCH, Vector2(f.pos.x - from.x, f.pos.z - from.z).length() - 0.01)
 
 
 func _stand(f: Fighter, at: Vector3) -> void:

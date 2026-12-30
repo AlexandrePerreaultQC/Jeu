@@ -18,6 +18,7 @@ const Creatures := preload("res://src/creatures/creature_catalog.gd")
 const Population := preload("res://src/creatures/population.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const CaveBeastView := preload("res://src/view/cave_beast_view.gd")
+const MatchSim := preload("res://src/game/match_sim.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -197,6 +198,34 @@ func _test_rock(server: MatchServer, cave: Dictionary) -> void:
 					break
 				entered += int(Massif.is_wall(data, server.sim.fighters[0].pos))
 	_check(walls > 40 and entered == 0, "%d positions acceptées dans la roche (%d murs)" % [entered, walls])
+	# Un grand saut porte sur le flanc d'une paroi, jamais au travers ni en haut.
+	var f := server.sim.fighters[0]
+	var leaps := 0
+	var far := 0.0
+	var high := 0.0
+	for k in starts.size():
+		for turn in (1 if k < 48 else 8):
+			var at := starts[k]
+			var dir := at.direction_to(cave.pos) if k < 48 else Vector2.from_angle(turn * TAU / 8.0 + 0.1)
+			_put(server, at)
+			var foot := f.pos # d'où il a sauté
+			var on_rock := false
+			for step in 400:
+				at += dir * 0.25
+				f.leap_left = 0.5
+				if not _claim(server, at):
+					break
+				var walled := Massif.is_wall(data, f.pos)
+				if walled or on_rock: # sur la roche, ou en la quittant
+					leaps += 1
+					far = maxf(far, Vector2(f.pos.x - foot.x, f.pos.z - foot.z).length())
+					high = maxf(high, f.pos.y - foot.y)
+				if not walled:
+					foot = f.pos
+				on_rock = walled
+			f.leap_left = 0.0
+	_check(leaps > 0 and far <= MatchSim.CLAIM_PERCH + 0.01 and high <= float(Rules.JUMP.height) + MatchSim.CLAIM_AIR + 0.01,
+			"un grand saut sur la roche : %d positions, jusqu'à %.1f m du bord et %.1f m de haut" % [leaps, far, high])
 
 
 ## Le long de chaque galerie : le serveur suit chaque pas, le sol est doux, le bot y a sa case,

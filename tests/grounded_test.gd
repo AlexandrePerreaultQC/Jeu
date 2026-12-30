@@ -7,6 +7,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const CaveMesh := preload("res://src/world/cave_mesh.gd")
 const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
+const Themes := preload("res://src/world/lair_themes.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
 const Style := preload("res://src/world/ground_style.gd")
@@ -180,9 +181,9 @@ func _off_rock(faces: PackedVector3Array, at: Vector3) -> float:
 
 
 func _test_fires(data: IslandData, seed_value: int) -> void:
-	for lair: Dictionary in data.mountains:
-		for at: Vector3 in CaveMesh.fires(data, lair, lair.spec):
-			var air := _air(data, at, CaveMesh.BRAZIER_RADIUS)
+	for lair: Dictionary in data.lairs + data.caves:
+		for at: Vector3 in lair.net.torches if lair.has("net") else Themes.fires(data, lair):
+			var air := _air(data, at, Themes.FIRE_FOOT)
 			var rise := data.height_at(at.x, at.z) - at.y
 			_check(air <= GAP and rise <= 0.5, "île %d, %s : brasero en l'air (%.2f m) ou enterré (%.2f m)" % [
 					seed_value, lair.kind, air, rise])

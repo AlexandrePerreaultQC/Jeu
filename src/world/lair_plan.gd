@@ -11,7 +11,6 @@ const Surroundings := preload("res://src/world/lair_surroundings.gd")
 const Versions := preload("res://src/world/boss_versions.gd")
 
 const Themes := preload("res://src/world/lair_themes.gd")
-const CaveMesh := preload("res://src/world/cave_mesh.gd")
 
 const CELL := IslandData.CELL
 const N := IslandData.N
@@ -115,7 +114,7 @@ static func build(d: IslandData, rng: RandomNumberGenerator, lair: Dictionary) -
 	# Les ouvrages de sa scène et ses feux.
 	for piece: Array in Themes.scene(lair):
 		d.buildings.append_array(Themes.solids(piece[0], piece[1]))
-	for fire in CaveMesh.fires(d, lair):
+	for fire in Themes.fires(d, lair):
 		d.buildings.append_array(Themes.solids(Themes.fire(lair), Transform3D(Basis.IDENTITY, fire)))
 
 

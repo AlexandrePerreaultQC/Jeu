@@ -248,7 +248,8 @@ Choix du 30 décembre 2026 : la famille du lieu pour les ponts, le chalet et la 
   objet, ce qui se dresse dans la salle, les feux, les étais et l'entrée d'une grotte ; `SOLIDS`, ce que la simulation en connaît.
   Le cercle des anciens est aux sorciers, la nécropole aux chevaliers, la carcasse du colosse au troll ordinaire (les deux autres trolls ont
   leur salle, `lair_room_settings.gd`) ; la mine aux gobelins, le temple aux araignées, les cristaux aux chauves-souris.
-- `props_test.gd` vérifie que tout ce qui se dresse à hauteur d'homme est dans un bloc connu, et que les passages sont libres.
+- `props_test.gd` vérifie que tout ce qui se dresse dans une salle à hauteur d'homme est dans un bloc connu. Les étais
+  et les entrées des grottes, minces et contre la roche, n'ont pas de bloc, comme les réverbères ; leur passage est libre.
 
 ## La barque du débarquement
 

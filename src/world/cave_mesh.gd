@@ -27,8 +27,6 @@ const FIRE_LIGHT := Color(1.0, 0.58, 0.24)
 const FIRE_RANGE := 22.0
 const FIRE_ENERGY := 2.6
 const FIRE_SEEN := 260.0 ## m : plus loin, la lueur s'éteint (pas la flamme)
-const BRAZIER_RADIUS := 1.1 ## son cercle de pierres
-const BRAZIER_STEP := 0.25  ## dénivelé toléré sous lui
 
 const ARCH := 2.5    ## la voûte de la galerie monte d'autant au milieu
 const SEGMENTS := 40
@@ -229,27 +227,6 @@ static func _strip(mb: MeshBuilder, rng: RandomNumberGenerator, grid: Array, col
 				if up and flat > 0.82 and rng.randf() < 0.7:
 					shade = MOSS.darkened(rng.randf_range(-0.05, 0.15))
 				_facing(mb, t[0], t[1], t[2], out, shade)
-
-
-## Places des braseros au sol. Là où le sol n'est pas plat sous lui (parois d'une galerie),
-## le brasero est ramené vers l'axe : ni flamme ni pierre en l'air.
-static func fires(data: IslandData, lair: Dictionary) -> PackedVector3Array:
-	if lair.has("net"): # les torches d'un réseau (cave_net_mesh.gd)
-		return lair.net.torches
-	if not lair.spec.has("fires"): # à ciel ouvert
-		return Themes.ring_fires(lair)
-	var out := PackedVector3Array()
-	var dir := Vector2.from_angle(lair.rot)
-	for at: Array in Themes.fires(lair):
-		var p := Vector2.ZERO
-		var low := 0.0
-		for k in 9:
-			p = lair.pos + dir * float(at[0]) + dir.orthogonal() * float(at[1]) * (1.0 - k * 0.1)
-			low = data.low_ground(p.x, p.y, BRAZIER_RADIUS)
-			if data.height_at(p.x, p.y) - low <= BRAZIER_STEP:
-				break
-		out.append(Vector3(p.x, low, p.y))
-	return out
 
 
 ## Les torches sur les parois de la salle et de la galerie (massif « torches » de

@@ -62,6 +62,5 @@ const TOWN_WALL := {"gate_x": 0.82, "height": 2.7, "every": 3}
 ## d'un chemin. Les villages de la côte ont déjà les lanternes de leur modèle.
 const STREET_LAMPS := {"town": 4, "village": 2, "reach": [4.6, 5.6, 6.8, 8.2], "turns": 16, "room": 0.7, "road": 2.6}
 
-## Braseros des repaires (décor seul, sans collision) : part du rayon de la salle, angles en
-## degrés depuis l'orientation du repaire, hauteur de la flamme (m).
+## Les vasques des repaires à ciel ouvert (lair_themes.gd) : hauteur de leur flamme (m).
 const LAIR_FIRES := {"flame": 0.72}
