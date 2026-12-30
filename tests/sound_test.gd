@@ -4,6 +4,7 @@ extends SceneTree
 ## godot --headless --path . -s tests/sound_test.gd
 
 const Catalog := preload("res://src/audio/sound_catalog.gd")
+const BridgeCatalog := preload("res://src/world/bridge_catalog.gd")
 const TalkVoice := preload("res://src/audio/talk_voice.gd")
 const Voice := preload("res://src/dialogue/voice.gd")
 const VoiceRules := preload("res://src/dialogue/voice_rules.gd")
@@ -356,7 +357,10 @@ func _test_surfaces() -> void:
 			_check(_surface.at(middle) == floors[kind], "%s : sol « %s »" % [kind, _surface.at(middle)])
 			_check(not _surface.indoors(middle), "%s : à ciel ouvert mais abrité" % kind)
 		_check(seen > 0, "aucun %s sur l'île" % kind)
-	_check(not _data.bridges.is_empty() and _surface.at(_data.bridges[0].pos) == "wood", "pont en bois")
+	_check(not _data.bridges.is_empty(), "aucun pont")
+	for bridge in _data.bridges:
+		var deck: String = "stone" if bridge.get("stone", false) else BridgeCatalog.KINDS[bridge.style].floor
+		_check(_surface.at(bridge.pos) == deck, "pont de %s, pas de %s" % [deck, _surface.at(bridge.pos)])
 	var river: PackedVector3Array = _data.rivers[0].points
 	var wet := 0
 	for p in river:

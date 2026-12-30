@@ -25,6 +25,7 @@ const StartPlaces := preload("res://src/world/start_places.gd")
 const Countryside := preload("res://src/world/countryside.gd")
 const StablePlan := preload("res://src/world/stable_plan.gd")
 const BridgeApproach := preload("res://src/world/bridge_approach.gd")
+const BridgeCatalog := preload("res://src/world/bridge_catalog.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const N := IslandData.N
 const CELL := IslandData.CELL
@@ -189,8 +190,18 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	# Le relief refait des chemins a pu couper un passage voisin.
 	_open_ways(towns + Array(d.spawns).map(func(s: Vector3) -> Vector2: return Vector2(s.x, s.z)), d.walk_field())
 	_seat_decor() # tout à la fin, sur le relief définitif
+	_dress_bridges()
 	d.flood()
 	return d
+
+
+## Le style des ponts et ce qui se dresse sur leurs côtés : portails, tourelles, pieux. Sans tirage.
+func _dress_bridges() -> void:
+	BridgeCatalog.dress(d)
+	for bridge in d.bridges:
+		for solid: Array in BridgeCatalog.solids(bridge):
+			var at: Vector2 = Vector2(bridge.pos.x, bridge.pos.z) + (solid[0] as Vector2).rotated(-bridge.rot)
+			_add_building(BridgeCatalog.SOLID, at, bridge.rot, solid[1], bridge.pos.y, 0.5)
 
 
 ## Un lieu (« spots ») que des troncs ou des rochers coupent du château : on retire ceux qui

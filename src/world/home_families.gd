@@ -33,6 +33,20 @@ const PARTS := {
 				["dovecote", AABB(Vector3(-3.8, 5.9, -0.8), Vector3(1.6, 2.3, 1.6))]],
 		3: [["cupola", AABB(Vector3(-3.4, 5.9, -0.8), Vector3(1.6, 2.2, 1.6))]],
 	},
+	"cabin": {
+		1: [["chimney", AABB(Vector3(-3.7, 0.0, -1.86), Vector3(0.8, 1.8, 1.62))],
+				["chimney", AABB(Vector3(-3.6, 1.8, -1.54), Vector3(0.7, 2.55, 0.98))]],
+		2: [["porch", AABB(Vector3(-0.59, 2.3, 2.7), Vector3(2.32, 0.55, 1.02))],
+				["porch", AABB(Vector3(0.0, 2.85, 2.7), Vector3(1.14, 0.6, 1.02))],
+				["chimney", AABB(Vector3(-1.75, 3.6, -1.35), Vector3(0.7, 1.7, 0.7))]],
+		3: [["bow", AABB(Vector3(-4.0, 2.15, -0.9), Vector3(1.1, 1.6, 1.8))]],
+	},
+	"sawmill": {
+		1: [["louver", AABB(Vector3(-2.0, 5.0, -1.0), Vector3(4.0, 1.6, 2.0))]],
+		2: [["mill", AABB(Vector3(-2.65, 4.6, -1.1), Vector3(2.2, 3.75, 2.2))],
+				["chimney", AABB(Vector3(2.66, 3.9, -1.46), Vector3(0.78, 3.4, 0.62))]],
+		3: [["chimney", AABB(Vector3(2.54, 3.9, -1.53), Vector3(0.72, 3.2, 0.66))]],
+	},
 	"manor": {
 		1: [["turret", AABB(Vector3(4.73, 2.3, 3.53), Vector3(2.44, 5.6, 2.44))]],
 		2: [["balcony", AABB(Vector3(-2.2, 3.0, 4.8), Vector3(4.4, 0.42, 1.0))]],
@@ -69,20 +83,24 @@ const OUTSIDE := {
 	"farm_house": {Styles.MIST: 2, Styles.GUILD: 2, Styles.SEA: 3, Styles.CASTLE: 2},
 	"farm_barn": {Styles.MIST: 2, Styles.GUILD: 2, Styles.SEA: 3, Styles.CASTLE: 2},
 	"stable": EACH,
+	"cabin": EACH,
+	"sawmill": EACH,
 	"ruin_tower": EACH,
 	"ruin_chapel": EACH,
-	"wreck": EACH,
+	"wreck": {Styles.MIST: 3, Styles.GUILD: 3, Styles.SEA: 3, Styles.CASTLE: 3}, # toujours sur la plage
 	"outpost": EACH,
-	"bandit_camp": EACH,
+	"bandit_camp": {Styles.MIST: 1, Styles.GUILD: 1, Styles.SEA: 3, Styles.CASTLE: 1}, # la 117.2 ne faisait pas pillard
 	"hunter_camp": EACH,
 }
 ## Un mur à redans borde le toit au pignon : il n'y déborde presque plus (« verge »).
 const STEPPED := {3: {"verge": 0.06}}
-## Ce qu'une famille change de plus à une seule sorte : l'écurie des dunes a un toit de chaume, épais.
+## Ce qu'une famille change de plus à une seule sorte : l'écurie des dunes a un toit de chaume, épais ; un chalet a de
+## l'herbe sur le sien, un autre une barque retournée.
 const KIND_LOOKS := {
 	"house": STEPPED, "house_long": STEPPED, "house_ell": STEPPED, "house_two": STEPPED, "house_ell_two": STEPPED,
 	"farm_house": STEPPED, "manor": STEPPED, "manor_ell": STEPPED, "estate": STEPPED,
 	"stable": {3: {"thick": 0.6}},
+	"cabin": {1: {"thick": 0.48}, 3: {"thick": 0.3}},
 }
 ## Les familles que se partagent à tour de rôle les villages d'un niveau, sans style de ville ; les autres ont la première.
 const TURNS := {2: [1, 2, 3]}

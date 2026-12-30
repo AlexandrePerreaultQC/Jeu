@@ -215,14 +215,34 @@ static func _wall_cell(d: IslandData, i: int) -> bool:
 	return false
 
 
+## Sur le flanc d'une paroi : sa case touche le sol libre, et ce point est au-dessus de la roche. Un grand saut y porte
+## un joueur honnête, que la pente ramène en bas.
+static func on_face(d: IslandData, p: Vector3) -> bool:
+	return p.y >= d.surface_at(p.x, p.z) and not _deep(d, p)
+
+
+## Ce pas s'enfonce-t-il dans la roche, au-delà du flanc où un saut peut porter ?
+static func goes_deeper(d: IslandData, from: Vector3, to: Vector3) -> bool:
+	return is_wall(d, to) and _deep(d, to) and not _deep(d, from)
+
+
+static func _deep(d: IslandData, p: Vector3) -> bool:
+	return _corners(p).all(func(corner: Vector2) -> bool: return _wall_cell(d, d.index_at(corner.x, corner.y)))
+
+
+## Les quatre coins de la case de ce point.
+static func _corners(p: Vector3) -> Array[Vector2]:
+	var x := floorf((p.x + HALF) / CELL) * CELL - HALF
+	var z := floorf((p.z + HALF) / CELL) * CELL - HALF
+	return [Vector2(x, z), Vector2(x + CELL, z), Vector2(x, z + CELL), Vector2(x + CELL, z + CELL)]
+
+
 ## Au pied de la paroi, dans une case de roche mais encore sur le sol plat d'à côté : la paroi
 ## ne monte qu'à mi-case, et un joueur honnête marche jusqu'à elle.
 static func _at_foot(d: IslandData, p: Vector3) -> bool:
 	var low := INF
 	var open := INF ## le plus bas des coins hors roche
-	var x := floorf((p.x + HALF) / CELL) * CELL - HALF
-	var z := floorf((p.z + HALF) / CELL) * CELL - HALF
-	for corner: Vector2 in [Vector2(x, z), Vector2(x + CELL, z), Vector2(x, z + CELL), Vector2(x + CELL, z + CELL)]:
+	for corner in _corners(p):
 		var i := d.index_at(corner.x, corner.y)
 		low = minf(low, d.heights[i])
 		if not _wall_cell(d, i):

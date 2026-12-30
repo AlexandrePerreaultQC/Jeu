@@ -44,7 +44,7 @@ OBJETS = {**{'%s_%d' % (nom, k): ('%d-%d' % (n, k), None, (0, 0, 0)) for n, nom 
           # Les meubles, adossés en z = 0, la pièce devant (+z) : e93 à e96, et e142.
           **{'%s_%d' % (nom, k): ('%d-%d' % (n, k), partie, at) for nom, (n, partie, at) in MEUBLES.items() for k in (1, 2, 3)}}
 # Les maisons entières, dehors et dedans (../batiments/maisons.py) : forme de home_catalog.gd -> ses styles.
-MAISONS = {**{f: (1, 3) for f in ('hut', 'hut_long', 'hut_ell')}, **{f: (1, 2, 3) for f in ('house', 'house_long', 'house_ell', 'house_two', 'house_ell_two', 'manor', 'manor_ell', 'estate', 'stable')},
+MAISONS = {**{f: (1, 3) for f in ('hut', 'hut_long', 'hut_ell')}, **{f: (1, 2, 3) for f in ('house', 'house_long', 'house_ell', 'house_two', 'house_ell_two', 'manor', 'manor_ell', 'estate', 'stable', 'cabin', 'sawmill')},
            'farm_house': (2, 3), 'farm_barn': (2, 3), 'tavern': (1, 2, 3)}
 OBJETS.update({'maison_%s_%d' % (forme, k): ('maisons-%s_%d' % (forme, k), None, (0, 0, 0)) for forme in MAISONS for k in MAISONS[forme]})
 # Les ouvrages des villes (../batiments/ouvrages.py) : villes moyennes 1, hautes villes 2.
@@ -58,6 +58,14 @@ OBJETS.update({nom: ('maisons-' + nom, None, (0, 0, 0)) for nom in CHATEAU})
 LIEUX = ('ruin_tower', 'ruin_chapel', 'wreck', 'outpost', 'bandit_camp', 'hunter_camp')
 OBJETS.update({'maison_%s_%d' % (nom, k): ('lieux-%s_%d' % (nom, k), None, (0, 0, 0)) for nom in LIEUX for k in (1, 2, 3)})
 OBJETS.update({'%s_%d' % (nom, k): ('lieux-%s_%d' % (nom, k), None, (0, 0, 0)) for nom in ('gravats', 'mat') for k in (1, 2, 3)})
+# Les ponts (../isoles/ponts_du_jeu.py) : longueur, famille ; src/world/bridge_catalog.gd dit laquelle va où.
+OBJETS.update({'pont%d_%d' % q: ('ponts-pont%d_%d' % q, None, (0, 0, 0)) for q in ((18, 1), (13, 2), (18, 2), (24, 2), (18, 3))})
+# Les repaires des boss et les grottes (../isoles/repaires_du_jeu.py) ; src/world/lair_themes.gd dit où.
+REPAIRES = ('menhir_1', 'menhir_serpent_1', 'menhir_rompu_1', 'arbre_mort_1', 'dalle_1', 'vasque_1', 'porte_anciens_1', 'porte_serpents_1',
+            'mur_rompu_2', 'stele_2', 'stele_haute_2', 'gisant_2', 'relique_2', 'os_2', 'arbre_mort_2', 'parvis_2', 'vasque_2', 'gardien_2', 'rotonde_2',
+            'os_3', 'arbre_mort_3', 'poing_3', 'roche_3', 'vasque_3', 'crane_3', 'cage_3',
+            'tremie_1', 'fourneau_1', 'cadre_1', 'portail_1', 'sphere_2', 'souche_2', 'doubleau_2', 'facade_2', 'cristal_3', 'cotes_3', 'gueule_3')
+OBJETS.update({nom: ('repaires-' + nom, None, (0, 0, 0)) for nom in REPAIRES})
 # Le comptoir, l'estrade, l'écurie et la meule des champs (../meubles/pieces.py).
 PIECES = ('comptoir', 'estrade', 'cloison', 'litiere', 'bottes', 'tas_de_foin', 'meule')
 DEDANS = (*MEUBLES, *PIECES[:-1])
@@ -67,7 +75,8 @@ FAR_DEDANS = ((9.0, 0.014), (17.0, 0.040), (26.0, 0.110))
 FAR_MAISONS = ((12.0, 0.020),)
 A_PART = ((26.0, '_moyen', 0.030), (75.0, '_loin', 0.090))             # puis ses formes dessinées à part (../batiments/de_loin.py) : d'où, le modèle, l'écart permis
 NEAR_MAISONS = 0.006
-SOL_MAISONS = -0.50                                                    # leurs fondations restent jusque-là : le terrain penche
+# Jusqu'où descend ce qu'on voit de chaque sorte de modèle (ailleurs, le sol) : les fondations, car le terrain penche ; les piles, dans l'eau.
+SOLS = {'maisons': -0.50, 'ponts': -2.30}
 # Les matières, dans l'ordre des couches de l'image (64 au plus, site_common.gdshaderinc).
 FAMILLE = ('acier', 'basane', 'bois', 'bout', 'brocart', 'chaume', 'chene', 'corde', 'croute', 'ecorce', 'fer', 'fetus', 'filet', 'forge', 'fourrure',
            'frise1', 'frise2', 'frise3', 'glacis', 'grains', 'herbe', 'laine', 'laiton', 'lisse', 'lueur', 'os', 'osier', 'paille', 'poils', 'poisson',
@@ -221,7 +230,7 @@ def alleger(nom, modeles, images, sortie):
     if not maison:                                                      # les maisons le sont déjà (de_loin.eclaircir)
         tint = relever(tint, clartes(images)[layer], int(nom[-1]), layer)
     at, tint = at - np.array(place, np.float32), np.maximum(tint, 0.012)                        # un creux presque noir : L.dyed ne le garde que gris
-    sol, tout = Plat(SOL_MAISONS if maison else -place[1]), len(tris)
+    sol, tout = Plat(SOLS.get(n, -place[1])), len(tris)
     tris = L.righted(at, normal, tris)
     deux, plein = np.isin(layer, [FAMILLE.index(m) for m in THIN + NET]), ~np.isin(layer, [FAMILLE.index(m) for m in AIRY])
     L._share(at, tris, deux[tris[:, 0]] | (np.linalg.norm(np.cross(at[tris[:, 1]] - at[tris[:, 0]], at[tris[:, 2]] - at[tris[:, 0]]), axis=1) / 2 > L.WIDE),

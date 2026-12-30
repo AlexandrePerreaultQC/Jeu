@@ -10,6 +10,7 @@ extends RefCounted
 ## layouts : tracés possibles (LAYOUTS), du préféré au plus facile à loger
 ## must    : bande « inland » élargie pour la première, si ses zones n'ont pas de place : on
 ##           veut en trouver une sur chaque île
+## theme   : son allure (lair_themes.gd) : abris, étais, ouvrage des entrées
 ## floor   : couleur du sol. sign : ce qui signale l'entrée (cave_net_mesh.gd « SIGNS »)
 ## crew    : par niveau de secteur (1 côte, 2 arrière-pays, 3 hautes terres), ses monstres
 ##           [sorte (creature_catalog.gd), nombre, où : rôle d'une salle, ou « patrol » : la
@@ -89,7 +90,7 @@ const LAYOUTS := {
 
 const CAVES := {
 	"goblin_warren": {
-		"name": "Terrier des gobelins", "count": 2, "zones": [[0.16, 0.50], [0.50, 0.92]],
+		"name": "Terrier des gobelins", "theme": "mine", "count": 2, "zones": [[0.16, 0.50], [0.50, 0.92]],
 		"must": [0.10, 0.95], "layouts": ["warren", "elbow", "passage"], "floor": Color(0.38, 0.32, 0.25), "sign": "skulls",
 		"crew": {
 			1: [["goblin", 4, "hall"], ["goblin", 4, "patrol"]],
@@ -98,13 +99,13 @@ const CAVES := {
 					["goblin_archer", 4, "store"]]},
 	},
 	"bat_tunnel": {
-		"name": "Boyau des chauves-souris", "count": 1, "zones": [[0.13, 0.40]],
+		"name": "Boyau des chauves-souris", "theme": "crystals", "count": 1, "zones": [[0.13, 0.40]],
 		"layouts": ["passage"], "floor": Color(0.38, 0.34, 0.31), "sign": "",
 		"crew": {1: [["bat", 6, "hall"]], 2: [["bat", 8, "hall"], ["spider", 2, "store"]],
 				3: [["bat", 8, "hall"], ["spider", 4, "store"]]},
 	},
 	"spider_den": {
-		"name": "Antre des araignées", "count": 1, "zones": [[0.30, 0.90]],
+		"name": "Antre des araignées", "theme": "temple", "count": 1, "zones": [[0.30, 0.90]],
 		"layouts": ["elbow"], "floor": Color(0.36, 0.33, 0.28), "sign": "webs",
 		"crew": {1: [["spider", 4, "hall"]], 2: [["spider", 4, "hall"], ["spider", 2, "store"]],
 				3: [["brood_spider", 1, "hall"], ["spider", 4, "hall"], ["spider", 2, "store"]]},

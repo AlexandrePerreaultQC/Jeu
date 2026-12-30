@@ -1152,9 +1152,11 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		ok = _in_castle(claim) == _in_castle(f.pos)
 	if ok:
 		ok = not _through_wall(f.pos, claim) and not ground.decks.through_roof(f.pos, claim)
-	# On n'entre pas dans la roche d'une montagne ; qui s'y trouve déjà peut bouger et sortir.
+	# On n'entre pas dans la roche d'une montagne ; un grand saut porte sur son flanc, pas plus loin. Qui s'y trouve
+	# déjà peut bouger et sortir.
 	if ok and Massif.is_wall(data, claim):
-		ok = Massif.is_wall(data, f.pos)
+		ok = not Massif.goes_deeper(data, f.pos, claim) \
+				and (Massif.is_wall(data, f.pos) or (f.leap_left > 0.0 and Massif.on_face(data, claim)))
 	ok = ok and dragon.claim_ok(self, f, claim)
 	if ok:
 		if claim.y - maxf(ground.support_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \

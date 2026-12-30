@@ -7,6 +7,7 @@ extends RefCounted
 ## « surface nets » : un sommet par petit cube traversé. Les carrefours n'ont ainsi ni trou ni
 ## raccord. Elle est livrée par morceaux : chacun ne reçoit que les torches proches.
 
+const Themes := preload("res://src/world/lair_themes.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const CaveNet := preload("res://src/world/cave_net.gd")
 const Catalog := preload("res://src/world/cave_catalog.gd")
@@ -36,7 +37,7 @@ const WEB := Color(0.80, 0.82, 0.84)
 ## à cette distance de l'axe sur la face d'une entrée (au ras de l'arche) ; flame : de la paroi à la flamme.
 const WALL_TORCH := {"up": 2.3, "band": 0.7, "reach": 12.0, "porch": 3.9, "flame": Vector3(0, 0.45, 0.27)}
 const IRON := Color(0.20, 0.19, 0.21)
-const FRAME := {"half": 3.15, "tall": 3.3, "thick": 0.16}
+const FEET := 0.86 ## les pieds d'un étai, en part de la demi-largeur
 
 
 ## {pieces: morceaux de l'intérieur [MeshBuilder], fronts: la face de chaque entrée, une par une [MeshBuilder] (séparées : le rendu limite
@@ -60,8 +61,6 @@ static func build(data: IslandData, cave: Dictionary) -> Dictionary:
 		fronts.append(front)
 	var torches := _wall_torches(data, cave, pieces.values(), fronts)
 	_floor(pieces, data, cave)
-	for frame: Array in cave.net.frames:
-		_frame(_piece(pieces, frame[0]), data, frame[0], frame[1])
 	for torch: Dictionary in torches:
 		var mb: MeshBuilder = fronts[torch.mouth] if torch.entrance else _piece(pieces, Vector2(torch.at.x, torch.at.z))
 		bracket(mb, torch)
@@ -356,19 +355,24 @@ static func _face(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandData,
 					ROCK.lightened(rng.randf_range(0.0, 0.12)), 0.22, k + int(s) * 5 + 9)
 
 
-## Un étai : deux poteaux plantés dans le sol et une poutre qui repose dessus.
-static func _frame(mb: MeshBuilder, data: IslandData, at: Vector2, along: Vector2) -> void:
-	var turn := Basis(Vector3.UP, -along.angle())
-	var y := data.height_at(at.x, at.y)
-	var xf := Transform3D(turn, Vector3(at.x, y, at.y))
-	var w: float = FRAME.half
-	var t: float = FRAME.thick
-	var high: float = FRAME.tall
+## Les modèles de son allure (lair_themes.gd) : les étais des galeries et l'ouvrage de chaque entrée, posés au plus bas de
+## leur sol : [modèle, sa place].
+static func works(data: IslandData, cave: Dictionary) -> Array[Array]:
+	var out: Array[Array] = []
+	for frame: Array in cave.net.frames:
+		out.append(Themes.frame(cave.spec.theme, _footing(data, frame[0], frame[1].orthogonal()), frame[1]))
+	for mouth: Dictionary in cave.net.mouths:
+		var dir := Vector2(mouth.dir)
+		out.append(Themes.porch(cave.spec.theme, _footing(data, CaveNet.mouth_spot(cave, mouth), dir.orthogonal()), dir))
+	return out
+
+
+static func _footing(data: IslandData, at: Vector2, across: Vector2) -> Vector3:
+	var low := data.height_at(at.x, at.y)
 	for s: float in [-1.0, 1.0]:
-		var foot := at + along.orthogonal() * s * w
-		var low := data.low_ground(foot.x, foot.y, t) - y - 0.3
-		mb.box(xf, Vector3(-t, low, s * w - t), Vector3(t, high, s * w + t), WOOD.darkened(0.12))
-	mb.box(xf, Vector3(-t * 1.2, high, -w - 0.35), Vector3(t * 1.2, high + 0.32, w + 0.35), WOOD)
+		var foot := at + across * s * float(SHAPE.half) * FEET
+		low = minf(low, data.low_ground(foot.x, foot.y, 0.2))
+	return Vector3(at.x, low, at.y)
 
 
 ## Les torches, accrochées à la roche la plus proche des places prévues (net.torches) ; à

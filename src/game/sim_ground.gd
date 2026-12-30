@@ -5,6 +5,7 @@ const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const Homes := preload("res://src/world/homes.gd")
 const Decks := preload("res://src/world/decks.gd")
+const BridgeCatalog := preload("res://src/world/bridge_catalog.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const Massif := preload("res://src/world/massif.gd")
@@ -87,7 +88,7 @@ func setup(data: IslandData) -> void:
 		var low: Vector2 = data.bridge_ramp(b, -1.0)
 		var high: Vector2 = data.bridge_ramp(b, 1.0)
 		_bridges.append({"inv": xf.affine_inverse(), "half": b.length * 0.5, "low": low,
-				"high": high, "y": b.pos.y, "x": b.pos.x, "z": b.pos.z,
+				"high": high, "y": b.pos.y, "rise": b.rise, "x": b.pos.x, "z": b.pos.z,
 				"reach": b.length * 0.5 + maxf(low.x, high.x) + IslandData.BRIDGE_HALF_WIDTH})
 	for index in data.buildings.size():
 		var b: Dictionary = data.buildings[index]
@@ -248,7 +249,7 @@ func _bridge_y(x: float, z: float) -> float:
 			continue
 		var over: float = absf(local.x) - b.half
 		if over <= 0.0:
-			return b.y
+			return b.y + BridgeCatalog.arch(b.rise, local.x / b.half)
 		var ramp: Vector2 = b.low if local.x < 0.0 else b.high
 		if over <= ramp.x:
 			return b.y + ramp.y * over / ramp.x

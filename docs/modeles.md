@@ -194,14 +194,12 @@ Dans `tools/concepts/ia/isoles/`, avec les outils de `village/`. Chaque lieu est
 
 - Des maisons et des camps : `abandon.py` (planches arrachées, toits percés), `bois.py` (scierie), `ruine.py` (un mur épais bâti pierre à
   pierre, cassé où l'on veut), `epave.py`, `camp.py` et `chasse.py`. `oiseaux.py` : le gibier d'eau (colvert, tadorne, sarcelle…).
-- `ponts.py` : trois longueurs du jeu (13, 18 et 24 m) par style. La bosse du 119.2 et le creux du 119.3 demanderont un profil dans
-  `sim_ground.gd` (`_bridge_y`) ; tout le reste est à la place du pont d'aujourd'hui.
+- `ponts.py` : trois longueurs du jeu (13, 18 et 24 m) par style.
 - `grottes.py` : la roche. `Grotte` creuse une salle et sa galerie dans un volume de petits cubes, puis en tire le dedans, le dehors et
   une maquette ouverte ; `mine.py`, `temple.py` et `cristaux.py` la meublent.
 - `colosses.py` : les grandes sculptures des repaires (visages, chevaliers, crâne, poing) ; `anciens.py`, `necropole.py` et `colosse.py` ont
   chacun `arene`, le lieu entier, et `PIECES`, ses morceaux aux tailles de `PlaceCatalog.PROPS` (menhir, mur, tombe, tertre, relique…).
-- Avant de mettre un de ces lieux en jeu : tout ce qui est grand et neuf (crâne, poings, statues, foyers) doit devenir un bloc plein de la
-  simulation, et `signe1` puis `signe4` sont à graver de nouveau dans `matieres_village.res`.
+- Tous sont en jeu (30 décembre 2026) : « Les lieux à ciel ouvert » et « Ponts, chalet, scierie, repaires et grottes », plus bas.
 - La planche d'un lieu a trois rangs : le lieu entier, ses morceaux côte à côte, des détails. `"sans"` dans `photo.gd` cache des parties
   d'un modèle, et leurs lumières avec elles. `COLONNES=1` met une vue d'ensemble en colonnes, pour des photos très larges.
 
@@ -237,6 +235,20 @@ famille, « maison_<sorte>_<famille> », comme une maison (`PropLooks.HOUSES` ; 
 
 `PropLooks.HELD` : les meubles que le modèle montre déjà ; leur boîte, dans `home_catalog.gd`, est à la même place. Ce qu'une
 famille a de grand hors des blocs du catalogue (les bras du kraken de l'épave 3) devient un bloc plein dans `HomeFamilies.PARTS`.
+
+### Ponts, chalet, scierie, repaires et grottes
+
+Choix du 30 décembre 2026 : la famille du lieu pour les ponts, le chalet et la scierie ; une arène par boss, une allure par grotte.
+
+- **Ponts** : `isoles/ponts_du_jeu.py`. `src/world/bridge_catalog.gd` dit le style, la longueur, la bosse ou le creux du tablier
+  (`rise`, suivi par `sim_ground.gd` et par les collisions) et les blocs des côtés. Un pont du rivage par île au moins.
+- **Chalet et scierie** : `batiments/abandonnes.py` reprend le dehors des planches 111 et 112 sur le plan du jeu (portes, fenêtres libres,
+  cour dégagée) et le dedans des autres maisons. Se bâtissent comme les maisons (`plans.gd`, `maisons.py`).
+- **Repaires et grottes** : `isoles/repaires_du_jeu.py` (`MORCEAUX`). `src/world/lair_themes.gd` (`THEMES`) dit quel modèle dessine chaque
+  objet, ce qui se dresse dans la salle, les feux, les étais et l'entrée d'une grotte ; `SOLIDS`, ce que la simulation en connaît.
+  Le cercle des anciens est aux sorciers, la nécropole aux chevaliers, la carcasse du colosse au troll ordinaire (les deux autres trolls ont
+  leur salle, `lair_room_settings.gd`) ; la mine aux gobelins, le temple aux araignées, les cristaux aux chauves-souris.
+- `props_test.gd` vérifie que tout ce qui se dresse à hauteur d'homme est dans un bloc connu, et que les passages sont libres.
 
 ## La barque du débarquement
 

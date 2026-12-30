@@ -9,6 +9,7 @@ const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const CratePlan := preload("res://src/world/crate_plan.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
+const BridgeCatalog := preload("res://src/world/bridge_catalog.gd")
 const GroundStyle := preload("res://src/world/ground_style.gd")
 
 const ROCK_HEIGHT := 82.0  ## au-delà : roche à nu
@@ -50,7 +51,7 @@ func at(pos: Vector3) -> String:
 		var local := _bridges[k] * pos
 		if absf(local.x) <= float(_data.bridges[k].length) * 0.5 + 2.0 \
 				and absf(local.z) <= IslandData.BRIDGE_HALF_WIDTH and local.y > -0.8:
-			return "wood"
+			return BridgeCatalog.KINDS[_data.bridges[k].style].floor
 	var climbed := ground.decks.material(pos)
 	if CLIMBED.has(climbed): # avant la maison : le toit est au-dessus de son emprise
 		return CLIMBED[climbed]

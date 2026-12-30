@@ -1,6 +1,6 @@
 extends RefCounted
 ## Dessin d'une caverne creusée (massif.gd) : la voûte et son sommet de roche, la galerie et
-## sa bouche dans la falaise, les braseros. Tout est en coordonnées du monde.
+## sa bouche dans la falaise, les places des feux. Tout est en coordonnées du monde.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const Massif := preload("res://src/world/massif.gd")
@@ -18,10 +18,9 @@ const TREE_FOOT := 1.0  ## m : le rayon du pied d'un sapin de taille 1 ; il tien
 const VAULT_BUMP := 1.6 ## m : les bosses du plafond montent d'autant
 const NEEDLE_SINK := 3.0 ## m : les aiguilles de la pointe s'enfoncent d'autant
 const NEEDLE_ROOT := 11.0 ## m : et leur pied continue dessous, du côté où la pente descend plus vite que lui
-const WOOD := Color(0.30, 0.20, 0.12)
-const FLAME := Color(1.0, 0.55, 0.12)
 const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
 const LairMesh := preload("res://src/world/lair_mesh.gd")
+const Themes := preload("res://src/world/lair_themes.gd")
 const TORCH_UP := 2.6    ## m : hauteur des torches de la paroi au-dessus du sol de la salle
 const TORCH_REACH := 30.0 ## m : jusqu'où chercher la paroi
 const FIRE_LIGHT := Color(1.0, 0.58, 0.24)
@@ -234,12 +233,14 @@ static func _strip(mb: MeshBuilder, rng: RandomNumberGenerator, grid: Array, col
 
 ## Places des braseros au sol. Là où le sol n'est pas plat sous lui (parois d'une galerie),
 ## le brasero est ramené vers l'axe : ni flamme ni pierre en l'air.
-static func fires(data: IslandData, lair: Dictionary, spec: Dictionary) -> PackedVector3Array:
+static func fires(data: IslandData, lair: Dictionary) -> PackedVector3Array:
 	if lair.has("net"): # les torches d'un réseau (cave_net_mesh.gd)
 		return lair.net.torches
+	if not lair.spec.has("fires"): # à ciel ouvert
+		return Themes.ring_fires(lair)
 	var out := PackedVector3Array()
 	var dir := Vector2.from_angle(lair.rot)
-	for at: Array in spec.fires:
+	for at: Array in Themes.fires(lair):
 		var p := Vector2.ZERO
 		var low := 0.0
 		for k in 9:
@@ -299,16 +300,3 @@ static func ring_faces(data: IslandData, lair: Dictionary) -> PackedVector3Array
 				and Vector2(b.pos.x, b.pos.z).distance_to(lair.pos) < float(lair.radius) + 6.0:
 			LairMesh.build(mb, Transform3D(Basis(Vector3.UP, b.rot), b.pos), b.kind, b.size, b.tint)
 	return mb.verts
-
-
-static func brazier(mb: MeshBuilder, glow: MeshBuilder, at: Vector3) -> void:
-	var xf := Transform3D(Basis.IDENTITY, at)
-	for k in 7:
-		var a := k * TAU / 7.0
-		mb.blob(at + Vector3(cos(a) * 0.9, 0.1, sin(a) * 0.9), Vector3(0.3, 0.22, 0.3), ROCK.lightened(0.05), 0.2, k)
-	for k in 3:
-		var lie := Transform3D(Basis(Vector3.UP, k * PI / 3.0), at + Vector3.UP * 0.1)
-		mb.box(lie, Vector3(-0.75, 0, -0.1), Vector3(0.75, 0.2, 0.1), WOOD)
-	glow.cone(xf, Vector3(0, 0.2, 0), 0.42, 0.0, 1.4, 6, FLAME)
-	glow.cone(xf, Vector3(0.22, 0.2, 0.1), 0.24, 0.0, 0.9, 5, FLAME.lightened(0.2), 0.7)
-	glow.cone(xf, Vector3(-0.16, 0.2, -0.12), 0.2, 0.0, 1.1, 4, Color(1.0, 0.82, 0.35), 1.9)

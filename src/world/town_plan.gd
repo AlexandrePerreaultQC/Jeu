@@ -114,7 +114,7 @@ static func citadel(generator: RefCounted) -> void:
 		var way := Vector2(0, 1).rotated(-side * PI * 0.5)
 		var p := way * float(moat.half)
 		d.bridges.append({"pos": Vector3(p.x, d.castle_y + float(spec.rise), p.y), "rot": -way.angle(),
-				"length": spec.length, "stone": true, "tone": Catalog.CITADEL.paving})
+				"length": spec.length, "stone": true})
 
 
 ## Un carré aux coins arrondis, refermé sans fente.

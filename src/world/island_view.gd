@@ -30,6 +30,7 @@ const Flames := preload("res://src/view/flames.gd")
 const ChestView := preload("res://src/view/chest_view.gd")
 const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const BridgeCatalog := preload("res://src/world/bridge_catalog.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 ## D'aussi loin vers le soleil, une montagne fait encore de l'ombre près de l'œil (m) ; moins, et une ligne entre
 ## l'ombre et le soleil suit le joueur à son pied.
@@ -81,6 +82,7 @@ const TownPlan := preload("res://src/world/town_plan.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
 const TownMesh := preload("res://src/world/town_mesh.gd")
 const LairMesh := preload("res://src/world/lair_mesh.gd")
+const Themes := preload("res://src/world/lair_themes.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const DOOR_ANGLE := 1.54
 
@@ -99,11 +101,9 @@ const SOIL := Style.SOIL
 # L'alpha des pierres, bois et ardoises dit leur matière (surface_settings.gd).
 const STONE := Color(0.66, 0.63, 0.58, Surface.STONE)
 const STONE_DARK := Color(0.50, 0.47, 0.45, Surface.STONE)
-const WOOD := Color(0.45, 0.29, 0.16, Surface.PLANKS)
 const WOOD_DARK := Color(0.29, 0.18, 0.10)
 const SLATE := Color(0.26, 0.31, 0.41, Surface.TILES)
 const GLASS := Color(0.16, 0.19, 0.24)
-const PAVE_DECK := Color(0.60, 0.59, 0.58, Surface.STONE)
 const COMMON := {"stone": STONE, "dark": STONE_DARK, "roof": SLATE, "banner": BANNER}
 const BANNER := Color(0.70, 0.13, 0.13)
 
@@ -193,7 +193,7 @@ func build(island, stop := []) -> void:
 	add_child(_furniture)
 	_hearths.clear()
 	_braziers.clear()
-	for step: Callable in [_build_sky, _build_terrain, _build_water, _build_buildings, _build_lair_roofs,
+	for step: Callable in [_build_sky, _build_terrain, _build_water, _build_buildings, _build_lair_roofs, _build_lair_scenes,
 			_build_bridges, _build_vegetation, _finish_chunks, _build_dressing, _build_sites, _build_details]:
 		if not stop.is_empty():
 			break
@@ -805,15 +805,12 @@ func _build_lair_roofs() -> void:
 		rock.set_faces(CaveMesh.build(chunk.mb, crust, data, lair, spec, _peak_trees))
 		_build_crust(crust, centre)
 		var torches := CaveMesh.wall_torches(data, lair, spec)
-		var fires := CaveMesh.fires(data, lair, spec)
+		var fires := CaveMesh.fires(data, lair)
 		var room: Dictionary = LairRooms.ROOMS.get(lair.boss, {})
-		if not room.is_empty(): # salle à thème : ne restent que les feux de la galerie
+		if not room.is_empty(): # salle à thème : ne restent que les torches de la galerie
 			var hall := float(spec.radius) + 2.0
 			torches = torches.filter(func(t: Dictionary) -> bool:
 					return Vector2(t.flame.x, t.flame.z).distance_to(lair.pos) > hall)
-			for i in range(fires.size() - 1, -1, -1):
-				if Vector2(fires[i].x, fires[i].z).distance_to(lair.pos) <= hall:
-					fires.remove_at(i)
 			var node := LairRoom.new()
 			chunk.node.add_child(node)
 			node.setup(lair, room, chunk.mb, chunk.glow)
@@ -822,7 +819,7 @@ func _build_lair_roofs() -> void:
 		_add_torches(chunk, torches)
 		_collide(chunk.body, rock, Transform3D.IDENTITY)
 		for at: Vector3 in fires:
-			CaveMesh.brazier(chunk.mb, chunk.glow, at)
+			_add_fitting([Themes.fire(lair), Transform3D.IDENTITY], Transform3D(Basis.IDENTITY, at))
 			var light := OmniLight3D.new()
 			light.light_color = CaveMesh.FIRE_LIGHT
 			light.omni_range = CaveMesh.FIRE_RANGE
@@ -832,6 +829,17 @@ func _build_lair_roofs() -> void:
 			light.distance_fade_enabled = true
 			light.distance_fade_begin = CaveMesh.FIRE_SEEN
 			chunk.node.add_child(light)
+
+
+## Les ouvrages dressés dans les repaires (lair_themes.gd) ; leurs blocs pleins sont des bâtiments comme les autres. À
+## ciel ouvert, les vasques s'allument le soir (light_plan.gd).
+func _build_lair_scenes() -> void:
+	for lair: Dictionary in data.lairs:
+		for piece: Array in Themes.scene(lair):
+			_add_fitting([piece[0], Transform3D.IDENTITY], piece[1])
+		if not lair.spec.has("fires"):
+			for at in Themes.ring_fires(lair):
+				props.add(Themes.fire(lair), Transform3D(Basis.IDENTITY, at))
 
 
 ## Le dehors d'une montagne creuse, peint par le shader du sol : roche, mousse et neige s'y
@@ -876,6 +884,8 @@ func _build_cave(cave: Dictionary) -> void:
 		node.visibility_range_end = CAVE_SEEN
 		chunk.node.add_child(node)
 	_add_torches(chunk, parts.torches)
+	for piece: Array in CaveNetMesh.works(data, cave):
+		_add_fitting([piece[0], Transform3D.IDENTITY], piece[1])
 
 
 func _add_torches(chunk: Dictionary, torches: Array) -> void:
@@ -1024,6 +1034,10 @@ func _prop(chunk: Dictionary, xf: Transform3D, b: Dictionary) -> void:
 	if model != "":
 		props.add(model, xf)
 		return
+	var themed := Themes.prop(b)
+	if not themed.is_empty():
+		props.add(themed[0], xf.scaled_local(themed[1]))
+		return
 	var look := _look(b)
 	if is_same(look, COMMON):
 		look = TownMesh.PLAIN
@@ -1102,6 +1116,18 @@ func _collide_round(body: StaticBody3D, xf: Transform3D, radius: float, top: flo
 
 # --- Ponts ------------------------------------------------------------------
 
+## Un morceau droit entre deux points (x, y) d'un tablier, de « low » à « high » au-dessus d'eux.
+func _collide_strip(body: StaticBody3D, xf: Transform3D, ends: Array[Vector2], low: float, high: float, z0: float, z1: float) -> void:
+	var points := PackedVector3Array()
+	for end in ends:
+		for y: float in [low, high]:
+			for z: float in [z0, z1]:
+				points.append(Vector3(end.x, end.y + y, z))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	_collide(body, shape, xf)
+
+
 func _build_bridges() -> void:
 	for bridge in data.bridges:
 		var pos: Vector3 = bridge.pos
@@ -1111,26 +1137,25 @@ func _build_bridges() -> void:
 		var body: StaticBody3D = chunk.body
 		var half: float = bridge.length * 0.5
 		const W := IslandData.BRIDGE_HALF_WIDTH
-		var deck: Color = Color(bridge.tone, Surface.STONE) if bridge.has("tone") else PAVE_DECK if bridge.get("stone", false) else WOOD
-		var beam := STONE_DARK if bridge.get("stone", false) else WOOD_DARK
-		mb.box(xf, Vector3(-half, -0.45, -W), Vector3(half, 0, W), deck)
-		_collide_box(body, xf, Vector3(-half, -0.45, -W), Vector3(half, 0, W))
-		for k in int(bridge.length / 1.6):
-			var x := -half + 0.8 + k * 1.6
-			mb.box(xf, Vector3(x - 0.06, 0, -W), Vector3(x + 0.06, 0.025, W), beam)
-		for z: float in [-W + 0.12, W - 0.12]:
-			mb.box(xf, Vector3(-half, 0.95, z - 0.1), Vector3(half, 1.15, z + 0.1), beam)
-			var posts := maxi(int(bridge.length / 3.5), 2)
-			for k in posts + 1:
-				var x: float = -half + k * bridge.length / posts
-				mb.box(xf, Vector3(x - 0.14, -0.4, z - 0.14), Vector3(x + 0.14, 1.15, z + 0.14), beam)
-			_collide_box(body, xf, Vector3(-half, 0, z - 0.12), Vector3(half, 1.15, z + 0.12))
+		var model := BridgeCatalog.model(bridge)
+		_add_fitting([model[0], Transform3D.IDENTITY.scaled(Vector3(model[1], 1.0, 1.0))], xf)
+		# Le tablier et ses garde-corps suivent sa courbe, par morceaux droits.
+		var steps := 1 if bridge.rise == 0.0 else BridgeCatalog.STEPS
+		for k in steps:
+			var ends: Array[Vector2] = []
+			for i: int in [k, k + 1]:
+				var share := 2.0 * i / steps - 1.0
+				ends.append(Vector2(share * half, BridgeCatalog.arch(bridge.rise, share)))
+			_collide_strip(body, xf, ends, -BridgeCatalog.DEPTH, 0.0, -W, W)
+			for z: float in [-W + 0.12, W - 0.12]:
+				_collide_strip(body, xf, ends, 0.0, BridgeCatalog.RAIL, z - 0.12, z + 0.12)
+		# Là où le lit est plus creux que ses piles, leur pied continue.
 		for x: float in [-half * WaterSettings.PIER_AT, half * WaterSettings.PIER_AT]:
 			var p := xf * Vector3(x, 0, 0)
 			var low := data.height_at(p.x, p.z) - pos.y - 0.6
-			if low < -0.5:
+			if low < BridgeCatalog.FOOT:
 				mb.box(xf, Vector3(x - WaterSettings.PIER_HALF, low, -W + 0.2),
-						Vector3(x + WaterSettings.PIER_HALF, -0.4, W - 0.2), STONE_DARK)
+						Vector3(x + WaterSettings.PIER_HALF, BridgeCatalog.FOOT, W - 0.2), STONE_DARK)
 		# Rampes aux deux bouts, jusqu'au sol.
 		for side: float in [-1.0, 1.0]:
 			var ramp := data.bridge_ramp(bridge, side)

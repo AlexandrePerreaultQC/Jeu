@@ -64,4 +64,4 @@ const STREET_LAMPS := {"town": 4, "village": 2, "reach": [4.6, 5.6, 6.8, 8.2], "
 
 ## Braseros des repaires (décor seul, sans collision) : part du rayon de la salle, angles en
 ## degrés depuis l'orientation du repaire, hauteur de la flamme (m).
-const LAIR_FIRES := {"at": 0.74, "angles": [65.0, 185.0, 305.0], "flame": 0.72}
+const LAIR_FIRES := {"flame": 0.72}

@@ -21,7 +21,7 @@ extends RefCounted
 ## blocks : lieu à ciel ouvert (ruine, épave, camp), sans toit : ses murs sont ces boîtes
 ## (format : BuildingPlan._expand), ses meubles se posent au coin (x, z) donné, et « spots »
 ## sont ses points de butin. outline : contour réel du lieu (sol et « dedans »), sinon tout le rectangle.
-## Il faut un passage devant (+z) : les bots entrent par là. floor_color : couleur du sol.
+## Il faut un passage devant (+z) : les bots entrent par là.
 ## floor : sol sous les pas (clé de SoundCatalog.STEP_SURFACES)
 ## hearth_side : mur du feu (1 : fond, 3 : gauche), absent sans âtre ; roof : pente du toit ; knee : toit bombé
 ## (roof_plan.gd, _strips) ; thick : épaisseur du toit, posé d'autant plus haut que les murs (le chaume), absent sinon
@@ -88,7 +88,7 @@ const BASE := {
 	# Lieux isolés (place_catalog.gd). « worn » : mousse et volets de travers ; « lamp » : lanterne.
 	"cabin": {
 		"floor": "wood",
-		"size_min": Vector3(5.4, 2.5, 5.2), "size_max": Vector3(6.0, 2.5, 5.6),
+		"size_min": Vector3(5.8, 2.5, 5.4), "size_max": Vector3(5.8, 2.5, 5.4),
 		"wall": 0.22, "roof": 0.8, "overhang": 0.45, "post": 0.14, "beam": 0.08,
 		"door_at": 0.2, "door_w": 1.4, "door_h": 2.1, "window_h": 0.7,
 		"front": [-0.5], "back": [], "right": [0.0], "left": [],
@@ -106,7 +106,7 @@ const BASE := {
 	},
 	"sawmill": {
 		"floor": "wood",
-		"size_min": Vector3(9.0, 3.2, 7.0), "size_max": Vector3(9.8, 3.2, 7.4),
+		"size_min": Vector3(9.4, 3.2, 7.2), "size_max": Vector3(9.4, 3.2, 7.2),
 		"wall": 0.28, "roof": 0.7, "overhang": 0.8, "post": 0.2, "beam": 0.12,
 		"door_at": 0.0, "door_w": 2.6, "door_h": 2.6, "window_h": 1.1,
 		"front": [-0.62, 0.62], "back": [-0.5, 0.5], "right": [0.0], "left": [0.0],
@@ -177,7 +177,7 @@ const BASE := {
 		"floor": "stone",
 		"size_min": Vector3(9.0, 7.4, 9.0), "size_max": Vector3(9.0, 7.4, 9.0),
 		"wall": 0.8, "door_at": 0.0, "door_w": 2.6, "door_h": 3.0,
-		"floor_color": Color(0.47, 0.45, 0.40), "map_color": Color(0.55, 0.53, 0.50),
+		"map_color": Color(0.55, 0.53, 0.50),
 		"blocks": [
 			["stone", -4.5, 3.7, -1.3, 4.5, 3.2], ["stone", 1.3, 3.7, 4.5, 4.5, 2.2],
 			["stone", -4.5, -4.5, 0.0, -3.7, 6.2], ["stone", 0.0, -4.5, 4.5, -3.7, 4.4],
@@ -198,7 +198,7 @@ const BASE := {
 		"floor": "stone",
 		"size_min": Vector3(9.0, 5.4, 13.0), "size_max": Vector3(9.0, 5.4, 13.0),
 		"wall": 0.7, "door_at": 0.0, "door_w": 2.2, "door_h": 3.0,
-		"floor_color": Color(0.52, 0.49, 0.42), "map_color": Color(0.60, 0.57, 0.52),
+		"map_color": Color(0.60, 0.57, 0.52),
 		"blocks": [
 			["stone", -4.5, 5.8, -1.1, 6.5, 4.2], ["stone", 1.1, 5.8, 4.5, 6.5, 3.6],
 			["stone", -1.1, 5.8, 1.1, 6.5, 3.0, 3.6],
@@ -229,7 +229,7 @@ const BASE := {
 		"floor": "wood",
 		"size_min": Vector3(7.0, 5.6, 15.0), "size_max": Vector3(7.0, 5.6, 15.0),
 		"wall": 0.35, "door_at": 0.0, "door_w": 4.0, "door_h": 3.0,
-		"floor_color": Color(0.38, 0.27, 0.17), "map_color": Color(0.33, 0.21, 0.12),
+		"map_color": Color(0.33, 0.21, 0.12),
 		"outline": [Vector2(3.3, 6.7), Vector2(-3.3, 6.7), Vector2(-3.25, -3.0), Vector2(-0.3, -7.3),
 				Vector2(0.3, -7.3), Vector2(3.25, -3.0)],
 		"blocks": [
@@ -260,7 +260,7 @@ const BASE := {
 		"floor": "earth",
 		"size_min": Vector3(7.2, 3.0, 7.2), "size_max": Vector3(7.2, 3.0, 7.2),
 		"wall": 0.3, "door_at": 0.0, "door_w": 4.0, "door_h": 2.4,
-		"floor_color": Color(0.40, 0.36, 0.20), "map_color": Color(0.20, 0.34, 0.14),
+		"map_color": Color(0.20, 0.34, 0.14),
 		"blocks": [
 			["tent", -3.0, -3.0, -0.4, -1.0],
 			["wood", -3.0, 0.4, -2.7, 2.6, 0.9],
@@ -277,7 +277,7 @@ const BASE := {
 		"floor": "earth",
 		"size_min": Vector3(8.0, 3.0, 8.0), "size_max": Vector3(8.0, 3.0, 8.0),
 		"wall": 0.3, "door_at": 0.0, "door_w": 4.0, "door_h": 2.4,
-		"floor_color": Color(0.48, 0.38, 0.24), "map_color": Color(0.16, 0.45, 0.55),
+		"map_color": Color(0.16, 0.45, 0.55),
 		"blocks": [
 			["tent", -3.6, -3.6, -0.6, -1.4],
 			["wood", 3.3, -3.4, 3.6, 0.4, 1.1], ["wood", -3.6, 1.6, -3.3, 3.4, 1.1],
@@ -294,7 +294,7 @@ const BASE := {
 		"floor": "earth",
 		"size_min": Vector3(14.0, 6.0, 13.0), "size_max": Vector3(14.0, 6.0, 13.0),
 		"wall": 0.35, "door_at": 0.0, "door_w": 4.4, "door_h": 3.0,
-		"floor_color": Color(0.46, 0.36, 0.23), "map_color": Color(0.55, 0.16, 0.12),
+		"map_color": Color(0.55, 0.16, 0.12),
 		"blocks": [
 			["wood", -7.0, 6.15, -2.2, 6.5, 2.2], ["wood", 2.2, 6.15, 7.0, 6.5, 2.2],
 			["wood", -7.0, -2.2, -6.65, 6.15, 2.2], ["wood", -7.0, -6.5, -6.65, -5.0, 1.3],

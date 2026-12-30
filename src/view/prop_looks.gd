@@ -16,6 +16,9 @@ const TOWNS := {Styles.MIST: 1, Styles.GUILD: 2, Styles.SEA: 3, Styles.CASTLE: 1
 ## Un seul modèle, partout.
 const ONE := {Styles.MIST: 1, Styles.GUILD: 1, Styles.SEA: 1, Styles.CASTLE: 1}
 
+## Une épave est toujours sur la plage.
+const BEACH := {Styles.MIST: 3, Styles.GUILD: 3, Styles.SEA: 3, Styles.CASTLE: 3}
+
 ## Sorte -> [début du nom du modèle, variantes].
 const PROPS := {
 	"cart": ["charrette", EACH],
@@ -30,7 +33,7 @@ const PROPS := {
 	"sawhorse": ["chevalet", SHORE],
 	"castle_raven": ["corbeau", ONE],
 	"rubble": ["gravats", EACH],
-	"fallen_mast": ["mat", EACH],
+	"fallen_mast": ["mat", BEACH],
 }
 ## Le puits et sa cloche, les clôtures (view/countryside_view.gd), les lumières (view/light_plan.gd).
 const FIXTURES := {
@@ -83,12 +86,14 @@ const HOUSES := {
 	"farm_house": [2, 3],
 	"farm_barn": [2, 3],
 	"stable": [1, 2, 3],
+	"cabin": [1, 2, 3],
+	"sawmill": [1, 2, 3],
 	# Les lieux à ciel ouvert (tools/concepts/ia/isoles/lieux.py).
 	"ruin_tower": [1, 2, 3],
 	"ruin_chapel": [1, 2, 3],
-	"wreck": [1, 2, 3],
+	"wreck": [3],
 	"outpost": [1, 2, 3],
-	"bandit_camp": [1, 2, 3],
+	"bandit_camp": [1, 3],
 	"hunter_camp": [1, 2, 3],
 }
 ## Les meubles que ces modèles montrent déjà.

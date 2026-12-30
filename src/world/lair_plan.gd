@@ -10,6 +10,9 @@ const Massif := preload("res://src/world/massif.gd")
 const Surroundings := preload("res://src/world/lair_surroundings.gd")
 const Versions := preload("res://src/world/boss_versions.gd")
 
+const Themes := preload("res://src/world/lair_themes.gd")
+const CaveMesh := preload("res://src/world/cave_mesh.gd")
+
 const CELL := IslandData.CELL
 const N := IslandData.N
 const HALF := IslandData.HALF
@@ -37,7 +40,7 @@ static func place(d: IslandData) -> void:
 		var turn := rng.randf() * TAU
 		d.lairs.append({"kind": kind, "spec": spec, "boss": Versions.pick(d.seed_value, kind, spec.bosses),
 				"pos": at, "y": d.height_at(at.x, at.y), "radius": float(spec.radius), "clear": reach, "rot": turn})
-		build(d, rng, spec, at, turn)
+		build(d, rng, d.lairs[-1])
 
 
 ## Les abords de chaque repaire : après les grottes (island_generator.gd), pour qu'ils ne
@@ -61,7 +64,7 @@ static func _place_cave(d: IslandData, rng: RandomNumberGenerator, kind: String,
 	d.lairs.append({"kind": kind, "spec": spec, "boss": Versions.pick(d.seed_value, kind, spec.bosses),
 			"pos": at, "y": d.height_at(at.x, at.y), "radius": float(spec.radius), "clear": outer_radius(spec), "rot": turn})
 	Massif.register(d, d.lairs[-1])
-	build(d, rng, spec, at, turn)
+	build(d, rng, d.lairs[-1])
 
 
 static func _find_massif(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary) -> Dictionary:
@@ -101,8 +104,23 @@ static func outer_radius(spec: Dictionary) -> float:
 	return r
 
 
-static func build(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary, at: Vector2,
-		turn: float) -> void:
+static func build(d: IslandData, rng: RandomNumberGenerator, lair: Dictionary) -> void:
+	var spec: Dictionary = lair.spec
+	var at: Vector2 = lair.pos
+	var turn: float = lair.rot
+	var first := d.buildings.size()
+	_raise(d, rng, spec, at, turn)
+	for i in range(first, d.buildings.size()):
+		d.buildings[i].theme = spec.theme
+	# Les ouvrages de sa scène et ses feux.
+	for piece: Array in Themes.scene(lair):
+		d.buildings.append_array(Themes.solids(piece[0], piece[1]))
+	for fire in CaveMesh.fires(d, lair):
+		d.buildings.append_array(Themes.solids(Themes.fire(lair), Transform3D(Basis.IDENTITY, fire)))
+
+
+## L'enceinte, les abris et les blocs du dehors.
+static func _raise(d: IslandData, rng: RandomNumberGenerator, spec: Dictionary, at: Vector2, turn: float) -> void:
 	# Dans une caverne, tout pose au sol de la salle : la grille du relief mord sur la paroi.
 	var level := d.height_at(at.x, at.y) if spec.has("massif") else NAN
 	var ring: Dictionary = spec.ring

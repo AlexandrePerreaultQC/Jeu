@@ -8,9 +8,10 @@ const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const Settings := preload("res://src/view/light_settings.gd")
-const LairCatalog := preload("res://src/world/lair_catalog.gd")
+const Themes := preload("res://src/world/lair_themes.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const CoastPlan := preload("res://src/world/coast_plan.gd")
+const BridgeCatalog := preload("res://src/world/bridge_catalog.gd")
 const DragonPlan := preload("res://src/world/dragon_plan.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
 const SiteSettings := preload("res://src/view/site_settings.gd")
@@ -67,6 +68,9 @@ static func make(data: IslandData) -> Dictionary:
 		for spot: Array in Settings.WALL_TORCHES.get(b.kind, []):
 			var s: Vector3 = b.size
 			_torch(out, rng, torch, xf, Vector3(spot[0] * s.x * 0.5, spot[1], spot[2] * s.z * 0.5), spot[2])
+	for bridge in data.bridges:
+		var model := BridgeCatalog.model(bridge)
+		_lantern(out, rng, data, model[0], Transform3D(Basis(Vector3.UP, bridge.rot), bridge.pos).scaled_local(Vector3(model[1], 1.0, 1.0)))
 	for v: Dictionary in data.villages:
 		if v.has("coast"):
 			_site(out, rng, data, SiteModel.fires(v.coast), CoastPlan.frame(v))
@@ -74,19 +78,17 @@ static func make(data: IslandData) -> Dictionary:
 		_site(out, rng, data, SiteModel.fires(data.dragon.layout), DragonPlan.frame(data.dragon))
 	_street_lamps(out, rng, data)
 	for lair: Dictionary in data.lairs:
-		if LairCatalog.LAIRS[lair.kind].has("fires"):
+		if lair.spec.has("fires"):
 			continue # les siens brûlent jour et nuit (cave_mesh.gd)
-		var set_up := Settings.LAIR_FIRES
-		for degrees: float in set_up.angles:
-			var p: Vector2 = lair.pos + Vector2.from_angle(float(lair.rot) + deg_to_rad(degrees)) \
-					* float(lair.radius) * float(set_up.at)
-			var at := Vector3(p.x, data.low_ground(p.x, p.y, 1.0), p.y)
+		var bowl: float = PropModel.fires(Themes.fire(lair)).flames[0][1]
+		for foot in Themes.ring_fires(lair):
+			var at := foot + Vector3.UP * bowl
 			var hours := _nightfire(rng)
 			var phase := rng.randf() * TAU
 			out.fires.append({"pos": at, "at": hours, "phase": phase})
 			out.spots.append({"pos": at + Vector3.UP * 1.2, "at": hours, "phase": phase, "color": Settings.OMNI.color})
 			out.halos.append({"kind": "camp", "pos": at + Vector3.UP * 0.7, "at": hours, "phase": phase})
-			out.pools.append({"kind": "camp", "pos": at + Vector3.UP * 0.12, "at": hours, "phase": phase})
+			out.pools.append({"kind": "camp", "pos": foot + Vector3.UP * 0.12, "at": hours, "phase": phase})
 	return out
 
 
@@ -199,6 +201,8 @@ static func _home(out: Dictionary, rng: RandomNumberGenerator, data: IslandData,
 		index: int, xf: Transform3D, style: int) -> void:
 	var plan := BuildingPlan.make(b)
 	for item: Dictionary in HomeFittings.items(plan):
+		if PropLooks.holds(b, item.kind): # ses feux sont ceux du modèle entier, plus bas
+			continue
 		if item.kind == "campfire":
 			var at: Vector3 = xf * (item.box as AABB).get_center()
 			_hearth(out, rng, "camp", at + Vector3.UP * 0.3, b.pos.y, _nightfire(rng))

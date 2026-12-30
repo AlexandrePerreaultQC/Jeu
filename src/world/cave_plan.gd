@@ -42,7 +42,7 @@ static func place(d: IslandData) -> void:
 			for p: Vector2 in net.boulders:
 				var q := CaveNet.spot(cave, p)
 				d.buildings.append({"kind": "boulder", "rot": rng.randf() * TAU, "size": BOULDER, "tint": rng.randf(),
-						"lair": true, "pos": Vector3(q.x, d.low_ground(q.x, q.y, BOULDER.x * 0.6), q.y)})
+						"theme": spec.theme, "lair": true, "pos": Vector3(q.x, d.low_ground(q.x, q.y, BOULDER.x * 0.6), q.y)})
 			CaveNet.furnish(d, cave)
 
 

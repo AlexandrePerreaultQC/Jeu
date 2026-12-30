@@ -124,6 +124,8 @@ def voyageurs(e):
     # --- le bois fendu, rangé sous son petit toit
     o = Bag()
     corde_de_bois(o, rng, -0.80, 0.80, 0.05, 0.92, 0.0, 0.32, 0.062, (0.70, 0.62, 0.56), 0.75)
+    for y in (0.28, 0.72):                                              # le fond de la pile : on ne voit pas entre les bûches
+        planche(o, 'chene', (-0.84, y, 0), (0.84, y, 0), 0.44, 0.030, Z, (0.30, 0.25, 0.21), 0.004, rng)
     for x in (-0.86, 0.86):
         tournage(o, 'chene', [(0.045, -0.05), (0.045, 0.10), (0.034, 0.14), (0.034, 0.96), (0.045, 0.99), (0.045, 1.05)], (x, 0, 0), UP, 10, BO, rng)
     for sg in (-1, 1):

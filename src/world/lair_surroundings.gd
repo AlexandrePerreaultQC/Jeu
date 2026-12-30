@@ -55,7 +55,7 @@ static func thin(d: IslandData, lair: Dictionary, rng: RandomNumberGenerator) ->
 			if dist > core and rng.randf() < smoothstep(core, full, shifted):
 				kept.append(item)
 			elif k == 0 and dist > core and rng.randf() < float(around.dead) and not _passage(lair, at):
-				_prop(d, rng, "deadtree", at, Vector3(1.0, rng.randf_range(3.5, 6.5), 1.0))
+				_prop(d, rng, "deadtree", at, Vector3(1.0, rng.randf_range(3.5, 6.5), 1.0), lair.spec.theme)
 		match k:
 			0: d.trees = kept
 			1: d.bushes = kept
@@ -81,7 +81,7 @@ static func scatter(d: IslandData, lair: Dictionary, rng: RandomNumberGenerator)
 			var size: Vector3 = (clue.size as Vector3) * Vector3(grown, maxf(grown, 1.0), grown)
 			if not _free(d, at) or (clue.kind != "bones" and _passage(lair, at)) or _relief(d, at, maxf(size.x, size.z) * 0.5)[1] > TILT:
 				continue
-			_prop(d, rng, clue.kind, at, size)
+			_prop(d, rng, clue.kind, at, size, lair.spec.theme)
 			placed += 1
 
 
@@ -125,6 +125,6 @@ static func footing(d: IslandData, p: Vector2, size: Vector3) -> float:
 	return _relief(d, p, maxf(size.x, size.z) * 0.5)[0]
 
 
-static func _prop(d: IslandData, rng: RandomNumberGenerator, kind: String, p: Vector2, size: Vector3) -> void:
-	d.buildings.append({"kind": kind, "rot": rng.randf() * TAU, "size": size, "tint": rng.randf(), "lair": true, "clue": true,
+static func _prop(d: IslandData, rng: RandomNumberGenerator, kind: String, p: Vector2, size: Vector3, theme: String) -> void:
+	d.buildings.append({"kind": kind, "rot": rng.randf() * TAU, "size": size, "tint": rng.randf(), "lair": true, "clue": true, "theme": theme,
 			"pos": Vector3(p.x, footing(d, p, size), p.y)})

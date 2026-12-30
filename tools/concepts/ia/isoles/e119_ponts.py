@@ -388,7 +388,7 @@ def pont_aux_machoires(e, demi=DEMI):
             A = np.array((sx * (demi + 4.05), -0.02, sz * 4.35))
             r.merge(o, A, matrix=np.stack([u, v, np.cross(u, v)], 1))
             A, H = A + v * 1.92, np.array((sx * (demi + 0.12), 3.30, sz * 3.36))
-            cord(c, [H, (H + A) / 2 - UP * 0.10, A], 0.050, 7, 0.84)
+            cord(r, [H, (H + A) / 2 - UP * 0.10, A], 0.050, 7, 0.84)
             vertebre(r, (sx * (demi + 0.95), float(sol(demi + 0.95, demi)) + 0.17, sz * 3.72), unit((0.4 * sz, 0.15, 1.0)), 1.1, rng, IVOIRE * np.array((0.94, 0.94, 0.92)), 0.6, 0)
     X_ = np.linspace(-xj, xj, 45)
     for sz in (-1, 1):

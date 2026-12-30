@@ -10,6 +10,8 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Styles := preload("res://src/world/island_styles.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const PropLooks := preload("res://src/view/prop_looks.gd")
+const Themes := preload("res://src/world/lair_themes.gd")
+const BridgeCatalog := preload("res://src/world/bridge_catalog.gd")
 const PropModel := preload("res://src/view/prop_model.gd")
 const PropField := preload("res://src/view/prop_field.gd")
 const ChestView := preload("res://src/view/chest_view.gd")
@@ -30,6 +32,11 @@ const CountrysideView := preload("res://src/view/countryside_view.gd")
 const ISLANDS := [1, 2, 3]
 const OUT := 0.5        ## ce qui peut sortir de la boîte sans gêner : bout d'un tronc, manche posé contre (m)
 const HEAD := 2.0       ## … sous cette hauteur ; une toile au-dessus des têtes déborde davantage
+const ROOT := 1.0        ## de combien une pierre levée ou un rocher s'enfonce en terre (m)
+const STEP := 0.45       ## … et au-dessus de celle-ci, un ouvrage arrête : on n'enjambe plus (m)
+const BY := 0.35         ## ce qui peut dépasser d'un bloc plein sans tromper personne (m)
+const LOOSE := 0.05      ## la part d'un ouvrage qui peut se dresser hors des blocs : une herbe, un bout d'étoffe
+const PASSAGE := 2.9     ## demi-largeur libre sous un étai et à l'entrée d'une grotte (m)
 const LOW := 0.65       ## part de la hauteur de la boîte que l'objet remplit au moins
 const AIR := 2.6        ## hauteur au plus au-dessus de la boîte : montants d'un étal, pointes d'un râtelier (m)
 const FAR_FILL := 0.65  ## part de la boîte que la forme de loin remplit au moins : sans les brancards, trop minces
@@ -61,6 +68,8 @@ func _run() -> void:
 	await process_frame
 	_styles()
 	_models()
+	_lairs()
+	_bridges()
 	_houses()
 	_field()
 	_furniture()
@@ -101,25 +110,84 @@ func _styles() -> void:
 func _models() -> void:
 	PropModel.prepare(PropLooks.all())
 	for kind: String in PropLooks.PROPS:
-		var size: Vector3 = PlaceCatalog.PROPS[kind].size
 		_check(not PlaceCatalog.PROPS[kind].has("shape"), "%s : deux dessins, une forme et un modèle" % kind)
 		for style: int in [Styles.MIST, Styles.GUILD, Styles.SEA, Styles.CASTLE]:
-			var name := PropLooks.of(kind, style)
+			_fits(PropLooks.of(kind, style), PlaceCatalog.PROPS[kind].size)
+
+
+func _fits(name: String, size: Vector3, root := 0.3) -> void:
+	var points := _points(name)
+	var box := _box(points)
+	var low := _box(Array(points).filter(func(p: Vector3) -> bool: return p.y < HEAD))
+	for axis: int in [0, 2]:
+		_check(low.position[axis] > -size[axis] * 0.5 - OUT and low.end[axis] < size[axis] * 0.5 + OUT,
+				"%s : sort de sa boîte de %.2f m" % [name, maxf(-size[axis] * 0.5 - low.position[axis], low.end[axis] - size[axis] * 0.5)])
+	_check(box.position.y > -root and box.end.y > size.y * LOW and box.end.y < size.y + AIR,
+			"%s : de %.2f à %.2f m de haut pour une boîte de %.2f m" % [name, box.position.y, box.end.y, size.y])
+	var far := PropModel.new_far()
+	PropModel.append_far(far, name, Transform3D.IDENTITY)
+	var away := _box(far[Mesh.ARRAY_VERTEX])
+	for axis: int in [0, 2]:
+		_check(away.size[axis] > size[axis] * FAR_FILL,
+				"%s : de loin, il n'occupe que %s d'une boîte de %s" % [name, away, size])
+	_check(away.end.y > size.y * LOW, "%s : de loin, il n'a que %.2f m de haut" % [name, away.end.y])
+
+
+## Les repaires des boss et les grottes : chaque objet tient dans sa boîte ; ce qu'un ouvrage dresse à hauteur d'homme est
+## dans un bloc que connaissent les règles, et chaque bloc est dessiné. Un étai laisse passer.
+func _lairs() -> void:
+	PropModel.prepare(Themes.models())
+	for theme: Dictionary in Themes.THEMES.values():
+		for table: Dictionary in [theme.props, theme.get("low", {})]:
+			for kind: String in table:
+				if kind != "share":
+					for name: String in table[kind]:
+						_fits(name, PlaceCatalog.PROPS[kind].size, ROOT)
+		var works: Array = theme.get("scene", []).map(func(piece: Array) -> String: return piece[0])
+		if theme.has("fire"):
+			works.append(theme.fire)
+		for name: String in works:
+			_stands(name)
+		for name: String in [theme.get("frame", ""), theme.get("porch", "")]:
+			if name != "":
+				var inside := Array(_points(name)).filter(func(p: Vector3) -> bool: return absf(p.x) < PASSAGE and p.y > STEP and p.y < HEAD)
+				_check(inside.is_empty(), "%s : le passage est encombré en %s" % [name, inside.slice(0, 2)])
+
+
+func _stands(name: String) -> void:
+	var body := Array(_points(name)).filter(func(p: Vector3) -> bool: return p.y > STEP and p.y < HEAD)
+	var loose := body
+	for post in Themes.solids(name, Transform3D.IDENTITY):
+		var into := Transform3D(Basis(Vector3.UP, post.rot), post.pos).affine_inverse()
+		var half: Vector3 = (post.size as Vector3) * 0.5
+		var near := func(p: Vector3) -> bool:
+			var q := into * p
+			return absf(q.x) < half.x + BY and absf(q.z) < half.z + BY
+		_check(body.any(near), "%s : rien n'est dessiné dans le bloc de %s" % [name, post.pos])
+		loose = loose.filter(func(p: Vector3) -> bool: return not near.call(p))
+	_check(loose.size() <= body.size() * LOOSE, "%s : %d points sur %d dressés hors des blocs, comme %s" % [name, loose.size(), body.size(), loose.slice(0, 3)])
+
+
+## Un pont va d'une rive à l'autre, son tablier est là où l'on marche, et rien n'encombre le passage.
+func _bridges() -> void:
+	PropModel.prepare(BridgeCatalog.models())
+	for style: int in BridgeCatalog.KINDS:
+		var spec: Dictionary = BridgeCatalog.KINDS[style]
+		for length: float in spec.lengths:
+			var name := "pont%d_%d" % [int(length), spec.family]
 			var points := _points(name)
-			var box := _box(points)
-			var low := _box(Array(points).filter(func(p: Vector3) -> bool: return p.y < HEAD))
-			for axis: int in [0, 2]:
-				_check(low.position[axis] > -size[axis] * 0.5 - OUT and low.end[axis] < size[axis] * 0.5 + OUT,
-						"%s : sort de sa boîte de %.2f m" % [name, maxf(-size[axis] * 0.5 - low.position[axis], low.end[axis] - size[axis] * 0.5)])
-			_check(box.position.y > -0.3 and box.end.y > size.y * LOW and box.end.y < size.y + AIR,
-					"%s : de %.2f à %.2f m de haut pour une boîte de %.2f m" % [name, box.position.y, box.end.y, size.y])
-			var far := PropModel.new_far()
-			PropModel.append_far(far, name, Transform3D.IDENTITY)
-			var away := _box(far[Mesh.ARRAY_VERTEX])
-			for axis: int in [0, 2]:
-				_check(away.size[axis] > size[axis] * FAR_FILL,
-						"%s : de loin, il n'occupe que %s d'une boîte de %s" % [name, away, size])
-			_check(away.end.y > size.y * LOW, "%s : de loin, il n'a que %.2f m de haut" % [name, away.end.y])
+			_check(_box(points).size.x > length, "%s : %.1f m de long" % [name, _box(points).size.x])
+			var faces := _faces(_soup(name))
+			for i in 9:
+				var x := (i - 4) * length * 0.115
+				var floor_y := BridgeCatalog.arch(spec.rise * length * 0.5, x / (length * 0.5))
+				for z: float in [-1.0, 0.0, 1.0]:
+					var hit := {}
+					for foot: float in [0.0, 0.12, -0.12]: # un pied couvre le jour entre deux planches
+						if hit.is_empty():
+							hit = faces.intersect_segment(Vector3(x + foot, floor_y + HEAD, z), Vector3(x + foot, floor_y - 1.0, z))
+					_check(not hit.is_empty() and absf(hit.position.y - floor_y) < TREAD,
+							"%s : en %.1f, %.1f, le tablier est à %s, on marche à %.2f" % [name, x, z, hit.get("position"), floor_y])
 
 
 ## Une maison au modèle entier montre ce que connaissent les règles, de près comme de loin : on voit par ses ouvertures,
@@ -163,12 +231,14 @@ func _house(kind: String, name: String, plan: Dictionary, parts: Array, faces: T
 				if faces.intersect_segment(at - out, at + out):
 					shut += 1
 		_check(shut == 0, "%s : l'ouverture en %.1f du côté %d est bouchée en %d points sur 9" % [name, hole.at, hole.side, shut])
-	var tents: Array = HomeCatalog.HOMES[kind].get("blocks", []).filter(func(block: Array) -> bool: return block[0] == "tent").map(
-			func(block: Array) -> Rect2: return Rect2(block[1], block[2], block[3] - block[1], block[4] - block[2]).grow(0.01))
+	var rects := {"tent": [], "deck": []}
+	for block: Array in HomeCatalog.HOMES[kind].get("blocks", []):
+		if rects.has(block[0]):
+			rects[block[0]].append(Rect2(block[1], block[2], block[3] - block[1], block[4] - block[2]).grow(0.01))
 	for box: AABB in plan.walls:
 		var thin := 0 if box.size.x < box.size.z else 2
-		var tent: Array = tents.filter(func(rect: Rect2) -> bool: return rect.encloses(_plot(box)))
-		if tent.is_empty() and box.position.y > 0.0 and box.size.y < box.size[thin]:
+		var tent: Array = rects.tent.filter(func(rect: Rect2) -> bool: return rect.encloses(_plot(box)))
+		if box.position.y > 0.0 and rects.deck.any(func(rect: Rect2) -> bool: return rect.encloses(_plot(box))):
 			thin = 1 # un plancher se traverse de haut en bas
 		var out := Vector3.ZERO
 		out[thin] = PATH if tent.is_empty() else (tent[0].size.x if thin == 0 else tent[0].size.y) * 0.5 # une tente est creuse : on regarde d'un pan à l'autre

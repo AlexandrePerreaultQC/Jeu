@@ -13,13 +13,14 @@ extends RefCounted
 ## ragged (dans ring, facultatif) : enceinte écroulée plutôt que ronde : chaque segment
 ## s'écarte de « in » à « out » m, glisse le long du cercle (shift, part d'un pas), change de
 ## taille (scale) et manque avec la chance « missing ».
+## theme : son allure (lair_themes.gd) : les modèles de ses objets, sa scène, ses feux.
 ## around : les abords (lair_surroundings.gd) : sol abîmé (ground, strength) plein à « near »
 ## m du centre et fondu à « far » ; « core » : marge nue autour de la salle ; dead : part des
 ## arbres ôtés qui restent morts ; clues : restes semés.
 
 const LAIRS := {
 	"troll_cave": {
-		"name": "Caverne du troll", "bosses": ["troll", "troll_epaves", "troll_clochers"], "zone": [0.30, 0.75], "radius": 21.0,
+		"name": "Caverne du troll", "bosses": ["troll", "troll_epaves", "troll_clochers"], "zone": [0.30, 0.75], "radius": 21.0, "theme": "colossus",
 		"ring": {"kind": "rockwall", "count": 22, "size": Vector3(7.0, 9.0, 5.0), "gaps": [21, 0, 1]},
 		"cover": [["boulder", 9.0, 45.0, Vector3(2.6, 3.2, 2.6)], ["boulder", 9.5, 135.0, Vector3(2.4, 2.8, 2.4)],
 				["boulder", 9.0, 225.0, Vector3(2.6, 3.0, 2.6)], ["boulder", 9.5, 315.0, Vector3(2.4, 3.4, 2.4)]],
@@ -53,7 +54,7 @@ const LAIRS := {
 		"fires": [[5.5, 14.5], [-15.5, 0.0], [5.5, -14.5], [31.0, 5.5]],
 	},
 	"standing_stones": {
-		"name": "Cercle des pierres levées", "bosses": ["sorcerer", "sorcerer_raven"], "zone": [0.45, 0.85], "radius": 17.0,
+		"name": "Cercle des pierres levées", "bosses": ["sorcerer", "sorcerer_raven"], "zone": [0.45, 0.85], "radius": 17.0, "theme": "ancients",
 		"ring": {"kind": "menhir", "count": 12, "size": Vector3(2.4, 6.0, 1.6), "gaps": [],
 				"ragged": {"in": 1.0, "out": 5.0, "shift": 0.4, "scale": [0.4, 1.35], "missing": 0.2}},
 		"around": {"ground": Color(0.30, 0.27, 0.34), "strength": 0.85, "near": 14.0, "far": 62.0,
@@ -68,7 +69,7 @@ const LAIRS := {
 	},
 	"cursed_field": {
 		"name": "Champ du chevalier maudit", "bosses": ["cursed_knight", "knight_thorns", "knight_swords"],
-		"zone": [0.25, 0.65], "radius": 19.0,
+		"zone": [0.25, 0.65], "radius": 19.0, "theme": "necropolis",
 		"ring": {"kind": "ruinwall", "count": 16, "size": Vector3(5.6, 2.8, 1.2), "gaps": [0, 4, 9, 13],
 				"ragged": {"in": 0.5, "out": 6.0, "shift": 0.45, "scale": [0.8, 1.2], "missing": 0.35}},
 		"around": {"ground": Color(0.38, 0.30, 0.17), "strength": 0.9, "near": 16.0, "far": 66.0,
