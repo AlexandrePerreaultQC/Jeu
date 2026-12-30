@@ -41,7 +41,7 @@ const SWAMP := {"depth": 0.65, "surface": 0.22, "period": 19.0, "threshold": 0.0
 const CIRCLE := {"stones": 9, "ring": 8.5, "crystal_scale": 1.25}
 
 ## Fermes. radius : sol nivelé ; skirt : talus autour ; relief : dénivelé toléré avant de niveler.
-const FARM := {"radius": 34.0, "skirt": 18.0, "relief": 9.0, "zones": [0.10, 0.52]}
+const FARM := {"radius": 34.0, "skirt": 18.0, "relief": 9.0, "zones": [0.10, 0.52], "by_the_sea": 1}
 ## Plan d'une ferme (repère du lieu : la façade des maisons regarde +z).
 const HAYSTACKS := [Vector2(-20, -13), Vector2(21, -12), Vector2(1, -21)]
 ## Champs : [centre, culture] ; chacun fait FIELD_SIZE.

@@ -5,6 +5,7 @@ extends "res://tests/creatures_test.gd"
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const Homes := preload("res://src/world/homes.gd")
+const Styles := preload("res://src/world/island_styles.gd")
 const Chests := preload("res://src/game/chests.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const IslandView := preload("res://src/world/island_view.gd")
@@ -86,8 +87,22 @@ func _test_places() -> void:
 			var least := 0 if PlaceCatalog.PLACES[kind].get("on_demand", false) else 1
 			_check(found.get(kind, 0) >= least and found.get(kind, 0) <= PlaceCatalog.PLACES[kind].count,
 					"île %d : %d %s" % [s, found.get(kind, 0), kind])
+		_test_seaside_farm(s, d)
 	var again := IslandGenerator.generate(_seed)
 	_check(again.places == _data.places, "deux fois la même île, des lieux différents")
+
+
+## La ferme la plus proche de la mer, et elle seule, est tout entière du rivage : maison, grange, champs et clôtures.
+func _test_seaside_farm(s: int, d: IslandData) -> void:
+	var farms := d.places.filter(func(p: Dictionary) -> bool: return p.kind == "farm")
+	var inland := func(p: Dictionary) -> float: return d.inland[d.index_at(p.pos.x, p.pos.y)]
+	var nearest: float = farms.map(inland).min() if not farms.is_empty() else 0.0
+	for farm: Dictionary in farms:
+		var sea: bool = inland.call(farm) == nearest
+		for k in PlaceCatalog.PLACES.farm.buildings.size():
+			var b := d.buildings[farm.building + k]
+			_check((b.look.family == 3) == sea, "île %d : %s de la famille %d" % [s, b.kind, b.look.family])
+			_check((Styles.at(d, b.pos.x, b.pos.z) == Styles.SEA) == sea, "île %d : une ferme de deux styles" % s)
 
 
 func _near_place(sim: MatchSim, pos: Vector2) -> Array:
@@ -338,16 +353,17 @@ func _test_network() -> void:
 	_check(not client.open_chests.has(chest.id), "coffre lointain transmis")
 
 
-## L'affichage a un coffre par coffre des règles, au même numéro, au modèle du lieu, et chacun s'ouvre seul.
+## L'affichage a un coffre par coffre de maison des règles, au même numéro, au modèle du lieu, et chacun s'ouvre seul.
 func _test_lids() -> void:
 	var view := IslandView.new()
 	root.add_child(view)
 	view.build(_data)
 	var sim := MatchSim.new()
 	sim.setup(_data, 1, 0)
-	_check(view.chests.size() == sim.chests.list.size(), "%d coffres dessinés, %d coffres" % [
-			view.chests.size(), sim.chests.list.size()])
-	for k in mini(view.chests.size(), sim.chests.list.size()):
+	# Ceux des grottes, à la fin de la liste, se dessinent quand on s'en approche (view/landing_view.gd).
+	var housed: int = sim.chests.list.filter(func(chest: Dictionary) -> bool: return chest.home >= 0).size()
+	_check(view.chests.size() == housed, "%d coffres dessinés, %d coffres" % [view.chests.size(), housed])
+	for k in mini(view.chests.size(), housed):
 		var at: Vector3 = sim.chests.list[k].pos
 		if view.chests[k].global_position.distance_to(at) > 1.0:
 			_check(false, "coffre %d dessiné à côté de sa place" % k)

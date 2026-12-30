@@ -6,6 +6,7 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const Catalog := preload("res://src/world/countryside_catalog.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
+const HomeFamilies := preload("res://src/world/home_families.gd")
 const DragonPlan := preload("res://src/world/dragon_plan.gd")
 
 const CELL := IslandData.CELL
@@ -19,10 +20,12 @@ static func place(gen: RefCounted) -> void:
 	var d: IslandData = gen.d
 	d.groves.clear()
 	d.details.clear()
+	d.shores.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([d.seed_value, "campagne"])
 	for k in int(PlaceCatalog.PLACES.farm.count):
 		_farm(gen, rng)
+	_by_the_sea(d)
 	# À tour de rôle : une île à l'étroit a au moins un bosquet de chaque sorte.
 	for k in 2:
 		for kind: String in Catalog.GROVES:
@@ -169,6 +172,18 @@ static func _farm(gen: RefCounted, rng: RandomNumberGenerator) -> void:
 		for local: Vector2 in line:
 			points.append(at.call(local))
 		d.details.append({"kind": "fence", "points": points})
+
+
+## Aucune ferme ne touche la plage : les plus proches de la mer (Catalog.FARM.by_the_sea) sont bâties comme au rivage.
+static func _by_the_sea(d: IslandData) -> void:
+	var farms := d.places.filter(func(p: Dictionary) -> bool: return p.kind == "farm")
+	farms.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return d.inland[d.index_at(a.pos.x, a.pos.y)] < d.inland[d.index_at(b.pos.x, b.pos.y)])
+	for farm: Dictionary in farms.slice(0, int(Catalog.FARM.by_the_sea)):
+		d.shores.append(Vector3(farm.pos.x, farm.pos.y, Catalog.FARM.radius))
+		for k in PlaceCatalog.PLACES.farm.buildings.size():
+			var b := d.buildings[farm.building + k]
+			b.look = HomeFamilies.look_outside(d, b.kind, b.pos.x, b.pos.z)
 
 
 # --- Bosquets -----------------------------------------------------------------

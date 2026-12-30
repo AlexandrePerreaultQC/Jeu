@@ -70,6 +70,7 @@ var sunk := {}                       ## case -> de combien le terrain dessiné y
 var bridges: Array[Dictionary] = []    ## {pos: Vector3, rot, length}
 var trees: Array[Dictionary] = []      ## {kind, pos: Vector3, rot, scale}
 var groves: Array[Dictionary] = []     ## bosquets {kind, pos: Vector2, radius, y, water (marais)} (countryside.gd)
+var shores: Array[Vector3] = []        ## (x, z, rayon) : bâti comme au rivage, plus loin de la plage (countryside.gd)
 var details: Array[Dictionary] = []    ## décor sans collision : clôtures {kind, points}, planches {kind, pos, rot}
 var bushes: Array[Dictionary] = []     ## {pos: Vector3, rot, scale} ; on s'y cache, sans collision
 var grass: Array[Dictionary] = []      ## hautes herbes {pos, rot, scale} ; on s'y cache accroupi

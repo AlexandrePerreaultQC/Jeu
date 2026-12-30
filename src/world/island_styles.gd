@@ -25,6 +25,9 @@ static func at(data: IslandData, x: float, z: float) -> int:
 			return of_village(data, k)
 	if data.inland[data.index_at(x, z)] < SHORE:
 		return SEA
+	for shore in data.shores:
+		if Vector2(shore.x, shore.y).distance_to(Vector2(x, z)) < shore.z:
+			return SEA
 	return GUILD if data.zone_tier(x, z) >= RICH else MIST
 
 
