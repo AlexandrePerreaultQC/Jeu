@@ -93,22 +93,26 @@ func add_beach(sim: RefCounted, spawn: Vector3, item: Array) -> void:
 		if sim.ground.is_free(p.x, p.y) and sim.data.height_at(p.x, p.y) > 0.2:
 			at = p
 			break
-	var stand := at.move_toward(here, STAND)
+	add_outdoor(sim, at, at.move_toward(here, STAND), [item.duplicate()])
+
+
+## Un coffre hors des maisons (plage, fond d'une grotte), ouvert du côté de « stand ».
+func add_outdoor(sim: RefCounted, at: Vector2, stand: Vector2, items: Array) -> void:
 	var y: float = sim.ground.ground_y(at.x, at.y)
-	var chest := {"id": list.size(), "home": -1,
+	var chest := {"id": list.size(), "home": -1, "yaw": (stand - at).angle_to(Vector2(0, 1)),
 			"pos": Vector3(at.x, y + LandingRules.CHEST_HEIGHT, at.y),
 			"floor": sim.ground.ground_y(stand.x, stand.y), "upstairs": false, "stand": stand,
-			"village": -1, "open": false, "items": [item.duplicate()]}
+			"village": -1, "open": false, "items": items}
 	list.append(chest)
 	_beach.append(chest)
 
 
-## Les coffres de plage autour d'un point : les joueurs ne les connaissent que par là.
+## Les coffres du dehors autour d'un point : les joueurs ne les connaissent que par là.
 func beach_near(pos: Vector3, radius: float) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for chest in _beach:
 		if Vector2(chest.pos.x - pos.x, chest.pos.z - pos.z).length() <= radius:
-			out.append({"id": chest.id, "pos": chest.pos, "open": chest.open})
+			out.append({"id": chest.id, "pos": chest.pos, "yaw": chest.yaw, "open": chest.open})
 	return out
 
 
@@ -199,8 +203,11 @@ func open(sim: RefCounted, f: Fighter, id: int) -> bool:
 ## et assez loin des murs pour ne pas être pris du dehors.
 func _spot(sim: RefCounted, chest: Dictionary, taken: Array[Vector2]) -> Vector2:
 	var stand: Vector2 = chest.stand
-	if chest.home < 0: # sur la plage : devant le coffre
-		return stand
+	if chest.home < 0: # dehors : devant le coffre, l'un à côté de l'autre le long de lui
+		var front: Vector3 = chest.pos
+		var along := (stand - Vector2(front.x, front.z)).orthogonal().normalized()
+		var beside: Vector2 = stand + along * SPREAD * [0.0, 1.0, -1.0][taken.size() % 3]
+		return beside if sim.ground.is_free(beside.x, beside.y) else stand
 	var home: Dictionary = sim.ground.homes.list[chest.home]
 	if chest.upstairs: # devant le coffre, l'un à côté de l'autre le long de lui
 		var lid: Vector3 = chest.pos

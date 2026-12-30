@@ -1399,7 +1399,8 @@ func _update_mount(me: Dictionary, p: Vector3, delta: float) -> void:
 			or (_player.has_method("interact_action") and _player.interact_action() != "mount"))
 	_mount_label.visible = near != "" and not taking
 	if _mount_label.visible:
-		_mount_label.text = Language.t("%s : monter %s") % [key, Language.t(Catalog.KINDS[near].name)]
+		var verb := "%s : conduire %s" if Catalog.KINDS[near].has("drive") else "%s : monter %s"
+		_mount_label.text = Language.t(verb) % [key, Language.t(Catalog.KINDS[near].name)]
 
 
 ## L'objet que « ramasser » prendra ; à défaut, le plus proche à portée et pourquoi

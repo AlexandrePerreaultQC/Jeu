@@ -10,6 +10,7 @@ const Creature := preload("res://src/creatures/creature.gd")
 const Chests := preload("res://src/game/chests.gd")
 const LootTable := preload("res://src/game/loot_table.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
+const Riding := preload("res://src/game/riding.gd")
 const Data := preload("res://src/creatures/convoy_catalog.gd")
 
 const GROUP := 4000 ## bande de l'escorte : elle s'entraide
@@ -128,6 +129,7 @@ func _start(sim: RefCounted) -> void:
 	population.rng.seed = rng.randi()
 	cart = population.add(sim, Data.CART, route[0], GROUP, -1)
 	cart.steady_until = INF
+	cart.locked = true
 	for line: Dictionary in Data.ESCORT:
 		escort.append(population.add(sim, line.kind, route[0], GROUP, -1, line.get("ranged", "")))
 	population.rng.state = kept
@@ -141,6 +143,8 @@ func _start(sim: RefCounted) -> void:
 func _end(sim: RefCounted, why: String) -> void:
 	var was := state
 	state = "gone"
+	if cart.rider != 0: # la brume l'emporte : le conducteur descend d'abord
+		Riding.dismount(sim, sim.being(cart.rider))
 	for c: Creature in [cart] + escort:
 		if c.alive:
 			sim.population.remove(c)
@@ -151,6 +155,8 @@ func _end(sim: RefCounted, why: String) -> void:
 func _spill(sim: RefCounted) -> void:
 	state = "looted"
 	cart.speed = 0.0
+	# L'escorte tombée, qui veut peut prendre les rênes.
+	cart.locked = escort.any(func(c: Creature) -> bool: return c.alive)
 	var items := []
 	for k in int(Data.LOOT.rolls):
 		items.append(LootTable.item_for(rng, Data.LOOT.tier, LootTable.roll(rng, Chests.CHANCES)))

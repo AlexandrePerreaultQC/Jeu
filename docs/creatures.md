@@ -141,6 +141,9 @@ Les objets rangés dans les maisons habitées, coffres compris, appartiennent au
 
 ## Montures
 
+La touche de saut fait sauter la monture d'environ 1,6 m (`HOP`, `src/game/riding.gd`, ou
+`hop` dans la ligne de la monture ; 0 : ne saute pas). La charrette du convoi ne saute pas.
+
 | Monture | Où | Galop | Vie | Armure |
 | --- | --- | --- | --- | --- |
 | Poney | côte | 9,8 m/s | 60 | |
@@ -148,7 +151,7 @@ Les objets rangés dans les maisons habitées, coffres compris, appartiennent au
 | Coursier | hautes terres | 13 m/s | 110 | |
 | Destrier | hautes terres | 12 m/s | 130 | niveau 2 |
 
-À pied, on court à 7,5 m/s. E : monter, descendre (voir `controles.md`). En selle on frappe à l'arme de mêlée, plus fort au galop (sans attaque chargée), et on tire à l'arc ou à l'arbalète (visée comme à pied, la flèche part de la hauteur en selle ; au galop elle s'écarte davantage, `GALLOP_SPREAD` dans `riding.gd`), mais on ne garde pas, on ne roule pas, on ne se soigne pas, on ne s'accroupit pas, on n'est jamais caché et on ne ramasse rien : Les bots, eux, mettent toujours pied à terre pour se battre. Un coup bas touche la monture, un coup haut le cavalier. Monture tuée : le cavalier tombe et vacille. Le galop ne coûte pas l'endurance du cavalier, et ses blessures ne ralentissent pas la monture. Elle refuse les maisons et l'eau profonde, et reste où on la laisse.
+À pied, on court à 7,5 m/s. E : monter, descendre (voir `controles.md`). En selle on frappe à l'arme de mêlée, plus fort au galop (sans attaque chargée), et on tire à l'arc ou à l'arbalète (visée comme à pied, la flèche part de la hauteur en selle ; au galop elle s'écarte davantage, `GALLOP_SPREAD` dans `riding.gd`), mais on ne garde pas, on ne roule pas, on ne se soigne pas, on ne s'accroupit pas, on n'est jamais caché et on ne ramasse rien : Les bots, eux, mettent toujours pied à terre pour se battre. Un coup bas touche la monture, un coup haut le cavalier. Reçu au torse ou plus haut (`UNSEAT_HEIGHT`), il le jette à terre, sauf paré ; la charrette, non. Monture tuée : le cavalier tombe et vacille. Le galop ne coûte pas l'endurance du cavalier, et ses blessures ne ralentissent pas la monture. Elle refuse les maisons et l'eau profonde, et reste où on la laisse.
 
 Une monture est une créature avec une entrée `ride`. Montée, elle suit son cavalier (`Fighter.mount`, `Fighter.rider`) et ne décide plus rien. En ajouter une : une ligne dans `KINDS`, une dans `WILDLIFE`, une dans `SHAPES` (animal_view.gd ; avec `mane`, elle prend la robe choisie par son cavalier), et ses races (plus haut).
 
@@ -302,3 +305,6 @@ L'annonce s'affiche et la carte le montre. Toucher à la charrette ou à un gard
 que pour l'escorte, qui défend. Charrette brisée ou escorte tombée : butin riche à terre. Il
 disparaît à destination ou dans la brume. Valeurs : `src/creatures/convoy_catalog.gd` et les
 lignes `cart`, `convoy_guard` de `creature_catalog.gd` ; logique : `convoy.gd`.
+
+L'escorte tombée et la charrette intacte, un joueur peut la conduire (touche de monte) : plus
+lente qu'à pied en courant, réglages « drive » de la ligne `cart`. Les bots ne la conduisent pas.

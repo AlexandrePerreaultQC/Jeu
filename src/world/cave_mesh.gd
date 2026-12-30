@@ -161,6 +161,9 @@ static func _gallery(mb: MeshBuilder, crust: MeshBuilder, rng: RandomNumberGener
 			var shade := ROCK.darkened(rng.randf_range(-0.08, 0.22))
 			_facing(crust, rows[row][k], rows[row][k + 1], rows[row + 1][k + 1], dir, shade)
 			_facing(crust, rows[row][k], rows[row + 1][k + 1], rows[row + 1][k], dir, shade.darkened(0.05))
+			# Son revers, vu de la galerie : sans lui, on verrait le ciel à travers les piliers.
+			_facing(mb, rows[row][k], rows[row][k + 1], rows[row + 1][k + 1], -dir, ROCK.darkened(0.4))
+			_facing(mb, rows[row][k], rows[row + 1][k + 1], rows[row + 1][k], -dir, ROCK.darkened(0.45))
 	# Dents de pierre au bord de la bouche.
 	for k in range(1, acrosses.size() - 1):
 		var long := rng.randf_range(0.5, 1.5)

@@ -19,6 +19,7 @@ var brains := {}             ## id -> BotBrain
 var paths_left := 0
 var searches_left := 0       ## recherches d'abri permises à ce tic (tactics.gd)
 var plain := {}              ## numéros des bots sans ruse (tools/bench_bots.gd)
+var levels := {}             ## id -> niveau imposé (bot_levels.gd), à la place du réglage
 var hunters := {}             ## bots partis chercher le Dragon de brume (dragon_hunt.gd)
 var raids := {}              ## troupes parties contre les mini-boss (lair_raid.gd)
 

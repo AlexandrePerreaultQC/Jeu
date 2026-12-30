@@ -348,10 +348,15 @@ static func gate_bridges(d: IslandData) -> void:
 				+ Vector2((float(gate.span) + float(gate.size.x)) * 0.5, 0).rotated(-gate.rot)
 		var way: Vector2 = (middle - village.pos).normalized()
 		var p: Vector2 = village.pos + way * float(style.moat.radius)
-		if d.bridges.any(func(o: Dictionary) -> bool: return Vector2(o.pos.x, o.pos.z).distance_to(p) < 20.0):
-			continue
-		d.bridges.append({"pos": Vector3(p.x, village.y - float(style.moat.drop) + 0.9, p.y),
-				"rot": -way.angle(), "length": float(style.moat.width) + 9.0})
+		var bridge := {"pos": Vector3(p.x, village.y - float(style.moat.drop) + 0.9, p.y),
+				"rot": -way.angle(), "length": float(style.moat.width) + 9.0}
+		# Un pont posé là où le chemin croisait la douve se recale devant la porte.
+		var near := d.bridges.find_custom(
+				func(o: Dictionary) -> bool: return Vector2(o.pos.x, o.pos.z).distance_to(p) < 20.0)
+		if near < 0:
+			d.bridges.append(bridge)
+		else:
+			d.bridges[near] = bridge
 
 
 # --- Beffroi et maisons ----------------------------------------------------------

@@ -200,6 +200,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	var reach := LootTable.fill(self)
 	CaveLoot.fill(self, match_seed, reach)
 	chests.setup(self)
+	CaveLoot.hide_chests(self, reach)
 	population.setup(self, match_seed, reach)
 	dragon.setup(self)
 	powers.setup(self)
@@ -1391,7 +1392,8 @@ func _impact(f: Fighter) -> void:
 		var boost := maxf(lerpf(1.0, Rules.CHARGE.damage, f.swing_power),
 				Techniques.factor(technique, key))
 		_hit(best, f.id, float(stats.damage) * boost * Riding.charge(f), key,
-				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head, f.swing_from, technique)
+				Vector2(f.pos.x - best.pos.x, f.pos.z - best.pos.z), head, f.swing_from, technique,
+				Riding.unseats(best, height))
 
 
 ## Soin en cours, course et retour de l'endurance.
@@ -1483,7 +1485,8 @@ func _move_arrows() -> void:
 			hit = Riding.part(self, hit, hit_pos.y - hit.pos.y)
 			var flying: Vector3 = a.dir
 			var head := _head_shot(a, hit)
-			_hit(hit, a.by, a.damage, a.weapon, Vector2(-flying.x, -flying.z), head, a.from)
+			_hit(hit, a.by, a.damage, a.weapon, Vector2(-flying.x, -flying.z), head, a.from, "",
+					Riding.unseats(hit, hit_pos.y - hit.pos.y))
 			events.append({"t": "arrow_end", "arrow": a.id, "pos": hit_pos, "by": a.by,
 					"hit": true, "head": head})
 		elif stop:
@@ -1523,7 +1526,7 @@ func crush(f: Fighter, cause: String) -> void:
 ## Coup d'arme : la garde puis les dégâts sont appliqués à la fin du tic, tous
 ## ensemble. from : direction d'où vient le coup, vue de la cible.
 func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
-		head := false, origin := Vector3.INF, technique := "") -> void:
+		head := false, origin := Vector3.INF, technique := "", unseat := false) -> void:
 	if time <= truce:
 		return
 	var from_who := being(by)
@@ -1539,7 +1542,7 @@ func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
 		if target.stats.get("boss", false): # en équipe, chaque coup compte moins
 			damage *= BossStrength.toughness(target)
 	_hits.append({"to": target, "by": by, "damage": damage, "cause": cause, "from": from,
-			"head": head, "tech": technique})
+			"head": head, "tech": technique, "unseat": unseat})
 
 
 ## La garde de la cible couvre-t-elle ce coup ?
@@ -1622,7 +1625,7 @@ func _guard_hits(staggers: Dictionary, broken: Dictionary) -> void:
 			# La tête ne pèse pas sur la garde, seulement sur ce qui passe.
 			if hit.head:
 				passing *= Rules.HEAD_ARROW if _is_ranged(hit.cause) else Rules.HEAD_MELEE
-			passed.append({"to": f, "by": hit.by, "cause": hit.cause, "head": hit.head,
+			passed.append({"to": f, "by": hit.by, "cause": hit.cause, "head": hit.head, "unseat": hit.get("unseat", false),
 					"tech": "" if hit.blocked and not broken.has(f.id) else hit.get("tech", ""),
 					"amount": passing * Rules.through_armor(f.armor, hit.cause)})
 	# Les coups d'armes avant la brume, pour l'attribution d'une mort.
@@ -1718,6 +1721,8 @@ func _resolve(hp_before: Dictionary) -> void:
 			if d.get("tech", "") != "":
 				hurt["tech"] = d.tech
 			events.append(hurt)
+		if d.get("unseat", false) and f.mount != null and f.hp > 0.0001:
+			Riding.dismount(self, f, true)
 		if f.hp <= 0.0001 and f.kind != "":
 			f.hp = 0.0
 			population.kill(f, d.by)
@@ -1880,9 +1885,11 @@ func _drop(around: Vector3, kind: String, item: String, amount: int) -> int:
 	return add_loot(kind, item, amount, at)
 
 
-## Ce qui se ramasse en passant, sans touche : les âmes (en équipe) et, à pied, les soins. Jamais ce
+## Ce qu'un combattant ramasse en passant, sans touche : les âmes (en équipe) et, à pied, les soins. Jamais ce
 ## qui est à quelqu'un (ce serait un vol), ni ce qu'on a lâché soi-même, ni pendant un soin.
 func _gather(f: Fighter) -> void:
+	if Population.is_creature(f.id):
+		return # seuls les combattants ramassent : ni les gardes, ni les habitants, ni les bêtes
 	for item: Dictionary in loot_near(f.pos, Rules.PICKUP_RANGE):
 		if item.kind == "soul":
 			if team_size > 1 and Vector2(item.pos.x - f.pos.x, item.pos.z - f.pos.z).length() <= ReviveRules.SOUL_PULL:

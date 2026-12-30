@@ -4,6 +4,15 @@ Depuis l'écran de départ, bouton « Réglages de partie ». En réseau, l'hôt
 dans la salle ; ses réglages valent pour tous. Ils s'appliquent à la partie suivante, et
 « Par défaut » remet le jeu d'origine. L'entraînement ignore les réglages.
 
+## Niveaux des bots
+
+« Niveau des bots » propose Facile, Normal (le jeu d'origine) et Difficile. Choisir un niveau
+règle aussi « Habileté » et « Dégâts des bots » (20 et 40 %, 50 et 60 %, 100 et 100 %), que
+l'on peut ensuite retoucher. Les gestes de chaque niveau (réaction, visée, garde, roulade,
+parade, coups chargés) sont dans `src/bots/bot_levels.gd`. Mesures :
+`tools/bench_duel.gd` (un contre un) et `tools/bench_levels.gd` (parties entières). Dans les
+parties rapides en ligne, le serveur garde ses dégâts à 100 %.
+
 ## Fichier
 
 Chaque changement est écrit dans `reglages.json` :

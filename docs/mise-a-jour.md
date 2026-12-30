@@ -38,7 +38,7 @@ publiée) : l'annonce est sur https://brume-nordique.github.io/.
 
 Le site et les programmes sont dans un dépôt à part, `brume-nordique/brume-nordique.github.io`,
 publié tel quel par GitHub Pages. Le programme y porte le nom fixe `BattleRoyale-Windows.zip`,
-à la racine, à côté de `annonce.json`. Il n'est pas dans les « Releases » : elles affichent le
+à la racine, à côté de `annonce.json` (contenu : voir « Deux emballages pour Windows »). Il n'est pas dans les « Releases » : elles affichent le
 compte de la personne qui publie. Aucun nom de personne dans ce dépôt, auteur des commits compris.
 
 ## Sécurité
@@ -49,6 +49,20 @@ compte de la personne qui publie. Aucun nom de personne dans ce dépôt, auteur 
   télécharger à la main la version qui contient la nouvelle clé.
 - L'annonce donne la taille et l'empreinte du fichier ; un écart, et rien n'est changé.
 - Jamais de retour à une version plus ancienne, jamais d'adresse autre que https.
+
+## Deux emballages pour Windows
+
+- **« Windows separe »** (`build/separe/`) : `BattleRoyale-Windows.zip`, pour le bouton du site et les essais. `BattleRoyale.exe`
+  est le programme officiel de Godot, tel quel (sans notre icône), et le jeu est à côté dans
+  `BattleRoyale.pck`. Les antivirus signalent à tort plus facilement un programme inconnu et modifié.
+  Les deux fichiers vont dans le même zip et doivent rester ensemble.
+- **« Windows »** : `BattleRoyale-Windows-maj.zip`, un seul fichier, pour l'annonce (`--package` de
+  `tools/sign_release.gd`, qui refuse l'autre), car le remplacement du programme n'extrait que
+  `BattleRoyale.exe`. Le jeu contenu dans l'exe passe avant un `.pck` resté à côté. Un joueur qui a
+  les deux fichiers repasse donc à l'exe modifié le jour où le programme entier change.
+
+Les deux portent la même version et prennent le même pack de données : `config/program` ne
+change pas pour cela.
 
 ## Mac et Linux
 
@@ -64,7 +78,7 @@ Fabriquer tous les zips depuis le même commit, sinon les joueurs ne peuvent pas
 1. Augmenter `config/version` dans `project.godot` **et** `VERSION` dans
    `src/update/version.gd`. Si Godot, `project.godot` (autre que la version),
    `export_presets.cfg` ou `src/boot/` ont changé, augmenter aussi `config/program`.
-2. Exporter le programme (`BattleRoyale.exe` dans un zip) et le pack :
+2. Exporter les deux emballages Windows, chacun dans son zip, et le pack :
    `godot --headless --export-pack Windows build/donnees-X.Y.Z.pck`.
 3. `tools/sign_release.gd` (mode d'emploi en tête) écrit `annonce.json` et `annonce.json.sig`.
    `--data` ajoute le pack, après avoir vérifié qu'il contient le jeu à cette version ; les clients 0.4.0 l'ignorent et prennent le programme entier,

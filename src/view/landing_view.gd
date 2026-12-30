@@ -175,7 +175,7 @@ func _show_chests() -> void:
 		if not _chests.has(info.id):
 			var chest := ChestView.make(Styles.SEA, CHEST_SIZE)
 			chest.position = info.pos - Vector3.UP * LandingRules.CHEST_HEIGHT
-			chest.rotation.y = atan2(-info.pos.x, -info.pos.z) + PI # ouvert vers la mer
+			chest.rotation.y = info.yaw
 			add_child(chest)
 			_chests[info.id] = chest
 		_chests[info.id].set_open(info.open)

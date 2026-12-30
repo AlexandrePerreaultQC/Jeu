@@ -27,6 +27,9 @@ const LIGHTS_REACH := 45.0          ## au-delà, ses lanternes brillent sans éc
 var delay := 0.15 ## retard d'affichage, en secondes
 var style := Styles.MIST ## le lieu d'où part le convoi (style_of) ; à donner avant setup
 
+var _body := Node3D.new() ## tout le dessin, reculé sous le conducteur
+var _led := false         ## conduite par le joueur : accrochée à lui, sans retard
+var _speed := 0.0
 var _wheels: Array[Node3D] = []
 var _horses: Array[Node3D] = []
 var _places: Array[Vector3] = []
@@ -59,26 +62,27 @@ func setup(info: Dictionary) -> void:
 	rotation.y = info.heading
 	_goal = info.pos
 	_turn = info.heading
+	add_child(_body)
 	var look: int = LOOKS[style]
-	PropModel.build(self, BODY % look)
-	PropModel.build(self, HARNESS % look)
+	PropModel.build(_body, BODY % look)
+	PropModel.build(_body, HARNESS % look)
 	for side: float in [-1.0, 1.0]:
 		var wheel := Node3D.new()
 		wheel.position = Vector3(TRACK * side, WHEEL, AXLE)
-		add_child(wheel)
+		_body.add_child(wheel)
 		_wheels.append(wheel)
 		var turned := Node3D.new()
 		turned.rotation.y = PI if side < 0.0 else 0.0
 		wheel.add_child(turned)
 		PropModel.build(turned, WHEELS % look)
 	var fires := PropModel.fires(BODY % look)
-	_halos = SiteGlows.halos(self, fires.get("halos", []))
+	_halos = SiteGlows.halos(_body, fires.get("halos", []))
 	for halo in _halos:
 		for k in halo.multimesh.instance_count:
 			_halo_colors.append(halo.multimesh.get_instance_color(k))
 	_lights.start(true, LIGHTS_REACH)
 	for lamp: Array in fires.get("lights", []):
-		_lights.add(self, {"at": Vector3(lamp[0], lamp[1], lamp[2]), "color": Color(String(lamp[3])), "range": lamp[4], "energy": float(lamp[5]) * LIGHTS.energy, "flicker": true})
+		_lights.add(_body, {"at": Vector3(lamp[0], lamp[1], lamp[2]), "color": Color(String(lamp[3])), "range": lamp[4], "energy": float(lamp[5]) * LIGHTS.energy, "flicker": true})
 	_harness(int(info.id))
 
 
@@ -88,26 +92,47 @@ func _harness(id: int) -> void:
 	for x: float in team.across:
 		var horse := AnimalView.new()
 		horse.towed = true
-		add_child(horse)
+		_body.add_child(horse)
 		var at := Vector3(x, 0.0, -float(team.ahead))
 		horse.setup({"id": id * 2 + _horses.size(), "kind": team.kind, "pos": at, "heading": 0.0, "speed": 0.0})
 		_horses.append(horse)
 		_places.append(at)
 
 
+## Conduite par le joueur (match_view.gd), comme une monture.
+func lead(heading: float, speed: float) -> void:
+	if not _led:
+		_led = true
+		position = Vector3.ZERO
+		_body.position.z = Data.DRIVER_AHEAD
+	rotation.y = heading
+	_speed = speed
+
+
+func seat() -> Dictionary:
+	return {}
+
+
+func set_coat(_coat: String) -> void:
+	pass
+
+
 func apply(info: Dictionary) -> void:
+	_body.position.z = Data.DRIVER_AHEAD if info.get("rider", 0) != 0 else 0.0
 	_goal = info.pos
 	_turn = info.heading
 
 
 func _process(delta: float) -> void:
-	var share := minf(delta / maxf(delay, 0.02), 1.0)
-	var before := position
-	position = position.lerp(_goal, share)
-	rotation.y = lerp_angle(rotation.y, _turn, share)
+	var rolled := _speed * delta
+	if not _led:
+		var share := minf(delta / maxf(delay, 0.02), 1.0)
+		var before := position
+		position = position.lerp(_goal, share)
+		rotation.y = lerp_angle(rotation.y, _turn, share)
+		rolled = Vector2(position.x - before.x, position.z - before.z).length()
 	_lights.update(delta)
 	_dim_halos()
-	var rolled := Vector2(position.x - before.x, position.z - before.z).length()
 	for wheel in _wheels:
 		wheel.rotate_x(-rolled / WHEEL)
 	# Les chevaux marchent du pas de la charrette.

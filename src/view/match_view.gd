@@ -14,7 +14,6 @@ const BellView := preload("res://src/view/bell_view.gd")
 const WorkView := preload("res://src/view/work_view.gd")
 const ShuttersView := preload("res://src/view/shutters_view.gd")
 const DragonSiteView := preload("res://src/view/dragon_site_view.gd")
-const AnimalView := preload("res://src/view/animal_view.gd")
 const BreedLooks := preload("res://src/view/breed_looks.gd")
 const CombatAnim := preload("res://src/view/combat_anim.gd")
 const Body := preload("res://src/view/body_parts.gd")
@@ -68,7 +67,11 @@ var _shield_level := 0
 var _back: MeshInstance3D
 var _back_weapon := ""
 var _nock: MeshInstance3D
-var _horse: AnimalView     ## monture du joueur
+const HOP_TILT := 0.035       ## rad par m/s de montée ou de chute en selle
+const HOP_TILT_MAX := 0.22
+const HOP_TILT_EASE := 14.0  ## vivacité du mouvement, la même à toute cadence d'images
+
+var _horse: Node3D         ## monture du joueur : une bête ou la charrette
 var _horse_shown := ""       ## sorte et race de la monture affichée
 var _sparks: MeshInstance3D
 var _spark_time := -1.0
@@ -642,7 +645,7 @@ func _update_horse(kind: String, breed := 0) -> void:
 			_horse.queue_free()
 		_horse = null
 		if kind != "":
-			_horse = AnimalView.new()
+			_horse = CreaturesView.make(kind)
 			_player.add_child(_horse)
 			_horse.setup({"id": 0, "kind": kind, "breed": breed, "pos": Vector3.ZERO,
 					"heading": _player.ride_heading, "speed": 0.0})
@@ -650,6 +653,9 @@ func _update_horse(kind: String, breed := 0) -> void:
 	if _horse != null:
 		var velocity: Vector3 = _player.velocity
 		_horse.lead(_player.ride_heading, Vector2(velocity.x, velocity.z).length())
+		# Au saut, l'avant se lève puis pique.
+		var tip := 0.0 if _player.is_on_floor() else clampf(velocity.y * HOP_TILT, -HOP_TILT_MAX, HOP_TILT_MAX)
+		_horse.rotation.x = lerpf(_horse.rotation.x, tip, 1.0 - exp(-HOP_TILT_EASE * get_process_delta_time()))
 	var motion: BodyMotion = _player.get("motion")
 	if motion != null: # le cavalier suit sa selle
 		motion.seat = _horse.seat() if _horse != null else {}
