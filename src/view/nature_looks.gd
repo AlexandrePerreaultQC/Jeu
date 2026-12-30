@@ -26,8 +26,8 @@ const SORTS := {
 	"bush": {"reach": [30.0, 80.0], "end": "bush_range", "foot": 1.5, "settle": 1.6, "sway": "bush", "opens": true, "shadow": true},
 	"grass": {"reach": [26.0, 70.0], "end": "grass_range", "foot": IslandData.GRASS_RADIUS, "settle": ALL_OVER, "sway": "grass", "opens": true},
 	"crop": {"reach": [22.0, 60.0], "foot": IslandData.CROP_RADIUS, "deep": 0.1, "settle": ALL_OVER, "sway": "crops", "opens": true},
-	"sprout": {"reach": [36.0], "foot": 0.3, "settle": ALL_OVER, "sway": "tufts"},
-	"trinket": {"reach": [36.0], "foot": 0.45, "settle": ALL_OVER},
+	"sprout": {"reach": [36.0], "foot": 0.3, "settle": ALL_OVER, "sway": "tufts", "burns": true},
+	"trinket": {"reach": [36.0], "foot": 0.45, "settle": ALL_OVER, "burns": true},
 }
 const BLEND := 0.16          ## une forme s'efface sur cette part de sa portée, pendant que l'autre paraît
 const ALL_OVER := 1000.0     ## m : une touffe se couche tout entière le long du sol, sans pencher ses brins

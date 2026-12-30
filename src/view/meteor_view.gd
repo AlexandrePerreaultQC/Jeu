@@ -1,12 +1,21 @@
 extends Node3D
 ## La météorite chez le joueur : la boule de feu qui descend du ciel, sa cible qui rougit au
-## sol, l'impact, puis le cratère. Apparence seule : lit MatchClient.meteor.
+## sol, l'impact, puis le cratère (137.1, « le cœur de braise »). Apparence seule : lit MatchClient.meteor.
+## Modèles : assets/decor/objets/meteorite.res, meteorite_feu.res et cratere.res (tools/concepts/ia/divers/divers_du_jeu.py).
+## Le cratère épouse le relief : ses sommets y sont posés un à un, sur un autre cœur, pendant la chute.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
-const LootView := preload("res://src/view/loot_view.gd")
+const BodyLights := preload("res://src/view/body_lights.gd")
+const Decor := preload("res://src/view/decor.gd")
+const GroundPatch := preload("res://src/view/ground_patch.gd")
+const PropModel := preload("res://src/view/prop_model.gd")
+const SiteGlows := preload("res://src/view/site_glows.gd")
+const SiteModel := preload("res://src/view/site_model.gd")
 const FlameCard := preload("res://src/view/flame_card.gd")
+const MantleShader := preload("res://shaders/meteor_mantle.gdshader")
+const ScorchShader := preload("res://shaders/meteor_scorch.gdshader")
 
 # --- Réglages (mètres et secondes) ---
 const COME_FROM := Vector3(-400.0, 800.0, -260.0) ## d'où elle arrive, depuis le point visé
@@ -21,13 +30,25 @@ const TRAIL_LONG := 46.0      ## longueur d'une flamme, dans le sens de la traî
 const BEAM_HEIGHT := 260.0    ## colonne de lueur au point visé, vue de très loin
 const FLASH_SECONDS := 1.6
 const WAVE_REACH := 32.0      ## l'onde de poussière s'étend jusque-là
-const SCORCH := 1.7           ## le sol brûlé déborde le point d'impact de ce facteur
-const STONES := 34
-const CRACKS := 11
-const ROCK := Color(0.17, 0.11, 0.10)
+const SPIN := 1.4             ## la roche tourne autour de la ligne de sa chute (radians par seconde) : ses lames restent derrière
+const HALO := {"radius": 34.0, "color": "ff6a28"} ## lueur sans bord autour de la roche
+const AIM_LIFT := 0.16
+
+const MODEL_RADIUS := 7.0     ## rayon d'impact pour lequel le cratère est fait : un autre l'agrandit
+const CRATER_LIFT := 0.03     ## hauteurs au-dessus du relief (m), de bas en haut : la suie, la terre soulevée, la lave au fond
+const SCORCH_LIFT := 0.05
+const LAVA_LIFT := 0.09
+const SOOT_RADIUS := 12.0      ## tache de suie, puis ses rayons (m)
+const RAYS_RADIUS := 15.5
+const SCORCH_REACH := 18.5    ## la suie s'arrête avant (meteor_scorch.gdshader)
+const LAVA := {"family": "divers", "paint": "lave", "radius": 5.4, "waves": [[5.0, 0.06, 0.0], [8.0, 0.05, 1.0]], "scale": 1.47}
+const NO_GRASS := 12.4        ## l'herbe rase et les petites choses du sol ont brûlé jusque-là (shaders/scorched.gdshaderinc)
+const GLOW := {"at": Vector3(0.0, 1.6, 0.0), "color": Color("ff6a28"), "energy": 1.7, "range": 12.0, "flicker": true} ## la lave éclaire autour d'elle
+const GLOW_REACH := 90.0
+const SMOKES := 3
+const NO_TASK := -1
 const EMBER := Color(1.0, 0.45, 0.06)
 const HOT := Color(1.0, 0.82, 0.30)
-const SOOT := Color(0.09, 0.07, 0.06, 0.88)
 const AIM := Color(1.0, 0.18, 0.05, 0.30)
 
 var _data: IslandData
@@ -45,11 +66,29 @@ var _since_impact := 0.0
 var _left := 0.0             ## secondes de chute affichées : comptées à chaque image
 var _heard := 0.0            ## dernier compte reçu du serveur
 var _clock := 0.0
+var _task := NO_TASK         ## le cratère qui se calcule
+var _made := {}              ## son résultat : {crater, scorch}, des tableaux de maille autour de _spot
+var _lights := BodyLights.new()
+
+static var _shape: Array     ## les pièces du cratère, à plat
+
+
+## Déplie d'avance les modèles (warmup.gd).
+static func prepare() -> void:
+	PropModel.prepare(["meteorite", "meteorite_feu"] as Array[String])
+	if _shape.is_empty():
+		_shape = PropModel.loose("cratere")
 
 
 func setup(data: IslandData, client: MatchClient) -> void:
 	_data = data
 	_client = client
+	_burn(0.0)
+
+
+func _exit_tree() -> void:
+	_settle()
+	_burn(0.0)
 
 
 ## Vrai tant que la roche est dans le ciel (tests et images).
@@ -84,6 +123,8 @@ func _process(delta: float) -> void:
 			_build_burst()
 	if _burst != null:
 		_animate_burst(delta)
+	if _crater != null:
+		_lights.update(delta)
 
 
 ## Le serveur ne donne le compte que quelques fois par seconde : entre deux nouvelles, on
@@ -102,6 +143,9 @@ func _glide(left: float, delta: float) -> float:
 
 func _reset() -> void:
 	_clear_fall()
+	_settle()
+	_made = {}
+	_burn(0.0)
 	for node: Node in [_crater, _burst]:
 		if node != null:
 			node.queue_free()
@@ -144,9 +188,8 @@ func _show_fall(share: float, delta: float) -> void:
 	if _ball == null:
 		_build_fall()
 	_ball.position = _spot + COME_FROM * clampf(share, 0.0, 1.0)
-	_ball.get_child(0).rotate_y(delta * 1.4)
-	_ball.get_child(0).rotate_x(delta * 0.9)
 	var back := COME_FROM.normalized()
+	_ball.get_child(0).rotate(back, delta * SPIN)
 	for k in _flames.size():
 		var flame := _flames[k]
 		var far := float(k) / TRAIL
@@ -163,21 +206,44 @@ func _show_fall(share: float, delta: float) -> void:
 	mat.albedo_color.a = AIM.a * (0.7 + 0.5 * absf(sin(_clock * lerpf(9.0, 3.0, share))))
 
 
+static func _mantle() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = MantleShader
+	material.set_shader_parameter("flames", Decor.picture("meteorite_manteau"))
+	return material
+
+
+static func _soot() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = ScorchShader
+	material.set_shader_parameter("rays", Decor.picture("meteorite_brulure"))
+	material.set_shader_parameter("noise_map", Decor.picture("bruit"))
+	return material
+
+
+## Ses deux matières à elle, montrées une fois derrière l'écran de chargement (warmup.gd).
+static func sample(parent: Node3D, at: Vector3) -> void:
+	for material in [_mantle(), _soot()]:
+		var node := MeshInstance3D.new()
+		node.mesh = QuadMesh.new()
+		node.material_override = material
+		parent.add_child(node)
+		node.global_position = at
+
+
 func _build_fall() -> void:
+	prepare()
+	_task = WorkerThreadPool.add_task(_compute.bind(_data, _spot, _radius, _shape, _lava_layer()), false, "impact")
 	_ball = Node3D.new()
 	var rock := Node3D.new()
 	_ball.add_child(rock)
-	var dark := _glowing(Color.WHITE)
-	dark.vertex_color_use_as_albedo = true
-	rock.add_child(_blob(Vector3.ONE * SIZE, ROCK, dark))
-	var glow := _glowing(Color.WHITE)
-	glow.vertex_color_use_as_albedo = true
-	for k in 9: # des plaies de lave sur la roche
-		var dir := Vector3(sin(k * 2.4), cos(k * 1.9), sin(k * 4.1 + 1.0)).normalized()
-		var patch := _blob(Vector3.ONE * SIZE * 0.34, EMBER if k % 3 else HOT, glow)
-		patch.position = dir * SIZE * 0.78
-		rock.add_child(patch)
-	_ball.add_child(_blob(Vector3.ONE * SIZE * 2.1, Color.WHITE, _glowing(Color(1.0, 0.45, 0.08, 0.22))))
+	for piece in PropModel.build(rock, "meteorite"):
+		piece.material_override = SiteModel.paints(LAVA.family).ciel # elle se voit de toute l'île, brouillard compris
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for piece in PropModel.build(_ball, "meteorite_feu"):
+		piece.material_override = _mantle()
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	SiteGlows.halos(_ball, [[0.0, 0.0, 0.0, HALO.color, HALO.radius]])
 	for k in TRAIL:
 		var far := float(k) / TRAIL
 		var flame := MeshInstance3D.new()
@@ -189,7 +255,7 @@ func _build_fall() -> void:
 		_ball.add_child(flame)
 	add_child(_ball)
 	_ball.position = _spot + COME_FROM
-	_aim = _ground_disk(_radius, _radius, 0.16, _glowing(AIM))
+	_aim = _patch(GroundPatch.lay(_data, _spot, GroundPatch.blob(_radius), AIM_LIFT), _glowing(AIM))
 	add_child(_aim)
 	var column := CylinderMesh.new()
 	column.top_radius = 0.4
@@ -205,83 +271,120 @@ func _build_fall() -> void:
 	add_child(_beam)
 
 
-## Un disque qui épouse le sol, au bord irrégulier entre « low » et « high » mètres.
-func _ground_disk(low: float, high: float, lift: float, material: Material) -> MeshInstance3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(material)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(Vector2(_spot.x, _spot.z)) + int(high * 100.0)
-	var segments := 40
-	var rings := 8
-	var edge: Array[float] = []
-	var phase := rng.randf() * TAU
-	for k in segments:
-		# Des lobes larges et un peu de grain : ni rond net, ni étoile.
-		var a := k * TAU / segments
-		var wave := 0.5 + 0.3 * sin(a * 3.0 + phase) + 0.2 * sin(a * 5.0 - phase * 2.0)
-		edge.append(lerpf(low, high, clampf(wave + rng.randf_range(-0.12, 0.12), 0.0, 1.0)))
-	var point := func(k: int, r: int) -> Vector3:
-		var p := Vector2.from_angle(k * TAU / segments) * edge[k % segments] * float(r) / rings
-		var x := _spot.x + p.x
-		var z := _spot.z + p.y
-		return Vector3(x, _data.height_at(x, z) + lift, z)
-	for k in segments:
-		for r in rings:
-			for p: Vector3 in [point.call(k, r), point.call(k, r + 1), point.call(k + 1, r + 1),
-					point.call(k, r), point.call(k + 1, r + 1), point.call(k + 1, r)]:
-				st.add_vertex(p)
+## Une maille posée autour du point d'impact.
+func _patch(arrays: Array, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	node.mesh = st.commit()
+	node.mesh = GroundPatch.mesh(arrays)
+	node.mesh.surface_set_material(0, material)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.position = _spot
 	return node
 
 
-## Le cratère : terre brûlée aux bords déchiquetés, fêlures qui luisent, éclats de roche et
-## fumée. Pas de rond net : ce qui s'éloigne du centre se raréfie.
+## Jusqu'à quelle distance de l'impact l'herbe a brûlé (m).
+func _burn(radius: float) -> void:
+	RenderingServer.global_shader_parameter_set("scorched", Vector4(_spot.x, _spot.z, radius, 0.0) if radius > 0.0 else Vector4.ZERO)
+
+
+func _settle() -> void:
+	if _task != NO_TASK:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = NO_TASK
+
+
+static func _lava_layer() -> int:
+	return SiteModel.layer(LAVA.family, LAVA.paint)
+
+
+## Sur un autre cœur : le cratère, chaque sommet à la hauteur du relief sous lui, et la suie.
+func _compute(data: IslandData, spot: Vector3, radius: float, shape: Array, lava: int) -> void:
+	var big := radius / MODEL_RADIUS
+	var turn := Basis(Vector3.UP, fposmod(float(hash(Vector2(spot.x, spot.z))), TAU)) # deux cratères ne se ressemblent pas
+	var crater := []
+	for piece: Dictionary in shape:
+		var laid := _drape(data, spot, piece.parts.arrays, turn.scaled(Vector3.ONE * big))
+		if crater.is_empty():
+			crater = laid
+		else:
+			_join(crater, laid)
+	_join(crater, _lava(data, spot, big, lava))
+	_made = {"crater": crater, "scorch": GroundPatch.lay(data, spot, GroundPatch.blob(SCORCH_REACH * big), SCORCH_LIFT)}
+
+
+static func _drape(data: IslandData, spot: Vector3, flat: Array, turn: Basis) -> Array:
+	const STEP := 0.25 # m : de quoi mesurer la pente
+	var out := flat.duplicate()
+	var points: PackedVector3Array = flat[Mesh.ARRAY_VERTEX].duplicate()
+	var normals: PackedVector3Array = flat[Mesh.ARRAY_NORMAL].duplicate()
+	for k in points.size():
+		var p := turn * points[k]
+		var n := (turn * normals[k]).normalized()
+		var x := spot.x + p.x
+		var z := spot.z + p.z
+		var ground := data.surface_at(x, z)
+		var slope := Vector2(data.surface_at(x + STEP, z) - ground, data.surface_at(x, z + STEP) - ground) / STEP
+		points[k] = Vector3(p.x, p.y + ground - spot.y + CRATER_LIFT, p.z)
+		normals[k] = Vector3(n.x - slope.x * n.y, n.y, n.z - slope.y * n.y).normalized()
+	out[Mesh.ARRAY_VERTEX] = points
+	out[Mesh.ARRAY_NORMAL] = normals
+	return out
+
+
+## La lave au fond, dans la matière du cratère (site_common.gdshaderinc : ton et parts de la teinte, couche dans l'alpha).
+static func _lava(data: IslandData, spot: Vector3, big: float, layer: int) -> Array:
+	var out := GroundPatch.lay(data, spot, GroundPatch.blob(LAVA.radius * big, LAVA.waves), LAVA_LIFT)
+	var colors := PackedColorArray()
+	var spots: PackedVector2Array = out[Mesh.ARRAY_TEX_UV]
+	var away := PackedVector2Array()
+	for k in spots.size():
+		spots[k] *= float(LAVA.scale) / big
+		colors.append(Color(1.0, 1.0 / 3.0, 1.0 / 3.0, layer / 255.0))
+		away.append(Vector2(1.0, 0.0))
+	out[Mesh.ARRAY_TEX_UV] = spots
+	out[Mesh.ARRAY_COLOR] = colors
+	out[Mesh.ARRAY_TEX_UV2] = away
+	return out
+
+
+static func _join(into: Array, more: Array) -> void:
+	var base: int = into[Mesh.ARRAY_VERTEX].size()
+	for key: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_COLOR]:
+		var all: Variant = into[key].duplicate()
+		all.append_array(more[key])
+		into[key] = all
+	var index: PackedInt32Array = into[Mesh.ARRAY_INDEX].duplicate()
+	for i: int in more[Mesh.ARRAY_INDEX]:
+		index.append(base + i)
+	into[Mesh.ARRAY_INDEX] = index
+
+
+## Le cratère : dalles d'obsidienne sur la lave, terre cuite soulevée, éclats semés autour, suie, fumée ; l'herbe a brûlé.
 func _build_crater() -> void:
+	prepare()
+	if _made.is_empty() and _task == NO_TASK: # arrivé après coup
+		_compute(_data, _spot, _radius, _shape, _lava_layer())
+	_settle()
 	_crater = Node3D.new()
 	add_child(_crater)
+	var big := _radius / MODEL_RADIUS
+	var soot := _soot()
+	soot.set_shader_parameter("soot_radius", SOOT_RADIUS * big)
+	soot.set_shader_parameter("rays_radius", RAYS_RADIUS * big)
+	_crater.add_child(_patch(_made.scorch, soot))
+	var earth := _patch(_made.crater, SiteModel.paints(LAVA.family).plein)
+	earth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_crater.add_child(earth)
+	_made = {}
+	_burn(NO_GRASS * big)
+	var glow := Node3D.new()
+	glow.position = _spot
+	_crater.add_child(glow)
+	_lights = BodyLights.new()
+	_lights.start(true, GLOW_REACH)
+	_lights.add(glow, GLOW)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector2(_spot.x, _spot.z))
-	var far := _radius * SCORCH
-	_crater.add_child(_ground_disk(_radius * 0.8, far, 0.07, _glowing(Color(SOOT, SOOT.a * 0.55))))
-	_crater.add_child(_ground_disk(_radius * 0.45, _radius * 0.9, 0.11, _glowing(SOOT)))
-	var mb := MeshBuilder.new()
-	for k in STONES:
-		var p := Vector2.from_angle(rng.randf() * TAU) * lerpf(_radius * 0.55, far * 1.25, pow(rng.randf(), 1.6))
-		var size := rng.randf_range(0.18, 0.75) * (1.0 - 0.55 * p.length() / (far * 1.25))
-		var x := _spot.x + p.x
-		var z := _spot.z + p.y
-		mb.blob(Vector3(x, _data.height_at(x, z) + size * 0.3, z),
-				Vector3(size, size * rng.randf_range(0.5, 1.1), size), ROCK.lightened(rng.randf() * 0.12))
-	var rocks := MeshInstance3D.new()
-	rocks.mesh = mb.mesh(LootView.material())
-	_crater.add_child(rocks)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(_glowing(Color(1.0, 0.42, 0.05)))
-	for k in CRACKS:
-		var angle := k * TAU / CRACKS + rng.randf_range(-0.25, 0.25)
-		var at := Vector2(_spot.x, _spot.z) + Vector2.from_angle(angle) * 1.2
-		var width := rng.randf_range(0.14, 0.30)
-		var steps := rng.randi_range(3, 6)
-		for s in steps:
-			var next := at + Vector2.from_angle(angle + rng.randf_range(-0.6, 0.6)) * rng.randf_range(0.7, 1.4)
-			var side := (next - at).normalized().orthogonal()
-			var a := width * (1.0 - float(s) / steps)
-			var b := width * (1.0 - float(s + 1) / steps)
-			var corner := func(p: Vector2) -> Vector3:
-				return Vector3(p.x, _data.height_at(p.x, p.y) + 0.15, p.y)
-			for p: Vector2 in [at + side * a, next + side * b, next - side * b,
-					at + side * a, next - side * b, at - side * a]:
-				st.add_vertex(corner.call(p))
-			at = next
-	var cracks := MeshInstance3D.new()
-	cracks.mesh = st.commit()
-	cracks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_crater.add_child(cracks)
-	for k in 3:
+	for k in SMOKES:
 		_crater.add_child(_smoke(Vector3(rng.randf_range(-3.0, 3.0), 0.0, rng.randf_range(-3.0, 3.0))))
 
 

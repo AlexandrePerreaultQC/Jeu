@@ -123,6 +123,7 @@ var landing := {}
 var tracks: Array[Dictionary] = []
 var wear := 0.0 ## usure actuelle : l'âge d'une trace est wear - born
 var convoy := {} ## le convoi en route : {pos, to}, {} sinon
+var convoy_from := Vector3.INF ## là où on l'a d'abord su en route : son départ, pour qui était là ; INF avant
 var meteor := {} ## la météorite (game/meteor.gd, mark) : {pos, left, fall, radius}, {} sinon
 var crowns: Array = [] ## autres porteurs de couronne à portée de repère : {id, pos}
 var pings: Array = []  ## repères de mon équipe : {by, pos, at}
@@ -304,7 +305,10 @@ func _read_snapshot(msg: Dictionary) -> void:
 		if _pinged.get(mark.by, -1.0) != mark.at:
 			_pinged[mark.by] = mark.at
 			pinged.emit(mark.by, mark.pos)
-	convoy = msg.get("convoy", {})
+	var under_way: Dictionary = msg.get("convoy", {})
+	if convoy.is_empty() and not under_way.is_empty():
+		convoy_from = under_way.pos
+	convoy = under_way
 	meteor = msg.get("meteor", {})
 	wear = msg.get("wear", wear)
 	tracks = tracks.filter(func(t: Dictionary) -> bool: return wear - t.born < Tracks.KINDS[t.kind].life)

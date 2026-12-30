@@ -4,6 +4,7 @@ shader_type spatial;
 // Dessinés après les ombres des creux (blend_mix et ALPHA) : elles noirciraient des brins si fins.
 render_mode blend_mix, depth_draw_always, cull_disabled, specular_disabled, diffuse_burley;
 #include "res://shaders/meadow.gdshaderinc"
+#include "res://shaders/scorched.gdshaderinc"
 uniform float reach = 38.0;
 uniform float lift = 0.0;          // éclairci la nuit, comme le sol
 uniform float wind = 0.3;          // de 0 (calme) à 1 (grand vent)
@@ -18,6 +19,7 @@ void vertex() {
 	// Hautes herbes par nappes, rien sur la terre nue, fondu au loin.
 	float tall = mix(0.55, 1.65, smoothstep(0.35, 0.75, noise(root.xz * 0.16 + 40.0)));
 	tall *= 1.0 - smoothstep(0.15, 0.7, bare_ground(root.xz));
+	tall *= 1.0 - burnt(root.xz);
 	float gone = smoothstep(reach * 0.45, reach, distance(eye, root) * (0.85 + 0.3 * hash(floor(root.xz * 9.0))));
 	VERTEX.y = VERTEX.y * tall * (1.0 - gone);
 	float gust = noise(root.xz * 0.13 - TIME * vec2(0.55, 0.35) * (0.6 + wind));

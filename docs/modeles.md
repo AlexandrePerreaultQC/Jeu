@@ -238,6 +238,27 @@ La 140.1, l'homme de paille, choisi le 30 décembre 2026 : un corps d'une seule 
 
 Dans le jeu : `DUMMY_BODY` dans `src/training/lessons.gd`. Pour donner un tel corps à un autre combattant : `bodies` de `match_view.gd`.
 
+## Le convoi, la météorite, la couronne et le rituel
+
+Choisis le 30 décembre 2026 : les trois chariots (133.1 à 133.3), la météorite 137.1, la couronne 138.2 et le rituel 139.1.
+
+1. `python tools/concepts/ia/divers/e133_convoi.py <modèles>` et ses voisins, ou `essai.sh` (`IMAGES=<images>`).
+2. `python tools/concepts/ia/divers/divers_du_jeu.py <modèles> <images> <sortie>` : allège. Tout est dans ses tables : les parties et les
+   formes lointaines (`MODELES`), les matières remplacées (`REMPLACE`), les teintes et l'éclat pour la lumière du jeu (`LUMIERE`, `ECLAT`).
+   Les chariots prennent les matières du décor de village ; le reste a les siennes, la famille « divers ».
+3. `godot --headless --path . -s tools/blender/graver_lieu.gd -- --objets=<sortie>/village`, puis `--objets=<sortie>/divers --images=<images>`, puis
+   `--decor=<sortie>/decor` (le feu et la suie, images de shader), puis `tasser.gd`.
+4. Regarder dans le jeu : `tools/capture_divers.gd` (mêmes options que `capture_beauty.gd`).
+
+Dans le jeu :
+
+- **Chariot** (`src/view/cart_view.gd`) : `LOOKS` dit lequel part de quelle sorte de lieu (`island_styles.gd`) : 3 de la rive, 2 d'une ville haute, 1
+  d'ailleurs. Le départ est le premier endroit où le client a su le convoi en route (`MatchClient.convoy_from`) ; le serveur n'en dit rien de plus.
+- **Cratère** (`src/view/meteor_view.gd`) : chaque sommet est posé à la hauteur du relief sous lui, sur un autre cœur, pendant la chute ; la suie et la
+  lave sont des morceaux du terrain lui-même (`ground_patch.gd`). L'herbe rase et les petites choses du sol y disparaissent (`shaders/scorched.gdshaderinc`),
+  pas les hautes herbes ni les buissons, qui cachent un joueur.
+- **Rituel** (`src/view/ritual_view.gd`) : `RINGS`, `FLAMES` et `SOULS` règlent les anneaux, les douze flammes et les âmes ; le cercle suit la pente du parvis.
+
 ## La nature
 
 Arbres, rochers, pierres, buissons, herbes, cultures et petites choses du sol (120 à 128) sont les propositions choisies le
@@ -374,6 +395,9 @@ Coût, calcul sans carte graphique, île 1 : le décor peint demande 1,6 à 2,1 
 
 Trois choix par élément, dessinés le 29 décembre 2026. La barque, le navire et le mannequin sont dans le jeu (plus haut) ; les autres n'y sont
 pas encore. Scripts :
+
+Trois choix par élément, dessinés le 29 décembre 2026, en attente du choix d'Alexandre pour une partie. Sont dans le jeu la barque (« La barque du débarquement »,
+plus haut) et 133, 137.1, 138.2, 139.1 (« Le convoi, la météorite, la couronne et le rituel »). Scripts :
 `tools/concepts/ia/bateaux/` (129 barque, 130 navire, 140 mannequin), `divers/` (133 convoi, 137 météorite, 138 couronne,
 139 rituel), `fermiers_betes/` (134 mouton, 135 poules et chiens, 136 oiseaux et poissons). Planches et `.glb` de toutes les
 propositions : `battle-royale/designs/ia/NNN-nom/` dans les fichiers du projet. Les modèles sont en pleine qualité : celui qui

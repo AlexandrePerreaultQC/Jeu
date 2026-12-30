@@ -5,15 +5,16 @@ extends RefCounted
 ##
 ## Interface : prepare(names) déplie d'avance, build(parent, name) pose un objet et rend ses pièces, build_row(...) en pose
 ## plusieurs d'un coup ; fires(name) dit où sont ses feux ; new_far() et append_far(...) font une maille commune des formes
-## les plus lointaines (prop_field.gd), samples() donne une pièce de chaque sorte.
+## les plus lointaines (prop_field.gd), samples() donne une pièce de chaque sorte. Les objets en mouvement (convoi, couronne,
+## météorite, rituel) se posent de même ; leur fichier dit de quelle famille sont leurs matières.
 
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
 const FOLDER := "res://assets/decor/objets/%s.res"
-const FAMILY := "village"      ## leurs matières : assets/decor/lieux/matieres_village.res
+const FAMILY := "village"      ## les matières des objets du décor, seules à se fondre en une maille commune : assets/decor/lieux/matieres_village.res
 const CLEAR := "filet"         ## la sorte de pièce qu'on voit à travers : ni ombre ni forme lointaine
 
-static var _models := {}       ## nom -> {pieces: [{mesh, sort, end}], far: tableaux d'une maille}
+static var _models := {}       ## nom -> {pieces: [{mesh, sort, end, family}], far: tableaux d'une maille}
 static var _fires := {}        ## nom -> ses feux
 
 
@@ -30,10 +31,11 @@ static func prepare(names: Array[String]) -> void:
 	var unpacked := SiteModel.unpack(files.map(func(file: Resource) -> Array: return file.get_meta("cases")))
 	for k in missing.size():
 		_fires[missing[k]] = files[k].get_meta("feux")
+		var family: String = files[k].get_meta("famille")
 		var pieces: Array[Dictionary] = []
 		var far := new_far()
 		for cell: Dictionary in unpacked[k]:
-			pieces.append({"mesh": PackedMesh.build(cell.parts), "sort": cell.sort, "end": cell.end})
+			pieces.append({"mesh": PackedMesh.build(cell.parts), "sort": cell.sort, "end": cell.end, "family": family})
 			if cell.sort != CLEAR and cell.end == 0.0:
 				_farthest(cell.parts, far)
 		_models[missing[k]] = {"pieces": pieces, "far": far}
@@ -77,8 +79,13 @@ static func build_row(parent: Node3D, name: String, places: Array[Transform3D]) 
 	return out
 
 
+## Les tableaux de ses pièces, pour qui les plie à sa façon (meteor_view.gd) : [{parts (PackedMesh.spread), sort, end}].
+static func loose(name: String) -> Array:
+	return SiteModel.unpack([load(FOLDER % name).get_meta("cases")])[0]
+
+
 static func _dress(parent: Node3D, node: GeometryInstance3D, piece: Dictionary) -> void:
-	node.material_override = SiteModel.paints(FAMILY)[piece.sort]
+	node.material_override = SiteModel.paints(piece.family)[piece.sort]
 	node.visibility_range_end = piece.end
 	if piece.sort == CLEAR:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -142,7 +149,7 @@ static func samples() -> Array[Dictionary]:
 	var out := {}
 	for model: Dictionary in _models.values():
 		for piece: Dictionary in model.pieces:
-			out[piece.sort] = {"mesh": piece.mesh, "paint": SiteModel.paints(FAMILY)[piece.sort]}
+			out[piece.family + piece.sort] = {"mesh": piece.mesh, "paint": SiteModel.paints(piece.family)[piece.sort]}
 	var list: Array[Dictionary] = []
 	list.assign(out.values())
 	return list
