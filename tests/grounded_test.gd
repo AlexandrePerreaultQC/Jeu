@@ -115,23 +115,32 @@ func _test_summits(data: IslandData, seed_value: int) -> void:
 			side = maxf(side, _rim_air(crust.verts, p.at.origin, p.slope, foot))
 		_check(worst <= CaveMesh.TREE_SINK + GAP, "île %d, %s : un sapin du sommet est à %.1f m de la roche" % [seed_value, lair.kind, worst])
 		_check(side <= GAP, "île %d, %s : un sapin du sommet a un côté à %.2f m au-dessus de la roche" % [seed_value, lair.kind, side])
-		var under := _under_needles(crust.verts, lair.y + float(lair.spec.massif.ceiling) + 4.0)
-		_check(under <= GAP, "île %d, %s : une aiguille du sommet laisse voir son dessous, à %.1f m de la roche" % [seed_value, lair.kind, under])
+		var needles := _under_needles(crust.verts, lair)
+		_check(needles.x <= GAP, "île %d, %s : une aiguille du sommet laisse voir son dessous, à %.1f m de la roche" % [seed_value, lair.kind, needles.x])
+		_check(needles.y >= CaveMesh.VAULT_BUMP, "île %d, %s : le pied d'une aiguille perce le plafond de la salle (%.1f m)" % [seed_value, lair.kind, needles.y])
 
 
-## Les aiguilles de la pointe sortent de la roche : on n'en voit le dessous d'aucun côté. low : la hauteur où commence le sommet.
-func _under_needles(faces: PackedVector3Array, low: float) -> float:
-	var flat := {} # milieu d'une face couchée -> où elle commence ; deux au même endroit : une aiguille posée sur son pied, rien à voir
+## Le dessous des aiguilles de la pointe, les seules faces de la croûte qui regardent le sol au-dessus de la salle : le plus grand jour
+## (m) qu'on voit sous l'un d'eux, puis la hauteur du plus bas au-dessus du plafond de la salle.
+func _under_needles(faces: PackedVector3Array, lair: Dictionary) -> Vector2:
+	var unders := {} # où commence la face -> son milieu
+	var lids := PackedVector3Array() # le milieu de celles qui regardent le ciel : une aiguille posée dessus, son pied, ne montre rien
 	for i in range(0, faces.size(), 3):
-		var middle := ((faces[i] + faces[i + 1] + faces[i + 2]) / 3.0).snappedf(0.01)
-		if middle.y >= low and absf((faces[i + 1] - faces[i]).cross(faces[i + 2] - faces[i]).normalized().y) > 0.999:
-			flat[middle] = -1 if flat.has(middle) else i
-	var out := 0.0
-	for middle: Vector3 in flat:
-		if flat[middle] >= 0:
-			for k in 3:
-				var edge := faces[flat[middle] + k]
-				out = maxf(out, _rim_air(faces, edge + (edge - middle).normalized() * 0.05, Vector2.ZERO, 0.0))
+		var middle := (faces[i] + faces[i + 1] + faces[i + 2]) / 3.0
+		var down := (faces[i + 1] - faces[i]).cross(faces[i + 2] - faces[i]).normalized().y
+		if down < -0.999:
+			lids.append(middle)
+		elif down > 0.999 and Vector2(middle.x - lair.pos.x, middle.z - lair.pos.y).length() < float(lair.spec.massif.cap):
+			unders[i] = middle
+	var out := Vector2(0.0, INF)
+	for i: int in unders:
+		var middle: Vector3 = unders[i]
+		out.y = minf(out.y, middle.y - lair.y - float(lair.spec.massif.ceiling))
+		if Array(lids).any(func(lid: Vector3) -> bool: return lid.distance_to(middle) < 0.05):
+			continue
+		for k in 3:
+			var edge := faces[i + k]
+			out.x = maxf(out.x, _rim_air(faces, edge + (edge - middle).normalized() * 0.05, Vector2.ZERO, 0.0))
 	return out
 
 

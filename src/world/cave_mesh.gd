@@ -14,6 +14,8 @@ const MOSS := Color(0.28, 0.34, 0.21, Surface.RAW_ROCK)
 const TREE_SIZE := 0.75 ## taille des sapins semés sur la montagne
 const TREE_SINK := 0.5  ## m : leur pied descend dans la roche en pente
 const TREE_SLOPE := 1.0 ## la face la plus raide où il en pousse
+const TREE_FOOT := 1.0  ## m : le rayon du pied d'un sapin de taille 1 ; il tient en entier sur sa face
+const VAULT_BUMP := 1.6 ## m : les bosses du plafond montent d'autant
 const NEEDLE_SINK := 3.0 ## m : les aiguilles de la pointe s'enfoncent d'autant
 const NEEDLE_ROOT := 11.0 ## m : et leur pied continue dessous, du côté où la pente descend plus vite que lui
 const WOOD := Color(0.30, 0.20, 0.12)
@@ -64,7 +66,7 @@ static func _vault(mb: MeshBuilder, rng: RandomNumberGenerator, massif: Dictiona
 		var ring := PackedVector3Array()
 		for k in SEGMENTS:
 			var a := turn + k * TAU / SEGMENTS
-			var low: float = float(massif.ceiling) - float(massif.drop) * r * r + (rng.randf_range(0.0, 1.6) if r > 0.0 else 0.0)
+			var low: float = float(massif.ceiling) - float(massif.drop) * r * r + (rng.randf_range(0.0, VAULT_BUMP) if r > 0.0 else 0.0)
 			ring.append(origin + Vector3(cos(a) * r * cap, low, sin(a) * r * cap))
 		grid.append(ring)
 	_strip(mb, rng, grid, ROCK.darkened(0.45), false)
@@ -128,14 +130,16 @@ static func _summit(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandDat
 
 
 ## Plante un sapin (« pos », « slope » : la pente, montée par mètre vers x et vers z) au milieu d'une face du sommet, jamais sur une
-## arête : la première, en tournant depuis cette case de la trame, qui n'est ni trop raide ni déjà prise. Faux s'il n'y en a plus.
+## arête : la première, en tournant depuis cette case de la trame, qui n'est ni trop raide, ni trop étroite, ni déjà prise. Faux s'il n'y
+## en a plus.
 static func _root(fir: Dictionary, grid: Array, ring: int, spoke: int, taken: Dictionary) -> bool:
 	for k in SEGMENTS:
 		for t: PackedVector3Array in _halves(grid, ring, (spoke + k) % SEGMENTS):
 			var middle := (t[0] + t[1] + t[2]) / 3.0
 			var up := (t[1] - t[0]).cross(t[2] - t[0])
 			var slope := -Vector2(up.x, up.z) / up.y
-			if slope.length() <= TREE_SLOPE and not taken.has(middle):
+			var room := up.length() / 3.0 / maxf(t[0].distance_to(t[1]), maxf(t[1].distance_to(t[2]), t[2].distance_to(t[0])))
+			if slope.length() <= TREE_SLOPE and room >= TREE_FOOT * fir.scale and not taken.has(middle):
 				taken[middle] = true
 				fir.merge({"pos": middle + Vector3.DOWN * TREE_SINK, "slope": slope})
 				return true
