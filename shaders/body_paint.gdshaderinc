@@ -70,9 +70,9 @@ void fragment() {
 	if (crest_way != 0.0) {
 		vec2 p = (at.xy - crest_at.xy) / crest_at.zw * vec2(crest_way, 1.0); // la droite de qui le regarde
 		vec4 sewn = texture(crest, vec2(p.x, -p.y) * 0.5 + 0.5);
-		bool cloth = zone == TUNIC || zone == TRIM;
-		if (at.z * crest_way > 0.0 && max(abs(p.x), abs(p.y)) < 1.0 && (cloth || crest_over)) {
-			float relief = cloth ? 1.85 * bare : bare / CREST_GROUND;
+		bool dyed = zone == TUNIC || zone == TRIM;
+		if (at.z * crest_way > 0.0 && max(abs(p.x), abs(p.y)) < 1.0 && (dyed || crest_over)) {
+			float relief = dyed ? 1.85 * bare : bare / CREST_GROUND;
 			color = mix(color, sewn.rgb * clamp(relief, CREST_LIGHT.x, CREST_LIGHT.y), sewn.a);
 		}
 	}
