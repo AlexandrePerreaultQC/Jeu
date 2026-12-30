@@ -34,25 +34,9 @@ const FURNITURE := {
 	"salle_de_taverne": [["counter", Vector3(-2.9, 0, 0.1), Vector3(0.6, 1.05, 3.4)], ["stage", Vector3(-1.0, 0, -0.2), Vector3(3.4, 0.25, 1.4)]],
 	"autel": [["altar", Vector3(-1.0, 0, 0), Vector3(2.0, 0.95, 0.8)], ["bench", Vector3(-0.9, 0, 1.9), Vector3(1.8, 0.45, 0.5)]],
 	"feu": [["campfire", Vector3(0.9, 0, 0.6), Vector3(1.1, 0.45, 1.1)], ["tent", Vector3(-2.6, 0, -1.4), Vector3(2.6, 0.9, 2.0)]],
-	"stalle": [["stall", Vector3(-1.36, 0, 0), Vector3(0.12, 1.4, 1.6)], ["stall", Vector3(1.24, 0, 0), Vector3(0.12, 1.4, 1.6)], ["hay", Vector3(-0.8, 0, 0), Vector3(1.6, 0.6, 0.8)],
+	"stalle": [["partition", Vector3(-1.36, 0, 0), Vector3(0.12, 1.4, 1.6)], ["partition", Vector3(1.24, 0, 0), Vector3(0.12, 1.4, 1.6)], ["bales", Vector3(-0.8, 0, 0), Vector3(1.6, 0.6, 0.8)],
 		["trough", Vector3(1.6, 0, 0), Vector3(0.5, 0.6, 1.6)]],
 }
-
-
-static func _furnish_like_today(items: Array, mb: MeshBuilder, glow: MeshBuilder) -> void:
-	for item: Array in items:
-		var box := AABB(item[1], item[2])
-		if HomeFittings.drawn(item[0]):
-			continue # models() le pose
-		match item[0]:
-			"stage":
-				HomeMesh._stage(mb, glow, Transform3D.IDENTITY, box)
-			"tent":
-				var rng := RandomNumberGenerator.new()
-				rng.seed = 3
-				HomeMesh._tent(mb, Transform3D.IDENTITY, box, rng)
-			_:
-				HomeMesh._furniture(mb, glow, Transform3D.IDENTITY, {"kind": item[0], "box": box, "front": Vector3(0, 0, 1)})
 
 
 ## Ce que le jeu dessine à cette place avec un modèle déjà choisi : [modèle, place], dans la famille des brumes.
@@ -65,8 +49,10 @@ static func models(key: String) -> Array[Array]:
 	if key.begins_with("maison:"):
 		var b := _spec(key.trim_prefix("maison:"))
 		var plan := BuildingPlan.make(b)
-		for item: Dictionary in plan.furniture:
-			if HomeFittings.drawn(item.kind):
+		if PropLooks.HOUSES.has(b.kind):
+			out.append(["maison_%s_%d" % [b.kind, PropLooks.HOUSES[b.kind][0]], Transform3D.IDENTITY])
+		for item: Dictionary in HomeFittings.items(plan):
+			if HomeFittings.drawn(item.kind) and not item.kind in PropLooks.HELD.get(b.kind, []):
 				out.append_array(HomeFittings.furniture(plan, item, Styles.MIST))
 		out.append_array(HomeFittings.outside(b, plan, Styles.MIST))
 	match key:
@@ -90,10 +76,7 @@ static func models(key: String) -> Array[Array]:
 
 static func build(key: String, mb: MeshBuilder, glow: MeshBuilder) -> void:
 	var id := Transform3D.IDENTITY
-	if FURNITURE.has(key):
-		_furnish_like_today(FURNITURE[key], mb, glow)
-		return
-	if key.begins_with("maison:"):
+	if key.begins_with("maison:") and not PropLooks.HOUSES.has(key.trim_prefix("maison:")):
 		_home(key.trim_prefix("maison:"), mb, glow)
 		return
 	match key:

@@ -253,7 +253,7 @@ def carrefour(e):
     sculpture(b, 'garde', 'taille', q + UP * 0.02, av.n, UP, tint=(0.86, 0.84, 0.80), triangles=5200, taille=11.4, creux=0.62)
     remplage(b, ar, SF, 2.42, 1.70, 2.75, Ogive(1.30), -0.15, 'taille', CLAIR_ * 0.96, 0.085)
     # --- l'arc de l'entrée : ses premières pierres
-    s0, w = av.s(0, 0), 2 * PORTE
+    s0, w = av.s(0, 0), 2 * PORTE + 0.36                                                    # il naît dans les jambages
     og = Ogive(1.95)
     for sg, nb in ((-1, 4), (1, 1)):
         A_ = np.linspace(-1, 0, 9) if sg < 0 else np.linspace(1, 0, 9)

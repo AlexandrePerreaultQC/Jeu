@@ -15,7 +15,7 @@ const LOOKS := {
 }
 ## Ce que chaque famille ajoute aux grandes maisons, hors de leurs murs : [nom, boîte dans le repère de la maison]. On ne
 ## passe pas au travers, on peut s'y tenir ; tout commence plus haut qu'une tête. Le nom dit au dessin quoi y mettre
-## (tools/concepts/ia/batiments/manoirs.py).
+## (tools/concepts/ia/batiments/manoirs.py). Dans un lieu à ciel ouvert, ce sont des blocs de plus, posés au sol.
 const PARTS := {
 	"tavern": {
 		1: [["porch", AABB(Vector3(-1.9, 2.75, 4.8), Vector3(3.8, 1.15, 1.6))],
@@ -53,12 +53,28 @@ const PARTS := {
 		3: [["lookout", AABB(Vector3(-1.86, 8.0, -4.65), Vector3(3.72, 2.34, 3.0))],
 				["lantern", AABB(Vector3(-0.95, 10.34, -4.1), Vector3(1.9, 2.9, 1.9))]],
 	},
+	"wreck": {
+		3: [["tentacle", AABB(Vector3(1.95, 0.0, -6.85), Vector3(1.05, 1.9, 1.2))],
+				["tentacle", AABB(Vector3(-3.75, 0.0, -5.1), Vector3(1.0, 1.9, 0.9))],
+				["tentacle", AABB(Vector3(3.4, 0.0, -3.65), Vector3(0.95, 1.9, 1.0))],
+				["tentacle", AABB(Vector3(3.4, 0.0, -1.0), Vector3(0.7, 1.9, 0.85))],
+				["tentacle", AABB(Vector3(3.4, 0.0, 2.15), Vector3(0.95, 1.9, 1.0))],
+				["tentacle", AABB(Vector3(-4.35, 0.0, 3.4), Vector3(0.95, 1.9, 1.45))],
+				["tentacle", AABB(Vector3(-3.05, 0.0, 6.5), Vector3(0.8, 1.6, 1.15))]],
+	},
 }
+const EACH := {Styles.MIST: 1, Styles.GUILD: 2, Styles.SEA: 3, Styles.CASTLE: 2}
 ## Les bâtiments posés hors des villages : leur famille, selon le style de l'endroit (island_styles.gd).
 const OUTSIDE := {
 	"farm_house": {Styles.MIST: 2, Styles.GUILD: 2, Styles.SEA: 3, Styles.CASTLE: 2},
 	"farm_barn": {Styles.MIST: 2, Styles.GUILD: 2, Styles.SEA: 3, Styles.CASTLE: 2},
-	"stable": {Styles.MIST: 1, Styles.GUILD: 2, Styles.SEA: 3, Styles.CASTLE: 2},
+	"stable": EACH,
+	"ruin_tower": EACH,
+	"ruin_chapel": EACH,
+	"wreck": EACH,
+	"outpost": EACH,
+	"bandit_camp": EACH,
+	"hunter_camp": EACH,
 }
 ## Un mur à redans borde le toit au pignon : il n'y déborde presque plus (« verge »).
 const STEPPED := {3: {"verge": 0.06}}

@@ -19,7 +19,7 @@ const SKIRT := 0.3           ## marge autour d'un coin de pile contournée
 const PILE_EDGE := 0.15      ## on est encore « sur » la pile à cette distance de son bout ou de ses flancs
 const PILE_FOOT := 0.8       ## un but jusqu'à cette hauteur sur une pile se vise depuis son approche
 
-## {index, xf, inv, size, plan, half: Vector2, solids: Array[AABB], feet: Array[AABB],
+## {index, xf, inv, size, plan, half: Vector2 (tout ce qui est plein, même hors de size), solids: Array[AABB], feet: Array[AABB],
 ## outside, inside: Vector2 (de part et d'autre de la porte), floor_y, radius,
 ## vacant (à personne : lieu isolé, ou maison abandonnée tirée au sort par loot_table.gd)}
 var list: Array[Dictionary] = []
@@ -63,6 +63,8 @@ func setup(data: IslandData) -> void:
 				under.append_array(DeckPlan.steps(ramp))
 		var under_feet := _feet(under)
 		var half := Vector2(b.size.x, b.size.z) * 0.5
+		for box in solids: # ce qui dépasse du lieu bloque aussi (les bras du monstre d'une épave)
+			half = half.max(Vector2(maxf(-box.position.x, box.end.x), maxf(-box.position.z, box.end.z)))
 		var out: Vector3 = xf * Vector3(plan.door_x, 0, float(plan.door_z) + BuildingPlan.DOOR_OUT)
 		var inner: Vector3 = xf * Vector3(plan.door_x, 0, float(plan.door_z) - plan.wall - BuildingPlan.DOOR_IN)
 		var sill: Vector3 = xf * Vector3(plan.door_x, 0, float(plan.door_z) - plan.wall * 0.5)
@@ -211,7 +213,7 @@ func at(x: float, z: float) -> Dictionary:
 		if home.has("prop"):
 			continue
 		var local: Vector3 = home.inv * Vector3(x, 0, z)
-		if absf(local.x) <= home.half.x and absf(local.z) <= home.half.y:
+		if absf(local.x) <= home.size.x * 0.5 and absf(local.z) <= home.size.z * 0.5:
 			# La cour d'une maison à ailes est dehors.
 			var wings: Array = home.plan.wings
 			if wings.size() > 1 and not wings.any(func(w: Dictionary) -> bool:

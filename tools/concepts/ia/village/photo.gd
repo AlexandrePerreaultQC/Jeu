@@ -27,7 +27,7 @@ const NatureView := preload("res://src/view/nature_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const BossView := preload("res://src/view/boss_view.gd")
 const CreatureCatalog := preload("res://src/creatures/creature_catalog.gd")
-const HomeMesh := preload("res://src/world/home_mesh.gd")
+const LairMesh := preload("res://src/world/lair_mesh.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const WaterView := preload("res://src/view/water_view.gd")
 const RiverShader := preload("res://shaders/river.gdshader")
@@ -476,7 +476,7 @@ func _today(key: String, place: Transform3D, tint: float) -> Node3D:
 		return prop
 	if PlaceCatalog.PROPS.has(key):
 		var entry: Dictionary = PlaceCatalog.PROPS[key]
-		HomeMesh.build_prop(mb, Transform3D.IDENTITY, entry.shape, entry.size, tint)
+		LairMesh.build(mb, Transform3D.IDENTITY, entry.shape, entry.size, tint)
 	else:
 		Aujourdhui.build(key, mb, glow)
 	var node := MeshInstance3D.new()

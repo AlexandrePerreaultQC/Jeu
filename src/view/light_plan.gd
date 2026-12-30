@@ -198,7 +198,7 @@ static func _inside(x: float, lo: float, hi: float, radius: float) -> float:
 static func _home(out: Dictionary, rng: RandomNumberGenerator, data: IslandData, b: Dictionary,
 		index: int, xf: Transform3D, style: int) -> void:
 	var plan := BuildingPlan.make(b)
-	for item: Dictionary in plan.furniture + plan.above:
+	for item: Dictionary in HomeFittings.items(plan):
 		if item.kind == "campfire":
 			var at: Vector3 = xf * (item.box as AABB).get_center()
 			_hearth(out, rng, "camp", at + Vector3.UP * 0.3, b.pos.y, _nightfire(rng))
@@ -207,6 +207,8 @@ static func _home(out: Dictionary, rng: RandomNumberGenerator, data: IslandData,
 				_indoor(out, rng, fitting[0], xf * (fitting[1] as Transform3D), b.pos.y)
 	for fitting: Array in HomeFittings.outside(b, plan, style):
 		_lantern(out, rng, data, fitting[0], xf * (fitting[1] as Transform3D))
+	if plan.get("open", false) and PropLooks.house(b) != "": # les lanternes et les torches d'un campement, d'une ruine
+		_site(out, rng, data, PropModel.fires(PropLooks.house(b)), xf)
 	if plan.get("open", false) or HomeCatalog.HOMES[b.kind].get("made", false) or not b.has("village"):
 		return
 	var set_up := Settings.WINDOWS

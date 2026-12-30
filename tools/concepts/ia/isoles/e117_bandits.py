@@ -67,7 +67,7 @@ def cranes(e):
     crane_cornu(g, (0.02, 4.10, 6.52), unit((0, -0.86, 0.50)), unit((0, 0.50, 0.86)), 1.36, rng, OS_, grand=1.12)
     for sx in (-1, 1):                                                                      # les liens qui le tiennent, la loque derrière
         cord(g, [(sx * 0.30, 3.72, 6.56), (sx * 0.42, 3.66, 6.36), (sx * 0.34, 3.58, 6.12)], 0.016, 6, 0.86)
-    for x0, x1, bas, ton in ((-1.98, -1.18, 2.62, CENDRE), (-1.30, -0.55, 2.86, SANG), (0.55, 1.32, 2.90, SANG), (1.20, 2.10, 2.55, CENDRE)):
+    for x0, x1, bas, ton in ((-1.98, -1.18, 2.62, CENDRE), (-1.30, -0.55, 2.86, SANG), (0.55, 1.32, 2.90, SANG), (1.20, 1.98, 2.55, CENDRE)):
         U, V_ = np.meshgrid(np.linspace(0, 1, 13), np.linspace(0, 1, 11), indexing='ij')
         fin = 1 - 0.22 * np.abs(np.sin(U * 5.2 + x0 * 7)) - 0.10 * np.sin(U * 17 + x1)
         toile(g, np.stack([x0 + (x1 - x0) * U, 3.60 + (bas - 3.60) * V_ * fin, 6.10 + 0.05 * np.sin(U * 9 + V_ * 3) * V_ - 0.02], -1), 'laine', ton)

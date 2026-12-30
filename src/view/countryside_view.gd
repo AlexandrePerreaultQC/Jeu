@@ -13,8 +13,6 @@ const FireflyShader := preload("res://shaders/firefly.gdshader")
 const SEE := 260.0          ## m : planches et eau des mares
 const BAY := 2.4            ## m : longueur du modèle d'une travée de clôture, d'un poteau au suivant
 const FIREFLY_SEE := 160.0
-const STRAW := Color(0.84, 0.67, 0.27)
-const WOOD := Color(0.47, 0.32, 0.19)
 const PLANK := Color(0.42, 0.31, 0.20)
 const WATER := Color(0.16, 0.28, 0.24, 0.78)
 
@@ -39,7 +37,7 @@ static func build(parent: Node3D, data: IslandData, solid: Material, props: Prop
 		if grove.kind == "swamp":
 			_water(root, data, grove)
 			_fireflies(root, data, grove)
-	_stacks(root, data, solid)
+	_stacks(props, data)
 	for item in data.details:
 		if item.kind == "plank":
 			var mb := MeshBuilder.new()
@@ -56,24 +54,12 @@ static func build(parent: Node3D, data: IslandData, solid: Material, props: Prop
 					Transform3D(Basis(Vector3.UP, -way.angle()), _ground(data, hinge)))
 
 
-## Les meules de foin, toutes d'un seul appel de dessin.
-static func _stacks(root: Node3D, data: IslandData, solid: Material) -> void:
-	var stacks := data.trees.filter(func(t: Dictionary) -> bool: return t.kind == "haystack")
-	if stacks.is_empty():
-		return
-	var mb := MeshBuilder.new()
-	mb.cone(Transform3D.IDENTITY, Vector3.ZERO, 1.35, 1.45, 0.9, 12, STRAW)
-	mb.cone(Transform3D.IDENTITY, Vector3(0, 0.9, 0), 1.55, 0.12, 1.6, 12, STRAW.lightened(0.08))
-	mb.cone(Transform3D.IDENTITY, Vector3(0, 2.3, 0), 0.07, 0.05, 0.6, 5, WOOD)
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = mb.mesh(solid)
-	multi.instance_count = stacks.size()
-	for k in stacks.size():
-		multi.set_instance_transform(k, Transform3D(Basis(Vector3.UP, stacks[k].rot).scaled(Vector3.ONE * stacks[k].scale), stacks[k].pos))
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = multi
-	root.add_child(node)
+## Les meules de foin.
+static func _stacks(props: PropField, data: IslandData) -> void:
+	for t: Dictionary in data.trees:
+		if t.kind == "haystack":
+			props.add(PropLooks.of("haystack", Styles.at(data, t.pos.x, t.pos.z)),
+					Transform3D(Basis(Vector3.UP, t.rot).scaled(Vector3.ONE * float(t.scale)), t.pos))
 
 
 static func _node(root: Node3D, mesh: Mesh, at: Vector3, reach: float) -> void:

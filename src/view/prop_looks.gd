@@ -29,6 +29,8 @@ const PROPS := {
 	"plank_stack": ["planches", SHORE],
 	"sawhorse": ["chevalet", SHORE],
 	"castle_raven": ["corbeau", ONE],
+	"rubble": ["gravats", EACH],
+	"fallen_mast": ["mat", EACH],
 }
 ## Le puits et sa cloche, les clôtures (view/countryside_view.gd), les lumières (view/light_plan.gd).
 const FIXTURES := {
@@ -43,6 +45,7 @@ const FIXTURES := {
 	"lantern": ["lanterne", TOWNS],
 	"brazier": ["brasero", TOWNS],
 	"street_lamp": ["reverbere", TOWNS],
+	"haystack": ["meule", TOWNS],
 }
 ## Les meubles (sortes de HomeCatalog) : view/home_fittings.gd dit où et à quelle taille.
 const FURNITURE := {
@@ -54,6 +57,12 @@ const FURNITURE := {
 	"barrel": ["tonneau", TOWNS],
 	"crate": ["caisse", TOWNS],
 	"trough": ["auge", TOWNS],
+	"counter": ["comptoir", TOWNS],
+	"stage": ["estrade", TOWNS],
+	"partition": ["cloison", TOWNS],
+	"litter": ["litiere", TOWNS],
+	"bales": ["bottes", TOWNS],
+	"heap": ["tas_de_foin", TOWNS],
 }
 ## Les maisons entières (sortes de HomeCatalog.HOMES), dedans compris : un modèle par forme, bâti sur son plan
 ## (tools/concepts/ia/batiments/maisons.py). Les meubles, la lanterne et les volets qui battent restent à part.
@@ -74,6 +83,20 @@ const HOUSES := {
 	"farm_house": [2, 3],
 	"farm_barn": [2, 3],
 	"stable": [1, 2, 3],
+	# Les lieux à ciel ouvert (tools/concepts/ia/isoles/lieux.py).
+	"ruin_tower": [1, 2, 3],
+	"ruin_chapel": [1, 2, 3],
+	"wreck": [1, 2, 3],
+	"outpost": [1, 2, 3],
+	"bandit_camp": [1, 2, 3],
+	"hunter_camp": [1, 2, 3],
+}
+## Les meubles que ces modèles montrent déjà.
+const HELD := {
+	"ruin_chapel": ["altar", "bench"],
+	"outpost": ["campfire", "crate"],
+	"bandit_camp": ["campfire", "crate", "barrel"],
+	"hunter_camp": ["campfire", "crate"],
 }
 const TABLES: Array[Dictionary] = [PROPS, FIXTURES, FURNITURE]
 
@@ -90,6 +113,11 @@ static func of(kind: String, style: int) -> String:
 static func house(b: Dictionary) -> String:
 	var family: int = b.look.get("family", 0) if b.has("look") else 0
 	return "maison_%s_%d" % [b.kind, family] if HOUSES.has(b.kind) and family in HOUSES[b.kind] else ""
+
+
+## Son modèle entier montre-t-il déjà cette sorte de meuble ?
+static func holds(b: Dictionary, item: String) -> bool:
+	return house(b) != "" and item in HELD.get(b.kind, [])
 
 
 ## Tous les modèles de ces tables, sans doublon.

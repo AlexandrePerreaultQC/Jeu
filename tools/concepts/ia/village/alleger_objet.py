@@ -54,6 +54,14 @@ OBJETS.update({'%s_%d' % (nom, k): ('maisons-%s_%d' % (nom, k), None, (0, 0, 0))
 CHATEAU = ('chateau_mur', 'chateau_tour', 'chateau_porte', 'chateau_battant_g', 'chateau_battant_d', 'salle_mur', 'salle_porte', 'salle_tour', 'salle_sol',
            'salle_battant_g', 'salle_battant_d', 'donjon', 'corbeau_1', 'trone')
 OBJETS.update({nom: ('maisons-' + nom, None, (0, 0, 0)) for nom in CHATEAU})
+# Les lieux à ciel ouvert (../isoles/lieux.py) : sorte de home_catalog.gd.
+LIEUX = ('ruin_tower', 'ruin_chapel', 'wreck', 'outpost', 'bandit_camp', 'hunter_camp')
+OBJETS.update({'maison_%s_%d' % (nom, k): ('lieux-%s_%d' % (nom, k), None, (0, 0, 0)) for nom in LIEUX for k in (1, 2, 3)})
+OBJETS.update({'%s_%d' % (nom, k): ('lieux-%s_%d' % (nom, k), None, (0, 0, 0)) for nom in ('gravats', 'mat') for k in (1, 2, 3)})
+# Le comptoir, l'estrade, l'écurie et la meule des champs (../meubles/pieces.py).
+PIECES = ('comptoir', 'estrade', 'cloison', 'litiere', 'bottes', 'tas_de_foin', 'meule')
+DEDANS = (*MEUBLES, *PIECES[:-1])
+OBJETS.update({'%s_%d' % (nom, k): ('pieces-%s_%d' % (nom, k), None, (0, 0, 0)) for nom in PIECES for k in (1, 2, 3)})
 # Les meubles ne se voient que de près, à travers une porte ou une fenêtre : leurs formes lointaines viennent plus tôt et pèsent bien moins.
 FAR_DEDANS = ((9.0, 0.014), (17.0, 0.040), (26.0, 0.110))
 FAR_MAISONS = ((12.0, 0.020),)
@@ -77,7 +85,7 @@ LOOSE = ('corde', 'filet', 'poisson', 'fer', 'verre', 'acier', 'lueur', 'forge',
 NEAR = 0.0045                                                          # écart permis de tout près (m)
 # La lumière du jeu est plus dure et plus froide que celle des planches : un chêne noirci y devient un trou noir. Ce qui
 # renvoie moins de LIFT[famille][1] de la lumière est relevé, jusqu'à 1 + LIFT[famille][0] fois pour le plus sombre, d'une
-# clarté un peu chaude (WARM) ; le reste garde sa couleur. La première famille, la plus noire, l'est davantage.
+# clarté un peu chaude (WARM) ; le reste garde sa couleur, et la terre battue aussi. La première famille, la plus noire, l'est davantage.
 LIFT = {1: (2.6, 0.08), 2: (0.9, 0.08), 3: (1.2, 0.08)}
 WARM = (1.10, 1.0, 0.88)
 # Dans une maison, l'ombre du jeu est bleue : l'ardoise bleutée de ces familles y virerait au bleu vif. La part du bleu
@@ -192,10 +200,10 @@ def sans_bleu(tint, part):
     return tint + (tint.mean(1, keepdims=True) - tint) * froid
 
 
-def relever(tint, clarte, famille):
+def relever(tint, clarte, famille, couche):
     """Les teintes, les plus sombres relevées : clarte est celle de la matière sous chaque sommet."""
     most, dark = LIFT[famille]
-    part = most * np.exp(-(tint.mean(1) * clarte / dark) ** 1.5)
+    part = most * np.exp(-(tint.mean(1) * clarte / dark) ** 1.5) * (couche != FAMILLE.index('terre'))
     return tint * (1 + part[:, None] * np.array(WARM, np.float32))
 
 
@@ -203,15 +211,15 @@ def alleger(nom, modeles, images, sortie):
     numero, partie, place = OBJETS[nom]
     n = numero.split('-')[0]
     maison = n == 'maisons'
-    formes, pres, gardes = (FAR_MAISONS, NEAR_MAISONS, KEPT_MAISONS) if maison else (FAR_DEDANS if nom[:-2] in MEUBLES else FAR, NEAR, KEPT)
+    formes, pres, gardes = (FAR_MAISONS, NEAR_MAISONS, KEPT_MAISONS) if maison else (FAR_DEDANS if nom[:-2] in DEDANS else FAR, NEAR, KEPT)
     L.S = reglages(formes, pres, gardes)
     path = next(p for p in ('%s/%sp/%s.glb' % (modeles, n, numero), '%s/%s/%s.glb' % (modeles, n, numero)) if os.path.exists(p))
     at, normal, uv, tint, layer, tris = lire(path, partie)
     flammes = feux(path, at, place)
-    if nom[:-2] in MEUBLES:
+    if nom[:-2] in DEDANS:
         tint = sans_bleu(tint, SANS_BLEU.get(int(nom[-1]), 0.0))
     if not maison:                                                      # les maisons le sont déjà (de_loin.eclaircir)
-        tint = relever(tint, clartes(images)[layer], int(nom[-1]))
+        tint = relever(tint, clartes(images)[layer], int(nom[-1]), layer)
     at, tint = at - np.array(place, np.float32), np.maximum(tint, 0.012)                        # un creux presque noir : L.dyed ne le garde que gris
     sol, tout = Plat(SOL_MAISONS if maison else -place[1]), len(tris)
     tris = L.righted(at, normal, tris)
@@ -241,6 +249,8 @@ def alleger(nom, modeles, images, sortie):
         far_off[dedans(path, at[whole])] = A_PART[0][0]
         v = at[whole]                                                   # le mortier : une fente suffit pour le voir, et sans lui on voit le ciel entre les pierres
         far_off[(layer[whole[:, 0]] == FAMILLE.index('crepi')) & (np.linalg.norm(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), axis=1) / 2 > L.WIDE)] = A_PART[0][0]
+    if numero.startswith('lieux-'):                                     # une ruine, une coque : de loin, on ne doit pas voir entre ses pierres ou ses planches
+        far_off[grandes(at[whole])] = formes[-1][0]
     after = tone.copy()
     used, far_tone = L.away(at, layer, tone, whole[~kept[layer[whole[:, 0]]]], piece)
     after[used] = far_tone

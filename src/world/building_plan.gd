@@ -4,6 +4,7 @@ extends RefCounted
 ## Repère local : porte du côté +z, sol du terrain à y = 0.
 
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const HomeFamilies := preload("res://src/world/home_families.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 
@@ -58,7 +59,7 @@ static func around(plan: Dictionary, item: Dictionary) -> Array[AABB]:
 static func make(b: Dictionary) -> Dictionary:
 	var style: Dictionary = HomeCatalog.style_of(b)
 	if style.has("blocks"):
-		return _site(style)
+		return _site(style, HomeFamilies.parts(b))
 	var s: Vector3 = b.size
 	var t: float = style.wall
 	var split := float(style.upstairs) if style.has("upstairs") else s.y
@@ -441,15 +442,16 @@ static func depth(plan: Dictionary, p: Vector2) -> float:
 
 
 ## Lieu à ciel ouvert (ruine, épave, camp) : ni toit ni fenêtres. Ses murs sont les boîtes
-## « blocks » du catalogue ; materials dit, pour chacune, comment la dessiner. La porte
-## n'est qu'un passage laissé sur le devant : les bots y entrent comme dans une maison.
-static func _site(style: Dictionary) -> Dictionary:
+## « blocks » du catalogue, son modèle les dessine (tools/concepts/ia/isoles/lieux.py). La porte
+## n'est qu'un passage laissé sur le devant : les bots y entrent comme dans une maison. parts : ce que sa famille y
+## ajoute de plein (HomeFamilies.PARTS).
+static func _site(style: Dictionary, parts: Array = []) -> Dictionary:
 	var walls: Array[AABB] = []
-	var materials := PackedStringArray()
 	for block: Array in style.blocks:
 		for box in _expand(block, float(style.wall)):
 			walls.append(box)
-			materials.append(block[0])
+	for part: Array in parts:
+		walls.append(part[1])
 	var half := Vector2(style.size_min.x, style.size_min.z) * 0.5
 	var whole: Array[Dictionary] = [{"rect": Rect2(-half, half * 2.0), "floors": 1, "axis": 0,
 			"eave": style.size_min.y}]
@@ -458,7 +460,7 @@ static func _site(style: Dictionary) -> Dictionary:
 			"nodes": PackedVector2Array([Vector2(half.x * float(style.door_at), half.y - float(style.wall) - DOOR_IN),
 					Vector2.ZERO]),
 			"door_h": style.door_h, "wall": style.wall, "rise": 0.0, "walls": walls,
-			"materials": materials, "windows": [], "hearth_side": 0,
+			"windows": [], "hearth_side": 0,
 			"spots": PackedVector2Array(style.spots), "outline": PackedVector2Array(style.get("outline", [])),
 			"furniture": _furnish(style.furniture, whole, float(style.wall), FLOOR)}
 	for item: Dictionary in out.furniture:

@@ -75,10 +75,12 @@ const INNER_CHUNK := 24.0      ## morceaux des intérieurs : petits, leur porté
 const FURNITURE_NEAR := 26.0   ## plus loin (m), les meubles d'un même carré ne font qu'une maille
 const CASTLE_NEAR := 160.0     ## de même pour le château
 const FLUSH := 0.03            ## une fondation s'arrête à ce peu sous le sol
-const BRAZIER_SEEN := 240.0    ## portée (m) des flammes des braseros du château
+const BRAZIER_SEEN := 240.0    ## portée (m) des flammes du dehors : braseros du château, feux de camp
+const FIRE_CHUNK := 128.0      ## morceaux de ces flammes
 const TownPlan := preload("res://src/world/town_plan.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
 const TownMesh := preload("res://src/world/town_mesh.gd")
+const LairMesh := preload("res://src/world/lair_mesh.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const DOOR_ANGLE := 1.54
 
@@ -118,7 +120,7 @@ var props: PropField               ## objets du décor au modèle choisi (prop_l
 var _castle_props: PropField       ## le château, qu'on détaille de bien plus loin
 var _furniture: PropField          ## meubles des maisons, de même : derrière leurs murs, une courte portée suffit
 var _hearths := {}                 ## Vector2i -> places (Transform3D) des flammes des âtres
-var _braziers: Array[Transform3D] = [] ## flammes des braseros du château
+var _braziers := {}                ## Vector2i -> places des flammes du dehors
 var nature: NatureView             ## arbres, rochers, buissons, hautes herbes et cultures
 var fires := PackedVector3Array()     ## par maison : où poser sa lumière
 var lit: Array[bool] = []             ## par maison : a-t-elle un âtre ?
@@ -892,7 +894,7 @@ func _draw_home(k: int) -> Variant:
 			"detail": MeshBuilder.new(), "inner": MeshBuilder.new()}
 	var depth := _foundation(xf, b.size.x * 0.5, b.size.z * 0.5)
 	if PropLooks.house(b) != "":
-		HomeMesh.around_model(out.walls, out.glow, xf, out.plan, depth, out.inner)
+		HomeMesh.around_model(out.walls, xf, out.plan, depth)
 	else:
 		HomeMesh.build(out.walls, out.glow, xf, b, out.plan, depth, out.detail, out.inner)
 	return out
@@ -916,10 +918,14 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, draw
 	# Coffres dans l'ordre de Chests.sites (l'étage a ses propres collisions, decks.gd).
 	var open: bool = plan.get("open", false)
 	var style := Styles.at(data, b.pos.x, b.pos.z)
-	if PropLooks.house(b) != "":
+	if PropLooks.house(b) != "" and open:
+		_add_fitting([PropLooks.house(b), Transform3D.IDENTITY], xf) # et ses feux de camp
+	elif PropLooks.house(b) != "":
 		props.add(PropLooks.house(b), xf)
 	var reach := CHEST_SIGHT if open else minf(CHEST_SIGHT, display.interior_range)
-	for item: Dictionary in plan.furniture + plan.above:
+	for item: Dictionary in HomeFittings.items(plan):
+		if PropLooks.holds(b, item.kind):
+			continue
 		if HomeFittings.drawn(item.kind): # à ciel ouvert, une caisse peut cacher un joueur : on la voit de partout
 			for fitting: Array in HomeFittings.furniture(plan, item, style):
 				_add_fitting(fitting, xf, props if open else _furniture)
@@ -971,15 +977,21 @@ func _add_fitting(fitting: Array, xf: Transform3D, field := props) -> void:
 	for f: Array in PropModel.fires(fitting[0]).get("flames", []):
 		var flame := Flames.place(at * Vector3(f[0], f[1], f[2]), float(f[3]) * at.basis.y.length())
 		if field != _furniture:
-			_braziers.append(flame)
+			_braziers.get_or_add(_square(at.origin, FIRE_CHUNK), []).append(flame)
 		else:
-			_hearths.get_or_add(Vector2i(floori(at.origin.x / INNER_CHUNK), floori(at.origin.z / INNER_CHUNK)), []).append(flame)
+			_hearths.get_or_add(_square(at.origin, INNER_CHUNK), []).append(flame)
+
+
+## Le carré de cette largeur où tombe ce point.
+static func _square(at: Vector3, wide: float) -> Vector2i:
+	return Vector2i(floori(at.x / wide), floori(at.z / wide))
 
 
 func _build_flames() -> void:
 	for places: Array in _hearths.values():
 		_add_flames(places, display.interior_range + INNER_CHUNK)
-	_add_flames(_braziers, BRAZIER_SEEN + IslandData.CASTLE_HALF)
+	for places: Array in _braziers.values():
+		_add_flames(places, BRAZIER_SEEN + FIRE_CHUNK)
 
 
 ## Un même groupe de flammes, vu jusqu'à cette distance de son milieu.
@@ -1015,7 +1027,7 @@ func _prop(chunk: Dictionary, xf: Transform3D, b: Dictionary) -> void:
 	var look := _look(b)
 	if is_same(look, COMMON):
 		look = TownMesh.PLAIN
-	HomeMesh.build_prop(chunk.mb, xf, PlaceCatalog.PROPS[b.kind].shape, b.size, b.tint, look)
+	LairMesh.build(chunk.mb, xf, PlaceCatalog.PROPS[b.kind].shape, b.size, b.tint, look.get("rock", LairMesh.ROCK))
 
 
 ## Un ouvrage de ville : ses modèles, leurs feux, et sa maçonnerie qui descend sous le sol.

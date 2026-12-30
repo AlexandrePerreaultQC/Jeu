@@ -134,11 +134,15 @@ func _houses() -> void:
 			var name := PropLooks.house(b)
 			var far := PropModel.new_far()
 			PropModel.append_far(far, name, Transform3D.IDENTITY)
-			_house(name, plan, HomeFamilies.parts(b), _faces(_soup(name)), TREAD)
-			_house(name + " de loin", plan, HomeFamilies.parts(b), _faces(_flat(far)), TREAD_FAR)
+			_house(kind, name, plan, HomeFamilies.parts(b), _faces(_soup(name)), TREAD)
+			_house(kind, name + " de loin", plan, HomeFamilies.parts(b), _faces(_flat(far)), TREAD_FAR)
 
 
-func _house(name: String, plan: Dictionary, parts: Array, faces: TriangleMesh, tread: float) -> void:
+func _plot(box: AABB) -> Rect2:
+	return Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+
+
+func _house(kind: String, name: String, plan: Dictionary, parts: Array, faces: TriangleMesh, tread: float) -> void:
 	var flue := RoofPlan.chimney(plan, 0.0)
 	var added := flue.duplicate() # tourelle, vigie : le toit est dessous
 	for part: Array in parts:
@@ -159,10 +163,15 @@ func _house(name: String, plan: Dictionary, parts: Array, faces: TriangleMesh, t
 				if faces.intersect_segment(at - out, at + out):
 					shut += 1
 		_check(shut == 0, "%s : l'ouverture en %.1f du côté %d est bouchée en %d points sur 9" % [name, hole.at, hole.side, shut])
+	var tents: Array = HomeCatalog.HOMES[kind].get("blocks", []).filter(func(block: Array) -> bool: return block[0] == "tent").map(
+			func(block: Array) -> Rect2: return Rect2(block[1], block[2], block[3] - block[1], block[4] - block[2]).grow(0.01))
 	for box: AABB in plan.walls:
 		var thin := 0 if box.size.x < box.size.z else 2
+		var tent: Array = tents.filter(func(rect: Rect2) -> bool: return rect.encloses(_plot(box)))
+		if tent.is_empty() and box.position.y > 0.0 and box.size.y < box.size[thin]:
+			thin = 1 # un plancher se traverse de haut en bas
 		var out := Vector3.ZERO
-		out[thin] = PATH
+		out[thin] = PATH if tent.is_empty() else (tent[0].size.x if thin == 0 else tent[0].size.y) * 0.5 # une tente est creuse : on regarde d'un pan à l'autre
 		_check(not faces.intersect_segment(box.get_center() - out, box.get_center() + out).is_empty(),
 				"%s : on voit à travers le mur %s" % [name, box])
 	var deep := 0.0
@@ -174,7 +183,7 @@ func _house(name: String, plan: Dictionary, parts: Array, faces: TriangleMesh, t
 			for j in 5:
 				var p := area.position + area.size * Vector2(i / 8.0, j / 4.0)
 				if not RoofPlan.covers(pan, p.x, p.y) or added.any(func(box: AABB) -> bool:
-						return Rect2(box.position.x, box.position.z, box.size.x, box.size.z).grow(TREAD).has_point(p)):
+						return _plot(box).grow(TREAD).has_point(p)):
 					continue
 				var hit := faces.intersect_segment(Vector3(p.x, DOWN, p.y), Vector3(p.x, 0.0, p.y))
 				var off := -INF if hit.is_empty() else float(hit.position.y - RoofPlan.top(plan.roof, p.x, p.y))

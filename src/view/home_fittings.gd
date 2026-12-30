@@ -25,6 +25,12 @@ const MODELS := {
 	"barrel": {"size": Vector3(0.7, 0.9, 0.7)},
 	"crate": {"size": Vector3(0.9, 0.8, 0.9)},
 	"trough": {"size": Vector3(1.84, 0.6, 0.6)},
+	"counter": {"size": Vector3(3.4, 1.05, 0.6)},
+	"stage": {"size": Vector3(3.4, 0.25, 1.4), "back": true, "tall": 2.8},
+	"partition": {"size": Vector3(0.12, 1.4, 1.6), "back": true, "bed": true},
+	"litter": {"size": Vector3(1.5, 0.35, 0.8), "back": true},
+	"bales": {"size": Vector3(1.6, 0.6, 0.8), "back": true},
+	"heap": {"size": Vector3(1.1, 1.0, 1.1)},
 }
 const STRETCH := 1.4    ## au-delà de cet étirement, le meuble se répète
 const SLAB := 0.2       ## épaisseur du plafond (m)
@@ -36,6 +42,15 @@ const BRAZIER := 0.87   ## largeur du modèle du brasero (m) : agrandi jusqu'à 
 ## Cette sorte de meuble a-t-elle un modèle ? Sinon home_mesh.gd la dessine.
 static func drawn(kind: String) -> bool:
 	return PropLooks.FURNITURE.has(kind)
+
+
+## Ce qui se meuble dans ce bâtiment : les meubles du plan, et l'estrade d'une salle.
+static func items(plan: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.assign(plan.furniture + plan.above)
+	if plan.has("stage"): # toujours contre le mur du fond
+		out.append({"kind": "stage", "box": plan.stage, "front": Vector3(0, 0, 1)})
+	return out
 
 
 static func furniture(plan: Dictionary, item: Dictionary, style: int) -> Array[Array]:

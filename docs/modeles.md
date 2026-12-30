@@ -222,6 +222,22 @@ part de près, réunis par carré de loin) et `home_fittings.gd` étire un meubl
 Les formes lointaines des meubles commencent plus tôt (`FAR_DEDANS`), et ils s'effacent avec l'intérieur des maisons.
 Contrôle : `tests/props_test.gd`. Images : `tools/capture_props.gd`.
 
+Le comptoir, l'estrade, les séparations et le foin de l'écurie, la meule des champs (97 et 100) viennent de
+`meubles/pieces.py <sortie> [pièce_k …]` : il refait la planche et n'en garde que la pièce, à son origine. L'estrade n'est pas un
+meuble du plan : `HomeFittings.items` l'ajoute.
+
+### Les lieux à ciel ouvert
+
+Tours et chapelles en ruine, épaves, campements, camps de bandits et bivouacs (113 à 118) : un modèle entier par sorte et par
+famille, « maison_<sorte>_<famille> », comme une maison (`PropLooks.HOUSES` ; `HomeFamilies.OUTSIDE` dit quelle famille va où).
+
+1. `python tools/concepts/ia/isoles/lieux.py <sortie> [sorte_k …]` : le modèle de la planche, sans le coffre (le jeu dessine le
+   sien) ni ce qui se trouve à sa place, posé au niveau du sol des règles. Il fait aussi les éboulis et le mât abattu, posés à côté.
+2. `alleger_objet.py`, puis `graver_lieu.gd`, comme pour le décor. De loin, un grand morceau de mur ne disparaît jamais.
+
+`PropLooks.HELD` : les meubles que le modèle montre déjà ; leur boîte, dans `home_catalog.gd`, est à la même place. Ce qu'une
+famille a de grand hors des blocs du catalogue (les bras du kraken de l'épave 3) devient un bloc plein dans `HomeFamilies.PARTS`.
+
 ## La barque du débarquement
 
 La 129.2, choisie le 30 décembre 2026, sans son cygne ni ses lanternes, dans les matières du décor de village : la coque, trois voiles

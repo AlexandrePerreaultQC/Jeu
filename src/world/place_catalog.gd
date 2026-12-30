@@ -36,8 +36,8 @@ const PROPS := {
 	"log_pile": {"size": Vector3(2.2, 1.3, 4.2), "map_color": Color(0.36, 0.22, 0.12)},
 	"plank_stack": {"size": Vector3(1.7, 0.95, 3.4), "map_color": Color(0.74, 0.57, 0.34)},
 	"sawhorse": {"size": Vector3(2.8, 1.0, 1.0), "map_color": Color(0.45, 0.29, 0.16)},
-	"rubble": {"shape": "rubble", "size": Vector3(2.2, 0.9, 1.6), "map_color": Color(0.55, 0.53, 0.50)},
-	"fallen_mast": {"shape": "mast", "size": Vector3(0.6, 0.7, 8.0), "map_color": Color(0.36, 0.22, 0.12)},
+	"rubble": {"size": Vector3(2.2, 0.9, 1.6), "map_color": Color(0.55, 0.53, 0.50)},
+	"fallen_mast": {"size": Vector3(0.6, 0.7, 8.0), "map_color": Color(0.36, 0.22, 0.12)},
 	# Décor des bourgs et de la cour (decor_catalog.gd).
 	"cart": {"size": Vector3(2.6, 1.2, 1.4), "map_color": Color(0.45, 0.29, 0.16)},
 	"hay": {"size": Vector3(2.0, 1.3, 1.0), "map_color": Color(0.82, 0.66, 0.26)},
