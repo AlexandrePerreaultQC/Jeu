@@ -4,11 +4,12 @@ extends RefCounted
 ## dépliés sont communs : avant de construire un décor sur place, appeler settle().
 ##
 ## Le fil confie des travaux à l'affichage, que l'image suivante exécute. Attendre le fil sans plus rien
-## dessiner bloquerait donc tout : settle() les exécute elle-même.
+## dessiner bloquerait donc tout : settle() les exécute elle-même. Et derrière un écran de chargement, où rien
+## d'autre ne presse, serve() les exécute au fur et à mesure : le fil n'attend plus l'image suivante à chacun.
 
 const IslandData := preload("res://src/world/island_data.gd")
 const ChestView := preload("res://src/view/chest_view.gd")
-const NAP_MS := 2
+const NAP_MS := 1
 
 static var _running: Array[Thread] = []
 static var _lane := Mutex.new()
@@ -28,6 +29,13 @@ static func working() -> bool:
 ## Attend la fin de toutes les constructions.
 static func settle() -> void:
 	while working():
+		serve(NAP_MS)
+
+
+## Aide les constructions en cours pendant ce temps au plus.
+static func serve(ms: int) -> void:
+	var end := Time.get_ticks_msec() + ms
+	while working() and Time.get_ticks_msec() < end:
 		RenderingServer.force_sync()
 		OS.delay_msec(NAP_MS)
 

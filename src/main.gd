@@ -125,9 +125,10 @@ var quality := DisplaySettings.DEFAULT ## clé de DisplaySettings.PRESETS
 var shadows := DisplaySettings.AUTO ## choix des ombres (DisplaySettings.AUTO, ON ou OFF)
 var frame_cap := DisplaySettings.DEFAULT_CAP ## images par seconde au plus, 0 : illimité
 var vsync := true ## synchro verticale
+var _usual_fps := -1 ## images par seconde au plus avant l'attente d'une île (_pace) ; -1 : rien à rétablir
 var talk := TalkSettings.DEFAULT ## clé de TalkSettings.MODES
 var _next := NextMatch.new() ## la partie suivante, préparée d'avance
-var _ahead := ViewMaker.new() ## son décor, construit pendant l'écran de départ
+var _ahead := ViewMaker.new() ## son décor, construit pendant l'écran de départ ; en réseau, celui de l'île où l'on arrive
 var _spare := NextMatch.new() ## l'île du prochain lancement, générée puis rangée (island_store.gd)
 var _spare_made := false
 var _keep_islands := false    ## ranger des îles sur le disque : le jeu seulement
@@ -147,7 +148,7 @@ var upnp_factory := Callable() ## à la place de la classe UPNP (tests, images)
 var _mapper: PortMapper       ## ports ouverts sur la box pour la salle
 var _closing: Array[PortMapper] = [] ## en train de refermer
 var _invite := {}             ## {secret, print, typed, wrong} : de quoi écrire le code
-var _hosted: Dictionary = {} ## île et partie préparées par l'hôte, pas encore montrées
+var _arrived := {} ## en réseau, l'île générée (et chez l'hôte la partie) dont le décor se bâtit encore ; {} : aucune
 var _start_seed := 1
 var _link: RefCounted
 var _runner: MatchRunner ## hors ligne : fait avancer « server » et relie le client
@@ -936,6 +937,7 @@ func _drop_built() -> void:
 
 ## Démonte la partie en réseau, sans quitter la salle.
 func _leave_match() -> void:
+	_forget_arrival()
 	client = null
 	_link = null
 	server = null
@@ -967,7 +969,7 @@ func leave_network(why := "") -> void:
 	client = null
 	server = null
 	_link = null
-	_hosted = {}
+	_forget_arrival()
 	_free_island()
 	_controls_panel.close()
 	_challenge_panel.close()
@@ -1008,24 +1010,25 @@ func _online_process(delta: float) -> void:
 	# Un nouvel accueil (invité figé pendant la fin et la relance) : l'ancienne partie part.
 	if client != null and session.game != _game:
 		_leave_match()
-	if _thread != null:
-		if not _thread.is_alive():
-			var result: Dictionary = _thread.wait_to_finish()
-			_thread = null
-			if room != null and result.server != null:
-				if room.state == Room.State.STARTING:
-					server = result.server
-					room.begin(server)
-					_hosted = result
-			elif session.in_match and client != null:
-				_show_island(result.data, result.map)
-				session.send({"k": "ready"})
-			else:
-				_drop_built()
-				lobby.visible = true # revenu dans la salle pendant la génération
-				_loading.visible = false
-		elif client != null:
+	if (_thread != null and _thread.is_alive()) or (not _arrived.is_empty() and ViewMaker.working()):
+		if client != null:
 			client.update(delta)
+		return
+	if _thread != null:
+		var result: Dictionary = _thread.wait_to_finish()
+		_thread = null
+		if room != null and result.server != null:
+			if room.state == Room.State.STARTING:
+				server = result.server
+				room.begin(server)
+				_await_view(result)
+		elif session.in_match and client != null:
+			_await_view(result)
+		else:
+			_back_to_lobby()
+		return
+	if not _arrived.is_empty() and (room == null or room.state == Room.State.LOBBY): # l'hôte attend son accueil, plus bas
+		_land()
 		return
 	_update_voyage()
 	if room != null and room.state == Room.State.STARTING:
@@ -1045,9 +1048,7 @@ func _online_process(delta: float) -> void:
 			return
 		_link = link
 		if room != null:
-			_show_island(_hosted.data, _hosted.map)
-			_hosted = {}
-			session.send({"k": "ready"})
+			_land()
 		else:
 			_prepare_online(client.island_seed, 0, client.mode, 0, client.settings)
 		return
@@ -1056,6 +1057,40 @@ func _online_process(delta: float) -> void:
 		while _late >= Rules.TICK and room.state != Room.State.LOBBY and not room.busy():
 			_late -= Rules.TICK
 			room.tick()
+
+
+## L'île est générée : son décor se bâtit à son tour dans un fil, s'il n'est pas déjà là. Bâti sur place, il figerait
+## le réseau, et l'hôte et ses invités se croiraient partis (NetRules.TIMEOUT_MIN_MS).
+func _await_view(result: Dictionary) -> void:
+	_arrived = result
+	if _built == null and _view_script != null \
+			and not _ahead.holds(result.data, DisplaySettings.resolve(quality, shadows)):
+		_ahead.start(_new_view(), result.data)
+
+
+## L'île et son décor sont prêts : y débarquer, sauf si la partie s'est arrêtée entre-temps.
+func _land() -> void:
+	var isle := _arrived
+	_arrived = {}
+	if session.in_match and client != null:
+		_show_island(isle.data, isle.map)
+		session.send({"k": "ready"})
+	else:
+		_back_to_lobby()
+
+
+## La partie s'est arrêtée pendant le chargement.
+func _back_to_lobby() -> void:
+	_drop_built()
+	lobby.visible = true
+	_loading.visible = false
+
+
+## Le décor en train ne servira pas.
+func _forget_arrival() -> void:
+	if not _arrived.is_empty():
+		_arrived = {}
+		_ahead.cancel()
 
 
 ## Génère l'île (et, chez l'hôte, la partie) dans le fil.
@@ -1385,6 +1420,7 @@ func _process(delta: float) -> void:
 			_landing_screen.blocked = _controls_panel.visible or _bug_panel.visible
 	_update_ambience(delta)
 	_work_ahead()
+	_pace(_thread != null or not _arrived.is_empty())
 	if _notice.visible and Time.get_ticks_msec() > _confirm_until:
 		_notice.visible = false
 	if mode == Mode.ONLINE:
@@ -1400,6 +1436,19 @@ func _process(delta: float) -> void:
 		return
 	if _runner != null:
 		_runner.advance(delta)
+
+
+## Pendant qu'une île se prépare, l'écran est presque fixe : le dessiner moins souvent laisse le processeur à ce travail.
+func _pace(waiting: bool) -> void:
+	if waiting and _usual_fps < 0:
+		_usual_fps = Engine.max_fps
+		Engine.max_fps = DisplaySettings.WAITING_FPS
+	elif not waiting and _usual_fps >= 0:
+		Engine.max_fps = _usual_fps
+		_usual_fps = -1
+	if waiting:
+		@warning_ignore("integer_division")
+		ViewMaker.serve(1000 / DisplaySettings.WAITING_FPS)
 
 
 ## Heure et météo suivent le temps du serveur, sans à-coups entre deux instantanés.
@@ -1842,7 +1891,7 @@ func _build_notice() -> void:
 
 ## R : en pleine partie (vivant, pas de gagnant), il faut appuyer deux fois.
 func _restart_pressed() -> void:
-	if _thread != null or _menu != null or (lobby != null and lobby.visible):
+	if _thread != null or not _arrived.is_empty() or _menu != null or (lobby != null and lobby.visible):
 		return
 	if training: # à l'entraînement, R recommence la leçon
 		(server as TrainingServer).restart()
@@ -1946,6 +1995,7 @@ func _exit_tree() -> void:
 	if _keep_saves:
 		Boot.release() # fermeture normale : pas un échec de démarrage (boot.gd)
 		BugReport.end()
+	_pace(false)
 	_ahead.drop()
 	_next.close()
 	_spare.close()

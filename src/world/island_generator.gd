@@ -1513,13 +1513,16 @@ func _stair_fits(b: Dictionary) -> bool:
 	if b.towered:
 		return false
 	var p := Vector2(b.pos.x, b.pos.z)
+	# Les seules maisons à moins de 20 m d'un des points, pour ne pas relire toute l'île à chacun.
+	var near := d.buildings.filter(func(other: Dictionary) -> bool:
+			return HomeCatalog.HOMES.has(other.kind) and p.distance_squared_to(Vector2(other.pos.x, other.pos.z)) < 1000.0)
 	for x in range(-7, 6):
 		for z in range(2, 9):
 			var q := p + Vector2(x, -z).rotated(-b.rot)
 			if d.river_dist[d.index_at(q.x, q.y)] < 4.0:
 				return false
-			for other in d.buildings:
-				if not HomeCatalog.HOMES.has(other.kind) or q.distance_squared_to(Vector2(other.pos.x, other.pos.z)) > 400.0:
+			for other: Dictionary in near:
+				if q.distance_squared_to(Vector2(other.pos.x, other.pos.z)) > 400.0:
 					continue
 				var local := (q - Vector2(other.pos.x, other.pos.z)).rotated(other.rot)
 				if absf(local.x) < other.size.x * 0.5 + 0.9 and absf(local.y) < other.size.z * 0.5 + 0.9:

@@ -137,6 +137,7 @@ static func resolve(key: String, shadows := AUTO) -> Dictionary:
 const FRAME_CAPS: Array[int] = [30, 60, 120, 144, UNLIMITED]
 const UNLIMITED := 0
 const DEFAULT_CAP := UNLIMITED ## avec la synchro : le rythme de l'écran
+const WAITING_FPS := 30        ## pendant qu'une île se prépare, devant un écran presque fixe
 
 
 static func clean_cap(value: Variant) -> int:

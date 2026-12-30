@@ -32,8 +32,9 @@ static func place(gen: RefCounted) -> void:
 
 # --- Choisir une place --------------------------------------------------------
 
-## Le disque est-il libre ? Rend {} sinon, ou {mean, spread} des altitudes.
-static func _survey(d: IslandData, p: Vector2, radius: float, outer: float, road: float) -> Dictionary:
+## Le disque est-il libre ? Rend {} sinon, ou {mean, spread} des altitudes. wild : les bâtiments hors des villages,
+## (x, z, rayon à laisser libre), car il y en a plus de mille à relire à chaque examen.
+static func _survey(d: IslandData, wild: PackedVector3Array, p: Vector2, radius: float, outer: float, road: float) -> Dictionary:
 	if p.length() < radius + 130.0 or DragonPlan.covers(d, p, outer + 4.0):
 		return {}
 	for k in 9:
@@ -48,9 +49,10 @@ static func _survey(d: IslandData, p: Vector2, radius: float, outer: float, road
 	for place in d.places:
 		if p.distance_to(place.pos) < maxf(float(PlaceCatalog.PLACES[place.kind].clear) + outer + 4.0, PLACE_APART):
 			return {}
-	for lair in d.lairs + d.caves:
-		if p.distance_to(lair.pos) < float(lair.clear) + outer + 6.0:
-			return {}
+	for lairs: Array in [d.lairs, d.caves]:
+		for lair: Dictionary in lairs:
+			if p.distance_to(lair.pos) < float(lair.clear) + outer + 6.0:
+				return {}
 	for church in d.churches:
 		if p.distance_to(church.pos) < outer + 20.0:
 			return {}
@@ -60,10 +62,8 @@ static func _survey(d: IslandData, p: Vector2, radius: float, outer: float, road
 	for s in d.spawns:
 		if Vector2(s.x, s.z).distance_to(p) < outer + 14.0:
 			return {}
-	for b in d.buildings:
-		if b.has("village"): # déjà écarté avec son village
-			continue
-		if Vector2(b.pos.x, b.pos.z).distance_to(p) < outer + Vector2(b.size.x, b.size.z).length() * 0.5 + 2.0:
+	for b in wild:
+		if Vector2(b.x, b.y).distance_to(p) < outer + b.z:
 			return {}
 	var low := INF
 	var high := -INF
@@ -90,12 +90,16 @@ static func _survey(d: IslandData, p: Vector2, radius: float, outer: float, road
 
 static func _find(d: IslandData, rng: RandomNumberGenerator, zones: Array, radius: float, outer: float,
 		road: float, relief: float) -> Dictionary:
+	var wild := PackedVector3Array()
+	for b in d.buildings:
+		if not b.has("village"): # ceux-là sont écartés avec leur village
+			wild.append(Vector3(b.pos.x, b.pos.z, Vector2(b.size.x, b.size.z).length() * 0.5 + 2.0))
 	for attempt in TRIES:
 		var p := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(radius + 130.0, PlaceCatalog.FARTHEST)
 		var e := d.inland[d.index_at(p.x, p.y)]
 		if e < zones[0] or e > zones[1]:
 			continue
-		var found := _survey(d, p, radius, outer, road)
+		var found := _survey(d, wild, p, radius, outer, road)
 		if not found.is_empty() and found.spread <= relief:
 			found.pos = p
 			return found

@@ -456,6 +456,10 @@ func _test_packing() -> void:
 	for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
 		colors.append(Color8(roundi(v.y * 100.0) + 100, 7, 200, 255))
 	arrays[Mesh.ARRAY_COLOR] = colors
+	var away := PackedVector2Array() # de 0 à un cran de trop, comme le rend parfois la compression du moteur
+	for i in colors.size():
+		away.append(Vector2(i % 257 / 255.0, 0.0))
+	arrays[Mesh.ARRAY_TEX_UV2] = away
 	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {0.25: index.slice(0, 90)}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
@@ -464,12 +468,14 @@ func _test_packing() -> void:
 	var again := PackedMesh.unpack(file)
 	var out := again.surface_get_arrays(0)
 	_check(again.surface_get_name(0) == "essai" and _faces(out[Mesh.ARRAY_INDEX]) == _faces(index), "maille tassée : triangles et nom")
-	var worst := [0.0, 0.0, 0.0]
+	var worst := [0.0, 0.0, 0.0, 0.0]
 	for i in colors.size():
 		worst[0] = maxf(worst[0], out[Mesh.ARRAY_VERTEX][i].distance_to(arrays[Mesh.ARRAY_VERTEX][i]))
 		worst[1] = maxf(worst[1], out[Mesh.ARRAY_NORMAL][i].angle_to(arrays[Mesh.ARRAY_NORMAL][i]))
 		worst[2] = maxf(worst[2], out[Mesh.ARRAY_TEX_UV][i].distance_to(arrays[Mesh.ARRAY_TEX_UV][i]))
-	_check(worst[0] < 0.0005 and worst[1] < deg_to_rad(2.0) and worst[2] < 0.001, "maille tassée : écarts %s" % [worst])
+		worst[3] = maxf(worst[3], out[Mesh.ARRAY_TEX_UV2][i].distance_to(away[i]))
+	_check(worst[0] < 0.0005 and worst[1] < deg_to_rad(2.0) and worst[2] < 0.001 and worst[3] < 0.001,
+			"maille tassée : écarts %s" % [worst])
 	_check(out[Mesh.ARRAY_COLOR] == mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR], "maille tassée : couleurs")
 	var far: Array = (again.get("_surfaces") as Array)[0].get("lods", [])
 	_check(far.size() == 2 and is_equal_approx(far[0], 0.25), "maille tassée : formes lointaines")
