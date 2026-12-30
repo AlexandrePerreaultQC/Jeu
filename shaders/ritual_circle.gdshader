@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
 // Le cercle au sol d'une résurrection (ritual_view.gd) : il se trace pendant le rituel, puis
-// une onde en part. Le motif est à nous : des flammes d'âme autour d'une couronne de points.
+// une onde en part. Le motif est à nous : deux lignes tressées entre des cercles, au dedans et au dehors de l'anneau
+// de fer (tools/concepts/ia/divers/e139_rituel.py).
 
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float power = 0.0;
@@ -11,6 +12,9 @@ uniform float half_size = 9.0;
 uniform float wave = -1.0;  // mètres parcourus par l'onde ; négatif : aucune
 uniform float reach = 8.0;  // où l'onde s'éteint
 uniform float clock = 0.0;
+uniform float spin = 0.10;  // radians par seconde
+const vec3 rings[4] = {vec3(2.525, 0.75, 0.050), vec3(2.075, 0.75, 0.050), vec3(1.786, 0.85, 0.040), vec3(0.70, 0.80, 0.040)}; // rayon (m), force, largeur
+const vec3 braid = vec3(1.245, 0.330, 4.5); // rayon, écart (m), ondes par tour : ses deux brins se rejoignent en deux tours
 
 float line(float d, float width) {
 	return smoothstep(width, 0.0, abs(d));
@@ -22,15 +26,15 @@ void fragment() {
 	float turn = atan(at.y, at.x);
 	float part = fract(turn / 6.2832 + 0.25);
 	float traced = smoothstep(part - 0.02, part + 0.02, drawn * 1.04);
-	float marks = line(r - radius, 0.07) + 0.7 * line(r - radius * 0.82, 0.035);
-	// Douze flammes entre les deux cercles, qui tournent lentement.
-	float cell = (fract((turn + clock * 0.12) / 6.2832 * 12.0) - 0.5) * 2.0;
-	float tall = (r / radius - 0.84) / 0.13;
-	float flame = 0.55 * sin(clamp(tall, 0.0, 1.0) * 3.1416) * (1.0 - 0.4 * tall);
-	marks += smoothstep(0.12, 0.0, abs(cell) - flame) * step(0.0, tall) * step(tall, 1.0);
-	// Au milieu, une étoile à six branches qui tourne dans l'autre sens.
-	float star = radius * (0.42 + 0.2 * cos(6.0 * (turn - clock * 0.2)));
-	marks += 0.8 * line(r - star, 0.05);
+	float marks = 0.0;
+	for (int k = 0; k < 4; k++) {
+		marks += rings[k].y * line(r - rings[k].x, rings[k].z);
+	}
+	// Les deux brins de la tresse, qui tournent lentement ; leur distance vraie, pas celle du seul rayon.
+	float wide = braid.y * cos(braid.z * (turn + clock * spin));
+	float lean = braid.y * braid.z * sin(braid.z * (turn + clock * spin)) / max(r, 0.2);
+	float along = inversesqrt(1.0 + lean * lean);
+	marks += 0.85 * (line((r - braid.x - wide) * along, 0.045) + line((r - braid.x + wide) * along, 0.045));
 	float glow = 0.35 * exp(-r * r / (radius * radius) * 1.6);
 	float ring = wave < 0.0 ? 0.0 : line(r - wave, 0.25 + wave * 0.12) * (1.0 - smoothstep(0.3, 1.0, wave / reach));
 	ALBEDO = tint;

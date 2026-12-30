@@ -1,27 +1,56 @@
 extends Node3D
-## La charrette du convoi : caisse, ridelles, coffre, timon, deux roues à rayons qui tournent
-## et son attelage de chevaux (convoy_catalog.gd TEAM).
-## Même interface que les autres vues de créatures (creatures_view.gd).
+## La charrette du convoi : caisse, coffre, bâche et charge, deux roues qui tournent, et son attelage de chevaux
+## (convoy_catalog.gd TEAM). Trois modèles : celui du lieu d'où part le convoi (LOOKS), rangés dans
+## assets/decor/objets par tools/concepts/ia/divers/divers_du_jeu.py.
+## Même interface que les autres vues de créatures (creatures_view.gd), qui dit en plus d'où il part (« style »).
 
 const AnimalView := preload("res://src/view/animal_view.gd")
-const ChestView := preload("res://src/view/chest_view.gd")
+const BodyLights := preload("res://src/view/body_lights.gd")
 const Data := preload("res://src/creatures/convoy_catalog.gd")
+const IslandData := preload("res://src/world/island_data.gd")
+const PropModel := preload("res://src/view/prop_model.gd")
+const SiteGlows := preload("res://src/view/site_glows.gd")
 const Styles := preload("res://src/world/island_styles.gd")
 
-const WOOD := Color(0.45, 0.30, 0.17)
-const DARK := Color(0.24, 0.16, 0.10)
-const IRON := Color(0.30, 0.31, 0.33)
-const WHEEL := 0.55
-const CHEST_SIZE := Vector3(1.0, 0.6, 0.7)
-const CHEST_AT := Vector3(0, 0.77, 0.45) ## sur le plancher, tourné vers l'arrière
+## Le chariot qui part de chaque sorte de lieu (choix d'Alexandre) : 3, de mer, s'il part de la rive ; 2, des monnayeurs, d'une
+## ville haute ; 1, ferré, de partout ailleurs.
+const LOOKS := {Styles.SEA: 3, Styles.GUILD: 2, Styles.MIST: 1, Styles.CASTLE: 1}
+const BODY := "convoi_%d_caisse"
+const WHEELS := "convoi_%d_roue"    ## celle de droite, autour de son moyeu ; celle de gauche est la même, retournée
+const HARNESS := "convoi_%d_attelage" ## timon, palonnier, joug et traits
+const WHEEL := 0.55                 ## rayon d'une roue (m)
+const TRACK := 0.86                 ## du milieu de la caisse à une roue
+const AXLE := 0.2                   ## l'essieu, en arrière du milieu
+const LIGHTS := {"energy": 0.6, "halo_by_day": 0.25} ## part de la force de ses lanternes ; des halos en plein jour
+const LIGHTS_REACH := 45.0          ## au-delà, ses lanternes brillent sans éclairer (m)
 
 var delay := 0.15 ## retard d'affichage, en secondes
+var style := Styles.MIST ## le lieu d'où part le convoi (style_of) ; à donner avant setup
 
 var _wheels: Array[Node3D] = []
 var _horses: Array[Node3D] = []
 var _places: Array[Vector3] = []
+var _lights := BodyLights.new()
+var _halos: Array[MultiMeshInstance3D] = []
+var _halo_colors: Array[Color] = []
+var _night := -1.0 ## pour laquelle les halos sont peints
 var _goal := Vector3.ZERO
 var _turn := 0.0
+
+
+## Déplie d'avance les trois chariots (warmup.gd).
+static func prepare() -> void:
+	var names: Array[String] = []
+	for look: int in LOOKS.values():
+		names.append_array([BODY % look, WHEELS % look, HARNESS % look])
+	PropModel.prepare(names)
+
+
+## Le style du lieu d'où part un convoi : from, là où on l'a d'abord su en route (MatchClient.convoy_from) ; INF : pas encore, il
+## est alors encore là où on le voit, en at.
+static func style_of(data: IslandData, from: Vector3, at: Vector3) -> int:
+	var p := from if from.is_finite() else at
+	return Styles.at(data, p.x, p.z) if data != null else Styles.MIST
 
 
 func setup(info: Dictionary) -> void:
@@ -30,62 +59,40 @@ func setup(info: Dictionary) -> void:
 	rotation.y = info.heading
 	_goal = info.pos
 	_turn = info.heading
-	_box(self, Vector3(1.4, 0.14, 2.2), Vector3(0, 0.7, 0), WOOD)
-	for s: float in [-1.0, 1.0]:
-		_box(self, Vector3(0.1, 0.4, 2.2), Vector3(0.68 * s, 0.95, 0), DARK)
-		_box(self, Vector3(1.3, 0.4, 0.1), Vector3(0, 0.95, 1.08 * s), DARK)
+	var look: int = LOOKS[style]
+	PropModel.build(self, BODY % look)
+	PropModel.build(self, HARNESS % look)
+	for side: float in [-1.0, 1.0]:
 		var wheel := Node3D.new()
-		wheel.position = Vector3(0.86 * s, WHEEL, 0.2)
+		wheel.position = Vector3(TRACK * side, WHEEL, AXLE)
 		add_child(wheel)
 		_wheels.append(wheel)
-		# Une roue ordinaire : rayons jusqu'à la jante de bois, cerclée de fer, et le moyeu.
-		for k in 4:
-			_box(wheel, Vector3(0.06, WHEEL * 2.0 - 0.14, 0.07), Vector3.ZERO, WOOD).rotation.x = k * PI / 4.0
-		for k in 16:
-			var a := k * TAU / 16.0
-			var out := Vector3(0, cos(a), sin(a))
-			_box(wheel, Vector3(0.12, 0.09, (WHEEL - 0.08) * TAU / 16.0 + 0.02), out * (WHEEL - 0.085), DARK).rotation.x = a
-			_box(wheel, Vector3(0.13, 0.045, WHEEL * TAU / 16.0 + 0.01), out * (WHEEL - 0.022), IRON).rotation.x = a
-		_box(wheel, Vector3(0.2, 0.2, 0.2), Vector3.ZERO, IRON)
-	var chest := ChestView.make(Styles.GUILD, CHEST_SIZE)
-	chest.position = CHEST_AT
-	add_child(chest)
-	for x: float in [-0.32, 0.3]:
-		_box(self, Vector3(0.5, 0.45, 0.5), Vector3(x, 0.99, -0.5), Color(0.66, 0.56, 0.36)) # sacs
+		var turned := Node3D.new()
+		turned.rotation.y = PI if side < 0.0 else 0.0
+		wheel.add_child(turned)
+		PropModel.build(turned, WHEELS % look)
+	var fires := PropModel.fires(BODY % look)
+	_halos = SiteGlows.halos(self, fires.get("halos", []))
+	for halo in _halos:
+		for k in halo.multimesh.instance_count:
+			_halo_colors.append(halo.multimesh.get_instance_color(k))
+	_lights.start(true, LIGHTS_REACH)
+	for lamp: Array in fires.get("lights", []):
+		_lights.add(self, {"at": Vector3(lamp[0], lamp[1], lamp[2]), "color": Color(String(lamp[3])), "range": lamp[4], "energy": float(lamp[5]) * LIGHTS.energy, "flicker": true})
 	_harness(int(info.id))
 
 
-## Les chevaux, le timon entre eux, la volée et les traits.
+## Les chevaux, de part et d'autre du timon.
 func _harness(id: int) -> void:
 	var team: Dictionary = Data.TEAM
-	var ahead: float = team.ahead
-	_box(self, Vector3(0.1, 0.1, ahead - 0.5), Vector3(0, 0.82, -1.1 - (ahead - 0.5) * 0.5), WOOD) # timon
-	_box(self, Vector3(1.5, 0.09, 0.1), Vector3(0, 0.82, -1.35), WOOD) # palonnier
-	_box(self, Vector3(1.4, 0.07, 0.09), Vector3(0, 1.05, -ahead - 0.45), DARK) # joug
 	for x: float in team.across:
-		for side: float in [-0.3, 0.3]:
-			_box(self, Vector3(0.035, 0.035, ahead - 1.0), Vector3(x + side, 0.92, -1.35 - (ahead - 1.0) * 0.5), DARK)
 		var horse := AnimalView.new()
 		horse.towed = true
 		add_child(horse)
-		var at := Vector3(x, 0.0, -ahead)
+		var at := Vector3(x, 0.0, -float(team.ahead))
 		horse.setup({"id": id * 2 + _horses.size(), "kind": team.kind, "pos": at, "heading": 0.0, "speed": 0.0})
 		_horses.append(horse)
 		_places.append(at)
-
-
-func _box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 1.0
-	mesh.material = material
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.position = at
-	parent.add_child(node)
-	return node
 
 
 func apply(info: Dictionary) -> void:
@@ -98,6 +105,8 @@ func _process(delta: float) -> void:
 	var before := position
 	position = position.lerp(_goal, share)
 	rotation.y = lerp_angle(rotation.y, _turn, share)
+	_lights.update(delta)
+	_dim_halos()
 	var rolled := Vector2(position.x - before.x, position.z - before.z).length()
 	for wheel in _wheels:
 		wheel.rotate_x(-rolled / WHEEL)
@@ -105,6 +114,19 @@ func _process(delta: float) -> void:
 	var pace := rolled / maxf(delta, 0.001)
 	for k in _horses.size():
 		_horses[k].apply({"pos": _places[k], "heading": 0.0, "speed": pace if pace > 0.1 else 0.0})
+
+
+## Les halos pâlissent au grand jour.
+func _dim_halos() -> void:
+	if is_equal_approx(_night, BodyLights.night):
+		return
+	_night = BodyLights.night
+	var next := 0
+	for halo in _halos:
+		for k in halo.multimesh.instance_count:
+			var color := _halo_colors[next]
+			halo.multimesh.set_instance_color(k, Color(color, color.a * lerpf(LIGHTS.halo_by_day, 1.0, _night)))
+			next += 1
 
 
 func play_hurt() -> void:

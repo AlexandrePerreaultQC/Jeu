@@ -63,6 +63,9 @@ class Plat extends "res://src/world/island_data.gd":
 	func height_at(_x: float, _z: float) -> float:
 		return 0.0
 
+	func surface_at(_x: float, _z: float) -> float:
+		return 0.0
+
 
 func _aim(shot: Dictionary, shown: Array, turned: Basis) -> void:
 	if shot.has("chute"):
@@ -247,8 +250,8 @@ func _today(key: String, place: Transform3D, tint: float) -> Node3D:
 				label.visible = false
 			return cart
 		"couronne":
-			var crown := MeshInstance3D.new()
-			crown.mesh = CrownView.crown_mesh()
+			var crown := CrownView.new()
+			crown.set_process(false) # sa taille selon la distance
 			crown.transform = place
 			_vp.add_child(crown)
 			return crown

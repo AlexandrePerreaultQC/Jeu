@@ -139,6 +139,7 @@ static func _paint(sort: String, k: int, piece: String) -> ShaderMaterial:
 	if look.get("clears", false):
 		m.set_shader_parameter("near_reach", Surface.CAMERA_CLEAR.reach)
 		m.set_shader_parameter("near_left", Surface.CAMERA_CLEAR.left)
+	m.set_shader_parameter("burns", 1.0 if look.get("burns", false) else 0.0)
 	m.set_shader_parameter("opens", 1.0 if look.get("opens", false) else 0.0)
 	if piece == WOOD:
 		m.set_shader_parameter("solids", _picture("pleins"))

@@ -1,4 +1,6 @@
 // Les sommets d'une plante de près, à mi-distance ou de loin : hors de sa portée, elle se replie en un point.
+#include "res://shaders/scorched.gdshaderinc"
+uniform float burns = 0.0; // 1 : ces petites choses disparaissent de la terre brûlée (nature_looks.gd)
 void vertex() {
 	layer = int(COLOR.a * 255.0 + 0.5);
 	bool leafy = layer < CARDS;
@@ -17,7 +19,7 @@ void vertex() {
 	} else {
 		kept = 1.0 - vec2(smoothstep(span.x, span.y, away), smoothstep(span.z, span.w, away));
 		hole = opened(VERTEX, MODEL_MATRIX, eye, leafy);
-		if (away <= span.x || away >= span.w) {
+		if (away <= span.x || away >= span.w || burns * burnt(MODEL_MATRIX[3].xz) > 0.5) {
 			VERTEX = vec3(0.0);
 		}
 	}

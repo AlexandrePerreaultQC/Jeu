@@ -6,21 +6,24 @@ extends SceneTree
 ## Lu par src/view/site_model.gd.
 ## De même pour les objets préparés par tools/concepts/ia/village/alleger_objet.py, tous ceux d'un dossier :
 ##   -- --objets=<dossier> [--images=<dossier>]      -> assets/decor/objets/<nom>.res (src/view/prop_model.gd)
+## Et des images seules, celles des shaders du jeu :
+##   -- --decor=<dossier>                            -> assets/decor/images/<nom>.res (src/view/decor.gd)
 
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
 const FineMesh := preload("res://tools/blender/maille_fine.gd")
 const SiteModel := preload("res://src/view/site_model.gd")
 const PropModel := preload("res://src/view/prop_model.gd")
+const Decor := preload("res://src/view/decor.gd")
 
 const SIDE := 512          ## côté d'une couche (points)
-const RELIEF := {"village": 256} ## côté du relief d'une famille, sinon le même : il se lit bien à la moitié, et pèse quatre fois moins à l'affichage
+const RELIEF := {"village": 256, "divers": 256} ## côté du relief d'une famille, sinon le même : il se lit bien à la moitié, et pèse quatre fois moins à l'affichage
 const QUALITY := [0.80, 0.84] ## du WebP : couleur, relief
 const FLAT := Color(0.5, 0.5, 1.0) ## relief d'une matière qui n'en a pas
 const FINEST := 0.006      ## cran d'une position, au plus (m) : une case de montagne est haute de cent mètres
 
 
 func _initialize() -> void:
-	var args := {"lieu": "", "objets": "", "images": ""}
+	var args := {"lieu": "", "objets": "", "images": "", "decor": ""}
 	for arg in OS.get_cmdline_user_args():
 		args[arg.get_slice("=", 0).trim_prefix("--")] = arg.substr(arg.find("=") + 1)
 	var sources := PackedStringArray()
@@ -28,13 +31,18 @@ func _initialize() -> void:
 		for file in DirAccess.get_files_at(args.objets):
 			if file.ends_with(".json"):
 				sources.append("%s/%s" % [args.objets, file.trim_suffix(".json")])
-	else:
+	elif args.lieu != "":
 		sources.append(args.lieu)
 	var plan := {}
 	for source in sources:
 		plan = _engrave(source, PropModel.FOLDER if args.objets != "" else SiteModel.FOLDER)
 	if args.images != "":
 		_pictures(plan, args.images)
+	if args.decor != "":
+		for file in DirAccess.get_files_at(args.decor):
+			var path := Decor.PICTURES % file.get_basename()
+			var error := Decor.pack_picture(Image.load_from_file("%s/%s" % [args.decor, file]), QUALITY[0], path)
+			print("%s : %s, %d Ko" % [path, error_string(error), FileAccess.get_file_as_bytes(path).size() / 1024])
 	quit()
 
 

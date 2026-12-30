@@ -4,6 +4,7 @@ extends "res://tests/team_test.gd"
 
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const ReviveRules := preload("res://src/game/revive_rules.gd")
+const RitualView := preload("res://src/view/ritual_view.gd")
 
 
 func _tests() -> void:
@@ -13,6 +14,33 @@ func _tests() -> void:
 	_test_interrupted()
 	_test_bot_ritual()
 	_test_guest_sees()
+	_test_ritual_view()
+
+
+## Le fer sort de terre, les douze flammes s'allument l'une après l'autre, et tout disparaît à la fin.
+func _test_ritual_view() -> void:
+	var view := RitualView.new()
+	root.add_child(view)
+	view.set_process(false)
+	var steps: Array[int] = []
+	var left := ReviveRules.SECONDS
+	while left > 0.0:
+		view.sync([{"pos": Vector3.ZERO, "left": left}])
+		view.advance(0.25)
+		var burning := 0
+		for force: float in view._rites[0].iron.fires:
+			burning += int(force > 0.0)
+		steps.append(burning)
+		left -= 0.25
+	_check(steps[0] == 0 and steps[-1] == 12, "flammes : %d au début, %d à la fin" % [steps[0], steps[-1]])
+	_check(range(1, steps.size()).all(func(k: int) -> bool: return steps[k] - steps[k - 1] in [0, 1]), "flammes : pas une à une : %s" % [steps])
+	var iron: Dictionary = view._rites[0].iron
+	_check(iron.rings.size() == 3 and iron.circle.position.length() < 0.01 and absf(iron.sphere.position.y - RitualView.RINGS_UP) < 0.01, "le fer n'est pas sorti de terre")
+	view.sync([])
+	for k in 40:
+		view.advance(0.1)
+	_check(view._rites.is_empty(), "rituel fini, encore affiché")
+	view.free()
 
 
 func _test_modes() -> void:
