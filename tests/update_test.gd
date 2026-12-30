@@ -239,6 +239,16 @@ func _test_sign() -> void:
 	_expect(SignRelease.pack_version(path) == "0.2.0", "version du pack mal lue")
 	FileAccess.open(path, FileAccess.WRITE).store_string("pas un pack")
 	_expect(SignRelease.pack_version(path) == "", "pack illisible accepté")
+	# Le programme de l'annonce doit contenir le jeu : un .pck à côté ne serait pas installé.
+	for case: Array in [["programme", "GDPC", true], ["programme", "", false]]:
+		var archive := FOLDER.path_join("programme.zip")
+		var zip := ZIPPacker.new()
+		zip.open(archive)
+		zip.start_file("Jeu.exe")
+		zip.write_file((case[0] + case[1]).to_ascii_buffer())
+		zip.close_file()
+		zip.close()
+		_expect(SignRelease.embeds_game(archive, "Jeu.exe") == case[2], "programme sans le jeu mal reconnu")
 
 
 ## Le choix du démarreur : signé, intact, plus récent, pour ce programme, et pas déjà fautif.
