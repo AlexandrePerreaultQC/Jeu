@@ -333,3 +333,11 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 `tools/capture_characters.gd` (`--only=face,metiers,dos,armes,rares,petites_betes,grandes_betes,renard,grottes,boss`) pour les modèles seuls, `tools/capture_beauty.gd` pour le jeu.
 
 Coût, calcul sans carte graphique, île 1 : le décor peint demande 1,6 à 2,1 fois plus de temps par image que l'ancien ; les personnages, armes et bêtes en ajoutent environ 3 % (vue `combat`). Jamais mesuré sur une vraie carte graphique.
+
+## Bateaux et objets proposés (129, 130, 133 à 140)
+
+Trois choix par élément, dessinés le 29 décembre 2026, en attente du choix d'Alexandre : rien n'est dans le jeu. Scripts :
+`tools/concepts/ia/bateaux/` (129 barque, 130 navire, 140 mannequin), `divers/` (133 convoi, 137 météorite, 138 couronne,
+139 rituel), `fermiers_betes/` (134 mouton, 135 poules et chiens, 136 oiseaux et poissons). Planches et `.glb` de toutes les
+propositions : `battle-royale/designs/ia/NNN-nom/` dans les fichiers du projet. Les modèles sont en pleine qualité : celui qui
+sera choisi est à alléger avant d'entrer dans le jeu.
