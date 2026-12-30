@@ -1,7 +1,7 @@
 extends SceneTree
 ## Range les modèles et textures de Blender (assets/style, ignoré par le jeu) en ressources que
 ## Godot lit sans import : assets/decor/*.res. À relancer après chaque script Python.
-## godot --headless --path . -s tools/blender/graver.gd [-- --seulement=navire,barque --depuis=<dossier>]
+## godot --headless --path . -s tools/blender/graver.gd [-- --seulement=navire,autels --depuis=<dossier>]
 
 const Hinges := preload("res://src/view/hinges.gd")
 const SoftJoints := preload("res://src/view/soft_joints.gd")
@@ -19,7 +19,7 @@ const LARGE := 1024 ## côté à partir duquel une image est compressée (points
 const MODELS := ["nature"]
 ## Corps, vêtements et armes : une seule surface par pièce, avec des formes allégées pour le lointain.
 ## « betes » n'est qu'une bête à l'essai, le temps d'une photo (tools/concepts/ia/betes/photos.sh).
-const DRESSED := ["betes", "monstres", "gobelins", "perso", "barque", "navire", "autels",
+const DRESSED := ["betes", "monstres", "gobelins", "perso", "navire", "autels",
 		# Les trois trolls (tools/concepts/ia/troll/integrer.py), chacun avec sa massue.
 		"troll_mousse", "troll_epaves", "troll_clochers", "massue_mousse", "massue_epaves", "massue_clochers",
 		# Les boss 22 à 25 (tools/concepts/ia/integrer_boss.py) et les épées des trois chevaliers.

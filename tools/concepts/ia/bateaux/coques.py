@@ -1,4 +1,4 @@
-"""Ce que les deux bateaux ont en commun : leurs coques à clins (cotes exactes de tools/blender/barque.py et navire.py), leurs ponts,
+"""Ce que les deux bateaux ont en commun : leurs coques à clins (cotes exactes de la première barque du jeu et de tools/blender/navire.py), leurs ponts,
 leurs voiles et leurs cordages. Mètres, repère du jeu : la proue vers -z, tribord vers +x, la ligne de flottaison à y = 0.
 
 Un script eNNN_nom.py décrit un bateau : CHOIX (trois propositions, chacune une fonction qui reçoit un Bateau) et VUES (ses photos)."""
@@ -19,6 +19,23 @@ import sculptures  # noqa: E402
 from sculptures import prendre  # noqa: E402
 
 AVANT, ARRIERE, TRIBORD = -Z, Z, X
+
+
+BLASON, ECU = 'blason', 160 / 192                                                                # la matière d'un blason, et la largeur de son image pour une hauteur de 1 (CREST_SIZE, body_parts.gd)
+TILE[BLASON] = (1.0, 1.0)
+PAINTS[BLASON] = dict(rough=0.9, spec=0.2, cut=0.5)
+
+
+def _ecu_vide():
+    """L'image de cette matière sur les planches : un écu sans meuble, à son contour (ESCUTCHEON, cosmetics.gd)."""
+    from PIL import Image, ImageDraw
+    img = Image.new('RGBA', (640, 768), (20, 15, 13, 0))
+    for k, c in ((1.0, (20, 15, 13, 255)), (0.87, (214, 204, 180, 255))):
+        ImageDraw.Draw(img).polygon([(320 + x * 320 * k, 384 - y * 384 * k) for x, y in ((-1, 1), (-1, 0), (-0.65, -0.6), (0, -1), (0.65, -0.6), (1, 0), (1, 1))], fill=c)
+    return np.asarray(img, float) / 255, None, 0
+
+
+V.M.MAKERS[BLASON] = _ecu_vide
 
 
 class Bateau(Objet):
@@ -597,6 +614,17 @@ def chateau_peint(b, f, cu, cv, k, face_, clair, sombre, dehors=0.020, pas=0.12,
         pave(*sorted((s * 0.40, s * 0.42)), -0.83, -0.62, sombre, dessus * 0.8)
 
 
+def ecu(b, f, cu, cv, haut, dehors, face_, n):
+    """La place d'un blason sur la surface f(u, v) : une petite pièce à part qui l'épouse, l'image entière dessus (points d'image de 0 à 1). Elle est vide :
+    le jeu y met l'écu du joueur. haut : sa demi-hauteur en mètres ; face_ : 1 si u va vers la droite de qui la regarde, -1 de l'autre côté."""
+    W, H = mesures(f, cu, cv)
+    t = np.linspace(0, 1, n + 1)
+    G, K = np.meshgrid(t, t, indexing='ij')
+    P = f(cu + (G * 2 - 1) * haut * ECU / W * face_, cv + (K * 2 - 1) * haut / H)
+    N_ = unit(np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)))
+    return sheet(b, BLASON, P + N_ * dehors, 1.0, np.stack([G, K], -1), normals=N_)
+
+
 def garcettes(b, f, vs, n, long=0.22, r=0.006, tint=0.9, rng=None):
     """Les rangs de petits cordages qui servent à réduire la voile, des deux côtés."""
     rng = rng or np.random.default_rng(3)
@@ -834,24 +862,6 @@ def flotteur(b, at, r, rng, tint=(0.40, 0.68, 0.62), fil=0.055):
     for m in (np.array(((1, 0, 0), (0, 0, 1), (0, -1, 0)), float), np.array(((0, 1, 0), (-1, 0, 0), (0, 0, 1)), float)):
         cord(o, c @ m.T, fil * r, 3, 0.72)
     return b.merge(o, at, matrix=tilt)
-
-
-def aile(b, C, s, mat, tint, dehors=0.030, k=1.0, large=1.0, rel=1.0, os_=True, contraste=1.0, rachis=None):
-    """L'aile repliée d'un cygne, couchée contre les virures du haut : trois rangs de plumes, de l'étrave vers le milieu.
-    k : ses longueurs, large : ses largeurs, rel : son relief (1 : ceux de la barque)."""
-    c = teinte(tint)
-    z = lambda q: C.bow + k * (q + 3.2)
-    for i in range(6, -1, -1):                                                               # les grandes plumes, celle du haut par-dessus
-        plume_sur(b, C, z(-2.72 + 0.030 * i), 0.940 - 0.052 * i, (1, 0.012 - 0.030 * i), k * (1.50 - 0.125 * i), 0.058 * large, s, mat, np.clip(c * (0.98 - 0.03 * (i % 2)), 0, 1), dehors + rel * 0.0016 * (6 - i), 9, -0.020 * k, 0.010 * rel, contraste, rachis)
-    for i in range(5, -1, -1):
-        plume_sur(b, C, z(-2.88 + 0.024 * i), 0.945 - 0.060 * i, (1, 0.0 - 0.045 * i), k * (0.80 - 0.060 * i), 0.060 * large, s, mat, np.clip(c * (1.04 - 0.03 * (i % 2)), 0, 1), dehors + rel * (0.0115 + 0.0016 * (5 - i)), 8, -0.03 * k, 0.010 * rel, contraste, rachis)
-    for r, (z0, long, n) in enumerate(((-2.88, 0.40, 5), (-2.98, 0.26, 5))):
-        for i in range(n - 1, -1, -1):
-            plume_sur(b, C, z(z0 + 0.018 * i), 0.945 - 0.070 * i, (1, -0.02 - 0.06 * i), k * (long - 0.02 * i), 0.062 * large, s, mat, np.clip(c * 1.05, 0, 1), dehors + rel * (0.022 + 0.0105 * r + 0.0016 * (n - i)), 7, -0.02 * k, 0.010 * rel, contraste, rachis)
-    if os_:                                                                                  # l'os de l'aile
-        p = np.array([C.p(z(q), v, dehors + rel * d) * (s, 1, 1) for q, v, d in ((-3.12, 0.90, 0.010), (-2.95, 0.960, 0.032), (-2.6, 0.972, 0.026), (-2.2, 0.970, 0.014), (-1.85, 0.965, 0.004))])
-        tube(b, mat, spline(p, 14), np.array((0.026, 0.036, 0.028, 0.020, 0.010)) * rel, 7, tint=np.clip(c * 1.05, 0, 1))
-    return b
 
 
 def plume_libre(b, pied, bout, large, normale, mat, tint, courbe=0.0, epais=0.02, n=8, envers=None, contraste=1.0, rachis=None):

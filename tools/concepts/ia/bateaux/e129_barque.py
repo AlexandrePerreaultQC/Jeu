@@ -253,35 +253,47 @@ def passeur(e):
     e.salir(0.02, 0.0)
 
 
-# --- 129.2 : le canot au cygne -------------------------------------------------------------------------------------------------------------------
+# --- 129.2 : le canot au blason (choisi par Alexandre ; le jeu le prend par barque_du_jeu.py) ---------------------------
 
-def cygne(e):
+# Les emblèmes : l'écu du joueur (Cosmetics.CRESTS dans src/game/cosmetics.gd), que le jeu pose sur ces places.
+ECU_VOILE = dict(u=0.50, v=0.45, haut=0.47, dehors=0.024)                                       # son milieu sur la voile, sa demi-hauteur et de combien il s'en écarte (m)
+ECU_FANION = dict(u=0.27, v=0.50, haut=0.112, dehors=0.010)
+ECU_DOSSIER = dict(y=0.665, haut=0.205, dehors=0.0245)
+FANION = dict(haut=(0, 4.575, MAT - 0.045), sens=(0.10, 0, -1), long=0.80, large=0.30)
+VOLUTES = dict(proue=((1.600, -3.232), 0.280, 0.042, 1), poupe=((1.560, 2.730), 0.260, 0.040, -1))    # centre (y, z), rayons, sens
+
+
+def volute(nom):
+    """Les points d'une volute, de la quille vers son cœur, pour quille()."""
+    centre, r0, r1, sens = VOLUTES[nom]
+    return [(y, z, 1.0, k) for (y, z), k in zip(crosse(centre, r0, r1, -64, 440, 26, sens), np.linspace(1.0, 0.34, 26))]
+
+
+def canot(e):
     b, v, rng = e.partie('barque_coque'), e.partie('barque_voile'), e.rng
     e.quille = QUILLE
     miel, noyer, creme, rouge_ = (0.90, 0.80, 0.68), (0.50, 0.40, 0.34), (0.80, 0.78, 0.73), (0.66, 0.60, 0.60)
     or_, dore, laiton = ('dorure', (0.92, 0.84, 0.74)), (0.86, 0.66, 0.34), ('laiton', LAITON)
-    clins(b, 'chene', C, BORDS, [creme] * 4 + [miel] * 3 + [rouge_], rng, 30, 0.022, 1.9, 0.05, np.asarray(miel) * 0.86, 0.30, mats=['blanc'] * 4 + ['chene'] * 3 + ['rouge'], clous=('laiton', LAITON, 0.008, 0.185), des=3)
-    volute = crosse((1.560, 2.730), 0.260, 0.040, -64, 440, 26, -1)
-    kv = np.linspace(1.0, 0.34, 26)
-    path, dos = quille(b, 'chene', C, AV + [(0.88, -3.285, 1.2, 1.15), (1.06, -3.318, 1.9, 1.7), (1.22, -3.335, 1.7, 1.7)],
-                       AR + [(0.98, 2.795), (1.18, 2.812)] + [(y, z, 1.0, k) for (y, z), k in zip(volute, kv)], 0.105, 0.130, noyer, rng, n=84)
-    for s in (-1, 1):                                                                        # le filet d'or de la volute, sa rose au cœur
-        bout = path[:44] + X * s * 0.054
-        tube(b, or_[0], bout, (0.006, 0.010, 0.012, 0.012), 5, tint=or_[1])
-        for q in range(6):
-            a = q * np.pi / 3
-            boule(b, or_[0], (s * 0.052, 1.560 + 0.040 * np.sin(a), 2.730 + 0.040 * np.cos(a)), 0.022, or_[1], 7, 4, 0.7, X)
-        boule(b, 'laiton', (s * 0.062, 1.560, 2.730), 0.020, OR, 8, 5)
+    clins(b, 'chene', C, BORDS, [creme] * 4 + [miel] * 3 + [rouge_], rng, 30, 0.022, 1.9, 0.05, np.asarray(miel) * 0.86, 0.0, mats=['blanc'] * 4 + ['chene'] * 3 + ['rouge'], clous=('laiton', LAITON, 0.008, 0.185), des=3)
+    path, dos = quille(b, 'chene', C, AV + [(0.94, -3.300), (1.18, -3.322)] + volute('proue'),
+                       AR + [(0.98, 2.795), (1.18, 2.812)] + volute('poupe'), 0.105, 0.130, noyer, rng, n=112)
+    for s in (-1, 1):                                                                        # le filet d'or des volutes, leur rose au cœur
+        for (y, z), *_ in VOLUTES.values():
+            bout = path[(path[:, 1] > 0.62) & (path[:, 2] * z > 0)][::1 if z > 0 else -1] + X * s * 0.054
+            tube(b, or_[0], bout, (0.006, 0.010, 0.012, 0.012), 5, tint=or_[1])
+            for q in range(6):
+                a = q * np.pi / 3
+                boule(b, or_[0], (s * 0.052, y + 0.040 * np.sin(a), z + 0.040 * np.cos(a)), 0.022, or_[1], 7, 4, 0.7, X)
+            boule(b, 'laiton', (s * 0.062, y, z), 0.020, OR, 8, 5)
     front = (path[:, 1] < 1.0) & (path[:, 2] < -2.6)
     bande(b, 'laiton', path[front] + dos[front] * 0.064, dos[front], 0.050, 0.008, OR)
     for s in (-1, 1):
-        frise_bord(b, C, 2, 'pampre', -1.62, 2.42, 0.905, 0.985, s, (1.0, 0.80, 0.42), 30, 0.024)
+        frise_bord(b, C, 2, 'pampre', -2.90, 2.42, 0.905, 0.985, s, (1.0, 0.80, 0.42), 38, 0.024)
         for q, r, m in ((0.890, 0.013, or_), (0.565, 0.011, or_)):
             tube(b, m[0], ligne(C, q, -3.17, 2.695, 30, 0.024, s), r, 6, tint=m[1])
-        aile(b, C, s, *or_)
-        for z in (-1.62, 2.42):
+        for z in (-2.90, 2.42):
             sangle(b, C, z, 0.895, 0.995, s, 'laiton', LAITON, 0.034, 0.005, 0.024, clou=0)
-        for z in (-0.95, 0.0, 0.95, 1.90):                                                    # les médaillons de la frise
+        for z in (-2.35, -1.60, -0.80, 0.0, 0.80, 1.60):                                                  # les médaillons de la frise
             at, n = C.p(z, 0.945, 0.028) * (s, 1, 1), C.n(z, 0.945) * (s, 1, 1)
             tournage(b, 'laiton', [(0.0, 0.020), (0.022, 0.017), (0.036, 0.008), (0.047, 0.012), (0.054, 0.0)][::-1], at, n, 14, OR)
     dedans(b, rng, 'chene', (0.96, 0.88, 0.78), (0.86, 0.76, 0.66), np.asarray(miel) * 0.84, clous=('laiton', LAITON, 0.006), calfat=(0.20, 0.15, 0.11), etage=(0.86, 0.76, 0.66),
@@ -291,53 +303,35 @@ def cygne(e):
         for d in (-0.050, 0.050):
             tube(b, 'laiton', ligne(C, 1.0, -3.17, 2.68, 30, d, s, 0.032), 0.0065, 5, tint=OR)
         poutre(b, 'chene', (0, 1.13, -3.20), (s * 0.40, 1.02, -2.76), 0.075, 0.070, Y, noyer, 0.016, rng, 0.4)
-    # le cygne : blanc, le bec et le collier d'or, un fanal au bec
-    tete, taille = np.array((0, 2.070, -3.330)), 5.5
-    blanc = (0.80, 0.78, 0.74)
-    place = poser_figure(b, 'b_cygne', 'lisse', tete, AVANT, Y, taille, blanc, 5000, creux=0.50, autre=(lambda p: (p[:, 0] > 0.0268) & (p[:, 1] > -0.02), 'dorure', (1.0, 0.94, 0.84)))
-    for s in (-1, 1):
-        rivet(b, place((0.0212, 0.0172, 0.0122 * s)), (s, 0.1, -0.2), 0.014, 'lisse', (0.04, 0.035, 0.035), 0.7, 9)
-    at, axe = place((0.0225, -0.0790, 0)), unit((0, 0.92, 0.39))
-    tournage(b, 'laiton', [(0.088, -0.034), (0.102, -0.032), (0.106, -0.014), (0.100, 0.0), (0.108, 0.016), (0.104, 0.034), (0.090, 0.036)], at, axe, 18, OR)
-    m = vers(axe)
-    for q in range(8):
-        a = q * np.pi / 4
-        tournage(b, 'laiton', [(0.014, 0.0), (0.011, 0.030), (0.016, 0.040), (0, 0.058)], at + np.array((np.sin(a) * 0.100, 0.030, np.cos(a) * 0.100)) @ m.T, axe, 6, OR)
-        boule(b, 'lisse', at + np.array((np.sin(a + 0.39) * 0.108, 0.0, np.cos(a + 0.39) * 0.108)) @ m.T, 0.013, (0.52, 0.05, 0.06), 7, 4)
-    bec = place((0.0520, -0.0040, 0))
-    chaine(b, bec + (0, 0.0, 0), bec - (0, 0.115, 0), 0.0, 0.030, 0.0042, 'laiton', LAITON)
-    b.merge(lanterne(2, 1.0, rng), bec - (0, 0.105, 0))
-    # le dossier du passeur, à la tour des hauts bourgs, et son coussin
+    # le dossier du passeur, au blason, et son coussin
     dossier = [(-0.200, 0.0), (0.200, 0.0), (0.245, 0.42), (0.290, 0.70), (0.310, 0.80), (0.235, 0.825), (0.200, 0.94), (0.110, 1.035), (0.0, 1.075), (-0.110, 1.035), (-0.200, 0.94), (-0.235, 0.825), (-0.310, 0.80), (-0.290, 0.70), (-0.245, 0.42)]
     o = np.array((0, BANC - 0.02, 2.405))
     lame(b, dossier, o, X, Y, 0.040, 0.10, (0.66, 0.60, 0.60), 1.10, 'rouge')
     tube(b, or_[0], np.array([(x, y, 0) for x, y in dossier[2:] + dossier[2:3]]) + o, 0.021, 7, tint=or_[1])
     tournage(b, 'laiton', np.array([(0.45, 0.0), (0.60, 0.15), (0.45, 0.30), (0.95, 0.75), (1.0, 1.05), (0.75, 1.5), (0.25, 1.9), (0.18, 2.3), (0, 2.6)]) * 0.030, o + (0, 1.075, 0), Y, 10, OR)
     for s in (-1, 1):
-        chateau_peint(b, lambda u, w, s=s: np.stack([np.asarray(u, float) - 0.5, 1.10 - np.asarray(w, float), 0 * np.asarray(u, float)], -1) + o, 0.5, 0.415, 0.185, s, ('dorure', (1.0, 0.92, 0.80)), ('lisse', (0.16, 0.035, 0.035)), 0.0225, 9, 0.002)
+        ecu(e.partie('blason_dossier'), lambda u, w: np.stack([u, -w, 0 * u], -1) + o, 0, -ECU_DOSSIER['y'], ECU_DOSSIER['haut'], ECU_DOSSIER['dehors'], s, 1)
         boule(b, 'laiton', o + (s * 0.310, 0.815, 0), 0.032, OR, 9, 6)
     coussin(b, (0, BANC + 0.004, 2.175), 0.50, 0.29, 0.10, 'laine', (0.56, 0.085, 0.080), rng, dore)
     for x, z in ((-0.41, 1.45), (0.36, 1.45), (-0.50, -1.70)):
         coussin(b, (x, BANC + 0.004, z), 0.33, 0.24, 0.075, 'laine', (0.56, 0.085, 0.080), rng, dore)
-    # la lanterne de poupe, sur sa crosse de laiton
-    tube(b, 'laiton', spline([(0, 1.80, 2.72), (0, 2.02, 2.74), (0, 2.26, 2.80), (0, 2.36, 2.93), (0, 2.31, 3.06), (0, 2.23, 3.08)], 16), (0.020, 0.016, 0.013, 0.011, 0.009), 8, tint=OR)
-    boule(b, 'laiton', (0, 1.90, 2.728), 0.032, OR, 9, 6)
-    b.merge(lanterne(2, 1.0, rng), (0, 2.235, 3.08), scale=1.45)
     # à bord
     pale, large = aviron_de_queue(b, 'chene', miel, rng, laiton, (0.66, 0.60, 0.60), 0.98, poignee_=lambda q, at, d: tournage(q, 'laiton', [(0.018, -0.03), (0.024, -0.02), (0.020, 0.0), (0.030, 0.022), (0.022, 0.045), (0, 0.052)], at, d, 9, OR))
     mature(b, 'chene', (0.92, 0.82, 0.70), rng, laiton, 0.98, haut=4.62, vergue=(0.92, 0.82, 0.70), colliers='laiton', boules=laiton)
     sculpture_pomme(b, (0, 4.60, MAT), 0.040)
-    fanion(b, (0, 4.575, MAT - 0.045), (0.10, 0, -1), 0.72, 0.24, 2, 'tour', rng, tint=(0.60, 0.10, 0.085))
-    greement(b, rng, 0.98, 0.0125, ('chene', miel), laiton, avant=(0, 1.215, -3.150), arriere=((0.42, 1.02, 2.38), (0, 2.34, 1.76)))
+    fanion(b, *FANION.values(), 2, None, rng, tint=(0.60, 0.10, 0.085))
+    for s in (-1, 1):
+        ecu(e.partie('blason_fanion'), lambda u, w: toile_de_fanion(*FANION.values(), u, w), *ECU_FANION.values(), s, 6)
+    greement(b, rng, 0.98, 0.0125, ('chene', miel), laiton, avant=(0, 1.215, -3.225), arriere=((0.42, 1.02, 2.38), (0, 2.34, 1.76)))
     avirons_ranges(b, rng, 'chene', miel, (0.66, 0.16, 0.12))
-    coffret(b, (0.40, SOL, 0.80), 0.46, 0.27, 0.28, rng, 0.0, tint=(0.58, 0.20, 0.15))
-    anneau(b, 'laiton', (0, 1.205, -3.150), X, 0.028, 0.007, LAITON, 12, 5)
+    coffret(b, (0.40, SOL, 0.80), 0.46, 0.27, 0.28, rng, 0.0, tint=(0.58, 0.20, 0.15), embleme=None)
+    anneau(b, 'laiton', (0, 1.205, -3.225), X, 0.028, 0.007, LAITON, 12, 5)
     corbeille = panier(0.150, 0.16, rng, contenu=('lisse', (0.16, 0.10, 0.07), 0.02))
     tas(corbeille, pomme(), (0, 0.125, 0), (0.115, 0.115), 0.040, rng, 2)
     b.merge(corbeille, (-0.54, SOL, 0.42), 30)
     tapis(b, (-0.30, 0.16), (0.03, 1.32), SOL + 0.006, rng)
     glene(b, (-0.10, SOL_AVANT, -2.42), 0.135, 4, 0.0115, 1.0, rng)
-    # la voile : cinq lés de crème et d'écarlate, la tour dans son médaillon, l'ourlet festonné et ses glands
+    # la voile : cinq lés de crème et d'écarlate, le blason dans son médaillon, l'ourlet festonné et ses glands
     def f(u, w):
         P = toile_au_vent(u, np.minimum(w, 1), 0.014)
         P[..., 1] -= 0.075 * np.abs(np.sin(np.pi * 10 * np.asarray(u))) ** 0.7 * np.clip((np.asarray(w) - 0.93) / 0.07, 0, 1)
@@ -348,7 +342,7 @@ def cygne(e):
         rond_peint(v, f, 0.50, 0.45, 0.0, 0.70, 'laine', (0.17, 0.27, 0.50), s, 48, 0.009, nr=5)
         rond_peint(v, f, 0.50, 0.45, 0.665, 0.715, 'dorure', or_[1], s, 48, 0.0125)
         rond_peint(v, f, 0.50, 0.45, 0.735, 0.748, 'dorure', or_[1], s, 48, 0.0125)
-        chateau_peint(v, f, 0.50, 0.45, 0.46, s, ('dorure', (1.0, 0.90, 0.74)), ('laine', (0.17, 0.27, 0.50)), 0.020)
+        ecu(e.partie('blason_voile'), f, *ECU_VOILE.values(), s, 8)
     for k in range(11):
         p = f(np.array([k / 10]), np.array([1.0]))[0]
         gland_(v, p, -Y, 1.25, dore)
@@ -463,7 +457,7 @@ def os_et_mer(e):
 
 CHOIX = {'numero': 129, 'element': 'La barque du débarquement', 'choix': {
     1: {'titre': 'Le passeur des brumes', 'texte': "chêne goudronné et ferré, tête de dragon, boucliers, voile rapiécée au corbeau pâle, lanternes de fer", 'fait': passeur},
-    2: {'titre': 'Le canot au cygne', 'texte': "cygne blanc aux ailes dorées, bordé peint et frise de pampre, coussins, tour des hauts bourgs sur la voile", 'fait': cygne},
+    2: {'titre': 'Le canot au blason', 'texte': "bordé peint et frise de pampre, une volute à chaque bout, coussins, le blason du joueur sur la voile, le fanion et le dossier", 'fait': canot},
     3: {'titre': "La barque d'os", 'texte': "bois flotté cousu de corde, côtes de baleine, crâne de bête de mer, voile à lattes d'os, verre et filets", 'fait': os_et_mer},
 }}
 

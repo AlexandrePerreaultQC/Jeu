@@ -9,6 +9,8 @@ const Settings := preload("res://src/view/voyage/voyage_settings.gd")
 const Route := preload("res://src/view/voyage/voyage_route.gd")
 const Offing := preload("res://src/view/voyage/offing.gd")
 const BoatView := preload("res://src/view/boat_view.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+const Body := preload("res://src/view/body_parts.gd")
 const LandingView := preload("res://src/view/landing_view.gd")
 const LandingRules := preload("res://src/game/landing_rules.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
@@ -51,6 +53,7 @@ func _check(ok: bool, message: String) -> void:
 
 func _run() -> void:
 	_test_crew()
+	_test_crests()
 	for seed_value in [1, 2]:
 		_test_route(seed_value)
 	await _test_game()
@@ -148,6 +151,23 @@ func _test_offing(data: IslandData, seed_value: int) -> void:
 	_check(offing.ship == null, "le navire a disparu au loin")
 	boat.free()
 	offing.free()
+
+
+## La barque porte le blason du joueur, l'image entière sur chaque place ; sans blason, rien. Elle change d'armes sans garder les anciennes.
+func _test_crests() -> void:
+	var boat := BoatView.new()
+	root.add_child(boat)
+	_check(boat._crests.is_empty(), "une barque neuve n'a pas de blason")
+	for crest: String in Cosmetics.CRESTS:
+		boat.wear(crest)
+		_check(boat._crests.is_empty() != Cosmetics.CRESTS[crest].has("shapes"), "blason « %s » sur la barque" % crest)
+		for node in boat._crests:
+			_check((node.material_override as StandardMaterial3D).albedo_texture == Body.crest_picture(crest), "la barque ne montre pas « %s »" % crest)
+			var frame := Rect2(0.5, 0.5, 0.0, 0.0)
+			for uv: Vector2 in node.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]:
+				frame = frame.expand(uv)
+			_check(frame.position.length() < 0.01 and frame.end.distance_to(Vector2.ONE) < 0.01, "le blason de la barque est rogné : %s" % frame)
+	boat.free()
 
 
 func _test_crew() -> void:

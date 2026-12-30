@@ -202,6 +202,20 @@ part de près, réunis par carré de loin) et `home_fittings.gd` étire un meubl
 Les formes lointaines des meubles commencent plus tôt (`FAR_DEDANS`), et ils s'effacent avec l'intérieur des maisons.
 Contrôle : `tests/props_test.gd`. Images : `tools/capture_props.gd`.
 
+## La barque du débarquement
+
+La 129.2, choisie le 30 décembre 2026, sans son cygne ni ses lanternes, dans les matières du décor de village : la coque, trois voiles
+(une par couleur, pour la vidéo d'intro), les places du blason et la nappe invisible qui garde la mer hors de la cale.
+
+1. `python tools/concepts/ia/bateaux/e129_barque.py <modèles> 2` (`IMAGES=<images>` : celles de `matieres_village.py`)
+2. `python tools/concepts/ia/bateaux/barque_du_jeu.py <modèles> <images> <sortie>` : allège, réchauffe les teintes (`CHAUD`), reteint les voiles (`VOILES`).
+3. `godot --headless --path . -s tools/blender/graver_lieu.gd -- --objets=<sortie>`, puis `tasser.gd`.
+4. Regarder : `tools/capture_landing.gd -- --blasons=tour,soleil,aucun`.
+
+Le blason (`wear` dans `src/view/boat_view.gd`) : trois parties du modèle, `blason_voile`, `blason_fanion` et `blason_dossier`, qui épousent la
+toile et le bois, l'image entière sur chaque face (points d'image de 0 à 1) ; le jeu y met celle de `Cosmetics.CRESTS`. Leur place et leur taille :
+`ECU_…` dans `e129_barque.py`. Il n'y a rien à refaire pour un blason de plus, ni pour un autre moteur.
+
 ## La nature
 
 Arbres, rochers, pierres, buissons, herbes, cultures et petites choses du sol (120 à 128) sont les propositions choisies le
@@ -336,7 +350,8 @@ Coût, calcul sans carte graphique, île 1 : le décor peint demande 1,6 à 2,1 
 
 ## Bateaux et objets proposés (129, 130, 133 à 140)
 
-Trois choix par élément, dessinés le 29 décembre 2026, en attente du choix d'Alexandre : rien n'est dans le jeu. Scripts :
+Trois choix par élément, dessinés le 29 décembre 2026, en attente du choix d'Alexandre. Seule la barque est dans le jeu (« La barque du
+débarquement », plus haut). Scripts :
 `tools/concepts/ia/bateaux/` (129 barque, 130 navire, 140 mannequin), `divers/` (133 convoi, 137 météorite, 138 couronne,
 139 rituel), `fermiers_betes/` (134 mouton, 135 poules et chiens, 136 oiseaux et poissons). Planches et `.glb` de toutes les
 propositions : `battle-royale/designs/ia/NNN-nom/` dans les fichiers du projet. Les modèles sont en pleine qualité : celui qui

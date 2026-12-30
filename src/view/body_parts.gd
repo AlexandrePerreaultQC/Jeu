@@ -186,7 +186,7 @@ static func _painted(colors: Dictionary, pattern: String, picture: String, perso
 		if not shapes.is_empty():
 			material.set_shader_parameter("motif", _motif(pattern))
 		if not sewn.is_empty():
-			material.set_shader_parameter("crest", _crest(sewn.crest))
+			material.set_shader_parameter("crest", crest_picture(sewn.crest))
 			for part: String in ["way", "at", "over"]:
 				material.set_shader_parameter("crest_" + part, sewn[part])
 		_cache[key] = material
@@ -219,8 +219,8 @@ static func _motif(pattern: String) -> ImageTexture:
 	return _cache[key]
 
 
-## Un blason (Cosmetics.CRESTS), écu compris, sur fond transparent, aux bords lisses.
-static func _crest(crest: String) -> ImageTexture:
+## Un blason (Cosmetics.CRESTS, sauf « Sans blason »), écu compris, sur fond transparent, aux bords lisses.
+static func crest_picture(crest: String) -> ImageTexture:
 	var key := "blason/" + crest
 	if not _cache.has(key):
 		var entry: Dictionary = Cosmetics.CRESTS[crest]
