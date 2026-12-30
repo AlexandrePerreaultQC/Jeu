@@ -6,7 +6,7 @@ Il s'ouvre dans Godot, Unreal et Blender, et d'un double-clic dans la visionneus
 Règle d'Alexandre (29 déc. 2026) : tous les modèles générés sont gardés, même ceux qu'il ne choisit pas. Il n'y a
 besoin que de Python, numpy et pillow. Deux sortes de modèles :
 - une image à lui (armes, armures, joueur, butin) : NN-k.glb et NN-k.png, les zones dites par le nom des matières ;
-- des images de matières partagées (décor, nature, bâtiments, meubles) : NN-k.glb et NN-k.json (« images », « paints »)."""
+- des images de matières partagées (décor, nature, bâtiments, meubles, lieux isolés) : NN-k.glb et NN-k.json (« images », « paints »)."""
 import glob
 import importlib
 import io
@@ -20,7 +20,7 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SHOPS = ('meubles', 'batiments', 'nature', 'village', 'armes')   # où sont les scripts eNN_….py
+SHOPS = ('meubles', 'batiments', 'isoles', 'nature', 'village', 'armes')   # où sont les scripts eNN_….py
 QUALITY = 92                         # des images JPEG ; ce qui a une découpe reste en PNG
 SRGB = 2.2                           # comme body_paint.gdshaderinc
 # Zones de body_paint.gdshaderinc, par le début du nom de la matière (graver.gd), et leur teinte par défaut
