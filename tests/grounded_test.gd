@@ -106,9 +106,57 @@ func _test_summits(data: IslandData, seed_value: int) -> void:
 		var plants := NatureLooks.of_trees(data, trees)
 		_check(not trees.is_empty() and plants.size() == trees.size(), "île %d, %s : %d sapins dessinés au sommet pour %d" % [seed_value, lair.kind, plants.size(), trees.size()])
 		var worst := 0.0
-		for p in plants:
-			worst = maxf(worst, _off_rock(crust.verts, p.at.origin))
+		var side := 0.0
+		for k in plants.size():
+			var p := plants[k]
+			var foot: float = NatureLooks.SORTS[NatureLooks.MODELS[p.model]].foot * p.at.basis.x.length()
+			var steeper: float = (trees[k].slope - p.slope).length() * foot # ce que son pied ne suit pas : il s'enfonce d'autant
+			worst = maxf(worst, _off_rock(crust.verts, p.at.origin) - steeper)
+			side = maxf(side, _rim_air(crust.verts, p.at.origin, p.slope, foot))
 		_check(worst <= CaveMesh.TREE_SINK + GAP, "île %d, %s : un sapin du sommet est à %.1f m de la roche" % [seed_value, lair.kind, worst])
+		_check(side <= GAP, "île %d, %s : un sapin du sommet a un côté à %.2f m au-dessus de la roche" % [seed_value, lair.kind, side])
+		var under := _under_needles(crust.verts, lair.y + float(lair.spec.massif.ceiling) + 4.0)
+		_check(under <= GAP, "île %d, %s : une aiguille du sommet laisse voir son dessous, à %.1f m de la roche" % [seed_value, lair.kind, under])
+
+
+## Les aiguilles de la pointe sortent de la roche : on n'en voit le dessous d'aucun côté. low : la hauteur où commence le sommet.
+func _under_needles(faces: PackedVector3Array, low: float) -> float:
+	var flat := {} # milieu d'une face couchée -> où elle commence ; deux au même endroit : une aiguille posée sur son pied, rien à voir
+	for i in range(0, faces.size(), 3):
+		var middle := ((faces[i] + faces[i + 1] + faces[i + 2]) / 3.0).snappedf(0.01)
+		if middle.y >= low and absf((faces[i + 1] - faces[i]).cross(faces[i + 2] - faces[i]).normalized().y) > 0.999:
+			flat[middle] = -1 if flat.has(middle) else i
+	var out := 0.0
+	for middle: Vector3 in flat:
+		if flat[middle] >= 0:
+			for k in 3:
+				var edge := faces[flat[middle] + k]
+				out = maxf(out, _rim_air(faces, edge + (edge - middle).normalized() * 0.05, Vector2.ZERO, 0.0))
+	return out
+
+
+## Le plus grand jour entre le bord d'une plante couchée le long de sa pente et ces faces.
+func _rim_air(faces: PackedVector3Array, at: Vector3, slope: Vector2, radius: float) -> float:
+	var near := PackedVector3Array()
+	var foot := Rect2(at.x - radius, at.z - radius, radius * 2.0, radius * 2.0)
+	for i in range(0, faces.size(), 3):
+		var box := Rect2(faces[i].x, faces[i].z, 0.0, 0.0).expand(Vector2(faces[i + 1].x, faces[i + 1].z)).expand(Vector2(faces[i + 2].x, faces[i + 2].z))
+		if box.intersects(foot, true):
+			near.append_array([faces[i], faces[i + 1], faces[i + 2]])
+	var out := 0.0
+	for k in 12:
+		var side := Vector2.from_angle(k * TAU / 12.0) * radius
+		var point := at + Vector3(side.x, slope.dot(side), side.y)
+		var buried := false
+		var below := INF
+		for i in range(0, near.size(), 3):
+			buried = buried or Geometry3D.ray_intersects_triangle(point, Vector3.UP, near[i], near[i + 1], near[i + 2]) != null
+			var hit: Variant = Geometry3D.ray_intersects_triangle(point, Vector3.DOWN, near[i], near[i + 1], near[i + 2])
+			if hit != null:
+				below = minf(below, point.distance_to(hit))
+		if not buried:
+			out = maxf(out, below)
+	return out
 
 
 ## Écart vertical (m) entre ce point et la face la plus proche au-dessus ou au-dessous de lui.

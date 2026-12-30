@@ -13,6 +13,9 @@ const ROCK := Color(0.37, 0.35, 0.34, Surface.RAW_ROCK)
 const MOSS := Color(0.28, 0.34, 0.21, Surface.RAW_ROCK)
 const TREE_SIZE := 0.75 ## taille des sapins semés sur la montagne
 const TREE_SINK := 0.5  ## m : leur pied descend dans la roche en pente
+const TREE_SLOPE := 1.0 ## la face la plus raide où il en pousse
+const NEEDLE_SINK := 3.0 ## m : les aiguilles de la pointe s'enfoncent d'autant
+const NEEDLE_ROOT := 11.0 ## m : et leur pied continue dessous, du côté où la pente descend plus vite que lui
 const WOOD := Color(0.30, 0.20, 0.12)
 const FLAME := Color(1.0, 0.55, 0.12)
 const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
@@ -107,24 +110,44 @@ static func _summit(mb: MeshBuilder, rng: RandomNumberGenerator, data: IslandDat
 		var ring := rng.randi_range(0, 2)
 		var foot: Vector3 = (grid[ring] as PackedVector3Array)[(k * SEGMENTS / 9 + rng.randi_range(0, 3)) % SEGMENTS]
 		var tall := (rng.randf_range(7.0, 14.0) - ring * 2.0) * share_size
-		mb.cone(Transform3D.IDENTITY, foot + Vector3.DOWN * 3.0, rng.randf_range(3.5, 6.0) * share_size, 0.0, tall, 5,
-				Style.ROCK.lightened(rng.randf_range(-0.05, 0.12)), rng.randf() * TAU)
+		var wide := rng.randf_range(3.5, 6.0) * share_size
+		var shade := Style.ROCK.lightened(rng.randf_range(-0.05, 0.12))
+		var face := rng.randf() * TAU
+		var root := NEEDLE_ROOT * share_size
+		foot.y -= NEEDLE_SINK
+		mb.cone(Transform3D.IDENTITY, foot, wide, 0.0, tall, 5, shade, face)
+		mb.cone(Transform3D.IDENTITY, foot + Vector3.DOWN * root, wide * 1.3, wide, root, 5, shade, face)
 	mb.set_layers(PackedByteArray(ALL_ROCK))
+	var taken := {}
 	for k in 80:
-		var ring := rng.randi_range(2, shares.size() - 2)
+		var ring := rng.randi_range(2, shares.size() - 3)
 		var spoke := rng.randi_range(0, SEGMENTS - 1)
-		var at: Vector3 = (grid[ring] as PackedVector3Array)[spoke]
-		var size := rng.randf_range(0.8, 1.4)
-		trees.append({"kind": "pine", "pos": at + Vector3.DOWN * TREE_SINK, "rot": rng.randf_range(0.0, TAU),
-				"scale": size * TREE_SIZE, "slope": _lean(grid, ring, spoke)})
+		var fir := {"kind": "pine", "scale": rng.randf_range(0.8, 1.4) * TREE_SIZE, "rot": rng.randf_range(0.0, TAU)}
+		if _root(fir, grid, ring, spoke, taken):
+			trees.append(fir)
 
 
-## La pente du sommet (montée par mètre vers x et vers z) à ce point de sa trame, d'après ses quatre voisins.
-static func _lean(grid: Array, ring: int, spoke: int) -> Vector2:
-	var along: Vector3 = grid[ring + 1][spoke] - grid[ring - 1][spoke]
-	var across: Vector3 = grid[ring][(spoke + 1) % SEGMENTS] - grid[ring][posmod(spoke - 1, SEGMENTS)]
-	return Vector2(along.y * across.z - along.z * across.y, along.x * across.y - along.y * across.x) \
-			/ (along.x * across.z - along.z * across.x)
+## Plante un sapin (« pos », « slope » : la pente, montée par mètre vers x et vers z) au milieu d'une face du sommet, jamais sur une
+## arête : la première, en tournant depuis cette case de la trame, qui n'est ni trop raide ni déjà prise. Faux s'il n'y en a plus.
+static func _root(fir: Dictionary, grid: Array, ring: int, spoke: int, taken: Dictionary) -> bool:
+	for k in SEGMENTS:
+		for t: PackedVector3Array in _halves(grid, ring, (spoke + k) % SEGMENTS):
+			var middle := (t[0] + t[1] + t[2]) / 3.0
+			var up := (t[1] - t[0]).cross(t[2] - t[0])
+			var slope := -Vector2(up.x, up.z) / up.y
+			if slope.length() <= TREE_SLOPE and not taken.has(middle):
+				taken[middle] = true
+				fir.merge({"pos": middle + Vector3.DOWN * TREE_SINK, "slope": slope})
+				return true
+	return false
+
+
+## Les deux faces d'une case entre deux anneaux de la trame.
+static func _halves(grid: Array, ring: int, k: int) -> Array[PackedVector3Array]:
+	var a: PackedVector3Array = grid[ring]
+	var b: PackedVector3Array = grid[ring + 1]
+	var n := (k + 1) % a.size()
+	return [PackedVector3Array([a[k], a[n], b[n]]), PackedVector3Array([a[k], b[n], b[k]])]
 
 
 ## Galerie d'entrée : sa voûte, le dos de roche au-dessus et la face de la falaise, percée.
@@ -193,15 +216,13 @@ static func _strip(mb: MeshBuilder, rng: RandomNumberGenerator, grid: Array, col
 		closed := true) -> void:
 	var out := Vector3.UP if up else Vector3.DOWN
 	for i in grid.size() - 1:
-		var a: PackedVector3Array = grid[i]
-		var b: PackedVector3Array = grid[i + 1]
-		for k in (a.size() if closed else a.size() - 1):
-			var n := (k + 1) % a.size()
-			for t: Array in [[a[k], a[n], b[n]], [a[k], b[n], b[k]]]:
-				if (t[0] as Vector3).is_equal_approx(t[1]) or (t[1] as Vector3).is_equal_approx(t[2]):
+		var count: int = grid[i].size()
+		for k in (count if closed else count - 1):
+			for t: PackedVector3Array in _halves(grid, i, k):
+				if t[0].is_equal_approx(t[1]) or t[1].is_equal_approx(t[2]):
 					continue
 				var shade := color.darkened(rng.randf_range(-0.07, 0.14))
-				var flat := absf((t[1] - t[0] as Vector3).cross(t[2] - t[0] as Vector3).normalized().y)
+				var flat := absf((t[1] - t[0]).cross(t[2] - t[0]).normalized().y)
 				if up and flat > 0.82 and rng.randf() < 0.7:
 					shade = MOSS.darkened(rng.randf_range(-0.05, 0.15))
 				_facing(mb, t[0], t[1], t[2], out, shade)

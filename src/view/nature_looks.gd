@@ -191,13 +191,16 @@ static func _tree(data: IslandData, model: String, t: Dictionary) -> Dictionary:
 
 ## plant : {pos, rot, scale}. Au bord d'une paroi, que la pente ne suffit pas à suivre, elle s'enfonce : rien ne reste en l'air.
 ## Celle qui donne elle-même sa pente (« slope ») pousse sur la voûte d'une montagne creuse (cave_mesh.gd) : elle y est déjà à sa
-## hauteur. Le relief, dessous, est le sol de la caverne : elle y tomberait.
+## hauteur, et ne s'enfonce que de ce qu'elle ne suit pas de la pente. Le relief, dessous, est le sol de la caverne : elle y tomberait.
 static func planted(data: IslandData, model: String, plant: Dictionary, tint := Color.WHITE) -> Dictionary:
 	var p: Vector3 = plant.pos
 	var sort: Dictionary = SORTS[MODELS[model]]
-	var slope: Vector2 = plant.get("slope", Vector2.ZERO)
-	if not plant.has("slope"):
-		var foot: float = sort.foot * plant.scale
+	var foot: float = sort.foot * plant.scale
+	var slope: Vector2
+	if plant.has("slope"):
+		slope = plant.slope.clampf(-STEEP, STEEP)
+		p.y -= (plant.slope - slope).length() * foot
+	else:
 		slope = Vector2(data.surface_at(p.x + foot, p.z) - data.surface_at(p.x - foot, p.z), data.surface_at(p.x, p.z + foot) - data.surface_at(p.x, p.z - foot)) / (2.0 * foot)
 		slope = slope.clampf(-STEEP, STEEP)
 		var air := 0.0
