@@ -160,6 +160,34 @@ func _test_install() -> void:
 	_expect(not FileAccess.file_exists(program + ".ancien"), "ancien programme gardé")
 	panel.free()
 	updater.free()
+	_test_restart()
+
+
+## Le programme neuf prend la place s'il démarre ; sinon l'ancien revient.
+func _test_restart() -> void:
+	if OS.has_feature("windows"):
+		return # les programmes d'essai sont des scripts Unix
+	var program := ProjectSettings.globalize_path(FOLDER + "/lance")
+	for case: Array in [["#!/bin/sh\nexec sleep 6\n", "", true], ["#!/bin/sh\nexit 0\n", "", true],
+			["#!/bin/sh\nexit 3\n", Updater.RESTORED, true], ["#!/bin/sh\nexit 3\n", Updater.STUCK, false]]:
+		var updater := Updater.new()
+		updater.program = program
+		updater._replaced = true
+		_script(program, case[0])
+		if case[2]:
+			_script(program + ".ancien", "l'ancien")
+		var said := updater.restart()
+		_expect(said == case[1], "démarrage « %s » : « %s »" % [case[0], said])
+		var kept: String = "l'ancien" if said == Updater.RESTORED else case[0]
+		_expect(FileAccess.get_file_as_string(program) == kept, "mauvais programme en place : %s" % case[0])
+		updater.clean()
+		_expect(not FileAccess.file_exists(program + ".nouveau"), "programme refusé laissé")
+		updater.free()
+
+
+func _script(path: String, text: String) -> void:
+	FileAccess.open(path, FileAccess.WRITE).store_string(text)
+	FileAccess.set_unix_permissions(path, 0x1C0 as FileAccess.UnixPermissionFlags)
 
 
 ## Remise à plus tard, elle est redemandée avant de jouer en ligne ; sans elle, rien ne change.

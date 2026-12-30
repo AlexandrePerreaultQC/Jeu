@@ -326,6 +326,8 @@ const TEXTS := {
 	"Le fichier reçu n'est pas le bon : rien n'a été changé": "The file received is not the right one: nothing was changed",
 	"Téléchargement impossible : réessayez plus tard": "Download failed: try again later",
 	"Impossible de remplacer le jeu dans ce dossier : téléchargez-le depuis le site": "Cannot replace the game in this folder: download it from the website",
+	"La nouvelle version n'a pas démarré : l'ancienne a été remise": "The new version did not start: the previous one has been restored",
+	"La nouvelle version n'a pas démarré : reprenez le jeu depuis le site": "The new version did not start: download the game again from the website",
 	# Équipes et résurrection (hud.gd, ritual_panel.gd)
 	"Coup reçu : le rituel est interrompu (jetons gardés)": "Hit taken: the ritual is interrupted (tokens kept)",
 	"Vous avez bougé : le rituel est interrompu": "You moved: the ritual is interrupted",

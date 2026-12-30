@@ -16,6 +16,8 @@ const BROKEN := "Le fichier reçu n'est pas le bon : rien n'a été changé"
 const UNREACHABLE := "Téléchargement impossible : réessayez plus tard"
 const UNWRITABLE := "Impossible d'enregistrer la mise à jour (disque plein ?)"
 const LOCKED := "Impossible de remplacer le jeu dans ce dossier : téléchargez-le depuis le site"
+const RESTORED := "La nouvelle version n'a pas démarré : l'ancienne a été remise"
+const STUCK := "La nouvelle version n'a pas démarré : reprenez le jeu depuis le site"
 
 ## Remplaçables par les tests.
 var feed_url := Rules.FEED_URL
@@ -30,6 +32,7 @@ var other_systems: Array[String] = [] ## paquets de repli dont le pack convient 
 
 var update := {}
 var ready_data := false ## un pack est rangé : il n'y a plus qu'à redémarrer
+var _replaced := false     ## le programme sur le disque n'est plus celui qui tourne
 var _feed := PackedByteArray()
 var _signature := PackedByteArray()
 var _looking := false
@@ -154,9 +157,43 @@ func progress() -> float:
 	return clampf(float(_package.get_downloaded_bytes()) / target.size, 0.0, 1.0)
 
 
-## Relance le jeu à jour ; à l'appelant de quitter ensuite.
-func restart() -> void:
-	OS.create_process(program, [])
+## Relance le jeu à jour. "" : à l'appelant de quitter ; sinon la raison de rester. Un programme
+## neuf qui ne démarre pas (bloqué par un antivirus, abîmé) rend sa place à l'ancien. L'attente
+## bloque exprès : ce processus ne doit rien relire dans un fichier qui n'est plus le sien.
+func restart() -> String:
+	var pid := OS.create_process(program, [])
+	if not _replaced or _started(pid):
+		return ""
+	_replaced = false
+	return RESTORED if _restore() else STUCK
+
+
+## Encore là après LAUNCH_WATCH, ou déjà refermé normalement par le joueur.
+func _started(pid: int) -> bool:
+	if pid <= 0:
+		return false
+	var until := Time.get_ticks_msec() + int(Rules.LAUNCH_WATCH * 1000.0)
+	while Time.get_ticks_msec() < until:
+		if not OS.is_process_running(pid):
+			return OS.get_process_exit_code(pid) == 0
+		OS.delay_msec(50)
+	return true
+
+
+func _restore() -> bool:
+	var old := program + Rules.OLD_SUFFIX
+	if not FileAccess.file_exists(old):
+		return false
+	var failed := program + Rules.NEW_SUFFIX # effacé tout de suite, ou par clean()
+	if FileAccess.file_exists(program) and DirAccess.rename_absolute(program, failed) != OK:
+		return false
+	if DirAccess.rename_absolute(old, program) != OK:
+		if FileAccess.file_exists(failed): # jamais sans aucun programme à ce nom
+			DirAccess.rename_absolute(failed, program)
+		return false
+	if FileAccess.file_exists(failed):
+		DirAccess.remove_absolute(failed)
+	return true
 
 
 ## Range le pack sous user:// ; rien à côté du programme n'est touché. Empreinte et écriture
@@ -205,6 +242,7 @@ func _replace(bytes: PackedByteArray, draft: String) -> String:
 	if DirAccess.rename_absolute(draft, program) != OK:
 		DirAccess.rename_absolute(old, program)
 		return LOCKED
+	_replaced = true
 	return ""
 
 

@@ -1208,8 +1208,14 @@ func _on_updated(problem: String) -> void:
 			_after_update = {}
 		return
 	# Le programme sur le disque a changé : ne plus rien y lire, repartir aussitôt.
-	_updater.restart()
-	get_tree().quit()
+	_update_panel.restarting(_updater.update)
+	for k in 2: # le temps qu'il s'affiche (process_frame : vient aussi fenêtre réduite)
+		await get_tree().process_frame
+	var failure := _updater.restart()
+	if failure == "":
+		get_tree().quit()
+	else:
+		_update_panel.failed(failure, failure == Updater.STUCK)
 
 
 ## Un moment où redémarrer ne coupe rien : l'écran de départ sans panneau ouvert, ou

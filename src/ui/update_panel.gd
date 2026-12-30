@@ -19,6 +19,7 @@ var _state: Label
 var _bar: ProgressBar
 var _go: Button
 var _later: Button
+var _only_leave := false ## le programme sur le disque n'est plus le nôtre : jouer planterait
 
 
 func _init() -> void:
@@ -82,6 +83,8 @@ func open(update: Dictionary, online := false) -> void:
 	_state.text = ONLINE if online else CALM
 	_bar.visible = _updater.data_only() # les données se téléchargent d'office
 	_go.visible = not _updater.data_only()
+	_later.visible = true
+	_later.disabled = false
 	if _bar.visible:
 		_state.text = DOWNLOADING
 	visible = true
@@ -97,10 +100,26 @@ func restarting(update: Dictionary) -> void:
 	_bar.visible = false
 	_go.visible = false
 	_later.visible = false
+	_later.disabled = true # ni Échap
 	visible = true
 
 
+## Le programme neuf n'a pas démarré : on reste sur celui-ci, ou on ne peut que quitter.
+func failed(problem: String, only_leave := false) -> void:
+	_only_leave = only_leave
+	_state.text = problem
+	_later.text = "Quitter" if only_leave else "Plus tard"
+	visible = true
+	_go.visible = false
+	_later.visible = true
+	_later.disabled = false
+	_later.grab_focus()
+
+
 func close() -> void:
+	if _only_leave:
+		get_tree().quit()
+		return
 	visible = false
 
 

@@ -94,6 +94,7 @@ Fabriquer tous les zips depuis le même commit, sinon les joueurs ne peuvent pas
    est `…/releases/download/vX.Y.Z/BattleRoyale-Windows-maj.zip`.
 
 Le remplacement du programme renomme le fichier en marche en `.ancien`, puis met le nouveau à
-sa place ; `.ancien` est effacé au lancement suivant. **À essayer sous un vrai Windows avant
+sa place ; `.ancien` est effacé au lancement suivant. Si le nouveau ne démarre pas, ou s'arrête sur une
+erreur dans les 3 premières secondes (`LAUNCH_WATCH`), l'ancien reprend sa place et le jeu reste ouvert. **À essayer sous un vrai Windows avant
 la première publication**, les deux sortes (essais faits sous Linux). Sur Mac, à faire à la
 main depuis le site.

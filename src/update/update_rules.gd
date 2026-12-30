@@ -16,6 +16,7 @@ const REDIRECTS := 5                  ## GitHub renvoie ses téléchargements ai
 const NOTES_MAX := 300                ## signes de nouveautés affichés
 const NEW_SUFFIX := ".nouveau"
 const OLD_SUFFIX := ".ancien"
+const LAUNCH_WATCH := 3.0             ## secondes à surveiller le programme neuf avant de lui laisser la place
 const CHECK_EVERY := 600.0            ## secondes entre deux recherches pendant qu'on joue
 const RESUME_S := 180                 ## au-delà, on ne reprend pas ce qu'on faisait
 const REJOIN_EVERY_MS := 5000         ## redemander le groupe tant que les amis jouent encore
