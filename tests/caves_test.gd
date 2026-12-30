@@ -212,6 +212,7 @@ func _test_leaps(server: MatchServer, cave: Dictionary, starts: Array[Vector2]) 
 	var high := 0.0
 	var crossed := 0
 	var kept := 0
+	var planted := 0 # reposés dans la roche : ils la traverseraient
 	for k in starts.size():
 		for turn in (1 if k < 48 else 8):
 			var at := starts[k]
@@ -243,9 +244,35 @@ func _test_leaps(server: MatchServer, cave: Dictionary, starts: Array[Vector2]) 
 					sim.time += 0.05
 					_claim(server, at)
 				kept += int(Massif.is_wall(data, f.pos) or f.pos.distance_to(foot) > 1.0)
+				# Posé sur la roche, revenu en l'air au-dessus du sol, puis refusé exprès : jamais rendu à la roche.
+				var rock := _leap_from(server, foot, dir)
+				if rock != Vector3.INF:
+					sim._budget.erase(f.id)
+					f.leap_left = 0.5
+					sim._apply_claim(f, Vector3(foot.x, maxf(foot.y, rock.y) + 1.0, foot.z))
+					f.leap_left = 0.0
+					for tick in 40:
+						sim.time += 0.05
+						sim._apply_claim(f, f.pos + Vector3.UP * 50.0)
+					planted += int(Massif.is_wall(data, f.pos))
 	_check(leaps > 0 and far <= FAR and high <= HIGH and crossed == 0,
 			"un grand saut sur la roche : %d positions, jusqu'à %.1f m du bord et %.1f m de haut, %d traversées" % [leaps, far, high, crossed])
+	_check(planted == 0, "%d joueurs reposés dans la roche après s'être fait refuser en l'air" % planted)
 	_check(kept == 0, "%d joueurs restés pris sur la roche après un grand saut" % kept)
+
+
+## De « foot », un grand saut vers la paroi : où il s'y pose, ou INF s'il n'y arrive pas.
+func _leap_from(server: MatchServer, foot: Vector3, dir: Vector2) -> Vector3:
+	var f := server.sim.fighters[0]
+	_put(server, Vector2(foot.x, foot.z))
+	var rock := Vector3.INF
+	for step in range(1, 9):
+		f.leap_left = 0.5
+		if not _claim(server, Vector2(foot.x, foot.z) + dir * 0.25 * step):
+			break
+		if Massif.is_wall(server.sim.data, f.pos):
+			rock = f.pos
+	return rock
 
 
 ## Le long de chaque galerie : le serveur suit chaque pas, le sol est doux, le bot y a sa case,

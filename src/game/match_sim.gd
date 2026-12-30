@@ -1219,7 +1219,8 @@ func _fall_from(f: Fighter) -> float:
 ## Un refus de plus. Sans fin et en l'air, un joueur honnête y resterait suspendu : il est reposé. Sur son dernier
 ## appui s'il l'aurait rejoint en courant pendant ce temps, sans remonter ; sinon au sol, sous lui : sa chute est finie.
 ## Jamais plus loin : un jeu trafiqué se ferait refuser exprès, pour fuir d'un coup.
-## Pris sur la roche où un grand saut l'a porté, même posé : il est rendu à l'endroit d'où il a sauté.
+## Pris sur la roche où un grand saut l'a porté, même posé : il est rendu à l'endroit d'où il a sauté. Et jamais reposé
+## sur un appui pris dans la roche : il y marcherait ensuite librement.
 func _unhang(f: Fighter) -> void:
 	var under := maxf(ground.support_y(f.pos.x, f.pos.z, f.pos.y), SWIM_Y)
 	var perched: bool = _perch.has(f.id) and Massif.is_wall(data, f.pos)
@@ -1230,7 +1231,8 @@ func _unhang(f: Fighter) -> void:
 	if perched:
 		var from: Vector3 = _perch[f.id]
 		back = _on_relief(from, maxf(ground.ground_y(from.x, from.z, from.y), SWIM_Y))
-	elif Vector2(back.x - f.pos.x, back.z - f.pos.z).length() > CLAIM_HUNG * Rules.RUN_SPEED or back.y > f.pos.y:
+	elif Vector2(back.x - f.pos.x, back.z - f.pos.z).length() > CLAIM_HUNG * Rules.RUN_SPEED or back.y > f.pos.y \
+			or Massif.is_wall(data, back):
 		back = _on_relief(f.pos, under)
 	if not dragon.claim_ok(self, f, back): # la porte close ne se passe pas ainsi non plus
 		return
