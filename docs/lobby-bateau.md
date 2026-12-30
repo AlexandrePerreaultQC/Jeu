@@ -10,7 +10,7 @@ Demande d'Alexandre (28 décembre) : un lobby où les joueurs se rejoignent, où
 - Après une partie, le navire part de l'île où l'on vient de jouer, puis met le cap sur la suivante dès qu'elle est prête. À l'accueil de « Trouver une partie », aucune partie n'est encore connue : l'île est au hasard.
 - Serveur de recherche : l'île d'une salle se génère pendant qu'elle se remplit. Celle d'une salle quittée avant de jouer sert à la suivante, pour qu'ouvrir et quitter des salles en boucle ne coûte rien.
 - Champ ajouté sans changer le protocole : un ancien serveur ne l'envoie pas, un ancien jeu l'ignore, et l'île se génère alors au lancement comme avant.
-- Bâtir l'île fige l'image un moment, derrière l'écran « Le navire prend la mer… ». 
+- Le décor de l'île se bâtit dans un fil (`_view_ready` dans `src/main.gd`), derrière l'écran « Le navire prend la mer… » : la salle et sa connexion restent vivantes. Partir ou changer d'île l'arrête.
 - `-- --sans-navire` garde le fond uni. Dans le code, l'option est `main.gd` `sail_lobby`, coupée par défaut pour les tests et les outils.
 
 | Pour changer | Fichier |

@@ -4,6 +4,7 @@ extends "res://tests/creatures_test.gd"
 
 const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const Farmland := preload("res://src/world/countryside_catalog.gd")
 const Homes := preload("res://src/world/homes.gd")
 const Styles := preload("res://src/world/island_styles.gd")
 const Chests := preload("res://src/game/chests.gd")
@@ -102,7 +103,10 @@ func _test_seaside_farm(s: int, d: IslandData) -> void:
 		for k in PlaceCatalog.PLACES.farm.buildings.size():
 			var b := d.buildings[farm.building + k]
 			_check((b.look.family == 3) == sea, "île %d : %s de la famille %d" % [s, b.kind, b.look.family])
-			_check((Styles.at(d, b.pos.x, b.pos.z) == Styles.SEA) == sea, "île %d : une ferme de deux styles" % s)
+		for local: Vector2 in Farmland.FIELDS.map(func(f: Array) -> Vector2: return f[0]) + Farmland.FENCES.reduce(
+				func(points: Array, line: Array) -> Array: return points + line, []):
+			var p: Vector2 = farm.pos + local.rotated(-farm.rot)
+			_check((Styles.at(d, p.x, p.y) == Styles.SEA) == sea, "île %d : une ferme de deux styles" % s)
 
 
 func _near_place(sim: MatchSim, pos: Vector2) -> Array:

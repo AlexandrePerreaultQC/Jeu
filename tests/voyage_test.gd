@@ -300,6 +300,7 @@ func _test_left_early() -> void:
 	await _wait(func() -> bool: return _building(), "le décor de l'île se bâtit")
 	_check(Engine.max_fps != usual, "l'écran de chargement laisse le processeur au décor")
 	_main.leave_network()
+	_check(not _main._ahead._stop.is_empty(), "le décor devenu inutile s'arrête")
 	_check(_main.lobby == null and not _main._loading.visible, "parti pendant la construction")
 	await _wait(func() -> bool: return Engine.max_fps == usual, "la cadence habituelle revient")
 

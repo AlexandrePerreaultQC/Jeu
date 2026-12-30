@@ -601,6 +601,7 @@ func find_game() -> void:
 		if session != null:
 			session.close()
 			session = null
+		_forget_arrival()
 		_leave_voyage()
 		mode = Mode.OFFLINE)
 	lobby = screen
@@ -826,6 +827,8 @@ func _update_voyage() -> void:
 		return
 	# Bâtir une île est long : une seule fois, pour la bonne. Déjà bâtie, elle sert tout de suite.
 	if _moored.get("view") == null and not wanted.is_empty() and not Isle.fits(_moored.data, wanted):
+		if _boarding > 0:
+			_ahead.cancel()
 		_stop_boarding()
 		return
 	# L'écran de chargement d'abord.
@@ -1093,9 +1096,8 @@ func _back_to_lobby() -> void:
 
 ## Le décor en train ne servira pas.
 func _forget_arrival() -> void:
-	if not _arrived.is_empty():
-		_arrived = {}
-		_ahead.cancel()
+	_arrived = {}
+	_ahead.cancel()
 
 
 ## Génère l'île (et, chez l'hôte, la partie) dans le fil.
@@ -1129,7 +1131,9 @@ func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, human
 func _finish_match(prepared: Dictionary, match_seed: int, rules_mode: String, humans: int,
 		settings: Dictionary, public_seed: int) -> Dictionary:
 	var island: IslandData = prepared.data
-	island.settings = MatchSettings.clean(settings)
+	var rules := MatchSettings.clean(settings)
+	if island.settings != rules: # le fil qui bâtit son décor les lit peut-être
+		island.settings = rules
 	var host: MatchServer = null if match_seed == 0 \
 			else _host(island, match_seed, rules_mode, "", humans, public_seed)
 	return {"data": island, "map": prepared.map, "server": host}
