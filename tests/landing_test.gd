@@ -108,7 +108,7 @@ func _test_option() -> void:
 	var server := _server(1, "solo", false)
 	server.tick()
 	_check(server.landing == null and server.sim.tick == 1, "l'option coupée retient la partie")
-	_check(server.sim.chests.beach_near(Vector3.ZERO, 5000.0).is_empty(), "coffres sans arrivée")
+	_check(_landed(server.sim) == 0, "coffres sans arrivée")
 
 
 func _test_choice() -> void:
@@ -207,8 +207,12 @@ func _check_landed(server: MatchServer, label: String) -> void:
 		_check(not sim.chests.beach_near(f.pos, TOGETHER).is_empty(), "%s : sans coffre" % label)
 		_check(sim.ground.is_free(f.pos.x, f.pos.z), "%s : débarqué dans un mur" % label)
 	_check(closest >= APART, "%s : deux équipes à %.0f m" % [label, closest])
-	_check(sim.chests.beach_near(Vector3.ZERO, 5000.0).size()
-			== (sim.fighters.size() - 1) / sim.team_size + 1, "%s : nombre de coffres" % label)
+	_check(_landed(sim) == (sim.fighters.size() - 1) / sim.team_size + 1, "%s : nombre de coffres" % label)
+
+
+## Les coffres posés au débarquement : ceux du dehors, sans celui que chaque grotte cache.
+static func _landed(sim: RefCounted) -> int:
+	return sim.chests.beach_near(Vector3.ZERO, 5000.0).size() - sim.data.caves.size()
 
 
 ## Tout le monde sur la même plage, puis personne ne choisit.

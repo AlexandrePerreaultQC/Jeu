@@ -29,7 +29,7 @@ const SPREAD := 0.55        ## écart entre les objets tombés
 var list: Array[Dictionary] = []
 
 var _by_home := {}          ## indice de maison -> Array de ses coffres
-var _beach: Array[Dictionary] = [] ## dehors, posés au débarquement (home : -1)
+var _beach: Array[Dictionary] = [] ## dehors (home : -1) : posés au débarquement, cachés dans les grottes
 
 
 ## Les coffres d'une île, sans contenu. L'affichage les numérote de la même façon.
