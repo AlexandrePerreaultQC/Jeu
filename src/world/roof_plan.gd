@@ -17,6 +17,7 @@ extends RefCounted
 ## flèche s'y plante. « verge » : le débord au pignon, s'il n'est pas celui de l'égout.
 
 const SURFACE := "wood" ## bruit de pas sur un toit (clé de SoundCatalog.STEP_SURFACES)
+const FAR := 100.0      ## plus loin que toute maison (m)
 const EDGE := 0.002     ## un point sur le bord d'un pan est dessus : pas de fente aux noues
 
 ## Conduit de l'âtre qui traverse le toit, et son chapeau : mêmes boîtes pour le dessin
@@ -157,6 +158,7 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 		var top := eave + half * pitch
 		var reach := half + over
 		var strips := _strips(half, reach, eave, top, pitch, style.get("knee", Vector2.ZERO))
+		var into: Array[int] = []                  # les ailes où il pénètre
 		for k in 2:
 			var sign_k := 1.0 if k == 1 else -1.0
 			var beyond := Vector2.ZERO
@@ -173,6 +175,7 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 					ends[k] = other.get_center()[axis]
 					ridge[k] = (other.position if k == 1 else other.end)[axis] \
 							+ sign_k * minf(half, other.size[axis] * 0.5)
+					into.append(wings.find(next))
 			else:
 				open[k] = true
 				ends[k] += sign_k * verge
@@ -194,7 +197,7 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 				lo[across] = mid + (strip.near if side > 0.0 else -strip.far)
 				hi[across] = mid + (strip.far if side > 0.0 else -strip.near)
 				pans.append({"wing": w, "side": side, "axis": axis, "mid": mid, "reach": reach,
-						"eave": eave, "ridge": strip.ridge, "pitch": strip.pitch, "from": from, "to": to,
+						"eave": eave, "ridge": strip.ridge, "pitch": strip.pitch, "from": from, "to": to, "into": into,
 						"poly": PackedVector2Array([lo, Vector2(hi.x, lo.y), hi, Vector2(lo.x, hi.y)])})
 		ridges.append({"wing": w, "axis": axis, "mid": mid, "from": ridge[0], "to": ridge[1],
 				"eave": eave, "ridge": top, "pitch": pitch, "reach": reach, "open": open})
@@ -204,7 +207,7 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 		for other in pans:
 			if other.wing == pan.wing or not is_equal_approx(other.eave, pan.eave):
 				continue
-			var cut := _above(pan, other)
+			var cut := _above(pan, _endless(other) if other.wing in pan.into else other)
 			if cut.size() >= 3:
 				pieces = _subtract(pieces, cut)
 		for piece: PackedVector2Array in pieces:
@@ -213,18 +216,30 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 				corners.append(Vector3(p.x, height(pan, p.x, p.y), p.y))
 			var part: Dictionary = pan.duplicate()
 			part.erase("poly")
+			part.erase("into")
 			part.corners = corners
 			part.outline = piece
 			part.area = _area_of(piece)
 			roof.append(part)
 	out.roof = roof
 	out.overhang = over
+	out.verge = verge
 	out.gables = gables
 	out.ridges = ridges
 	var top := height
 	for ridge_line in ridges:
 		top = maxf(top, ridge_line.ridge)
 	out.rise = top - height
+
+
+## Le même pan, sans bouts : une aile qui pénètre dans un toit s'arrête à la noue, même là où elle passerait devant son pignon.
+static func _endless(pan: Dictionary) -> Dictionary:
+	var out := pan.duplicate()
+	var poly: PackedVector2Array = pan.poly.duplicate()
+	for k in poly.size():
+		poly[k][pan.axis] += FAR if is_equal_approx(poly[k][pan.axis], pan.to) else -FAR
+	out.poly = poly
+	return out
 
 
 ## La partie commune à deux pans où « other » passe au-dessus de « pan » (au-dessus ou à
@@ -270,11 +285,24 @@ static func _area(poly: PackedVector2Array) -> float:
 	return absf(sum) * 0.5
 
 
+## La partie d'un polygone convexe que couvre un autre (sens direct).
+static func _within(piece: PackedVector2Array, cut: PackedVector2Array) -> PackedVector2Array:
+	var out := piece
+	for k in cut.size():
+		var edge := cut[(k + 1) % cut.size()] - cut[k]
+		var n := Vector2(-edge.y, edge.x)
+		out = clip(out, n, n.dot(cut[k]))
+	return out
+
+
 ## Des polygones convexes moins un polygone convexe (sens direct), en polygones convexes.
 static func _subtract(pieces: Array, cut: PackedVector2Array) -> Array:
 	var out := []
 	for piece: PackedVector2Array in pieces:
 		var rest := piece
+		if _area(_within(piece, cut)) < 0.01: # la coupe ne le touche pas : il reste entier
+			out.append(piece)
+			continue
 		for k in cut.size():
 			var a := cut[k]
 			var edge := cut[(k + 1) % cut.size()] - a

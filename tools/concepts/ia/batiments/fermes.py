@@ -235,7 +235,7 @@ def du_relais(e, mai):
         porte(b, m, s, w, h, rng, ('blanc', ROUGE), arc=0.10, ouverte=mai.gonds(m, True)[1], ferrure=((0.56, 0.52, 0.44), 'crosses'), mur_=('taille', PI * 0.8), deux=True, encadre=False, seuil=None, profond=t, gonds=t + 0.05)
         voussoirs(b, m, s, 0, w, h, 0.10, 0.30, 0.12, rng, 'taille', PI * 1.05, 15, cle=0.10)
 
-    ouvertures(b, mai, rng, une_porte, lambda m, s, y, w, h: fenetre(b, m, s, y, w, h, rng, ('chene', BRUN), t, 0.11, 0.055, mur_=('crepi', CR), linteau=0.04, volets=vol, appui=m is not f, vb=Bag()))
+    ouvertures(b, mai, rng, une_porte, lambda m, s, y, w, h: fenetre(b, m, s, y, w, h, rng, ('chene', BRUN), t, 0.09, 0.055, mur_=('crepi', CR), linteau=0.04, volets=vol, appui=m is not f, vb=Bag()))
     for s, *_ in f.fenetres:
         bas_de_porte(b, f, s, rng, ROUGE, CL, 'blanc', 'blanc', ('chene', BRUN), n=0.09, y=0.03)
     for m in mai.murs:
@@ -243,7 +243,7 @@ def du_relais(e, mai):
         appareiller(b, m.decale(0.07), PIED, 0.34, rng, 0.17, (0.42, 0.80), 'taille', PI * 0.95, (0.0, 0.02), 0.020, 0.010, 0.05, fond=MORTIER, mousse=0.10)
         appareiller(b, m.decale(0.03), 0.34, 0.84, rng, 0.080, (0.20, 0.25), 'tuile', BR, (0.0, 0.006), 0.005, 0.011, 0.13, 0.02, fond=MORTIER)
         P_ = appuyer(m, 1.10)
-        mo = motifs(m, P_, ['x', '.', 'x'], ['.', '='], '/', 0.07)
+        mo = motifs(m, P_, ['x', '.', 'x'], ['.', '='], '/', 0.05)
         if m is f:
             i = next(i for i in range(len(P_) - 1) if P_[i] < sp < P_[i + 1])
             for bouts, ornes in ((P_[:i + 1], mo[:i]), (P_[i + 1:], mo[i + 1:])):

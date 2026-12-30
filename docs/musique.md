@@ -1,6 +1,6 @@
 # Taverne, musicien et luth
 
-Chaque haute ville (niveau 3) a une taverne : enseigne au luth, chope sur la porte, comptoir,
+Chaque haute ville (niveau 3) et chaque hameau qui touche la plage a une taverne : enseigne au luth, chope sur la porte, comptoir,
 tables, tonneaux et estrade. Un musicien y joue devant deux habitués. Si on le menace ou qu'on
 frappe près de lui, la musique s'arrête net et il va se réfugier au fond ; elle reprend après un
 moment de calme. L'attaquer est un crime comme pour tout habitant. Tué, il laisse son luth.
@@ -23,7 +23,7 @@ l'arrête.
 | Une autre arme-instrument | entrée de `WEAPONS` avec `"instrument": true`, `speed` et `damage` à 0 |
 | Le musicien et les habitués (vie, calme, butin, tenue) | `musician`, `patron` (`creature_catalog.gd`) |
 | La taverne (taille, meubles, estrade, équipe) | `tavern` dans `VARIANTS` (`home_catalog.gd`) : `stage`, `crew` |
-| Quelle maison devient taverne | `TIERS[3].convert` (`island_generator.gd`) |
+| Quelle maison devient taverne | `TIERS[3].convert`, et `TIERS[1].shore` au rivage (`island_generator.gd`) |
 | Répliques de taverne | `src/dialogue/lines.gd` |
 
 ## Fonctionnement
@@ -69,6 +69,9 @@ Près d'un musicien ou d'un luth (30 m), elle se tait, sauf en combat.
 Elle n'est pas posée en plus : une fois la haute ville bâtie, un de ses manoirs en L (ou, à
 défaut, sa grande demeure) devient la taverne, sans dépasser son emprise. Le reste de l'île ne
 bouge pas. Une haute ville peut donc n'avoir qu'un manoir en L au lieu de deux.
+
+Un hameau (niveau 1) qui touche la plage a la sienne parmi ses sept maisons : « Le Ventre de la
+baleine » (planche 104.3), ligne `shore` de `TIERS`. Les deux villages côtiers ont leur grande salle.
 
 ## Vérification
 

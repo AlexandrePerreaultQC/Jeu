@@ -86,6 +86,7 @@ const STYLES := {
 	# 41.3 : la ville des canaux.
 	"canals": {
 		"family": 3,
+		"others": {"tavern": 2}, # l'auberge des guildes : celle de la baleine est aux rivages
 		"square": Vector2(2.0, 0.0),
 		"homes": [["estate", 0.0, 1, 1], ["manor_ell", 1.0, 1, 3], ["manor", 3.0, 3, 8], ["house_two", 3.0, 3, 8],
 				["house_long", 2.0, 1, 5], ["house_ell_two", 1.0, 1, 3], ["tavern", 0.0, 0, 0]],

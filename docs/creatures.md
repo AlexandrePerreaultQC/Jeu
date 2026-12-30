@@ -79,7 +79,7 @@ Les habitants paisibles des villages suivent l'heure de la partie (35 s par heur
 | Pauvre, bourgeois | la place, autour du puits | taverne ou veillée | chez lui |
 | Marchands | à leur étal jusqu'à 20 h | taverne ou veillée | chez lui |
 
-Seules les trois hautes villes ont une taverne (`TAVERN_REACH`, `TAVERN_SEATS`) ; ailleurs, le soir, on veille au puits. Gardes, musicien et habitués gardent leur poste. Loin de tous (`UNSEEN`), un habitant est posé à sa nouvelle place sans marcher. Couché, il ne voit rien (un vol devant lui passe inaperçu), ne parle pas, et son corps est bas ; un coup ou un combat tout proche (`wake`) le réveille. Comment on le voit se coucher et dormir : `animations.md`. Ajouter une sorte à la journée : une ligne dans `DAYS`.
+Les trois hautes villes et les hameaux qui touchent la plage ont une taverne (`TAVERN_REACH`, `TAVERN_SEATS`) ; ailleurs, le soir, on veille au puits. Gardes, musicien et habitués gardent leur poste. Loin de tous (`UNSEEN`), un habitant est posé à sa nouvelle place sans marcher. Couché, il ne voit rien (un vol devant lui passe inaperçu), ne parle pas, et son corps est bas ; un coup ou un combat tout proche (`wake`) le réveille. Comment on le voit se coucher et dormir : `animations.md`. Ajouter une sorte à la journée : une ligne dans `DAYS`.
 
 ## Combat au village
 

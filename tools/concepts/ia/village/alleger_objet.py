@@ -45,7 +45,7 @@ OBJETS = {**{'%s_%d' % (nom, k): ('%d-%d' % (n, k), None, (0, 0, 0)) for n, nom 
           **{'%s_%d' % (nom, k): ('%d-%d' % (n, k), partie, at) for nom, (n, partie, at) in MEUBLES.items() for k in (1, 2, 3)}}
 # Les maisons entières, dehors et dedans (../batiments/maisons.py) : forme de home_catalog.gd -> ses styles.
 MAISONS = {**{f: (1, 3) for f in ('hut', 'hut_long', 'hut_ell')}, **{f: (1, 2, 3) for f in ('house', 'house_long', 'house_ell', 'house_two', 'house_ell_two', 'manor', 'manor_ell', 'estate', 'stable')},
-           'farm_house': (2, 3), 'farm_barn': (2, 3), 'tavern': (1, 2)}
+           'farm_house': (2, 3), 'farm_barn': (2, 3), 'tavern': (1, 2, 3)}
 OBJETS.update({'maison_%s_%d' % (forme, k): ('maisons-%s_%d' % (forme, k), None, (0, 0, 0)) for forme in MAISONS for k in MAISONS[forme]})
 # Les ouvrages des villes (../batiments/ouvrages.py) : villes moyennes 1, hautes villes 2.
 OUVRAGES = ('eglise', 'beffroi', 'rempart', 'rempart_tour', 'escalier', 'tour', 'pilier', 'arche', 'battant', 'courtine')
@@ -57,7 +57,6 @@ OBJETS.update({nom: ('maisons-' + nom, None, (0, 0, 0)) for nom in CHATEAU})
 # Les meubles ne se voient que de près, à travers une porte ou une fenêtre : leurs formes lointaines viennent plus tôt et pèsent bien moins.
 FAR_DEDANS = ((9.0, 0.014), (17.0, 0.040), (26.0, 0.110))
 FAR_MAISONS = ((12.0, 0.020),)
-FAR_CHATEAU = ((12.0, 0.008),)                                        # ses tours rondes : simplifiées davantage, leurs pierres passent derrière leur mortier
 A_PART = ((26.0, '_moyen', 0.030), (75.0, '_loin', 0.090))             # puis ses formes dessinées à part (../batiments/de_loin.py) : d'où, le modèle, l'écart permis
 NEAR_MAISONS = 0.006
 SOL_MAISONS = -0.50                                                    # leurs fondations restent jusque-là : le terrain penche
@@ -204,7 +203,7 @@ def alleger(nom, modeles, images, sortie):
     numero, partie, place = OBJETS[nom]
     n = numero.split('-')[0]
     maison = n == 'maisons'
-    formes, pres, gardes = (FAR_CHATEAU if nom in CHATEAU else FAR_MAISONS, NEAR_MAISONS, KEPT_MAISONS) if maison else (FAR_DEDANS if nom[:-2] in MEUBLES else FAR, NEAR, KEPT)
+    formes, pres, gardes = (FAR_MAISONS, NEAR_MAISONS, KEPT_MAISONS) if maison else (FAR_DEDANS if nom[:-2] in MEUBLES else FAR, NEAR, KEPT)
     L.S = reglages(formes, pres, gardes)
     path = next(p for p in ('%s/%sp/%s.glb' % (modeles, n, numero), '%s/%s/%s.glb' % (modeles, n, numero)) if os.path.exists(p))
     at, normal, uv, tint, layer, tris = lire(path, partie)
@@ -240,6 +239,8 @@ def alleger(nom, modeles, images, sortie):
     far_off = L._visible_from(np.arange(len(whole)))
     if maison:
         far_off[dedans(path, at[whole])] = A_PART[0][0]
+        v = at[whole]                                                   # le mortier : une fente suffit pour le voir, et sans lui on voit le ciel entre les pierres
+        far_off[(layer[whole[:, 0]] == FAMILLE.index('crepi')) & (np.linalg.norm(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), axis=1) / 2 > L.WIDE)] = A_PART[0][0]
     after = tone.copy()
     used, far_tone = L.away(at, layer, tone, whole[~kept[layer[whole[:, 0]]]], piece)
     after[used] = far_tone

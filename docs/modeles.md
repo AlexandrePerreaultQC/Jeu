@@ -217,7 +217,7 @@ le 29 décembre 2026. Un bâtiment du jeu est redessiné sur son plan, avec les 
 
 | Je veux changer | Où |
 |---|---|
-| Quel style de maison va à quel village (un seul par village) | `LOOKS`, `KIND_LOOKS`, `TAVERNS` dans `src/world/home_families.gd`, `family` des styles de `town_catalog.gd` |
+| Quel style de maison va à quel village (un seul par village) | `LOOKS`, `KIND_LOOKS` dans `src/world/home_families.gd`, `family` et `others` des styles de `town_catalog.gd` |
 | Ce qu'un style ajoute au plan (avant-toit, balcon, appentis : on y marche, on s'y cache) | `PARTS` dans `src/world/home_families.gd` |
 | Quelles maisons ont leur modèle | `HOUSES` dans `src/view/prop_looks.gd` |
 | Quelles villes ont une enceinte et une église, et de quel style | `WORKS` dans `src/world/town_catalog.gd`, `TIERS` dans `church_plan.gd` |

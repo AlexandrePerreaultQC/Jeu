@@ -22,7 +22,7 @@ FORMES = {
     'farm_house': {2: bourgs.des_guildes, 3: bourgs.du_canal},
     'farm_barn': {2: fermes.des_moissons, 3: fermes.des_embruns},
     'stable': {1: fermes.aux_tetes_de_bois, 2: fermes.du_relais, 3: fermes.des_dunes},
-    'tavern': {1: tavernes.des_brumes, 2: tavernes.du_luth},
+    'tavern': {1: tavernes.des_brumes, 2: tavernes.du_luth, 3: tavernes.de_la_baleine},
 }
 
 

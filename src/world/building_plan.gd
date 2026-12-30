@@ -56,7 +56,7 @@ static func around(plan: Dictionary, item: Dictionary) -> Array[AABB]:
 ## nodes: PackedVector2Array (passages : derrière la porte, au milieu, entre les ailes, puis autour
 ## de chaque table) ; avec un âtre seulement : hearth: Vector3, hearth_side}
 static func make(b: Dictionary) -> Dictionary:
-	var style: Dictionary = HomeCatalog.HOMES[b.kind]
+	var style: Dictionary = HomeCatalog.style_of(b)
 	if style.has("blocks"):
 		return _site(style)
 	var s: Vector3 = b.size

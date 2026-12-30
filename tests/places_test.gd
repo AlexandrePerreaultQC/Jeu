@@ -91,8 +91,9 @@ func _test_places() -> void:
 
 
 func _near_place(sim: MatchSim, pos: Vector2) -> Array:
-	return sim.loot_near(Vector3(pos.x, 0, pos.y), 14.0).map(func(l: Dictionary) -> Array:
-			return [l.kind, l.item, l.owner])
+	var starts := _data.spawns.size() # les premiers objets posés : l'arme de chaque départ (loot_table.gd), parfois tout près d'un lieu
+	return sim.loot_near(Vector3(pos.x, 0, pos.y), 14.0).filter(func(l: Dictionary) -> bool: return l.id > starts).map(
+			func(l: Dictionary) -> Array: return [l.kind, l.item, l.owner])
 
 
 func _test_loot_of_places() -> void:

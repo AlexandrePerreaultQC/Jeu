@@ -44,6 +44,8 @@ const DOWN := 40.0      ## de quelle hauteur on regarde un toit (m)
 const PATH := 0.7       ## de combien, de part et d'autre d'un mur, on regarde à travers une ouverture (m)
 const FRAME := 0.12     ## place d'un cadre autour d'une ouverture : le reste doit être libre (m)
 const TREAD := 0.35     ## écart permis entre le toit dessiné et celui où l'on marche (m)
+const RIM := 0.2        ## le bord d'un toit, dont les ardoises et les pierres d'angle ne suivent pas le tracé au plus juste (m)
+const PARAPET := 0.6    ## le mur à redans qui borde un toit au pignon, plus haut que lui (m)
 const DORMERS := 0.12   ## la part d'un toit que ses lucarnes, simple décor, peuvent relever
 const TREAD_FAR := 0.5  ## … et de loin
 const OPENED := 0.9     ## un couvercle se relève au moins de cet angle : on voit dans le coffre
@@ -127,7 +129,7 @@ func _houses() -> void:
 		var home: Dictionary = HomeCatalog.HOMES[kind]
 		_check(home.size_min.is_equal_approx(home.size_max), "%s : un modèle, mais plusieurs tailles" % kind)
 		for family: int in PropLooks.HOUSES[kind]:
-			var b := {"kind": kind, "size": home.size_min, "tint": 0.5, "look": HomeFamilies.LOOKS[family]}
+			var b := {"kind": kind, "size": home.size_min, "tint": 0.5, "look": HomeFamilies.look(kind, family)}
 			var plan := BuildingPlan.make(b)
 			var name := PropLooks.house(b)
 			var far := PropModel.new_far()
@@ -167,7 +169,7 @@ func _house(name: String, plan: Dictionary, parts: Array, faces: TriangleMesh, t
 	var seen := 0
 	var above := 0
 	for pan: Dictionary in plan.roof:
-		var area: Rect2 = pan.area.grow(-FRAME)
+		var area: Rect2 = pan.area.grow(-RIM)
 		for i in 9:
 			for j in 5:
 				var p := area.position + area.size * Vector2(i / 8.0, j / 4.0)
@@ -178,7 +180,8 @@ func _house(name: String, plan: Dictionary, parts: Array, faces: TriangleMesh, t
 				var off := -INF if hit.is_empty() else float(hit.position.y - RoofPlan.top(plan.roof, p.x, p.y))
 				deep = minf(deep, off)
 				seen += 1
-				above += int(off > tread)
+				var q := p[pan.axis]
+				above += int(off > tread and (plan.verge >= plan.overhang or minf(q - pan.from, pan.to - q) > PARAPET))
 	_check(deep > -tread, "%s : le toit dessiné est à %.2f m sous celui où l'on marche" % [name, -deep])
 	_check(above <= seen * DORMERS, "%s : %d points sur %d du toit dépassent de celui où l'on marche" % [name, above, seen])
 

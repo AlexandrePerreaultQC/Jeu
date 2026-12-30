@@ -3,6 +3,7 @@ extends "res://tests/creatures_test.gd"
 ## godot --headless --path . -s tests/music_test.gd -- --seed=1
 
 const Creatures := preload("res://src/creatures/creature_catalog.gd")
+const Styles := preload("res://src/world/island_styles.gd")
 const Tunes := preload("res://src/audio/tunes.gd")
 const MusicLibrary := preload("res://src/audio/music_library.gd")
 const MusicSounds := preload("res://src/audio/music_sounds.gd")
@@ -120,6 +121,12 @@ func _taverns(data: IslandData) -> Array:
 	return data.buildings.filter(func(b: Dictionary) -> bool: return b.kind == "tavern")
 
 
+## Une taverne par haute ville, et une par hameau qui touche la plage ; les villages côtiers ont leur grande salle.
+func _has_tavern(data: IslandData, i: int) -> bool:
+	var village := data.villages[i]
+	return village.tier == 3 or village.tier == 1 and not village.has("coast") and Styles.of_village(data, i) == Styles.SEA
+
+
 ## Une partie avec ses seuls habitués de taverne, et un seul combattant (humain).
 func _tavern_scene(humans := 1) -> Fighter:
 	_server = MatchServer.new()
@@ -161,7 +168,7 @@ func _test_taverns() -> void:
 		var data := _data if seed_value == _seed else IslandGenerator.generate(seed_value)
 		for i in data.villages.size():
 			var count := _taverns(data).filter(func(b: Dictionary) -> bool: return b.village == i).size()
-			_check(count == (1 if data.villages[i].tier == 3 else 0),
+			_check(count == int(_has_tavern(data, i)),
 					"île %d, village %d (niveau %d) : %d taverne(s)" % [seed_value, i, data.villages[i].tier, count])
 	_tavern_scene()
 	var sim := _server.sim
@@ -192,7 +199,8 @@ func _test_taverns() -> void:
 		_check(c.tune in Tunes.of("tavern"), "le musicien ne joue pas un air de taverne")
 		_check(not _server.nav.path(home.outside, c.home).is_empty()
 				or _server.nav.straight_clear(home.outside, c.home), "pas de chemin de la porte à l'estrade")
-	_check(seen == 3, "%d tavernes au lieu de 3" % seen)
+	var due := range(_data.villages.size()).filter(func(i: int) -> bool: return _has_tavern(_data, i)).size()
+	_check(seen == due and seen >= 3, "%d tavernes au lieu de %d" % [seen, due])
 
 
 func _test_stop_and_resume() -> void:

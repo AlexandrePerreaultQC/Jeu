@@ -205,7 +205,8 @@ class Maison:
     def gonds(self, m, deux=False):
         """Comment ouvrir la porte vers dedans sans rien toucher : (gonds à droite ?, degrés), vue de dehors ; le plus possible contre le mur."""
         w, s = self.p['door_w'] / (2 if deux else 1), m.porte
-        boites = self.meubles() + [np.array((r['x0'], r['y0'], r['z0'], r['x1'], r['y1'], r['z1'])) for r in self.p['decks']['ramps']]
+        large = np.array((0.16, 0, 0.16) * 2) * (-1, -1, -1, 1, 1, 1)                                               # un coffre dessiné et son couvercle dépassent un peu de sa boîte
+        boites = self.meubles() + [q + large for q in self.meubles('chest')] + [np.array((r['x0'], r['y0'], r['z0'], r['x1'], r['y1'], r['z1'])) for r in self.p['decks']['ramps']]
         for angle in (174, 160, 120, 100, 88, 76, 62):
             a, bons = math.radians(angle), []
             for droite in (False, True):
@@ -363,7 +364,8 @@ def mur_du_dedans(b, m, fam, rng, poteaux=2.5, cache=0.0, coffres=()):
         for u, v in _sauf(a, z, reserves):
             poutre(b, mb, m.at(u, h, 0.016), m.at(v, h, 0.016), 0.075, 0.05, m.n, tints(rng, tb, 0.05), 0.010, rng, sans=('dessous',))
         poutre(b, mb, m.at(a, 0.16, 0.012), m.at(z, 0.16, 0.012), 0.12, 0.035, m.n, tints(rng, tb * 0.9, 0.05), 0.008, rng, sans=('dessous',))
-    poutre(b, mb, m.at(0, y - 0.10, 0.02), m.at(m.long, y - 0.10, 0.02), 0.19, 0.10, m.n, tints(rng, tb, 0.04), 0.014, rng, sans=('dessous',))
+    for a, z in _sauf(0, m.long, [t[:2] for t in m.trous if t[3] > y - 0.20]):                                       # la sablière s'arrête à une porte aussi haute qu'elle
+        poutre(b, mb, m.at(a, y - 0.10, 0.02), m.at(z, y - 0.10, 0.02), 0.19, 0.10, m.n, tints(rng, tb, 0.04), 0.014, rng, sans=('dessous',))
     k = max(1, int(round(m.long / poteaux)))
     for s in np.linspace(0.07, m.long - 0.07, k + 1):
         if all(not (u < s < v) for u, v in reserves) and all(not (t[0] - 0.16 < s < t[1] + 0.16) for t in m.trous):

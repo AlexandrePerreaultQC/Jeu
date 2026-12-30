@@ -7,12 +7,11 @@ const IslandData := preload("res://src/world/island_data.gd")
 const Styles := preload("res://src/world/island_styles.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
 
-## Ce que chaque famille change au style de ses maisons (home_catalog.gd). « verge » : le débord du toit au pignon ;
-## celles du canal le bordent d'un mur à redans.
+## Ce que chaque famille change au style de ses maisons (home_catalog.gd).
 const LOOKS := {
 	1: {"family": 1},
 	2: {"family": 2},
-	3: {"family": 3, "verge": 0.06},
+	3: {"family": 3},
 }
 ## Ce que chaque famille ajoute aux grandes maisons, hors de leurs murs : [nom, boîte dans le repère de la maison]. On ne
 ## passe pas au travers, on peut s'y tenir ; tout commence plus haut qu'une tête. Le nom dit au dessin quoi y mettre
@@ -26,6 +25,7 @@ const PARTS := {
 				["jetty", AABB(Vector3(-1.1, 5.5, 2.4), Vector3(2.2, 2.2, 3.05))],
 				["awning", AABB(Vector3(-5.9, 2.15, 4.8), Vector3(4.1, 0.6, 1.05))],
 				["awning", AABB(Vector3(1.8, 2.15, 4.8), Vector3(4.1, 0.6, 1.05))]],
+		3: [["porch", AABB(Vector3(-2.6, 2.85, 4.8), Vector3(5.2, 1.27, 2.08))]],
 	},
 	"farm_barn": {
 		2: [["porch", AABB(Vector3(-1.29, 2.8, 3.6), Vector3(3.9, 1.0, 1.5))],
@@ -60,10 +60,14 @@ const OUTSIDE := {
 	"farm_barn": {Styles.MIST: 2, Styles.GUILD: 2, Styles.SEA: 3, Styles.CASTLE: 2},
 	"stable": {Styles.MIST: 1, Styles.GUILD: 2, Styles.SEA: 3, Styles.CASTLE: 2},
 }
+## Un mur à redans borde le toit au pignon : il n'y déborde presque plus (« verge »).
+const STEPPED := {3: {"verge": 0.06}}
 ## Ce qu'une famille change de plus à une seule sorte : l'écurie des dunes a un toit de chaume, épais.
-const KIND_LOOKS := {"stable": {3: {"thick": 0.6}}}
-## La taverne d'un village de cette famille, quand ce n'est pas la sienne : les villes du canal ont l'auberge des guildes.
-const TAVERNS := {3: 2}
+const KIND_LOOKS := {
+	"house": STEPPED, "house_long": STEPPED, "house_ell": STEPPED, "house_two": STEPPED, "house_ell_two": STEPPED,
+	"farm_house": STEPPED, "manor": STEPPED, "manor_ell": STEPPED, "estate": STEPPED,
+	"stable": {3: {"thick": 0.6}},
+}
 ## Les familles que se partagent à tour de rôle les villages d'un niveau, sans style de ville ; les autres ont la première.
 const TURNS := {2: [1, 2, 3]}
 
@@ -76,14 +80,18 @@ static func parts(b: Dictionary) -> Array:
 
 ## Ce que la famille change au style de cette maison (LOOKS, KIND_LOOKS).
 static func look(kind: String, family: int) -> Dictionary:
-	var own: int = TAVERNS.get(family, family) if kind == "tavern" else family
-	var more: Dictionary = (KIND_LOOKS.get(kind, {}) as Dictionary).get(own, {})
-	return (LOOKS[own] as Dictionary).merged(more)
+	var more: Dictionary = (KIND_LOOKS.get(kind, {}) as Dictionary).get(family, {})
+	return (LOOKS[family] as Dictionary).merged(more)
 
 
 ## Le même, pour un bâtiment posé là hors des villages ; vide s'il n'a pas de famille.
 static func look_outside(data: IslandData, kind: String, x: float, z: float) -> Dictionary:
 	return look(kind, OUTSIDE[kind][Styles.at(data, x, z)]) if OUTSIDE.has(kind) else {}
+
+
+## La famille d'une maison de cette sorte dans le village k : une ville peut en donner une autre à une sorte (« others »).
+static func of_home(data: IslandData, k: int, kind: String) -> int:
+	return (TownCatalog.of(data.villages[k]).get("others", {}) as Dictionary).get(kind, of_village(data, k))
 
 
 ## La famille du village k : celle de son style de ville, celle de la plage s'il la touche, sinon la suivante de son niveau.

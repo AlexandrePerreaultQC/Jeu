@@ -242,6 +242,12 @@ def pave(b, at, poly, d, chanfrein, mat, c, rng, joint=0.010, fond=-0.03, rond=0
     return b.add(mat, P[g], np.arange(len(g)).reshape(-1, 3), uv[g], np.clip(np.asarray(teinte(c)) * shade, 0, 1)[g], nn)
 
 
+def _recul(m, large):
+    """De combien (m) le mortier passe derrière le nu du mur : derrière le pied des pierres (0,03), pour qu'aucune forme lointaine ne le fasse
+    ressortir ; davantage sur un mur rond, où une pierre plate de cette largeur rentre un peu."""
+    return 0.036 + (large ** 2 / (7.0 * m.r) if hasattr(m, 'r') else 0.0)
+
+
 def appareiller(b, m, y0, y1, rng, rang=0.26, long=(0.42, 0.82), mat='taille', tint=CALCAIRE, sors=(0.004, 0.016), chanfrein=0.012, joint=0.010, spread=0.07, hue=0.012, trous=None,
                 s0=0.0, s1=None, fond=(0.62, 0.58, 0.50), jeu=0.0, inegal=0.0, tourne=False, choix=None, mousse=0.0):
     """Des assises de pierres taillées (ou de briques) sur un mur percé, pignon compris. inegal : assises plus ou moins hautes ; choix(rng) : une teinte par pierre."""
@@ -253,8 +259,8 @@ def appareiller(b, m, y0, y1, rng, rang=0.26, long=(0.42, 0.82), mat='taille', t
     if inegal and k > 2:
         Y_[1:-1] += rng.uniform(-inegal, inegal, k - 1) * rang
     dans, b = b, Bag()
-    if fond is not None:                                                                                           # sur un mur rond, une pierre droite rentre un peu : le mortier recule d'autant
-        mortier = crepir(Bag(), m, fond, 'crepi', y0, haut, rng, 0.004, 0.8, 0.3, -0.006 - (long[1] ** 2 / (7.0 * m.r) if hasattr(m, 'r') else 0.0), trous, s0, s1)
+    if fond is not None:
+        mortier = crepir(Bag(), m, fond, 'crepi', y0, haut, rng, 0.004, 0.8, 0.3, -_recul(m, long[1]), trous, s0, s1)
         de_loin.ajoute(dans, mortier, de_loin.PRES)                                                                # de loin, on ne le voit plus : sa couleur ne compte pas
     R, C, D_ = [], [], []
     une = choix or (lambda r: tints(r, tint, spread, hue))
@@ -307,7 +313,7 @@ def _de_loin(b, plein, m, mat, y0, y1, n, trous, s0=0.0, s1=None):
 def moellons(b, m, y0, y1, rng, taille=(0.44, 0.26), tint=GRANIT, mat='roc', profond=(0.03, 0.09), bevel=0.04, spread=0.10, trous=None, joint=(0.48, 0.45, 0.40), mousse=0.0, chaux=0.0):
     """Un mur de pierres brutes, une à une, avec leur mortier en retrait. chaux : 0 à 1, le lait de chaux qui efface les joints."""
     trous = m.trous if trous is None else trous
-    de_loin.ajoute(b, crepir(Bag(), m, joint, 'crepi', y0, y1, rng, 0.006, 0.7, 0.3, -0.004, trous), de_loin.PRES)
+    de_loin.ajoute(b, crepir(Bag(), m, joint, 'crepi', y0, y1, rng, 0.004, 0.7, 0.3, -_recul(m, 1.5 * taille[0]), trous), de_loin.PRES)
     bas = Bag()
     at = lambda s, y, n=0.0: m.at(s, np.asarray(y) + y0, n)
     top = None
@@ -703,7 +709,14 @@ def cadre_arc(b, m, s, y, w, h, arc, large, epais, nu, rng, mat, tint):
         x, q = trace_arc(w, h, arc, np.linspace(a, z, 9 if isinstance(arc, Ogive) else 15), large / 2)
         if isinstance(arc, Ogive):
             x = np.abs(x) * (-1 if a < 0 else 1)
-        poutre(b, mat, m.at(s + x, y + q, np.full(len(x), nu - epais / 2)), None, large, epais, m.n, tints(rng, tint, 0.05), 0.010, rng)
+        ton = tints(rng, tint, 0.05)
+        cintre, droit = Bag(), Bag()
+        poutre(cintre, mat, m.at(s + x, y + q, np.full(len(x), nu - epais / 2)), None, large, epais, m.n, ton, 0.010, rng)
+        de_loin.ajoute(b, cintre, de_loin.PRES)
+        if de_loin.ACTIF:                                                                                          # de loin, un linteau droit au-dessus : une boîte autour de l'arc boucherait la baie
+            u = s + np.array((x[0], x[-1]))
+            poutre(droit, mat, m.at(u[0], y + h + large / 2, nu - epais / 2), m.at(u[1], y + h + large / 2, nu - epais / 2), large, epais, m.n, ton, 0.010, rng)
+            de_loin.ajoute(b, droit, de_loin.LOIN)
     return b
 
 

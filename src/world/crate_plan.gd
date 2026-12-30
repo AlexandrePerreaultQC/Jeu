@@ -25,7 +25,7 @@ const CRATES := {
 	"box": 0.65,           ## hauteur d'une caisse au plus (dessin)
 	"clear": 0.8,          ## écart gardé avec les autres bâtiments
 	"road": 2.0,           ## écart aux routes
-	"rampart": 6.0,        ## dans une ville close, écart au rempart : plus près, les bots s'y coincent
+	"rampart": 8.0,        ## dans une ville close, écart au rempart : plus près, les bots s'y coincent
 	"river": 3.0,          ## écart aux rivières
 	"trees": 1.5,          ## arbres retirés autour
 	"chimney": 0.8,        ## écart, en x, entre la cheminée et la montée sur le toit

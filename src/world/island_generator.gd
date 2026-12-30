@@ -5,6 +5,7 @@ extends RefCounted
 const GroundStyle := preload("res://src/world/ground_style.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const HomeFamilies := preload("res://src/world/home_families.gd")
+const Styles := preload("res://src/world/island_styles.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
 const TownPlan := preload("res://src/world/town_plan.gd")
 const CoastPlan := preload("res://src/world/coast_plan.gd")
@@ -69,7 +70,8 @@ const TIERS := {
 			["house", 3.0, 1, 12], ["house_long", 2.0, 1, 12], ["house_ell", 2.0, 1, 12],
 			["house_two", 2.5, 1, 12], ["house_ell_two", 1.0, 1, 4]]},
 	1: {"count": 7, "radius": 34.0, "from": 0.10, "to": 0.22, "houses": 7, "homes": [
-			["hut", 4.0, 1, 7], ["hut_long", 4.0, 1, 7], ["hut_ell", 1.5, 1, 3]]},
+			["hut", 4.0, 1, 7], ["hut_long", 4.0, 1, 7], ["hut_ell", 1.5, 1, 3]],
+			"shore": [["tavern", 0.0, 1, 1]]}, # de plus quand le village touche la plage
 }
 ## Placement des maisons : essais par village et par maison, espace entre deux maisons, devant
 ## une porte, autour du puits, d'une route, d'une rivière, sous le rempart, et distance à
@@ -852,7 +854,7 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 	var style := TownCatalog.of(d.villages[index])
 	var taken := TownPlan.belfry(self, index, d.villages[index])
 	var walls := TownPlan.terrace_areas(d, index)
-	var table := home_table(d.villages[index])
+	var table := home_table(d, index)
 	var queue: Array[String] = []
 	for line: Array in table:
 		for k in int(line[2]):
@@ -934,16 +936,18 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 		_add_building(kind, p, turn, size)
 		d.buildings[-1].village = index
 	_convert_homes(index, tier)
-	var family := HomeFamilies.of_village(d, index)
 	for b in d.buildings:
 		if b.get("village", -1) == index and BuildingPlan.enterable(b.kind):
-			var look := HomeFamilies.look(b.kind, family)
+			var look := HomeFamilies.look(b.kind, HomeFamilies.of_home(d, index, b.kind))
 			b.look = look if b.kind in TownCatalog.OWN_LOOK else (style.get("home", {}) as Dictionary).merged(look)
 
 
-## Les formes de maisons d'un village : celles de son style, sinon de son niveau (TIERS).
-static func home_table(village: Dictionary) -> Array:
-	return TownCatalog.of(village).get("homes", TIERS[village.tier].homes)
+## Les formes de maisons d'un village : celles de son style, sinon de son niveau (TIERS) ; de plus, au rivage, celles de « shore ».
+static func home_table(data: IslandData, index: int) -> Array:
+	var village := data.villages[index]
+	var table: Array = TownCatalog.of(village).get("homes", TIERS[village.tier].homes)
+	var shore: Array = TIERS[village.tier].get("shore", [])
+	return table if shore.is_empty() or Styles.of_village(data, index) != Styles.SEA else table + shore
 
 
 func _home_size(kind: String) -> Vector3:
@@ -958,7 +962,7 @@ func _home_size(kind: String) -> Vector3:
 ## la nouvelle emprise tient dans l'ancienne. Son hasard est à part.
 func _convert_homes(index: int, tier: int) -> void:
 	var town := TownCatalog.of(d.villages[index])
-	var table := home_table(d.villages[index])
+	var table := home_table(d, index)
 	var minimum := {}
 	for line: Array in table:
 		minimum[line[0]] = int(line[2])

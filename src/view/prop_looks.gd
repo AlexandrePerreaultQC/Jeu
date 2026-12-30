@@ -70,7 +70,7 @@ const HOUSES := {
 	"manor": [1, 2, 3],
 	"manor_ell": [1, 2, 3],
 	"estate": [1, 2, 3],
-	"tavern": [1, 2],
+	"tavern": [1, 2, 3],
 	"farm_house": [2, 3],
 	"farm_barn": [2, 3],
 	"stable": [1, 2, 3],

@@ -1,9 +1,12 @@
-"""Les tavernes du jeu (planche 104), d'après leur plan : la halle des brumes et l'auberge du Luth d'or.
+"""Les tavernes du jeu (planche 104), d'après leur plan : la halle des brumes, l'auberge du Luth d'or et le Ventre de la baleine.
 Le porche, le lanterneau, la galerie et l'étage en saillie ont leur boîte dans src/world/home_families.gd (PARTS) : le dessin la suit.
 Rien ne descend jusqu'au sol devant la façade : le porche tient au mur, on entre et on sort sans rien contourner."""
 from bourgs import MORTIER, a_la_porte
-from e104_taverne import enseigne_chope, luth
+from chaumieres import filets_et_avirons
+from e104_taverne import crane_de_baleine, enseigne_chope, luth, os_courbe
+from e90_puits import bordage_retourne
 from e92_lanternes import lanterne_du_bourg
+from fermes import clins
 from manoirs import ajouts, perron
 from noble import *  # noqa: F401,F403
 from plan_de_maison import *  # noqa: F401,F403
@@ -83,7 +86,7 @@ def des_brumes(e, mai):
     b.merge(T)
     x0, z0, yb = mai.p['door_x'], mai.p['door_z'], porche[1] + 0.16
     for sg in (-1, 1):
-        x = x0 + sg * (larg - 0.28)
+        x = x0 + sg * (larg - 0.36)                                                                                # sans masquer les fenêtres
         poutre(b, 'chene', (x, yb, z0 - 0.05), (x, yb, z0 + avance - 0.18), 0.18, 0.20, UP, F, 0.02, rng, bouts=1)
         u = np.linspace(0, 1, 9)
         poutre(b, 'chene', np.stack([np.full(9, x), yb - 1.05 * (1 - u) ** 1.1, z0 + 0.10 + (avance - 0.45) * u ** 1.6], 1), None, 0.19, 0.17, X, F * 1.05, 0.02, rng)
@@ -208,3 +211,108 @@ def du_luth(e, mai):
         grimpante(b, f, bout, 0.02, 2.2, rng, 0.35, 0.07, 'feuillu', (0, 2), (0.80, 0.98, 0.72), 20, (0.18, 0.28), fleurs=((0.94, 0.80, 0.52), 14))
     perron(b, mai, rng, PI, 'taille', 2.9)
     dedans_de_maison(b, mai, 2, rng)
+
+
+# --- 104.3 Le Ventre de la baleine -----------------------------------------------------------------------------------------
+
+def de_la_baleine(e, mai):
+    b, rng, t, H = e.partie('maison'), e.rng, mai.t, mai.H
+    BL, SAR, OC = np.array((0.95, 0.95, 0.92)), np.array((0.30, 0.44, 0.46)), np.array((0.90, 0.82, 0.68))
+    GR, TOIT = np.array((0.72, 0.73, 0.75)), np.array((0.60, 0.67, 0.72))
+    bord = ('blanc', BL * 0.8)
+    f, sp, demi = a_la_porte(mai)
+    porte_ = lambda m, s, w, h, droite, angle: porte(b, m, s, w, h, rng, ('blanc', SAR), ('blanc', BL), 0.18, 0.0, mai.gonds(m, True)[1], 'z', ((0.50, 0.58, 0.62), 'droit'), t, mur_=bord, deux=True, seuil=None, gonds=t + 0.05)
+    vol = dict(tint=SAR, mat='blanc', sorte='z', ferrure=None, ouvert=170)
+    ouvertures(b, mai, rng, porte_, lambda m, s, y, w, h: fenetre(b, m, s, y, w, h, rng, ('blanc', BL), t, 0.11, 0.06, volets=vol if m.cote != 1 else None, mur_=bord, linteau=0.05, vb=Bag()))
+    for m in mai.murs:
+        clins(b, m, H, rng, 'blanc', OC, 0.62, 0.185)
+        moellons(b, m.decale(0.07), PIED, 0.68, rng, (0.60, 0.32), GR, profond=(0.03, 0.11), mousse=0.20, chaux=0.0)
+        for s in (0.10, m.long - 0.10):
+            piece(b, m, (s, 0.64), (s, m.haut), 0.22, 0.10, BL, rng, 0.06, 'blanc')
+        piece(b, m, (0, H - 0.10), (m.long, H - 0.10), 0.22, 0.10, BL, rng, 0.06, 'blanc')
+        if m.pignon:
+            frise(b, 3, 'vagues', m.at(0.3, H - 0.10, 0.062), m.at(m.long - 0.3, H - 0.10, 0.062), m.n, 0.16, (0.36, 0.56, 0.58))
+            hublot(b, b, m, m.long / 2, H + 1.55, 0.48, rng, ('blanc', BL))
+    c, T = mai.ailes[0].c, Bag()
+    y = couvrir(T, c, rng, 0.45, 0.45, 'bois', TOIT, 0.26, 0.20, 0.020, 'droit', 0.10, 0.10, 0.012, bois=('blanc', BL * 0.8), coule=0.0, vert=(0.72, 0.80, 0.62))
+    faitieres(T, c, rng, y, 0.45, 0.12, 0.8, 'bois', TOIT * 0.92, 0.0, mortier=(0.4, 0.42, 0.44))
+    rives(T, c, rng, y, 0.45, 0.45, 0.30, 0.055, 'blanc', BL, (3, 'cordage', (0.96, 0.95, 0.88)), coule=0.0)
+    squelette(T, c, y, rng)
+    mai.poser_toit(b, T, 0, 0.10)
+    barque_du_porche(b, ajouts(mai, 'porch')[0], rng, BL, SAR)
+    x0, _, z0, x1, y1, z1 = mai.p['chimney'][0]
+    souche(b, mai, rng, 'chaux', (0.93, 0.94, 0.92), 'plat', 0.12)
+    for x in (x0 + 0.22, x1 - 0.22):
+        tournage(b, 'tuile', [(0.13, 0), (0.13, 0.05), (0.10, 0.08), (0.09, 0.36), (0.12, 0.40), (0.12, 0.45), (0.08, 0.45), (0.08, 0.2)], (x, y1 - 0.02, (z0 + z1) / 2), Y, 12, (0.66, 0.40, 0.31), rng)
+    enseigne_chope(b, f, sp + 3.0, 3.55, rng, 1.65, 0.95, ('laiton', BRONZE), OC, ('laiton', BRONZE), n=0.06)
+    s = np.linspace(0.45, 3.10, 13)                                                                                # un filet et ses flotteurs de verre, au-dessus des fenêtres
+    P_ = np.stack([f.at(s, np.full(13, 3.80 - 0.09 * k) - 0.20 * np.sin(np.linspace(0, np.pi * 2, 13)) ** 2 * (1 - k / 9), np.full(13, 0.12 + 0.012 * k)) for k in range(8)], 1)
+    filet_jete(b, P_, (0.50, 0.60, 0.56), 0.85, (1, 4, 7, 10), rng)
+    for q, yy, ton in ((0.95, 3.12, (0.44, 0.66, 0.60)), (1.80, 2.92, (0.40, 0.60, 0.66)), (2.65, 3.15, (0.56, 0.70, 0.56))):
+        boule(b, 'verre', f.at(q, yy, 0.28), 0.14, ton, 14, 9)
+        tour_de_corde(b, f.at(q + 0.145 * np.sin(np.linspace(0, 6.28, 14)), yy + 0.145 * np.cos(np.linspace(0, 6.28, 14)), np.full(14, 0.28)), 0.008)
+    nu = next(m for m in pignons(mai) if not m.fenetres)
+    filets_et_avirons(b, nu, 1.2, nu.long - 1.2, rng)
+    perron(b, mai, rng, GR * 1.08, 'taille', 2.9)
+    dedans_de_maison(b, mai, 3, rng)
+
+
+def squelette(T, c, y, rng):
+    """La baleine en os couchée sur le toit : l'échine sur la faîte, douze paires de côtes à plat sur les pans, le crâne et la queue au vent."""
+    A, P = c.W / 2, c.pente
+    x0, x1, n = A - 0.25, -A - 1.9, 41
+    ech = lambda x: y + 0.20 + 0.95 * max(0.0, (-A - 0.5 - x) / 1.6) ** 1.6
+    k_ = 1.0 - 0.74 * np.linspace(0, 1, n) ** 1.7                                                                  # l'écart suit la taille des vertèbres
+    xs = x0 + (x1 - x0) * np.concatenate([[0], np.cumsum((k_[1:] + k_[:-1]) / 2)]) / ((k_[1:] + k_[:-1]) / 2).sum()
+    for i, x in enumerate(xs):
+        q, k = i / (n - 1), float(k_[i])
+        d = unit((-0.05, ech(x - 0.05) - ech(x), 0))
+        u = np.cross(Z, d) * (1 if np.cross(Z, d)[1] > 0 else -1)
+        o = np.array((x, ech(x), 0))
+        tournage(T, 'os', [(0.0, -0.15 * k), (0.185 * k, -0.15 * k), (0.15 * k, -0.06 * k), (0.15 * k, 0.06 * k), (0.185 * k, 0.15 * k), (0.0, 0.15 * k)], o, d, 11, tints(rng, IVOIRE, 0.05), rng)
+        if q < 0.93:
+            h_ = (0.50 * math.sin(math.pi * min(0.25 + q, 1.0)) + 0.10) * (1 if q > 0.05 else 0.6)
+            poutre(T, 'os', o + u * 0.12 * k, o + u * (0.14 * k + h_) + d * 0.10, 0.055, 0.17 * k, d, tints(rng, IVOIRE, 0.05), 0.02, rng, scale=None)
+            for s in (-1, 1):
+                poutre(T, 'os', o + Z * s * 0.13 * k, o + Z * s * 0.65 * k - UP * 0.16 * k, 0.15 * k, 0.05, UP, tints(rng, IVOIRE, 0.05), 0.016, rng)
+    for i in range(12):
+        x = A - 0.95 - i * (2 * A - 3.0) / 11
+        L = (c.D / 2 + 0.36) * (0.62 + 0.38 * math.sin(math.pi * min(1.0, 0.18 + i / 12))) * (0.9 if i < 1 else 1.0)
+        for s in (-1, 1):
+            w = np.linspace(0, 1, 13)
+            z = 0.12 + (L - 0.12) * np.sin(w * np.pi / 2) ** 0.92
+            yy = c.faite + 0.21 - P * z + 0.13 * np.sin(np.pi * w) ** 0.8                                          # presque à plat : on marche sur ce toit
+            xx = x + 0.62 * np.sin(np.pi * w ** 0.9) - 0.42 * w + rng.normal(0, 0.02)
+            os_courbe(T, np.stack([xx, yy, s * z], 1), np.interp(w, (0, 0.1, 0.6, 1), (0.085, 0.105, 0.085, 0.045)), rng, 0.62, 8, 0, X)
+        if i % 3 == 1:                                                                                             # amarrées à la faîte
+            for s in (-1, 1):
+                cord(T, spline(np.array([(x - 0.06, ech(x) + 0.05, s * 0.05), (x - 0.02, ech(x) - 0.10, s * 0.32), (x + 0.03, c.faite - P * 0.75 + 0.18, s * 0.75)]), 9), 0.018, 5, 0.9)
+    crane_de_baleine(T, (A - 0.15, y + 0.40, 0), rng, 1.0, 0, -14)
+
+
+def barque_du_porche(b, boite, rng, BL, SAR):
+    """Le porche : une demi-barque retournée, dans sa boîte, sur deux côtes de baleine qui partent du mur au-dessus des volets."""
+    x, y0, z0 = (boite[0] + boite[3]) / 2, boite[1] + 0.07, boite[2]
+    demi, prof, haut = (boite[3] - boite[0]) / 2 - 0.05, (boite[5] - z0) / 2 - 0.02, boite[4] - y0 - 0.18
+
+    def S(u, f):
+        u, f = np.broadcast_arrays(np.asarray(u, float), np.asarray(f, float))
+        g = (np.maximum(np.sin(np.clip(u, 0, 1) * np.pi), 0) ** 0.5 * 0.94 + 0.06) * np.interp(u, (0, 0.04, 0.96, 1.0), (0.10, 1, 1, 0.55))
+        a = f * np.pi / 2
+        yb = 0.16 * np.abs(2 * u - 1) ** 2.2 + (haut - 0.14 * np.abs(2 * u - 1) ** 3) * np.sin(a) ** 0.92
+        return np.stack([demi * (1 - 2 * u) - 0.24 * np.cos(np.pi * u) * (1 - f), yb, prof * g * np.cos(a) ** 0.80], -1)
+    q = Bag()
+    bordage_retourne(q, S, 8, ((0.24, 0.42, 0.45), BL, BL * 0.98, (0.70, 0.20, 0.15), BL, BL * 0.97, BL * 0.95, BL * 0.95), rng)
+    prisme(q, 'bois', np.stack([S(u, 1.0) for u in np.linspace(0.0, 1.0, 15)]) + (0, 0.030, 0), pan(0.07, 0.13, 0.012), Z, np.asarray(DERIVE) * 0.92, None, rng)
+    for s in (1, -1):
+        prisme(q, 'blanc', np.stack([S(u, 0.0) for u in np.linspace(0.0, 1.0, 17)]) * (1, 1, s) + (0, 0, s * 0.014), pan(0.06, 0.06, 0.010), Y, SAR, None, rng)
+    for u in (0.14, 0.28, 0.42, 0.58, 0.72, 0.86):
+        r = np.stack([S(u, w) for w in np.linspace(0, 1, 7)])
+        prisme(q, 'bois', np.concatenate([r, (r * (1, 1, -1))[::-1][1:]]) - (0, 0.05, 0), pan(0.045, 0.045, 0.006), X, np.asarray(DERIVE) * 0.85, None, rng)
+    b.merge(q, (x, y0, z0 + prof))
+    for sg in (-1, 1):
+        u = np.linspace(0, 1, 11)
+        pts = np.stack([x + sg * (1.30 + 0.30 * u), y0 - 0.70 + 0.72 * np.sin(u * np.pi / 2) ** 0.8, z0 + 0.06 + (2 * prof - 0.36) * (1 - np.cos(u * np.pi / 2))], 1)
+        os_courbe(b, pts, np.interp(u, (0, 0.2, 0.7, 1), (0.125, 0.105, 0.095, 0.080)), rng, 0.78, 10, 0, X)
+        ligature(b, pts[-2], unit(pts[-1] - pts[-3]), 0.11, 0.16, 0.016)
+        b.merge(lanterne(3, 0.85, rng), (x + sg * 1.30, y0 - 0.04, z0 + 2 * prof - 0.42))

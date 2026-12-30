@@ -43,7 +43,7 @@
 | Manoir | `manor` | 1 | oui | hautes villes |
 | Manoir en L | `manor_ell` | 2 | oui | hautes villes |
 | Grande demeure à cour (en U) | `estate` | 3 | oui | hautes villes seulement |
-| Taverne | `tavern` | 1 | non | hautes villes, une chacune (voir `musique.md`) |
+| Taverne | `tavern` | 1 | non | hautes villes et hameaux du rivage, une chacun (voir `musique.md`) |
 
 Ajouter une forme :
 
