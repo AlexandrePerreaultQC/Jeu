@@ -40,12 +40,6 @@ def elever(b, rng, rang, inegal, pierre, embrasure, avant=None, **k):
     return r
 
 
-def humide(y, s, g, fort=1.0):
-    """La pierre verdit près du sol, par plaques : un facteur de teinte, à peine marqué."""
-    k = fort * np.clip(1.15 - y / 1.5, 0, 1) * np.clip(0.45 + 0.75 * math.sin(1.3 * s + 0.6) * math.sin(0.8 * s + 2.1), 0, 1)
-    return 1 - k * g.uniform(0.5, 1.0) * np.array((0.20, 0.11, 0.27))
-
-
 # --- 1. Le guet brûlé ------------------------------------------------------------------------------------------------------------
 
 NOIRCI = (0.17, 0.17, 0.19)
@@ -486,7 +480,7 @@ def phare(e):
     libre = lambda x, z: math.hypot(x, z + 0.2) > 1.62
     dallage(b, -I, I, -I, I, rng, 0.60, (0.5, 1.0), 'taille', (0.78, 0.83, 0.86), 0.040, 0.08, libre, 0.024, 0.026, 0.014, None, 0.09, (0.66, 0.62, 0.54))
     dallage(b, -PORTE, PORTE, I, Z0 + 0.35, rng, 0.56, (0.6, 1.0), 'taille', (0.78, 0.83, 0.86), 0.045, 0.0, None, 0.026, 0.024, 0.012, None, 0.09, (0.66, 0.62, 0.54))
-    galets(b, (0.0, -0.2), 1.56, rng)
+    galets(b, (0.0, -0.2), 1.56, rng, rose_des_vents)
     eboulis(b, rng, ((-5.1, 0.8, 0.75, 14), (5.0, 0.2, 0.9, 16), (5.0, -3.2, 0.5, 5), (0.6, -5.0, 0.8, 6), (-3.35, 0.7, 0.35, 4)), NU, 'moellon')
     for at, k, c in (((-1.95, 0.02, 4.98), 0.12, (0.74, 0.44, 0.34)), ((4.75, 0.30, 3.3), 0.10, (0.74, 0.44, 0.34)), ((-3.05, 0.055, 2.6), 0.11, (0.74, 0.44, 0.34))):
         etoile(b, at, k, rng.uniform(0, 70), UP if at[1] < 0.2 else X, c)
@@ -496,26 +490,10 @@ def phare(e):
     r.lierre(p, ar, 0.1, 2.6, lambda s: 2.9 - 0.8 * abs(s - 0.8), 70, cases=(0, 1), tint=(0.84, 0.90, 0.80), tiges=3)
 
 
-def galets(b, centre, R, rng, tons=((0.95, 0.95, 0.93), (0.42, 0.58, 0.66), (0.84, 0.48, 0.40)), pas=0.098):
-    """Une rose des vents en galets couchés dans la terre : ses huit branches, deux cercles."""
-    cx, cz = centre
-    a = np.linspace(0, 2 * np.pi, 49)
-    P = np.vstack([[(cx, 0.030, cz)], np.stack([cx + np.sin(a) * (R + 0.05), 0 * a + 0.030, cz + np.cos(a) * (R + 0.05)], 1)])
-    b.add('terre', P, [(0, i, i + 1) for i in range(1, 49)], P[:, [0, 2]], (0.80, 0.77, 0.71), np.broadcast_to(UP, P.shape))
-    n = int(R / pas)
-    for i in range(n + 1):
-        q = i * pas
-        m = max(1, int(round(2 * np.pi * q / pas)))
-        for j in range(m):
-            t = 2 * np.pi * (j + 0.5 * (i % 2)) / m
-            if q > R * 0.97 or rng.random() < 0.05:
-                continue
-            u = q / R
-            branche = lambda k, w, l: u < l and abs(((t * 4 / (2 * np.pi) + k) + 0.5) % 1 - 0.5) < w * (1 - u / l) + 0.010
-            c = tons[2] if branche(0.0, 0.150, 0.84) else tons[1] if branche(0.5, 0.120, 0.64) else tons[1] if abs(u - 0.90) < 0.035 else tons[0]
-            k = pas * rng.uniform(0.94, 1.08)
-            boule(b, 'lisse', (cx + math.sin(t) * q, 0.034, cz + math.cos(t) * q), k / 2, tints(rng, c, 0.10, 0.012), 6, 3, 0.55)
-    return b
+def rose_des_vents(u, t, tons=((0.95, 0.95, 0.93), (0.42, 0.58, 0.66), (0.84, 0.48, 0.40))):
+    """Huit branches et un cercle, pour galets()."""
+    branche = lambda k, w, l: u < l and abs(((t * 4 / (2 * np.pi) + k) + 0.5) % 1 - 0.5) < w * (1 - u / l) + 0.010
+    return tons[2] if branche(0.0, 0.150, 0.84) else tons[1] if branche(0.5, 0.120, 0.64) else tons[1] if abs(u - 0.90) < 0.035 else tons[0]
 
 
 CHOIX = {

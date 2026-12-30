@@ -251,6 +251,47 @@ class Ruine:
         return b
 
 
+    def baie(self, b, i, s, y, w, h, arc, large, rng, mat, tint, dedans, sors=0.05, n=12):
+        """Une baie à jour dans le mur i (s : son milieu, vu de dehors) : son arc et ses jambages sur les deux faces, l'épaisseur du mur. À appeler avant parer()."""
+        t = np.linspace(-1, 1, 41)
+        xe, ye = trace_arc(w, h, arc, t, large * 0.93)
+        haut, k = float(ye.max()), len(t) // 2 + 1
+        bas = float(ye[-1])
+
+        def demi(q):
+            q = q - y
+            return 0.0 if q < 0 or q > haut else (w / 2 + large * 0.93 if q <= bas else float(np.interp(-q, -ye[k:], xe[k:])))
+        for m, q in ((self.dehors[i], s), (self.dedans[i], self.dehors[i].long - s)):
+            self.niches.append((m, q, demi))
+            voussoirs(b, m, q, y, w, h, arc, large, sors, rng, mat, tint, n, 0.016)
+        embrasure(b, self.dehors[i], s - w / 2, s + w / 2, y, y + h, self.epais, mat, dedans, arc_plein(w, h, arc))
+        return b
+
+    def depart(self, b, i, s, w, y, fleche, cote, combien, rng, mat, tint, large=0.30, n=12, sors=0.04):
+        """Ce qui reste d'un arc rompu au-dessus d'une baie du mur i : ses premières pierres. s : le milieu de la baie ; y : sa naissance ; cote : -1, à gauche."""
+        A_ = np.linspace(cote, 0, n // 2 + 1)
+        for j in range(combien):
+            t = np.linspace(A_[j], A_[j + 1], 4)
+            (xi, yi), (xe, ye) = trace_arc(w, float(fleche), fleche, t), trace_arc(w, float(fleche), fleche, t, large)
+            poly = np.vstack([np.stack([s + xi, y + yi], 1), np.stack([s + xe, y + ye], 1)[::-1]])
+            c = tints(rng, tint, 0.04)
+            for face_, k in ((self.dehors[i], 1), (self.dedans[i], -1)):
+                P = poly if k > 0 else np.stack([face_.long - poly[:, 0], poly[:, 1]], 1)
+                pave(b, face_.at, P[::-1] if (cote > 0) == (k > 0) else P, sors, 0.018, mat, c, rng, 0.008, -self.epais / 2)
+        return b
+
+    def appui(self, b, i, s0, s1, y, rng, mat, tint, sors=0.07, haut=0.15):
+        """La dalle d'appui d'une fenêtre, d'un nu du mur à l'autre."""
+        m = self.dehors[i]
+        return block(b, mat, m.at((s0 + s1) / 2, y + 0.035 - haut / 2, -self.epais / 2), (abs(s1 - s0) - 0.012, haut, self.epais + 2 * sors), tints(rng, tint, 0.04), np.stack([m.d, UP, m.n], 1), 0.024, 0.006, rng)
+
+
+def humide(y, s, g, fort=1.0):
+    """La pierre verdit près du sol, par plaques : un facteur de teinte, à peine marqué."""
+    k = fort * np.clip(1.15 - y / 1.5, 0, 1) * np.clip(0.45 + 0.75 * math.sin(1.3 * s + 0.6) * math.sin(0.8 * s + 2.1), 0, 1)
+    return 1 - k * g.uniform(0.5, 1.0) * np.array((0.20, 0.11, 0.27))
+
+
 def _suites(gardees):
     """Réunit les pierres qui se touchent."""
     out = []
@@ -390,3 +431,22 @@ def monceau(b, x0, x1, z0, z1, haut, rng, tint, mat='roc', terre=(0.48, 0.44, 0.
         m, c = (mat, tints(rng, tint, 0.13, 0.012)) if choix is None else choix(rng)
         block(b, m, np.array((x, float(dessus(x, z)), z)) + up * s[1] * rng.uniform(-0.18, 0.22), s, c, rot, k * 0.16, k * 0.07, rng, 0.45)
     return dessus
+
+
+def galets(b, centre, R, rng, motif, pas=0.098):
+    """Un rond de galets couchés dans la terre. motif(u, t) : la teinte de chacun, u du centre (0) au bord (1), t : l'angle."""
+    cx, cz = centre
+    a = np.linspace(0, 2 * np.pi, 49)
+    P = np.vstack([[(cx, 0.030, cz)], np.stack([cx + np.sin(a) * (R + 0.05), 0 * a + 0.030, cz + np.cos(a) * (R + 0.05)], 1)])
+    b.add('terre', P, [(0, i, i + 1) for i in range(1, 49)], P[:, [0, 2]], (0.80, 0.77, 0.71), np.broadcast_to(UP, P.shape))
+    for i in range(int(R / pas) + 1):
+        q = i * pas
+        m = max(1, int(round(2 * np.pi * q / pas)))
+        for j in range(m):
+            t = 2 * np.pi * (j + 0.5 * (i % 2)) / m
+            if q > R * 0.97 or rng.random() < 0.05:
+                continue
+            c = motif(q / R, t)
+            k = pas * rng.uniform(0.94, 1.08)
+            boule(b, 'lisse', (cx + math.sin(t) * q, 0.034, cz + math.cos(t) * q), k / 2, tints(rng, c, 0.10, 0.012), 6, 3, 0.55)
+    return b

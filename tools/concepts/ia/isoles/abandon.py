@@ -403,3 +403,32 @@ def griffes(b, m, s, y, h, rng, n=4, tint=(0.12, 0.11, 0.11), pas=0.085, penche=
             d = unit(np.cross(m.n, z - a))
             quad(b, 'chene', a - d * l0, a + d * l0, z + d * l1, z - d * l1, tint, two=True)
     return b
+
+
+def verriere(b, vb, m, s, y, w, h, arc, n, rng, couleur, maille=(0.150, 0.200), plomb=((0.12, 0.12, 0.14), 0.014), losange=True):
+    """Un vitrail que l'on voit des deux côtés, verre à verre dans ses plombs, en losanges ou en carreaux. couleur(x, y) : la teinte d'un verre
+    (x depuis le milieu, y depuis le bas), None s'il manque."""
+    top = arc_plein(w, h, arc)
+    a, c = maille
+    e = plomb[1] / 2
+    for j in range(int(2 * h / c) + 2 if losange else int(h / c)):
+        for i in range(int(w / a) + 2 if losange else int(round(w / a))):
+            if losange:
+                x0, y0 = (i + 0.5 * (j % 2)) * a + (w / 2) % a - a, j * c / 2
+                P = np.array([(x0 - a / 2, y0), (x0, y0 - c / 2), (x0 + a / 2, y0), (x0, y0 + c / 2)])
+            else:
+                x0, y0 = (i + 0.5) * a, (j + 0.5) * c
+                P = np.array([(x0 - a / 2, y0 - c / 2), (x0 + a / 2, y0 - c / 2), (x0 + a / 2, y0 + c / 2), (x0 - a / 2, y0 + c / 2)])
+            P[:, 0] = np.clip(P[:, 0], 0, w)
+            P[:, 1] = np.clip(P[:, 1], 0, [float(top(q)) for q in P[:, 0]])
+            aire = abs(np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])) / 2
+            ton = couleur(x0 - w / 2, y0) if aire > a * c * 0.08 else None
+            if ton is None:
+                continue
+            quad(b, 'forge', *(m.at(s - w / 2 + u, y + v, n) for u, v in P), plomb[0], two=True)
+            k = 1 - 2 * e / min(a, c) * (1.30 if losange else 1.0)
+            Q = P.mean(0) + (P - P.mean(0)) * k
+            for d, sens in ((0.006, 1), (-0.006, -1)):
+                v = np.array([m.at(s - w / 2 + u, y + q, n + d) for u, q in Q])[::sens]
+                vb.add('vitrail', v, ((0, 1, 2), (0, 2, 3)), np.stack([v @ m.d, v[:, 1]], 1) / 0.8 + rng.random(2), np.clip(ton, 0, 1), np.broadcast_to(m.n * sens, v.shape))
+    return b
