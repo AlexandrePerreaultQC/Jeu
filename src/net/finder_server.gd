@@ -692,6 +692,7 @@ static func _generate(game: RefCounted, isle: Dictionary, seeds: Array[int], mod
 		island = IslandGenerator.generate(isle.seed, chosen)
 	island.settings = MatchSettings.clean(chosen)
 	game.start(island, seeds[0], game.seats.size(), mode, "", seeds[1])
+	game.fixed_damage = true # FinderRules.BOT_DAMAGE, quelle que soit la cote
 	return game
 
 

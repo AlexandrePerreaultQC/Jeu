@@ -81,6 +81,7 @@ var _ran_until := {} ## id -> tic jusqu'auquel ses positions viennent d'une cour
 var tick := 0
 var time := 0.0
 var gate_time := -1.0
+var bot_damage := -1.0       ## dégâts des bots tirés de la cote ; -1 : ceux des réglages
 var truce := Rules.TRUCE ## secondes sans dégâts entre combattants
 var mist: Dictionary = {}
 var seats := {} ## numéro -> true : places des joueurs ; vide : les « humans » premiers
@@ -1532,7 +1533,7 @@ func _hit(target: Fighter, by: int, damage: float, cause: String, from: Vector2,
 	var from_who := being(by)
 	damage *= from_who.strength * MatchSettings.factor(data.settings, "damage")
 	if target.human and not from_who.human and from_who.kind == "":
-		damage *= MatchSettings.factor(data.settings, "bot_damage")
+		damage *= bot_damage if bot_damage >= 0.0 else MatchSettings.factor(data.settings, "bot_damage")
 	if target.kind != "":
 		population.struck(target, by)
 		var ward := BossMoves.ward(target, from_who.pos, origin)

@@ -64,6 +64,7 @@ signal ritual_broken(why: String) ## « hit », « moved » ou « closed »
 
 var data: IslandData
 var my_id := 0
+var my_elo := 0              ## cote annoncée au serveur ; 0 : aucune
 var my_look := "" ## mon apparence (Cosmetics.encode), annoncée à l'accueil
 var looks := {}   ## id -> apparence de chaque combattant
 var names := {}   ## id -> nom des joueurs humains (en réseau)
@@ -241,7 +242,10 @@ func _read(msg: Dictionary) -> void:
 			mode = wanted if typeof(wanted) == TYPE_STRING and Rules.MODES.has(wanted) \
 					else Rules.DEFAULT_MODE
 			if my_look != "" and _link != null:
-				_link.send({"k": "look", "v": my_look})
+				var hello := {"k": "look", "v": my_look}
+				if my_elo > 0:
+					hello["elo"] = my_elo
+				_link.send(hello)
 		"looks":
 			looks.merge(msg.all, true)
 		"names":

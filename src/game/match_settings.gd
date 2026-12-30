@@ -17,9 +17,10 @@ const SETTINGS: Array[Dictionary] = [
 			"min": 90, "max": 100, "step": 5, "default": 100, "unit": " %"},
 	{"key": "players", "name": "Nombre de joueurs", "help": "Bots compris. Les places sans humain sont des bots.",
 			"min": 2, "max": 50, "step": 1, "default": 50, "unit": ""},
-	{"key": "bot_level", "name": "Niveau des bots", "help": "Règle aussi les deux curseurs suivants.",
-			"min": 0, "max": 2, "step": 1, "default": BotLevels.NORMAL, "unit": "",
-			"choices": ["Facile", "Normal", "Difficile"]},
+	{"key": "bot_level", "name": "Niveau des bots",
+			"help": "Classée : votre cote bouge, les autres réglages reviennent à l'origine.",
+			"min": 0, "max": BotLevels.RANKED, "step": 1, "default": BotLevels.BY_ELO, "unit": "",
+			"choices": ["Facile", "Normal", "Difficile", "Selon ma cote", "Partie classée"]},
 	{"key": "bot_skill", "name": "Habileté des bots", "help": "Garde, roulade et parade des bots.",
 			"min": 0, "max": 100, "step": 5, "default": 50, "unit": ""},
 	{"key": "bot_damage", "name": "Dégâts des bots sur les joueurs", "help": "Part des coups d'un bot qui vous atteint.",
@@ -80,6 +81,15 @@ static func clean(raw: Variant) -> Dictionary:
 		var bounded := clampf(value, entry.min, entry.max)
 		var steps := roundi((bounded - entry.min) / float(entry.step))
 		out[entry.key] = mini(int(entry.min) + steps * int(entry.step), int(entry.max))
+	# Partie classée : les réglages d'origine pour tous, sinon la cote ne voudrait rien dire.
+	if out.bot_level == BotLevels.RANKED:
+		out = defaults()
+		out.bot_level = BotLevels.RANKED
+		return out
+	# Des curseurs retouchés sans niveau (ancien fichier) : ils gardent leur effet.
+	if not raw.has("bot_level") and (out.bot_skill != defaults().bot_skill
+			or out.bot_damage != defaults().bot_damage):
+		out.bot_level = BotLevels.NORMAL
 	# Un fichier qui ne donne que le niveau : ses curseurs suivent.
 	var preset := level_preset(out.bot_level)
 	for key: String in preset:
@@ -90,6 +100,8 @@ static func clean(raw: Variant) -> Dictionary:
 
 ## Les curseurs que met le choix d'un niveau.
 static func level_preset(level: int) -> Dictionary:
+	if level >= BotLevels.LEVELS.size():
+		return {} # la cote décide
 	var chosen: Dictionary = BotLevels.LEVELS[level]
 	return {"bot_skill": int(chosen.skill), "bot_damage": int(chosen.damage)}
 

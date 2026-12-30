@@ -6,6 +6,8 @@ extends CanvasLayer
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Language := preload("res://src/text/language.gd")
+const Rank := preload("res://src/game/rank.gd")
+const BotLevels := preload("res://src/bots/bot_levels.gd")
 
 signal changed(settings: Dictionary)
 signal closed
@@ -21,6 +23,8 @@ const WIDTH := 580.0 ## d'une colonne
 var values := MatchSettings.defaults()
 var path := ""        ## fichier écrit à chaque changement ; "" : rien sur le disque (tests)
 var controls := {}    ## clé -> Range ou OptionButton
+var elo := Rank.START ## cote montrée sous le titre
+var _rank_line: Label
 var _labels := {}     ## clé -> Label de la valeur
 var _file_line: Label
 
@@ -42,6 +46,8 @@ func _init() -> void:
 	_label(box, BUTTON_TEXT, MenuTheme.TITLE_FONT, TEXT).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label(box, "Appliqués à la partie suivante. En réseau, ceux de l'hôte valent pour tous.",
 			18, FADED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rank_line = _label(box, "", 18, GOLD)
+	_rank_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var grid := GridContainer.new()
 	grid.columns = COLUMNS
 	grid.add_theme_constant_override("h_separation", 40)
@@ -71,6 +77,8 @@ func open(settings: Dictionary) -> void:
 	values = MatchSettings.clean(settings)
 	for key: String in controls:
 		_show_value(key)
+	_rank_line.text = Rank.line(elo)
+	_dim_bot_sliders()
 	_file_line.text = "" if path == "" else Language.t("Fichier (modifiable à la main) : ") \
 			+ ProjectSettings.globalize_path(path)
 	visible = true
@@ -139,10 +147,25 @@ func _set_value(key: String, value: int) -> void:
 		for other: String in preset:
 			values[other] = preset[other]
 			_show_value(other)
+		if value == BotLevels.RANKED: # les réglages reviennent à l'origine
+			values = MatchSettings.clean(values)
+			for other: String in controls:
+				_show_value(other)
 	_keep()
 
 
+## Quand la cote décide, les curseurs des bots sont éteints.
+func _dim_bot_sliders() -> void:
+	var free: bool = values.bot_level < BotLevels.LEVELS.size()
+	for key: String in ["bot_skill", "bot_damage"]:
+		var slider := controls[key] as HSlider
+		slider.editable = free
+		slider.modulate.a = 1.0 if free else 0.35
+
+
 func _show_value(key: String) -> void:
+	if key == "bot_level" and controls.has("bot_damage"):
+		_dim_bot_sliders()
 	var control: Control = controls[key]
 	if control is OptionButton:
 		(control as OptionButton).select(values[key])
