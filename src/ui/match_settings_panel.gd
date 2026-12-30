@@ -78,6 +78,7 @@ func open(settings: Dictionary) -> void:
 	for key: String in controls:
 		_show_value(key)
 	_rank_line.text = Rank.line(elo)
+	_dim_bot_sliders()
 	_file_line.text = "" if path == "" else Language.t("Fichier (modifiable à la main) : ") \
 			+ ProjectSettings.globalize_path(path)
 	visible = true
@@ -153,7 +154,18 @@ func _set_value(key: String, value: int) -> void:
 	_keep()
 
 
+## Quand la cote décide, les curseurs des bots sont éteints.
+func _dim_bot_sliders() -> void:
+	var free: bool = values.bot_level < BotLevels.LEVELS.size()
+	for key: String in ["bot_skill", "bot_damage"]:
+		var slider := controls[key] as HSlider
+		slider.editable = free
+		slider.modulate.a = 1.0 if free else 0.35
+
+
 func _show_value(key: String) -> void:
+	if key == "bot_level" and controls.has("bot_damage"):
+		_dim_bot_sliders()
 	var control: Control = controls[key]
 	if control is OptionButton:
 		(control as OptionButton).select(values[key])

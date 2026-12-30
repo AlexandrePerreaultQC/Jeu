@@ -86,6 +86,10 @@ static func clean(raw: Variant) -> Dictionary:
 		out = defaults()
 		out.bot_level = BotLevels.RANKED
 		return out
+	# Des curseurs retouchés sans niveau (ancien fichier) : ils gardent leur effet.
+	if not raw.has("bot_level") and (out.bot_skill != defaults().bot_skill
+			or out.bot_damage != defaults().bot_damage):
+		out.bot_level = BotLevels.NORMAL
 	# Un fichier qui ne donne que le niveau : ses curseurs suivent.
 	var preset := level_preset(out.bot_level)
 	for key: String in preset:

@@ -426,7 +426,8 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 ## La cote qu'un joueur déclare : la force des bots suit la moyenne (game/rank.gd). Seulement
 ## avant la fin de la trêve ; les cerveaux déjà faits sont refaits.
 func declare_elo(id: int, elo: Variant) -> void:
-	if (typeof(elo) != TYPE_INT and typeof(elo) != TYPE_FLOAT) or is_nan(elo) or sim.time > sim.truce:
+	if (typeof(elo) != TYPE_INT and typeof(elo) != TYPE_FLOAT) or is_nan(elo) or sim.time > sim.truce \
+			or _elos.has(id): # une seule fois : les bots ne se refont pas à la demande
 		return
 	_elos[id] = clampi(int(elo), Rank.FLOOR, Rank.CEILING)
 	var choice := MatchSettings.value(sim.data.settings, "bot_level")

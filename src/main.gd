@@ -117,6 +117,7 @@ var crown_memory := "" ## qui a gagné la partie précédente (crown.gd)
 var _keep_saves := false ## écrire sur le disque (couronne, records) : le jeu, pas un test
 var records := {}         ## records personnels (records.gd)
 var elo := Rank.START     ## cote du joueur (rank.gd)
+var _elo_before := -1     ## cote à l'entrée de la partie classée en cours ; -1 : aucune
 var _recorded := false    ## la partie en cours y est déjà comptée
 var challenges := Challenges.empty() ## avancement des défis (challenges.gd)
 var _challenge_panel: ChallengePanel
@@ -1547,7 +1548,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 		client = MatchClient.new()
 		client.setup(_link, data)
 		client.my_look = Cosmetics.encode(look)
-		client.my_elo = elo
+		client.my_elo = 0 if training else elo
 		if not training: # avant le premier tic : les bots naissent à la bonne force
 			server.declare_elo(1, elo)
 		server.snapshot_ticks = 1
@@ -1557,6 +1558,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 	if client != null:
 		client.data = data
 		client.update(0.0) # accueil et position de départ
+		if not training:
+			_follow_rating()
 
 
 	player = Player.new()
@@ -1692,22 +1695,46 @@ func _record() -> void:
 		Records.save_records(records)
 	_hud.records_text = Records.summary(records, match_mode)
 	_hud.new_records = result.news
-	_record_elo(rank)
 	_record_challenges(rank)
 	_prepare_next(_random_seed())
 
 
-## La cote ne bouge que dans une partie classée.
-func _record_elo(rank: int) -> void:
+## Partie classée, hors ligne ou en réseau : la défaite la plus lourde est inscrite dès
+## l'entrée, pour qu'un abandon ne l'efface pas ; le vrai résultat la remplace.
+func _follow_rating() -> void:
+	_elo_before = -1
 	if MatchSettings.value(client.settings, "bot_level") != BotLevels.RANKED:
 		return
-	var teams := ceili(float(client.fighter_count) / Rules.MODES[match_mode].team_size)
-	var before := elo
-	elo = Rank.after(elo, rank, teams, client.me.kills)
-	_settings_panel.elo = elo
+	_elo_before = elo
+	_keep_elo(Rank.after(elo, _teams(), _teams(), 0))
+	client.match_over.connect(func(_id: int) -> void: _record_elo())
+	client.fighter_died.connect(func(_id: int, _by: int, _cause: String, _rank: int) -> void:
+		if not client.me.alive and not client.allies.values().any(
+				func(a: Dictionary) -> bool: return a.alive):
+			_record_elo())
+
+
+func _record_elo() -> void:
+	var rank: int = 1 if client.won() else int(client.me.rank)
+	if _elo_before < 0 or rank <= 0:
+		return
+	var before := _elo_before
+	_elo_before = -1
+	_keep_elo(Rank.after(before, rank, _teams(), client.me.kills))
+	# Après les records, qui écrivent le même texte.
+	(func() -> void: _hud.records_text = "\n".join([_hud.records_text,
+			"%s (%+d)" % [Rank.line(elo), elo - before]]).strip_edges()).call_deferred()
+
+
+func _teams() -> int:
+	return ceili(float(client.fighter_count) / Rules.MODES[client.mode].team_size)
+
+
+func _keep_elo(value: int) -> void:
+	elo = value
+	_settings_panel.elo = value
 	if _keep_saves:
-		Rank.save_elo(elo)
-	_hud.records_text += "\n%s (%+d)" % [Rank.line(elo), elo - before]
+		Rank.save_elo(value)
 
 
 ## Prépare d'avance une partie hors ligne sur cette île.

@@ -75,6 +75,8 @@ func _test_clean() -> void:
 	_expect(Rank.change(1, 50, 0) == 30 and Rank.change(50, 50, 0) == -30
 			and Rank.after(Rank.FLOOR, 50, 50, 0) == Rank.FLOOR, "cote après une partie")
 	_expect(BotLevels.profile(1.0) == BotLevels.LEVELS[1], "niveau entier inchangé")
+	_expect(MatchSettings.clean({"bot_damage": 80}).bot_level == BotLevels.NORMAL,
+			"curseur retouché sans niveau : ignoré par la cote")
 	_expect(is_equal_approx(BotLevels.profile(1.5).damage, 80.0), "mélange de niveaux")
 	for i in BotLevels.LEVELS.size():
 		_expect(MatchSettings.SETTINGS[2].choices[i] == BotLevels.LEVELS[i].name, "noms des niveaux")
