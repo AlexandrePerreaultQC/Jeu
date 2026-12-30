@@ -185,6 +185,24 @@ dans `meubles/`, les lieux isolés (111 à 119), les cavernes (131) et les repai
   (`personne`), ou montrer ce que le jeu a aujourd'hui (`jeu`, `decor`, `coffre`).
 - Le moteur éclaircit et bleuit : peindre les gris, les rouges et les laitons plus sombres et plus chauds que voulu.
 
+## Lieux isolés, ponts, cavernes et repaires proposés (111 à 119, 131, 132)
+
+Dans `tools/concepts/ia/isoles/`, avec les outils de `village/`. Chaque lieu est bâti sur les blocs pleins et aux mesures du jeu
+(`home_catalog.gd`, `place_catalog.gd`, `lair_catalog.gd`, `cave_catalog.gd`), pour pouvoir y prendre leur place.
+
+- Des maisons et des camps : `abandon.py` (planches arrachées, toits percés), `bois.py` (scierie), `ruine.py` (un mur épais bâti pierre à
+  pierre, cassé où l'on veut), `epave.py`, `camp.py` et `chasse.py`. `oiseaux.py` : le gibier d'eau (colvert, tadorne, sarcelle…).
+- `ponts.py` : trois longueurs du jeu (13, 18 et 24 m) par style. La bosse du 119.2 et le creux du 119.3 demanderont un profil dans
+  `sim_ground.gd` (`_bridge_y`) ; tout le reste est à la place du pont d'aujourd'hui.
+- `grottes.py` : la roche. `Grotte` creuse une salle et sa galerie dans un volume de petits cubes, puis en tire le dedans, le dehors et
+  une maquette ouverte ; `mine.py`, `temple.py` et `cristaux.py` la meublent.
+- `colosses.py` : les grandes sculptures des repaires (visages, chevaliers, crâne, poing) ; `anciens.py`, `necropole.py` et `colosse.py` ont
+  chacun `arene`, le lieu entier, et `PIECES`, ses morceaux aux tailles de `PlaceCatalog.PROPS` (menhir, mur, tombe, tertre, relique…).
+- Avant de mettre un de ces lieux en jeu : tout ce qui est grand et neuf (crâne, poings, statues, foyers) doit devenir un bloc plein de la
+  simulation, et `signe1` puis `signe4` sont à graver de nouveau dans `matieres_village.res`.
+- La planche d'un lieu a trois rangs : le lieu entier, ses morceaux côte à côte, des détails. `"sans"` dans `photo.gd` cache des parties
+  d'un modèle, et leurs lumières avec elles. `COLONNES=1` met une vue d'ensemble en colonnes, pour des photos très larges.
+
 ## Décor, lumières et meubles du jeu
 
 Le décor de village (82 à 92), les coffres et les meubles (93 à 96) sont les propositions choisies le 29 décembre 2026 : un
