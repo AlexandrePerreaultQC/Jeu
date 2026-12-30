@@ -11,6 +11,7 @@ from objets import oriente
 VERTS = ((1.0, 1.0, 0.90), (0.94, 1.0, 0.88), (1.0, 0.98, 0.82))
 ROUX = (1.0, 0.72, 0.44)
 CHANVRE = 0.92
+ROSEAUX = {'tint': (0.70, 0.86, 0.54), 'tete': (0.88, 0.78, 0.64), 'sombre': (0.80, 1.0)}                 # des roseaux sur pied : la tige verte, la tête beige
 
 
 # --- Branches de sapin --------------------------------------------------------------------------------------------------------------

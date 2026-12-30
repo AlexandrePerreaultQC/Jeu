@@ -12,7 +12,6 @@ FEUILLE = np.array(adoucir([(0.0, 0.50), (0.09, 0.42), (0.06, 0.34), (0.20, 0.27
                             (-0.07, -0.22), (-0.21, -0.15), (-0.13, -0.03), (-0.27, 0.06), (-0.12, 0.16), (-0.20, 0.27), (-0.06, 0.34), (-0.09, 0.42)], 1))
 REGARD = unit((0.545, 0, 0.839))                                                            # d'où l'on voit la planche
 LE_LONG = unit((0.839, 0, -0.545))
-ROSEAUX = {'tint': (0.70, 0.86, 0.54), 'tete': (0.88, 0.78, 0.64), 'sombre': (0.80, 1.0)}                 # des roseaux sur pied : la tige verte, la tête beige
 
 
 def parties(e):

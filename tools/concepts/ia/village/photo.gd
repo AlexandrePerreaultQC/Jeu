@@ -10,6 +10,7 @@ extends "res://tools/concepts/ia/lieux/lieux.gd"
 ##     ou, tel que le jeu le montre aujourd'hui, "decor": clé de PlaceCatalog.PROPS ou d'aujourdhui.gd ; "avec": [[clé ou .json, x, y, z, cap, parties à taire, échelle], …] : d'autres choses à côté ;
 ##   d'où : "cap" (degrés, 0 : de face, 90 : de son côté droit), "plongee" (degrés vers le bas), "look": [x, y, z], "half" : demi-hauteur de l'image (m) ;
 ##     sans « look », la photo se cadre toute seule sur l'objet, avec "marge" ;
+##   "riviere": {"pont": 18.0, "eau": -0.75, "piles": true} : une rivière coule sous un pont de cette longueur (l'eau et l'écume du jeu), entre ses berges, le long de z ;
 ##   "loin": 4 : pour un château, le pré et son horizon s'éloignent d'autant ; "clarte": 1.6 : une nuit plus claire, pour une pierre noire ;
 ##   "scene": 1 : dans un coin de cour, 2 : dans un pré (../nature/pre.py, « pre » du plan), 3 : sur le sable, avec "gens": [[sorte, x, z, cap, numéro, poste, y]] et "betes": [[sorte, x, z, cap, race]] ; sinon sur fond transparent, avec son ombre au sol ("nu": sans ombre).
 
@@ -21,6 +22,10 @@ const NatureModel := preload("res://src/view/nature_model.gd")
 const NatureView := preload("res://src/view/nature_view.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
+const IslandData := preload("res://src/world/island_data.gd")
+const WaterView := preload("res://src/view/water_view.gd")
+const RiverShader := preload("res://shaders/river.gdshader")
+const Sky3D := preload("res://src/view/sky_settings.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const BuiltShader := preload("res://shaders/built.gdshader")
 const Decor := preload("res://src/view/decor.gd")
@@ -64,10 +69,13 @@ uniform vec3 haze : source_color;
 uniform float bare = 1.9;           // rayon de la terre battue
 uniform vec2 fade = vec2(4.0, 17.0); // où le sol se perd dans la brume
 uniform vec3 soil = vec3(0.86, 0.82, 0.77);
+uniform float shore = 0.0;           // une rivière : sous cette hauteur, la berge est de terre et de galets
 uniform float wide = 1.0;            // vu de loin (un château) : les taches grandissent, le dessin de l'herbe s'efface
 varying vec2 p;
+varying float level;
 void vertex() {
 	p = VERTEX.xz;
+	level = VERTEX.y;
 }
 void fragment() {
 	float a = atan(p.y, p.x);
@@ -80,6 +88,10 @@ void fragment() {
 	}
 	vec2 q = p / wide;
 	float bite = smoothstep(0.15, 0.85, k + (dot(g, vec3(0.33)) - dot(d, vec3(0.33))) * 0.9);
+	if (shore < 0.0) {
+		float edge = level + 0.10 * sin(p.x * 1.9 + p.y * 1.3) * sin(p.y * 0.8 - p.x * 0.5) + (dot(g, vec3(0.33)) - dot(d, vec3(0.33))) * 0.35;
+		bite = min(bite, smoothstep(shore - 0.06, shore + 0.14, edge));
+	}
 	float patches = 0.88 + 0.12 * sin(q.x * 1.3 + 0.7) * sin(q.y * 1.7 + 2.0);
 	ALBEDO = mix((bare > 50.0 ? mix(vec3(0.30), vec3(dot(d, vec3(0.33))), 0.42) : d) * soil, g * vec3(0.62, 0.70, 0.58), bite) * patches;
 	ROUGHNESS = 1.0;
@@ -190,6 +202,10 @@ func _photo(shot: Dictionary) -> void:
 			shown.append(_today(more[0], place, 0.3))
 	var turned := Basis(Vector3.UP, deg_to_rad(float(shot.get("cap", 25)))) * Basis(Vector3.RIGHT, -deg_to_rad(float(shot.get("plongee", 12))))
 	_light(turned, night, scene)
+	if _field != null:
+		_field.set_shader_parameter("shore", -0.34 if shot.has("riviere") else 0.0)
+	if shot.has("riviere"):
+		_river(shot.riviere, night)
 	for p: Array in shot.get("gens", []):
 		_someone(p)
 	for p: Array in shot.get("betes", []):
@@ -548,7 +564,7 @@ func _horizon(into: Array[Node3D], scale: float) -> void:
 	for k in SIDES + 1:
 		for ring: Array in [[28.0, -1.95, 1.0], [28.0, 8.45, 0.002], [2.0, 30.0, 0.002]]:   # le rouleau, puis un dôme de la couleur du haut
 			var a := TAU * k / SIDES
-			st.set_uv(Vector2(3.0 * k / SIDES, ring[2]))
+			st.set_uv(Vector2(0.004 + 0.992 * pingpong(4.0 * k / SIDES, 1.0), ring[2])) # l'image et son reflet, tour à tour : aucune couture
 			st.add_vertex(Vector3(sin(a) * ring[0], ring[1], cos(a) * ring[0]) * scale)
 	for k in SIDES:
 		for i: int in [0, 1, 3, 1, 4, 3, 1, 2, 4, 2, 5, 4]:
@@ -560,3 +576,99 @@ func _horizon(into: Array[Node3D], scale: float) -> void:
 	far.set_meta("lointain", true)
 	_vp.add_child(far)
 	into.append(far)
+
+
+# --- Une rivière et ses berges -------------------------------------------------------------------------------------------
+
+const BED := [Vector2(0.0, -1.75), Vector2(1.8, -1.70), Vector2(3.2, -1.55), Vector2(4.4, -1.34), Vector2(5.4, -1.10), Vector2(6.4, -0.78),
+		Vector2(7.4, -0.44), Vector2(8.3, -0.16), Vector2(9.1, -0.02), Vector2(9.8, 0.0)]   ## (écart au milieu, hauteur) sous un pont de 18 m, comme dans le jeu
+const RAISED := 40.0      ## l'eau du jeu se tait sous le niveau de la mer : son shader la croit plus haut
+
+
+## Le milieu de la rivière, qui serpente loin du pont.
+static func _bend(z: float) -> float:
+	return 7.0 * smoothstep(9.0, 46.0, absf(z)) * sin(z * 0.045 + 0.5 * signf(z))
+
+
+static func _bed(off: float, wider: float) -> float:
+	var a := maxf(absf(off) - wider, 0.0)
+	for k in BED.size() - 1:
+		if a < BED[k + 1].x:
+			return lerpf(BED[k].y, BED[k + 1].y, (a - BED[k].x) / (BED[k + 1].x - BED[k].x))
+	return 0.0
+
+
+func _river(spec: Dictionary, night: float) -> void:
+	var wider := (float(spec.pont) - 18.0) * 0.5
+	for node in _meadow:
+		if node is MeshInstance3D and node.mesh is PlaneMesh:
+			node.visible = false
+	# Le sol, creusé : le même pré, en mailles serrées près de l'eau.
+	var key := "berges:%.1f" % wider
+	if not _shared.has(key):
+		var xs: Array[float] = []
+		for x: float in [-800.0, -200.0, -90.0, -50.0, -34.0, -26.0, -20.0, -16.5, -14.0]:
+			xs.append(x - wider)
+		var x0 := -12.5 - wider
+		while x0 < 12.6 + wider:
+			xs.append(x0)
+			x0 += 0.5
+		for x: float in [14.0, 16.5, 20.0, 26.0, 34.0, 50.0, 90.0, 200.0, 800.0]:
+			xs.append(x + wider)
+		var zs: Array[float] = [-800.0, -300.0]
+		for k in 141:
+			zs.append((k - 70) * (1.0 + absf(k - 70) * 0.012))
+		zs.append_array([300.0, 800.0])
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for z in zs:
+			for x in xs:
+				var h := _bed(x, wider)
+				var rough := smoothstep(0.0, -0.35, h) * (0.09 * sin(x * 1.7 + z * 0.9) * sin(z * 1.3 - x * 0.6) + 0.05 * sin(x * 3.1 - z * 2.3))
+				st.set_uv(Vector2(x, z))
+				st.add_vertex(Vector3(x + _bend(z), h + rough, z))
+		for i in zs.size() - 1:
+			for j in xs.size() - 1:
+				var a := i * xs.size() + j
+				for q: int in [a, a + 1, a + xs.size(), a + 1, a + xs.size() + 1, a + xs.size()]:
+					st.add_index(q)
+		st.generate_normals()
+		st.generate_tangents()
+		_shared[key] = st.commit()
+		# Une île vide, avec cette seule rivière : la vue de l'eau du jeu fait le reste.
+		var land := IslandData.new()
+		const N := IslandData.N
+		land.heights.resize(N * N)
+		land.heights.fill(RAISED)
+		for i in range(N / 2 - 40, N / 2 + 41):
+			for j in range(N / 2 - 14, N / 2 + 15):
+				var at := land.cell_pos(i * N + j)
+				land.heights[i * N + j] = RAISED + _bed(at.x - _bend(at.y), wider)
+		var line := PackedVector3Array()
+		for k in 81:
+			var z := (k - 40) * 3.0
+			line.append(Vector3(_bend(z), RAISED + float(spec.eau), z))
+		land.rivers = [{"points": line, "width": 9.0 + wider * 2.0}]
+		if spec.get("piles", true):
+			land.bridges = [{"pos": Vector3(0, RAISED + float(spec.eau) + 0.9, 0), "rot": 0.0, "length": float(spec.pont)}]
+		_shared["eau:" + key] = land
+	var ground := MeshInstance3D.new()
+	ground.mesh = _shared[key]
+	ground.material_override = _field
+	_vp.add_child(ground)
+	var water := WaterView.new()
+	_vp.add_child(water)
+	water.setup(_shared["eau:" + key], true)
+	water.get_node("Mer").free()
+	water.position.y = -RAISED
+	var high := Shader.new()                                        # le même shader, qui se croit à sa hauteur d'île
+	high.code = RiverShader.code.replace("world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;", "world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + vec3(0.0, %.1f, 0.0);" % RAISED) \
+			.replace("CAMERA_POSITION_WORLD - world", "CAMERA_POSITION_WORLD + vec3(0.0, %.1f, 0.0) - world" % RAISED)
+	for node in water.get_children():
+		var mesh: Mesh = node.mesh
+		for k in mesh.get_surface_count():
+			var m: ShaderMaterial = mesh.surface_get_material(k)
+			if m.shader == RiverShader:
+				m.shader = high
+	var now: Dictionary = Sky3D.blend(Sky3D.MOMENTS.day, Sky3D.MOMENTS.night, night)
+	water.set_sky({"horizon": now.low, "top": now.top, "dir": _sun.basis.z, "color": now.sun, "glint": 0.5 * (1.0 - night), "rain": 0.0, "night": night})
