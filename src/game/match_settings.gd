@@ -5,6 +5,7 @@ extends RefCounted
 ## Tout est en nombres entiers ; avec les défauts, le jeu est celui d'origine.
 
 const LocalFile := preload("res://src/game/local_file.gd")
+const BotLevels := preload("res://src/bots/bot_levels.gd")
 
 const FILE_NAME := "reglages.json"
 const MAX_BYTES := 4096
@@ -16,6 +17,9 @@ const SETTINGS: Array[Dictionary] = [
 			"min": 90, "max": 100, "step": 5, "default": 100, "unit": " %"},
 	{"key": "players", "name": "Nombre de joueurs", "help": "Bots compris. Les places sans humain sont des bots.",
 			"min": 2, "max": 50, "step": 1, "default": 50, "unit": ""},
+	{"key": "bot_level", "name": "Niveau des bots", "help": "Règle aussi les deux curseurs suivants.",
+			"min": 0, "max": 2, "step": 1, "default": BotLevels.NORMAL, "unit": "",
+			"choices": ["Facile", "Normal", "Difficile"]},
 	{"key": "bot_skill", "name": "Habileté des bots", "help": "Garde, roulade et parade des bots.",
 			"min": 0, "max": 100, "step": 5, "default": 50, "unit": ""},
 	{"key": "bot_damage", "name": "Dégâts des bots sur les joueurs", "help": "Part des coups d'un bot qui vous atteint.",
@@ -76,7 +80,18 @@ static func clean(raw: Variant) -> Dictionary:
 		var bounded := clampf(value, entry.min, entry.max)
 		var steps := roundi((bounded - entry.min) / float(entry.step))
 		out[entry.key] = mini(int(entry.min) + steps * int(entry.step), int(entry.max))
+	# Un fichier qui ne donne que le niveau : ses curseurs suivent.
+	var preset := level_preset(out.bot_level)
+	for key: String in preset:
+		if not raw.has(key):
+			out[key] = preset[key]
 	return out
+
+
+## Les curseurs que met le choix d'un niveau.
+static func level_preset(level: int) -> Dictionary:
+	var chosen: Dictionary = BotLevels.LEVELS[level]
+	return {"bot_skill": int(chosen.skill), "bot_damage": int(chosen.damage)}
 
 
 static func value(settings: Dictionary, key: String) -> int:

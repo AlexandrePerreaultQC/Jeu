@@ -37,7 +37,7 @@ func _init() -> void:
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	back.add_child(centre)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 4)
 	centre.add_child(MenuTheme.frame(box))
 	_label(box, BUTTON_TEXT, MenuTheme.TITLE_FONT, TEXT).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label(box, "Appliqués à la partie suivante. En réseau, ceux de l'hôte valent pour tous.",
@@ -45,7 +45,7 @@ func _init() -> void:
 	var grid := GridContainer.new()
 	grid.columns = COLUMNS
 	grid.add_theme_constant_override("h_separation", 40)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("v_separation", 0)
 	box.add_child(grid)
 	for entry in MatchSettings.SETTINGS:
 		_add_row(grid, entry)
@@ -134,6 +134,11 @@ func _set_value(key: String, value: int) -> void:
 		return
 	values[key] = value
 	_show_value(key)
+	if key == "bot_level":
+		var preset := MatchSettings.level_preset(value)
+		for other: String in preset:
+			values[other] = preset[other]
+			_show_value(other)
 	_keep()
 
 
