@@ -9,6 +9,7 @@ const MatchSettings := preload("res://src/game/match_settings.gd")
 const Rules := preload("res://src/game/rules.gd")
 const VillageLife := preload("res://src/view/village_life.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
+const Riding := preload("res://src/game/riding.gd")
 
 var _failures := 0
 
@@ -94,6 +95,7 @@ func _init() -> void:
 	_run(s, 0.5)
 	_check(c.travelled == halted, "la charrette s'arrête pendant le combat")
 	var loot: int = s.sim.loot.size()
+	thief.pos = c.cart.pos + Vector3(30.0, 0, 0) # sinon il ramasse les soins en passant
 	s.sim.population.kill(c.cart, thief.id)
 	_check("looted" in _run(s, 0.1) and s.sim.loot.size() >= loot + 8, "butin riche à terre")
 
@@ -103,6 +105,42 @@ func _init() -> void:
 	for g in t.sim.population.convoy.escort:
 		t.sim.population.kill(g, 1)
 	_check("looted" in _run(t, 0.1), "escorte tombée : butin")
+
+	# Les gardes tombés, on prend les rênes ; pas avant.
+	var d := _server(1)
+	_run(d, 95.0)
+	var dc: RefCounted = d.sim.population.convoy
+	var driver: RefCounted = d.sim.fighters[0]
+	driver.pos = dc.cart.pos + Vector3(1.0, 0, 0)
+	_check(dc.cart.locked and Riding.nearest(driver.pos, [dc.cart]) == null, "pas tant qu'elle est gardée")
+	for g in dc.escort:
+		d.sim.population.kill(g, driver.id)
+	_run(d, 0.1)
+	Riding.toggle(d.sim, driver)
+	_check(driver.mount == dc.cart, "on la conduit une fois l'escorte tombée")
+	_check(Riding.nearest(dc.cart.pos, [dc.cart], false) == null, "les bots ne la prennent pas")
+	var pace: Dictionary = Riding.stats("cart")
+	_check(pace.walk < pace.run and pace.run < Rules.RUN_SPEED and pace.grip > 0.0, "lente à conduire")
+	driver.pos += Vector3(0.5, 0, 0)
+	Riding.carry(d.sim, driver)
+	_check(driver.mount == dc.cart and dc.cart.pos == driver.pos, "elle suit son conducteur")
+	dc.cart.pos = Vector3(3000, 0, 0)
+	driver.pos = dc.cart.pos
+	_run(d, 0.1)
+	_check(dc.state == "gone" and not dc.cart.alive and driver.mount == null, "la brume l'emporte, pas le cavalier")
+
+	# La charrette brisée sous son conducteur le jette à terre.
+	var w := _server(1)
+	_run(w, 95.0)
+	var wc: RefCounted = w.sim.population.convoy
+	for g in wc.escort:
+		w.sim.population.kill(g, 1)
+	_run(w, 0.1)
+	var thrown: RefCounted = w.sim.fighters[0]
+	thrown.pos = wc.cart.pos + Vector3(1.0, 0, 0)
+	Riding.toggle(w.sim, thrown)
+	w.sim.population.kill(wc.cart, 2)
+	_check(thrown.mount == null and not wc.cart.alive, "brisée, on en tombe")
 
 	# Sans convoi.
 	var off := _server(1, {"convoy": 0})

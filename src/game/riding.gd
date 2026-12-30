@@ -25,7 +25,10 @@ const HIP := Vector2(0.14, 0.82)   ## hanche d'un corps affiché : écart et hau
 
 ## Qualités d'une monture, {} si cette créature ne se monte pas (ou à pied, "").
 static func stats(kind: String) -> Dictionary:
-	return Catalog.KINDS[kind].get("ride", {}) if kind != "" else {}
+	if kind == "":
+		return {}
+	var entry: Dictionary = Catalog.KINDS[kind]
+	return entry.get("ride", entry.get("drive", {}))
 
 
 ## Vitesse en selle (serveur, bots et joueur).
@@ -36,13 +39,14 @@ static func speed(ride: Dictionary, run: bool, staggered: bool) -> float:
 
 
 ## La monture libre la plus proche, ou null.
-static func nearest(pos: Vector3, horses: Array) -> Fighter:
+static func nearest(pos: Vector3, horses: Array, human := true) -> Fighter:
 	var found: Fighter = null
 	var best := REACH
 	for horse: Fighter in horses:
 		var at: Vector3 = horse.pos
 		var gap := Vector2(at.x - pos.x, at.z - pos.z).length()
 		if gap <= best and horse.rider == 0 and not stats(horse.kind).is_empty() \
+				and horse.get("locked") != true and (human or not Catalog.KINDS[horse.kind].has("drive")) \
 				and absf(at.y - pos.y) < Rules.MELEE_HEIGHT:
 			best = gap
 			found = horse
@@ -56,7 +60,7 @@ static func nearest(pos: Vector3, horses: Array) -> Fighter:
 static func available(sim: RefCounted, f: Fighter) -> Fighter:
 	if f.mount != null or not _rideable(sim, f.pos):
 		return null
-	return nearest(f.pos, sim.population.near(f.pos, REACH))
+	return nearest(f.pos, sim.population.near(f.pos, REACH), f.human)
 
 
 ## Se met en selle, ou descend.

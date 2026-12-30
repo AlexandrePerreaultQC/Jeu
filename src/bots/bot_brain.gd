@@ -1604,7 +1604,7 @@ func _find_horse(sim: MatchSim, nav: NavGrid, pos: Vector2) -> bool:
 	var best := HORSE_SIGHT
 	for c in sim.population.near(f.pos, HORSE_SIGHT):
 		var gap := pos.distance_to(_flat(c.pos))
-		if gap < best and c.rider == 0 and not Riding.stats(c.kind).is_empty() \
+		if gap < best and c.rider == 0 and not Riding.stats(c.kind).is_empty() and not c.stats.has("driven") \
 				and _ignored.get(-c.id, 0.0) <= sim.time:
 			best = gap
 			found = c
