@@ -233,7 +233,7 @@ const MOVES := {
 	"magma_burst": {"gesture": "burst", "shape": "circle", "at": "self", "radius": 5.0, "windup": 1.0, "recover": 1.5,
 			"cooldown": 8.0, "near": 0.0, "far": 4.0, "cling": 2.0, "cause": "magma_fire", "sight": true},
 	# --- Troll : motifs --- ---------------------------------------------
-	"troll_quakes": {"gesture": "stomp", "shape": "ring", "at": "rings", "count": 3, "inner": 0.0, "step": 3.6,
+	"troll_quakes": {"gesture": "stomp", "shape": "ring", "at": "rings", "count": 3, "inner": 0.0, "step": 3.4,
 			"wave": 0.55, "windup": 1.1, "recover": 1.4, "cooldown": 10.0, "near": 0.0, "far": 11.0,
 			"cause": "troll_stomp"},
 	"troll_implosion": {"gesture": "call", "shape": "ring", "at": "rings", "count": 3, "inner": 0.0, "step": 3.4,
