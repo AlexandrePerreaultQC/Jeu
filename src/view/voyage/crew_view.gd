@@ -8,8 +8,11 @@ const Names := preload("res://src/net/names.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Settings := preload("res://src/view/voyage/voyage_settings.gd")
 
+signal dressed(look: String) ## ma tenue, à mon arrivée puis à chaque changement (Cosmetics.encode)
+
 var _people := {} ## id -> {view, tag, look, at, goal}
 var _started := false
+var _my_look := "-" ## la dernière annoncée ; au début, aucune
 
 
 ## Places sur le pont, la meilleure d'abord : du premier rang au dernier, du milieu aux bords.
@@ -58,6 +61,9 @@ func show_crew(people: Array, my_id: int) -> void:
 		if person.look != who.look:
 			person.look = who.look
 			person.view.set_look(who.look)
+		if who.id == my_id and who.look != _my_look:
+			_my_look = who.look
+			dressed.emit(who.look)
 	_started = _started or not people.is_empty()
 
 

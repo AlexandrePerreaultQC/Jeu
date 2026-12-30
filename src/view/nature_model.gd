@@ -11,6 +11,7 @@ const Surface := preload("res://src/view/surface_settings.gd")
 const FOLDER := "res://assets/decor/nature/%s.res"
 const PICTURES := "images"
 const WOOD := "bois"          ## la sorte des pièces pleines ; les autres sont en cartes
+const Scorch := preload("res://src/view/scorch.gd")
 const SHADERS := {WOOD: preload("res://shaders/nature_wood.gdshader"), "feuilles": preload("res://shaders/nature_leaf.gdshader")}
 const HorizonShader := preload("res://shaders/nature_horizon.gdshader")
 const MATTERS := 24           ## matières pleines au plus (nature_wood.gdshader)
@@ -129,6 +130,7 @@ static func _paint(sort: String, k: int, piece: String) -> ShaderMaterial:
 		return _paints[key]
 	var look: Dictionary = Looks.SORTS[sort]
 	var m := ShaderMaterial.new()
+	Scorch.watch(m)
 	m.shader = SHADERS[piece]
 	m.set_shader_parameter("leaves", _picture("feuilles"))
 	m.set_shader_parameter("span", _span(sort, k))
@@ -139,6 +141,7 @@ static func _paint(sort: String, k: int, piece: String) -> ShaderMaterial:
 	if look.get("clears", false):
 		m.set_shader_parameter("near_reach", Surface.CAMERA_CLEAR.reach)
 		m.set_shader_parameter("near_left", Surface.CAMERA_CLEAR.left)
+	m.set_shader_parameter("burns", 1.0 if look.get("burns", false) else 0.0)
 	m.set_shader_parameter("opens", 1.0 if look.get("opens", false) else 0.0)
 	if piece == WOOD:
 		m.set_shader_parameter("solids", _picture("pleins"))

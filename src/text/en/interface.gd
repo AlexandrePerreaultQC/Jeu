@@ -14,6 +14,7 @@ const TEXTS := {
 	# Écran de départ et pages
 	"JOUER": "PLAY",
 	"Retour": "Back",
+	"Tenue": "Outfit",
 	"BATTLE ROYALE": "BATTLE ROYALE",
 	"SUR L'ÎLE": "ON THE ISLAND",
 	"Version %s · réseau %d": "Version %s · network %d",

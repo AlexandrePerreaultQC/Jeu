@@ -5,7 +5,6 @@ extends Node3D
 ## Les pièces sont celles de sa race (src/creatures/breeds.gd : tools/concepts/ia/betes), dont les
 ## scripts lisent leurs cotes dans SHAPES : après un changement de forme, les relancer puis graver.gd.
 
-const SheepMesh := preload("res://src/view/sheep_mesh.gd")
 const Smooth := preload("res://src/view/smooth.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const Body := preload("res://src/view/body_parts.gd")
@@ -32,7 +31,7 @@ const ROCK := {"toe": 0.3, "heel": 0.2}
 ## attack : son attaque (BeastMotion.ATTACKS, « bite » sinon) ; gait : pas par mètre des monstres
 ## des grottes ; mane : monture, dont la robe et les crins prennent les couleurs choisies par son
 ## cavalier ; pastern : hauteur de la cheville, où pivote un pied qui se lève : le haut de sa pièce, le boulet
-## d'un cheval (m) ; coat : laine du mouton, le seul sans image peinte.
+## d'un cheval (m).
 const SHAPES := {
 	"rabbit": {"leg": 0.10, "long": 0.34, "wide": 0.20, "deep": 0.20,
 			"hump": 0.05, "neck": [0.03, 0.03], "head": [0.14, 0.14, 0.16], "snout": [0.08, 0.07, 0.05],
@@ -40,8 +39,7 @@ const SHAPES := {
 	"fox": {"leg": 0.28, "long": 0.72, "wide": 0.22, "deep": 0.25,
 			"hump": 0.02, "neck": [0.10, 0.12], "head": [0.19, 0.17, 0.18], "snout": [0.08, 0.07, 0.17],
 			"thick": 0.06, "gait": 1.6, "hop": 0.10, "pastern": 0.045},
-	# « built » : pièces faites par sheep_mesh.gd, sans modèle Blender.
-	"sheep": {"built": true, "coat": Color(0.88, 0.86, 0.79), "leg": 0.40, "long": 0.95, "wide": 0.55, "deep": 0.50,
+	"sheep": {"leg": 0.40, "long": 0.95, "wide": 0.55, "deep": 0.50,
 			"hump": 0.02, "neck": [0.15, 0.13], "head": [0.22, 0.22, 0.28], "snout": [0.12, 0.10, 0.10],
 			"thick": 0.09, "gait": 1.2, "hop": 0.04, "pastern": 0.07},
 	"deer": {"leg": 0.78, "long": 1.15, "wide": 0.38, "deep": 0.44,
@@ -75,6 +73,13 @@ const SHAPES := {
 			"thick": 0.19, "gait": 0.5, "hop": 0.07, "mane": true, "pastern": 0.13},
 }
 
+## Les bêtes de décor (village_life.gd), qui ne sont pas des créatures du jeu : ni race, ni cible. Leur modèle vient avec elles.
+const DECOR_SHAPES := {
+	"dog": {"leg": 0.34, "long": 0.78, "wide": 0.28, "deep": 0.26,
+			"hump": 0.02, "neck": [0.13, 0.12], "head": [0.18, 0.18, 0.22], "snout": [0.09, 0.08, 0.15],
+			"thick": 0.067, "gait": 1.4, "hop": 0.07, "pastern": 0.05},
+}
+
 const BeastMotion := preload("res://src/view/beast_motion.gd")
 const Flex := preload("res://src/view/beast_flex.gd")
 const Flash := preload("res://src/view/flash.gd")
@@ -90,6 +95,7 @@ static var _cache := {}
 var delay := 0.15
 var dying := false
 var led := false          ## tenu par le joueur local, qui le place lui-même
+var strolling := false    ## de décor (stroll) : sa place lui est donnée à chaque image
 var towed := false        ## attelée (cart_view.gd) : sa place ne bouge pas, on ne connaît que sa vitesse
 
 var _shape: Dictionary
@@ -129,8 +135,9 @@ var _dead_time := 0.0
 
 func setup(info: Dictionary) -> void:
 	_kind = info.kind
-	_model = Breeds.entry(_kind, info.get("breed", 0)).get("model", _kind)
-	_shape = SHAPES[_kind]
+	strolling = DECOR_SHAPES.has(_kind)
+	_model = info.model if strolling else Breeds.entry(_kind, info.get("breed", 0)).get("model", _kind)
+	_shape = DECOR_SHAPES[_kind] if strolling else SHAPES[_kind]
 	_phase = float(info.id)
 	_shift = int(info.id) % SHIFTS
 	_build(_kind)
@@ -160,7 +167,7 @@ func apply(info: Dictionary) -> void:
 
 ## La monture prend la robe de son cavalier ; « naturelle » la lui rend.
 func set_coat(coat: String) -> void:
-	if coat == _coat or not SHAPES[_kind].has("mane"):
+	if coat == _coat or not _shape.has("mane"):
 		return
 	_coat = coat
 	# Les mailles changent, les os restent : la marche et la place ne bougent pas.
@@ -176,6 +183,13 @@ func lead(heading: float, speed: float) -> void:
 		_body.collision_layer = 0
 	rotation.y = heading
 	_speed = speed
+
+
+## Bête de décor : la voici là, tournée vers ce cap ; son allure se lit dans le chemin fait.
+func stroll(to: Vector3, heading: float) -> void:
+	_gone = to - position + (_gone if _gone.is_finite() else Vector3.ZERO)
+	position = to
+	rotation.y = heading
 
 
 ## Ce que fait la selle, pour le cavalier (body_motion.gd, seat) : hauteur et glissement vers
@@ -228,7 +242,7 @@ func _process(delta: float) -> void:
 		if _dead_time >= DEATH_SECONDS:
 			queue_free()
 		return
-	if not led:
+	if not led and not strolling:
 		_interpolate(delta)
 	# Loin de la caméra, la pose est refaite moins souvent (FighterView.POSE_RATES).
 	_owed += delta
@@ -443,17 +457,25 @@ func _build(_name: String) -> void:
 		node.extra_cull_margin = BENT
 	_motion = BeastMotion.new()
 	_motion.start(_kind, s, _flex, stance, down, tall, float(_phase))
-	_body = StaticBody3D.new()
-	_body.collision_layer = FighterView.AIM_LAYER
-	_body.collision_mask = 0
+	if not strolling:
+		_body = _aimed_box()
+		add_child(_body)
+	_pose()
+
+
+## Ce que touche une visée ; rien pour une bête de décor.
+func _aimed_box() -> StaticBody3D:
+	var s := _shape
+	var body := StaticBody3D.new()
+	body.collision_layer = FighterView.AIM_LAYER
+	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(float(s.wide) + 0.1, float(s.leg) + float(s.deep) + 0.15, float(s.long) + 0.5)
 	shape.shape = box
 	shape.position.y = box.size.y * 0.5
-	_body.add_child(shape)
-	add_child(_body)
-	_pose()
+	body.add_child(shape)
+	return body
 
 
 func _part(parent: Node3D, piece: String) -> void:
@@ -470,17 +492,16 @@ func _part(parent: Node3D, piece: String) -> void:
 func _piece(part: String) -> ArrayMesh:
 	var key := "%s/%s/%s" % [_model, _coat, part]
 	if not _cache.has(key):
-		var built: bool = _shape.get("built", false)
-		var mesh: ArrayMesh = SheepMesh.piece(_shape, part) if built else Body.piece("%s_%s" % [_model, part]).duplicate()
-		mesh.surface_set_material(0, _paint(part, built))
+		var mesh: ArrayMesh = Body.piece("%s_%s" % [_model, part]).duplicate()
+		mesh.surface_set_material(0, _paint(part))
 		_cache[key] = mesh
 	return _cache[key]
 
 
 ## La matière d'une pièce ; toutes les pattes ont la même.
-func _paint(part: String, built: bool) -> ShaderMaterial:
+func _paint(part: String) -> ShaderMaterial:
 	var key := "%s/%s/matiere/%s" % [_model, _coat, part if part in ["corps", "tete"] else "pattes"]
 	if not _cache.has(key):
-		var paint := Body.plain_paint() if built else Body.breed_paint(_model, Cosmetics.COATS.get(_coat, {}))
+		var paint := Body.breed_paint(_model, Cosmetics.COATS.get(_coat, {}))
 		_cache[key] = _flex.supple(paint, part) if _flex != null else paint
 	return _cache[key]

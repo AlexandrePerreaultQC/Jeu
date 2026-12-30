@@ -38,6 +38,8 @@ La clé sert à la sauvegarde et au réseau : la changer renvoie les joueurs à 
 - **Armures** : mêmes formes et mêmes couleurs pour tous ; l'écu, petit, est cousu sur le plastron.
 - **Blason** : peint dans l'étoffe ou l'acier par le shader (`crest_*`, `shaders/body_paint.gdshaderinc`), devant et sur le sac.
 - **Bouclier** : l'écu y remplace la bosse ou la croix de métal (`CosmeticMesh.shield`, tailles dans `ON_SHIELD`) ; sans blason, le bouclier garde ses ornements.
+- **Barque** : le blason est aussi sur la voile, le fanion et le dossier du passeur de la barque qui nous débarque (`boat_view.gd`) ; sans blason, ils restent unis.
+- **Navire** : de même sur la voile, la flamme et le banc du navire de la salle d'attente (`ship_view.gd`), qui suit chaque changement.
 - **Allié** : en Duo, il porte la tenue et le blason qu'il a choisis ; un triangle rose au-dessus de sa tête le désigne.
 - **Couronne** : au-dessus de la tête, inchangée.
 - **Chevaux** : la robe s'applique à la monture tant qu'on la chevauche. Sa taille, sa selle et son armure restent celles de sa sorte. Sur une race peinte, elle remplace la couleur du pelage et des crins en gardant leurs nuances et leurs marques ; la corne des sabots et le harnais ne changent pas (`robe`, `crins` et `hoof` dans `src/view/breed_looks.gd`).

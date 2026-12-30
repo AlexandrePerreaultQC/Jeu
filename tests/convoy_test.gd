@@ -7,6 +7,10 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const LocalLink := preload("res://src/net/local_link.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Rules := preload("res://src/game/rules.gd")
+const CartView := preload("res://src/view/cart_view.gd")
+const Styles := preload("res://src/world/island_styles.gd")
+const MatchView := preload("res://src/view/match_view.gd")
+const Player := preload("res://src/player/player.gd")
 const VillageLife := preload("res://src/view/village_life.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const Riding := preload("res://src/game/riding.gd")
@@ -31,13 +35,49 @@ func _server(seed_value: int, extra := {}) -> MatchServer:
 	return server
 
 
-func _run(server: MatchServer, seconds: float) -> Array:
+## Le chariot dit d'où il part : de la rive, le troisième modèle ; d'une ville haute, le deuxième ; d'ailleurs, le premier.
+## Et il reste le même tout le long du chemin.
+func _looks(data: RefCounted) -> void:
+	for k: int in data.villages.size():
+		var v: Dictionary = data.villages[k]
+		var from := Vector3(v.pos.x, v.y, v.pos.y)
+		var wanted: int = {Styles.SEA: 3, Styles.GUILD: 2}.get(Styles.of_village(data, k), 1)
+		_check(CartView.LOOKS[CartView.style_of(data, from, Vector3.ZERO)] == wanted, "village %d : mauvais chariot" % k)
+		_check(CartView.style_of(data, Vector3.INF, from) == CartView.style_of(data, from, Vector3.ZERO), "village %d : au départ, vu avant d'être annoncé" % k)
+	var client := MatchClient.new()
+	var tell := func(mark: Dictionary) -> void:
+		client._read({"k": "snap", "time": 0.0, "alive": 1, "mist": {}, "me": {}, "fighters": [], "loot": [], "gates": false, "convoy": mark})
+	tell.call({})
+	_check(not client.convoy_from.is_finite(), "convoi : un départ avant le départ")
+	for x in 3:
+		tell.call({"pos": Vector3(x * 50.0 + 10.0, 5.0, 0.0), "to": Vector2.ZERO})
+	tell.call({})
+	_check(client.convoy_from == Vector3(10.0, 5.0, 0.0), "convoi : son départ s'oublie en route : %s" % client.convoy_from)
+	for style: int in CartView.LOOKS:
+		var cart := CartView.new()
+		cart.style = style
+		root.add_child(cart)
+		cart.setup({"id": 1, "pos": Vector3.ZERO, "heading": 0.0})
+		_check(cart._wheels.size() == 2 and cart._horses.size() == 2, "chariot %d : roues ou chevaux manquants" % CartView.LOOKS[style])
+		for wheel: Node3D in cart._wheels:
+			var box := AABB()
+			for mesh: MeshInstance3D in wheel.find_children("*", "MeshInstance3D", true, false):
+				box = box.merge(mesh.get_aabb())
+			_check(absf(box.size.y - CartView.WHEEL * 2.0) < 0.06 and box.get_center().length() < 0.05,
+					"chariot %d : roue de %s, centrée en %s" % [CartView.LOOKS[style], box.size, box.get_center()])
+		cart.free()
+
+
+## Les nouvelles du convoi ; « picked » reçoit ce qui est ramassé pendant ce temps.
+func _run(server: MatchServer, seconds: float, picked := []) -> Array:
 	var seen := []
 	for k in int(seconds / Rules.TICK):
 		server.tick()
 		for e in server.sim.events:
 			if e.t in ["convoy", "convoy_crime"]:
 				seen.append(e.get("state", e.t))
+			elif e.t == "picked":
+				picked.append(e.loot)
 	return seen
 
 
@@ -96,8 +136,10 @@ func _init() -> void:
 	_check(c.travelled == halted, "la charrette s'arrête pendant le combat")
 	var loot: int = s.sim.loot.size()
 	thief.pos = c.cart.pos + Vector3(30.0, 0, 0) # sinon il ramasse les soins en passant
+	var picked := [] # les soins se prennent en passant, dès qu'ils touchent terre
 	s.sim.population.kill(c.cart, thief.id)
-	_check("looted" in _run(s, 0.1) and s.sim.loot.size() >= loot + 8, "butin riche à terre")
+	_check("looted" in _run(s, 0.1, picked) and s.sim.loot.size() + picked.size() >= loot + 8,
+			"butin riche à terre")
 
 	# Escorte tombée : même butin.
 	var t := _server(1)
@@ -158,5 +200,28 @@ func _init() -> void:
 	_check(views[0].yards.size() > 3 and views[0].yards == views[1].yards
 			and views[0].lines == views[1].lines, "mêmes places")
 	_check(views[0].animals.size() > 10 and views[1].get_child_count() == 0, "profils")
+	_looks(a.sim.data)
+	_driven(a.sim.data)
 	print("RÉSUMÉ convoi : %d échec(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
+
+
+## Quand c'est moi qui conduis, le chariot garde le modèle de son lieu de départ.
+func _driven(data: RefCounted) -> void:
+	var view := MatchView.new()
+	view._data = data
+	view._client = MatchClient.new()
+	view._player = Player.new()
+	view._mine = {"horse": "naturelle"}
+	for style: int in CartView.LOOKS:
+		for village: Dictionary in data.villages:
+			var from := Vector3(village.pos.x, 0.0, village.pos.y)
+			if Styles.at(data, from.x, from.z) != style:
+				continue
+			view._client.convoy_from = from
+			view._update_horse("")
+			view._update_horse("cart")
+			_check(view._horse.style == style, "chariot conduit : le modèle de son départ")
+			break
+	view._player.free()
+	view.free()

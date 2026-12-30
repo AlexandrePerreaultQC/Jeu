@@ -81,10 +81,10 @@ const MANNERS := {
 			"down": {"off": 0.15, "face": -0.80, "neck": -0.75, "bow": 0.14, "longer": 0.35},
 			"acts": {"rest": 2.0, "sniff": 4.0, "look": 2.5, "sit": 1.6, "wag": 0.8, "shake": 0.4}},
 	"sheep": {"paces": [[5.0, "gallop"], [1.4, "trot"], [0.0, "walk"]], "neck": [0.0, -0.12, -0.10, -0.18],
-			"tail": [0.0, 0.0, 0.0, 0.0], "ears": [0.0, 0.0, 0.0, 0.0], "level": 0.7, "flex": 0.14,
-			"bend": 0.12, "scut": [10.0, 0.4], "sway": 0.0, "quick": 6.0, "breath": 0.7,
+			"tail": [0.0, 0.05, 0.15, 0.35], "ears": [0.0, 0.0, 0.1, 0.4], "level": 0.7, "flex": 0.14,
+			"bend": 0.12, "scut": [10.0, 0.4], "sway": 0.18, "quick": 6.0, "breath": 0.7,
 			"down": {"off": 0.05, "face": -0.85, "neck": -1.05, "bow": 0.10, "longer": 1.3},
-			"acts": {"rest": 1.5, "graze": 7.0, "look": 1.5, "shake": 0.3}},
+			"acts": {"rest": 1.5, "graze": 7.0, "look": 1.5, "wag": 0.8, "shake": 0.3}},
 	"deer": {"paces": [[6.6, "gallop"], [1.6, "trot"], [0.0, "walk"]], "neck": [0.0, -0.12, 0.02, -0.30],
 			"tail": [0.0, 0.1, 0.5, 1.2], "ears": [0.0, 0.0, 0.1, 0.4], "level": 0.85, "flex": 0.20,
 			"bend": 0.22, "scut": [15.0, 0.5], "sway": 0.10, "quick": 7.0, "breath": 0.45,
@@ -116,8 +116,10 @@ const MANNERS := {
 			"down": {"off": 0.03, "face": -0.70, "neck": -0.92, "bow": 0.015, "longer": 0.35},
 			"acts": {"rest": 1.5, "graze": 5.0, "look": 1.8, "doze": 1.8, "swish": 2.2, "shake": 0.35, "paw": 0.5}},
 }
-## Les montures d'élite ont les manières du cheval, avec ces différences.
+## Les montures d'élite ont les manières du cheval, et le chien des cours celles du loup, avec ces différences.
 const LIKE := {
+	"dog": ["wolf", {"neck": [0.10, -0.05, -0.20, -0.40], "tail": [0.35, 0.40, 0.45, 0.50], "sway": 0.30,
+			"acts": {"rest": 2.0, "sniff": 3.0, "look": 2.0, "sit": 2.5, "wag": 2.5, "shake": 0.4}}],
 	"courser": ["horse", {"neck": [0.06, -0.02, 0.12, -0.30], "tail": [0.12, 0.2, 0.45, 0.95], "quick": 6.0, "flex": 0.10,
 			"acts": {"rest": 1.5, "graze": 3.5, "look": 3.0, "swish": 2.5, "shake": 0.4, "paw": 1.2}}],
 	"warhorse": ["horse", {"neck": [0.03, -0.05, 0.08, -0.20], "flex": 0.05,

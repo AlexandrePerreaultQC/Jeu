@@ -27,7 +27,7 @@ func _tour() -> void:
 	for line: Vector3 in yards.lines:
 		var p := Vector2(line.x, line.y)
 		var hens: Array = yards.animals.filter(func(a: Dictionary) -> bool:
-				return not a.dog and (a.home as Vector2).distance_to(p) < 6.0)
+				return a.kind == "hen" and (a.home as Vector2).distance_to(p) < 6.0)
 		if hens.size() > most:
 			most = hens.size()
 			best = p

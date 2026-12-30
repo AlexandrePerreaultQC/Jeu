@@ -104,17 +104,18 @@ def sculpture_pomme(b, at, r, mat='laiton', tint=OR):
     return tournage(b, mat, np.array([(0.45, 0.0), (0.60, 0.15), (0.45, 0.30), (0.95, 0.75), (1.0, 1.05), (0.75, 1.5), (0.25, 1.9), (0.18, 2.3), (0, 2.6)]) * r, at, cotes=10, tint=tint)
 
 
-def fanion(b, haut, sens, long, large, fam, embleme, rng, mat='brocart', tint=GARANCE, bord=DORE, n=(13, 4)):
-    """Fanion en queue d'aronde qui flotte depuis sa hampe (haut : le coin du haut contre la hampe)."""
+def toile_de_fanion(haut, sens, long, large, U, W):
+    """La toile d'un fanion en queue d'aronde qui flotte : U de la hampe à la pointe, W du haut vers le bas."""
     d = unit(sens)
     s = unit(np.cross(Y, d))
-    u, v = np.linspace(0, 1, n[0]), np.linspace(0, 1, n[1])
-    U, W = np.meshgrid(u, v, indexing='ij')
-    pointe = 1 - 0.26 * np.abs(W * 2 - 1) ** 0.001 * 0 - 0.24 * (1 - np.abs(W * 2 - 1))          # la queue fendue
+    pointe = 1 - 0.24 * (1 - np.abs(W * 2 - 1))          # la queue fendue
     q = U * np.where(U > 0.6, 1 - (1 - pointe) * (U - 0.6) / 0.4, 1)
-    P = np.asarray(haut, float) + d * (q * long)[..., None] - Y * (W * large * (1 - 0.10 * U) + 0.10 * long * U ** 2)[..., None] + s * (0.045 * long / 0.46 * np.sin(U * 6.2 + W * 1.0) * U ** 0.7)[..., None]
-    if (np.cross(d, -Y) @ s) < 0:
-        pass
+    return np.asarray(haut, float) + d * (q * long)[..., None] - Y * (W * large * (1 - 0.10 * U) + 0.10 * long * U ** 2)[..., None] + s * (0.045 * long / 0.46 * np.sin(U * 6.2 + W * 1.0) * U ** 0.7)[..., None]
+
+
+def fanion(b, haut, sens, long, large, fam, embleme, rng, mat='brocart', tint=GARANCE, bord=DORE, n=(13, 4)):
+    """Fanion en queue d'aronde qui flotte depuis sa hampe (haut : le coin du haut contre la hampe)."""
+    P = toile_de_fanion(haut, sens, long, large, *np.meshgrid(np.linspace(0, 1, n[0]), np.linspace(0, 1, n[1]), indexing='ij'))
     sheet(b, mat, P, tint)
     if embleme:
         i0, i1 = 2, 8
@@ -148,8 +149,8 @@ def rouleau_de_toile(b, a, z, r, rng, teintes=((0.60, 0.115, 0.095), LIN), mat='
     return b
 
 
-def coffret(b, at, long, haut, prof, rng, yaw=0.0, mat='basane', tint=CUIR_ROUGE):
-    """Coffre du péage : cuir rouge, bandes de laiton, serrure en tour."""
+def coffret(b, at, long, haut, prof, rng, yaw=0.0, mat='basane', tint=CUIR_ROUGE, embleme='tour'):
+    """Coffre du péage : cuir rouge, bandes de laiton, serrure en tour (embleme=None : sans)."""
     o = Bag()
     x, z = long / 2, prof / 2
     block(o, mat, (0, haut * 0.36, 0), (long, haut * 0.72, prof), tint, chamfer=0.008, rng=rng, soft=0.2)
@@ -172,7 +173,8 @@ def coffret(b, at, long, haut, prof, rng, yaw=0.0, mat='basane', tint=CUIR_ROUGE
     for y in (haut * 0.70,):
         for s in (-1, 1):
             bande(o, 'laiton', [(-x, y, s * z), (x, y, s * z)], (0, 0, s), 0.022, 0.004, VIEIL_OR)
-    signe(o, 2, 'tour', (0, haut * 0.56, z + 0.007), Z, 0.12)
+    if embleme:
+        signe(o, 2, embleme, (0, haut * 0.56, z + 0.007), Z, 0.12)
     return b.merge(o, at, yaw)
 
 

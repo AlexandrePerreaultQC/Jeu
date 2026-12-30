@@ -10,6 +10,7 @@ const PingView := preload("res://src/view/ping_view.gd")
 const LootView := preload("res://src/view/loot_view.gd")
 const MistView := preload("res://src/view/mist_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
+const CartView := preload("res://src/view/cart_view.gd")
 const BellView := preload("res://src/view/bell_view.gd")
 const WorkView := preload("res://src/view/work_view.gd")
 const ShuttersView := preload("res://src/view/shutters_view.gd")
@@ -37,6 +38,7 @@ const MAX_FLIGHT := 2.5
 var mist: MistView
 var work: WorkView ## forgerons et pêcheurs à leur poste
 var tracks: TracksView
+var bodies := {}      ## id -> ce qui change le corps de ce combattant (fighter_view.gd, setup), à donner avant setup()
 var speech: SpeechView     ## ce que disent les habitants
 var _crown: CrownView      ## la mienne, si je la porte
 
@@ -186,6 +188,7 @@ func _sync_fighters(delta: float) -> void:
 			info = info.duplicate()
 			info["look"] = look
 			info["ally"] = ally
+			info.merge(bodies.get(id, {}))
 			view.setup(info)
 			if ally:
 				view.mark_ally(Rules.ALLY_COLOR)
@@ -644,6 +647,8 @@ func _update_horse(kind: String, breed := 0) -> void:
 		_horse = null
 		if kind != "":
 			_horse = CreaturesView.make(kind)
+			if _horse is CartView: # le chariot que je conduis reste celui de son lieu de départ
+				_horse.style = CartView.style_of(_data, _client.convoy_from, _player.position)
 			_player.add_child(_horse)
 			_horse.setup({"id": 0, "kind": kind, "breed": breed, "pos": Vector3.ZERO,
 					"heading": _player.ride_heading, "speed": 0.0})

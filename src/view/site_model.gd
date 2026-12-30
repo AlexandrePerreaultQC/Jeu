@@ -10,14 +10,15 @@ extends RefCounted
 ## Les pièces à part, que le jeu allume, bouge ou enlève (site_part.gd) : parts(name) dit lesquelles ; build et
 ## fires les prennent en dernier argument, frame(name, part) dit où elles se posent, slots(name) donne les
 ## places de celles qui changent de rang.
-## unpack(lots) et paints(family) servent aussi aux objets du décor (prop_model.gd), rangés de la même façon.
+## unpack(lots), paints(family) et layer(family, paint) servent aussi aux objets du décor (prop_model.gd), rangés de la même façon.
 
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
 const FOLDER := "res://assets/decor/lieux/%s.res"
 const PAINTS := "matieres_"
-## Matière de chaque sorte de case : vue d'un côté, des deux (toiles, herbes), à travers (filets) ; et d'une pièce à part.
+## Matière de chaque sorte de case : vue d'un côté, des deux (toiles, herbes), à travers (filets) ; d'une pièce à part ; et de ce qui se voit malgré le brouillard.
 const SHADERS := {"plein": preload("res://shaders/site.gdshader"), "mince": preload("res://shaders/site_thin.gdshader"),
-		"filet": preload("res://shaders/site_net.gdshader"), "apart": preload("res://shaders/site_part.gdshader")}
+		"filet": preload("res://shaders/site_net.gdshader"), "apart": preload("res://shaders/site_part.gdshader"),
+		"ciel": preload("res://shaders/site_sky.gdshader")}
 const LAYERS := 64         ## couches au plus (site_common.gdshaderinc)
 
 static var night := 0.0     ## de 0 (jour) à 1, le dernier donné à set_night
@@ -181,6 +182,12 @@ static func paints(family: String) -> Dictionary:
 		out[sort] = m
 	_paints[family] = out
 	return out
+
+
+## La couche d'une matière dans l'image de sa famille.
+static func layer(family: String, paint: String) -> int:
+	var paints_: Array = load(FOLDER % (PAINTS + family)).get_meta("matieres")
+	return paints_.find_custom(func(p: Dictionary) -> bool: return p.name == paint)
 
 
 static func _pictures(file: Resource) -> Dictionary:

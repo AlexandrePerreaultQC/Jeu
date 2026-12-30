@@ -12,6 +12,7 @@ const Rules := preload("res://src/game/rules.gd")
 const Creatures := preload("res://src/creatures/creature_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const Gestures := preload("res://src/view/boss_gestures.gd")
+const Scorch := preload("res://src/view/scorch.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _errors := 0
@@ -69,6 +70,44 @@ func _view() -> void:
 	view._process(1.0 / 144.0)
 	_check(view.cratered() and not view.falling(), "pas de cratère à l'arrivée")
 	view.queue_free()
+	_hugs(IslandGenerator.generate(1))
+
+
+## Sur une pente, tout le cratère suit le relief ; arrivé après coup, on le voit aussi.
+func _hugs(data: RefCounted) -> void:
+	var steep := Vector3.ZERO
+	var most := 0.0
+	for i in range(0, data.N * data.N, 37):
+		var p: Vector2 = data.cell_pos(i)
+		var tilt := absf(data.surface_at(p.x + 8.0, p.y) - data.surface_at(p.x - 8.0, p.y)) / 16.0
+		if data.heights[i] > 5.0 and tilt > most and tilt < 0.6:
+			most = tilt
+			steep = Vector3(p.x, data.surface_at(p.x, p.y), p.y)
+	var client := MatchClient.new()
+	var view := MeteorView.new()
+	root.add_child(view)
+	view.setup(data, client)
+	view.set_process(false)
+	client.meteor = {"pos": steep, "left": 0.0, "fall": Data.FALL_SECONDS, "radius": Data.RADIUS}
+	view._process(0.01)
+	_check(view.cratered(), "pas de cratère pour qui arrive après coup")
+	var low := INF
+	var high := -INF
+	var above := INF # la suie, elle, n'entre jamais dans le sol
+	for node: MeshInstance3D in view._crater.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D):
+		var soot: bool = node.material_override == null and node.mesh.surface_get_material(0).shader == MeteorView.ScorchShader
+		for q: Vector3 in node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var over: float = node.position.y + q.y - data.surface_at(node.position.x + q.x, node.position.z + q.z)
+			low = minf(low, over)
+			high = maxf(high, over)
+			if soot:
+				above = minf(above, over)
+	_check(low > -0.6 and high < 1.8, "cratère sur une pente de %.2f : de %.2f à %.2f m du sol" % [most, low, high])
+	_check(above > 0.02 and above < 0.2, "la suie est à %.2f m du sol" % above)
+	var late := ShaderMaterial.new() # une plante dépliée après la chute brûle aussi
+	Scorch.watch(late)
+	_check(Scorch.area().z > 0.0 and late.get_shader_parameter("scorched") == Scorch.area(), "l'herbe du cratère n'a pas brûlé")
+	view.free()
 
 
 func _event(seed_value: int) -> void:

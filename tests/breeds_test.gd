@@ -4,6 +4,7 @@ extends SceneTree
 ## godot --headless --path . -s tests/breeds_test.gd [-- --seeds=2]
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
+const IslandStyles := preload("res://src/world/island_styles.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const Creature := preload("res://src/creatures/creature.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
@@ -596,6 +597,22 @@ func _test_boss_breed() -> void:
 	_check(bears[0].breed == 1, "un seul territoire, avec le sorcier : les runes")
 
 
+## Alexandre : une seule sorte de brebis par élevage, celle de son lieu ; les trois sur l'île.
+func _test_herds(number: int, data: RefCounted, beasts: Array[Creature]) -> void:
+	var sheep := beasts.filter(func(c: Creature) -> bool: return c.kind == "sheep")
+	var herds := {}
+	for c: Creature in sheep:
+		_check(herds.get_or_add(c.group, c.breed) == c.breed, "île %d, élevage %d : deux sortes de brebis" % [number, c.group])
+		for o: Creature in sheep:
+			_check(o.breed == c.breed or o.home.distance_to(c.home) >= Breeds.MIX * float(c.stats.leash), "île %d : brebis de deux sortes ensemble" % number)
+	_check(range(3).all(func(breed: int) -> bool: return herds.values().has(breed)), "île %d : brebis %s" % [number, herds.values()])
+	var spots := PackedVector2Array(sheep.map(func(c: Creature) -> Vector2: return c.home))
+	var placed := IslandStyles.of_beasts(data, spots.slice(0, 2)) # trop peu pour un partage : le lieu seul décide
+	for k in placed.size():
+		var here := IslandStyles.at(data, spots[k].x, spots[k].y)
+		_check(placed[k] == (IslandStyles.GUILD if here == IslandStyles.CASTLE else here), "le lieu donne la variante")
+
+
 func _test_island(number: int) -> void:
 	var data := IslandGenerator.generate(number)
 	var server := MatchServer.new()
@@ -609,6 +626,7 @@ func _test_island(number: int) -> void:
 			for b: Creature in all:
 				_check(a.breed == b.breed or a.home.distance_to(b.home) >= gap, "île %d, %s : deux races à %.0f m" % [
 						number, kind, a.home.distance_to(b.home)])
+	_test_herds(number, data, beasts)
 	var stones := beasts.filter(func(c: Creature) -> bool: return c.kind == "bear" and c.breed == 1).size()
 	var bears := beasts.filter(func(c: Creature) -> bool: return c.kind == "bear").size()
 	_check(stones * 2 < bears, "île %d : %d ours aux runes sur %d" % [number, stones, bears])

@@ -1,20 +1,27 @@
 extends Node3D
-## La barque du débarquement (modèle : tools/blender/barque.py) : elle avance et tangue sur
-## l'eau, soulève un sillage, s'échoue, et son équipage saute à terre. La même dans le jeu
+## La barque du débarquement (modèle 129.2 : tools/concepts/ia/bateaux/barque_du_jeu.py) : elle avance et
+## tangue sur l'eau, soulève un sillage, s'échoue, et son équipage saute à terre. La même dans le jeu
 ## (landing_view.gd) et dans la vidéo d'intro (intro/stage.gd). Apparence seule.
+## Le blason d'un joueur se pose sur la voile, le fanion et le dossier du passeur : wear().
 ## Repère : la proue vers -Z, la ligne de flottaison à y = 0.
 
 const Body := preload("res://src/view/body_parts.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
+const PropModel := preload("res://src/view/prop_model.gd")
+const DryHold := preload("res://shaders/dry_hold.gdshader")
+
+## Modèles (assets/decor/objets) : la coque et ce qui s'y trouve, la voile selon sa couleur, et les places du
+## blason, de petites pièces qui épousent la toile et le bois, l'image entière sur chacune.
+const HULL := "barque_coque"
+const SAILS: Array[String] = ["barque_voile_rouge", "barque_voile_bleue", "barque_voile_verte"]
+const CRESTS := "barque_blason"
+const HOLD := "barque_cale" ## la nappe invisible qui garde la mer hors de la coque
+const HOLD_RANK := -50     ## dessinée avant l'eau
+const CREST_PAINT := {"roughness": 0.95, "specular": 0.1, "cut": 0.5} ## une étoffe peinte ; cut : seuil de découpe
 
 ## Où l'équipage se tient (les pieds). Le premier est à la proue, debout.
 const SEATS: Array[Vector3] = [Vector3(0.28, 0.06, -1.95), Vector3(0.42, -0.05, -1.25),
 		Vector3(-0.42, -0.05, -0.95), Vector3(0.40, -0.05, 0.25), Vector3(-0.38, -0.05, 1.05)]
-## Couleurs de la voile : [toile, bandes].
-const SAILS: Array[Array] = [
-	[Color(0.74, 0.70, 0.60), Color(0.50, 0.17, 0.14)],
-	[Color(0.74, 0.70, 0.60), Color(0.17, 0.31, 0.41)],
-	[Color(0.70, 0.66, 0.55), Color(0.23, 0.36, 0.26)],
-]
 ## Mer : [hauteur (m) ou angle (rad), tours par seconde] ; s'éteint une fois échouée.
 const HEAVE := [0.07, 0.42]
 const PITCH := [0.045, 0.37]
@@ -32,21 +39,46 @@ var _clock := 0.0
 var _beached := 0.0          ## secondes depuis qu'elle est échouée
 var _sway := Node3D.new()    ## la coque, qui tangue ; l'équipage suit seat()
 var _wake := MeshInstance3D.new()
+var _crests: Array[MeshInstance3D] = []
 
 
 func _init(sail := 0) -> void:
 	add_child(_sway)
-	var colors: Array = SAILS[sail % SAILS.size()]
-	var paint := Body.own_paint({"tunic": colors[0], "trim": colors[1]}, "barque")
-	for piece: String in ["barque_coque", "barque_voile"]:
-		var node := MeshInstance3D.new()
-		node.mesh = Body.piece(piece)
-		node.material_override = paint
-		_sway.add_child(node)
+	PropModel.build(_sway, HULL)
+	PropModel.build(_sway, SAILS[sail % SAILS.size()])
+	var dry := ShaderMaterial.new()
+	dry.shader = DryHold
+	dry.render_priority = HOLD_RANK
+	for node in PropModel.build(_sway, HOLD):
+		node.material_override = dry
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_clock = sail * 1.7
 	_wake.mesh = wake_mesh(WAKE)
 	_wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_wake)
+
+
+## Aux armes d'un joueur (clé de Cosmetics.CRESTS). « Sans blason », les emblèmes restent unis.
+func wear(crest: String) -> void:
+	for node in _crests:
+		node.queue_free()
+	_crests = hoist(_sway, CRESTS, crest)
+
+
+## Pose dans parent les places du blason (model, dans assets/decor/objets), peintes de ce blason ; [] « Sans blason ».
+static func hoist(parent: Node3D, model: String, crest: String) -> Array[MeshInstance3D]:
+	if not Cosmetics.CRESTS[crest].has("shapes"):
+		return []
+	var paint := StandardMaterial3D.new()
+	paint.albedo_texture = Body.crest_picture(crest)
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	paint.alpha_scissor_threshold = CREST_PAINT.cut
+	paint.roughness = CREST_PAINT.roughness
+	paint.metallic_specular = CREST_PAINT.specular
+	var nodes := PropModel.build(parent, model)
+	for node in nodes:
+		node.material_override = paint
+	return nodes
 
 
 ## speed : son allure (m/s), pour le sillage ; grounded : elle a touché le sable.

@@ -17,7 +17,6 @@ Tous les modèles sont créés par code dans `tools/blender/`. Les textures auss
 | `monstres.py` | le rocher que lancent les boss (l'ancien troll, l'ancien sorcier, l'ancien chevalier, la chauve-souris et l'araignée ne sont plus rangés) | `zone_things.gd` |
 | `gobelins.py` | les anciens gobelins, remplacés par les gens (plus bas ; `DROPPED` dans `graver.gd` ne les range plus) | |
 | `autels.py` | les trois autels de brume : socle, bassin, dalles, pierres levées et leurs runes ; sans image, la pierre est peinte par `shaders/power_stone.gdshader` (couleurs : `altar` dans `src/powers/power_looks.gd`) | `src/view/powers/altar_view.gd` |
-| `navire.py` | le grand navire de la salle d'attente : coque, pont, voile, flamme (image `navire`) | `src/view/voyage/ship_view.gd` |
 
 ## Les trois trolls
 
@@ -227,6 +226,64 @@ le 29 décembre 2026. Un bâtiment du jeu est redessiné sur son plan, avec les 
 Une taille de `home_catalog.gd` ou de `deck_plan.gd` changée, il faut rebâtir les modèles touchés. Contrôle : `tests/props_test.gd` (chaque
 maison contre son plan : ouvertures libres, meubles hors des murs, toit au ras de ce qu'on foule).
 
+## La barque du débarquement
+
+La 129.2, choisie le 30 décembre 2026, sans son cygne ni ses lanternes, dans les matières du décor de village : la coque, trois voiles
+(une par couleur, pour la vidéo d'intro), les places du blason et la nappe invisible qui garde la mer hors de la cale.
+
+1. `python tools/concepts/ia/bateaux/e129_barque.py <modèles> 2` (`IMAGES=<images>` : celles de `matieres_village.py`)
+2. `python tools/concepts/ia/bateaux/barque_du_jeu.py <modèles> <images> <sortie>` : allège, réchauffe les teintes (`CHAUD`), reteint les voiles (`VOILES`).
+3. `godot --headless --path . -s tools/blender/graver_lieu.gd -- --objets=<sortie>`, puis `tasser.gd`.
+4. Regarder : `tools/capture_landing.gd -- --blasons=tour,soleil,aucun`.
+
+Le blason (`wear` dans `src/view/boat_view.gd`) : trois parties du modèle, `blason_voile`, `blason_fanion` et `blason_dossier`, qui épousent la
+toile et le bois, l'image entière sur chaque face (points d'image de 0 à 1) ; le jeu y met celle de `Cosmetics.CRESTS`. Leur place et leur taille :
+`ECU_…` dans `e129_barque.py`. Il n'y a rien à refaire pour un blason de plus, ni pour un autre moteur.
+
+## Le navire de la salle d'attente
+
+La 130.2, choisie le 30 décembre 2026, sans cygne, tapis ni lanternes, avec notre blason. Même chemin que la barque, dont elle reprend l'outil :
+
+1. `python tools/concepts/ia/bateaux/e130_navire.py <modèles> 2` (`IMAGES=<images>`)
+2. `python tools/concepts/ia/bateaux/navire_du_jeu.py <modèles> <images> <sortie>` : `FORMES` dit la finesse de chaque pièce, de près puis de loin.
+3. `graver_lieu.gd`, puis `tasser.gd`, comme la barque.
+4. Regarder : `tools/capture_voyage.gd -- --blasons=tour,soleil,aucun` (`--vues=…` : `VIEWS`).
+
+Pièces, blasons et flamme : `PIECES`, `CRESTS` et `FLAG` dans `src/view/voyage/voyage_settings.gd` ; `wear` dans `ship_view.gd`. Leur place et leur
+taille sur le modèle : `ECU_…` dans `e130_navire.py`. Les ponts et l'escalier sont ceux des marins (`voyage_settings.gd`) : ne pas les déplacer.
+
+## Le mannequin d'entraînement
+
+La 140.1, l'homme de paille, choisi le 30 décembre 2026 : un corps d'une seule pièce sur le squelette du jeu, dont les membres restent d'un bloc.
+
+1. `python tools/concepts/ia/bateaux/e140_mannequin.py <modèles> 1`
+2. `python tools/concepts/ia/bateaux/mannequin_du_jeu.py <modèles> <images> <sortie>` : cuit ses matières dans une seule image (teintes : `CHAUD`).
+3. `godot --headless --path . -s tools/blender/graver.gd -- --depuis=<sortie> --seulement=mannequin` (`STUFFED` : côté de l'image), puis `tasser.gd`.
+4. Regarder : `tools/capture_training.gd -- --mannequin`.
+
+Dans le jeu : `DUMMY_BODY` dans `src/training/lessons.gd`. Pour donner un tel corps à un autre combattant : `bodies` de `match_view.gd`.
+
+## Le convoi, la météorite, la couronne et le rituel
+
+Choisis le 30 décembre 2026 : les trois chariots (133.1 à 133.3), la météorite 137.1, la couronne 138.2 et le rituel 139.1.
+
+1. `python tools/concepts/ia/divers/e133_convoi.py <modèles>` et ses voisins, ou `essai.sh` (`IMAGES=<images>`).
+2. `python tools/concepts/ia/divers/divers_du_jeu.py <modèles> <images> <sortie>` : allège. Tout est dans ses tables : les parties et les
+   formes lointaines (`MODELES`), les matières remplacées (`REMPLACE`), les teintes et l'éclat pour la lumière du jeu (`LUMIERE`, `ECLAT`).
+   Les chariots prennent les matières du décor de village ; le reste a les siennes, la famille « divers ».
+3. `godot --headless --path . -s tools/blender/graver_lieu.gd -- --objets=<sortie>/village`, puis `--objets=<sortie>/divers --images=<images>`, puis
+   `--decor=<sortie>/decor` (le feu et la suie, images de shader), puis `tasser.gd`.
+4. Regarder dans le jeu : `tools/capture_divers.gd` (mêmes options que `capture_beauty.gd`).
+
+Dans le jeu :
+
+- **Chariot** (`src/view/cart_view.gd`) : `LOOKS` dit lequel part de quelle sorte de lieu (`island_styles.gd`) : 3 de la rive, 2 d'une ville haute, 1
+  d'ailleurs. Le départ est le premier endroit où le client a su le convoi en route (`MatchClient.convoy_from`) ; le serveur n'en dit rien de plus.
+- **Cratère** (`src/view/meteor_view.gd`) : chaque sommet est posé à la hauteur du relief sous lui, sur un autre cœur, pendant la chute ; la suie et la
+  lave sont des morceaux du terrain lui-même (`ground_patch.gd`). L'herbe rase et les petites choses du sol y disparaissent (`shaders/scorched.gdshaderinc`),
+  pas les hautes herbes ni les buissons, qui cachent un joueur.
+- **Rituel** (`src/view/ritual_view.gd`) : `RINGS`, `FLAMES` et `SOULS` règlent les anneaux, les douze flammes et les âmes ; le cercle suit la pente du parvis.
+
 ## La nature
 
 Arbres, rochers, pierres, buissons, herbes, cultures et petites choses du sol (120 à 128) sont les propositions choisies le
@@ -350,11 +407,43 @@ Le début du nom d'une matière dit comment le jeu la traite (`ZONES` dans `grav
 ## Ajouter
 
 - Une arme : une ligne dans `CHOSEN` de `tools/concepts/ia/armes/integrer.py` (modèle à la poignée à l'origine, pointe vers -z, le fil selon x) et une entrée dans `WEAPONS`. Une lame à un seul tranchant le tourne vers +x (à ajouter à `ONE_EDGED`, `tests/gestures_test.gd`) ; un fer tourné vers -y, comme une hache, se déclare par `edge` dans `CARRY` (`gestures.gd`).
-- Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`. Seul le mouton est fait par le jeu (`built`, `sheep_mesh.gd`).
+- Un animal : une entrée dans `SHAPES` (ses os), ses races dans `BREEDS` (`creatures.md`) et leur script dans `tools/concepts/ia/betes/`.
 - Une personne : une ligne dans `LOOKS` de `folk.gd` (`creatures.md`), son numéro dans `CHOSEN` de `gens.py`, sa taille d'image dans `FOLK` de `graver.gd`, et son script dans `tools/concepts/ia/`.
+
+- Une petite bête (oiseau, poule, poisson) : « Bêtes de ferme, de cour, du ciel et de l'eau », plus bas.
 
 ## Voir
 
 `tools/capture_characters.gd` (`--only=face,metiers,dos,armes,rares,petites_betes,grandes_betes,renard,grottes,boss`) pour les modèles seuls, `tools/capture_beauty.gd` pour le jeu.
 
 Coût, calcul sans carte graphique, île 1 : le décor peint demande 1,6 à 2,1 fois plus de temps par image que l'ancien ; les personnages, armes et bêtes en ajoutent environ 3 % (vue `combat`). Jamais mesuré sur une vraie carte graphique.
+
+## Bêtes de ferme, de cour, du ciel et de l'eau (134, 135, 136)
+
+Alexandre a gardé les trois variantes de chacune ; le rang du lieu est à la fin du nom (`brebis_3` au rivage, `_2` dans les hauts lieux, `_1` ailleurs). Un élevage, un village, une volée ou un banc n'en a qu'une (`of_beasts` et `of_village`, `src/world/island_styles.gd`). Il n'y a pas d'agneau dans le jeu ; les chats restent une forme simple, faute de modèle.
+
+    python tools/concepts/ia/fermiers_betes/integrer_betes.py <designs/ia> <sortie> [noms]
+    godot --headless --path . -s tools/blender/graver.gd -- --depuis=<sortie> --seulement=<noms>
+    godot --headless --path . -s tools/blender/tasser.gd
+
+- **Brebis et chiens** ont des os, comme les autres bêtes (`animal_view.gd`, `beast_flex.gd`, `beast_manners.gd`) ; environ 10 000 triangles de près, et les formes lointaines de `maille_fine.gd`.
+- **Poules, oiseaux, poissons** tiennent chacun en une maille par pose et par distance (`_pres`, `_moyen`, `_loin` : 1 000 à 1 900 triangles, puis 150 à 820, puis 50 à 200), toutes les bêtes d'une sorte dessinées d'un coup (`src/view/small_beasts.gd`). `shaders/small_beast.gdshader` les plie : le vert d'un sommet dit sa partie, le bleu sa souplesse ; `JOINTS` donne les articulations.
+- Les triangles allégés qui débordent de leur morceau d'image (des taches rouges ou noires sur les plumes) sont recollés (`mended`, `STAIN`). Une image trop sombre dans le jeu s'éclaircit par `LIFT`.
+- Ajouter une petite bête : son modèle dans `SMALL` (`integrer_betes.py`) et `SMALL_BEASTS` (`graver.gd`), ses articulations dans `JOINTS`, puis une ligne dans `BIRDS`, `FISH` ou `PETS`.
+
+Les voir dans le jeu : `tools/capture_betes.gd` (`--seules=cour_2,brebis`).
+
+## Bateaux et objets proposés (129, 130, 133 à 140)
+
+Trois choix par élément, dessinés le 29 décembre 2026. La barque, le navire et le mannequin sont dans le jeu (plus haut) ; les autres n'y sont
+pas encore. Scripts :
+
+Trois choix par élément, dessinés le 29 décembre 2026, en attente du choix d'Alexandre pour une partie. Sont dans le jeu la barque (« La barque du débarquement »,
+plus haut) et 133, 137.1, 138.2, 139.1 (« Le convoi, la météorite, la couronne et le rituel »). Scripts :
+
+Trois choix par élément, dessinés le 29 décembre 2026, en attente du choix d'Alexandre. Sont dans le jeu : la barque (« La barque du débarquement », plus haut)
+et les bêtes 134 à 136 (ci-dessus). Scripts :
+`tools/concepts/ia/bateaux/` (129 barque, 130 navire, 140 mannequin), `divers/` (133 convoi, 137 météorite, 138 couronne,
+139 rituel), `fermiers_betes/` (134 mouton, 135 poules et chiens, 136 oiseaux et poissons). Planches et `.glb` de toutes les
+propositions : `battle-royale/designs/ia/NNN-nom/` dans les fichiers du projet. Les modèles sont en pleine qualité : celui qui
+sera choisi est à alléger avant d'entrer dans le jeu.

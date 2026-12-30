@@ -137,16 +137,6 @@ static func folk_paint(model: String) -> ShaderMaterial:
 	return _painted({}, "uni", model, true)
 
 
-## La matière d'une bête faite par le code, sans image : ses couleurs sont dans ses sommets (sheep_mesh.gd).
-static func plain_paint() -> ShaderMaterial:
-	if not _cache.has("plain"):
-		var material := ShaderMaterial.new()
-		material.shader = BodyShader
-		material.set_shader_parameter("plain", true)
-		_cache.plain = material
-	return _cache.plain
-
-
 ## La matière d'une race (src/creatures/breeds.gd), à sa propre image. dye : une robe de
 ## cosmetics.gd ; ses couleurs remplacent celles de la robe et des crins peints, sans leurs nuances
 ## ni leurs marques.
@@ -186,7 +176,7 @@ static func _painted(colors: Dictionary, pattern: String, picture: String, perso
 		if not shapes.is_empty():
 			material.set_shader_parameter("motif", _motif(pattern))
 		if not sewn.is_empty():
-			material.set_shader_parameter("crest", _crest(sewn.crest))
+			material.set_shader_parameter("crest", crest_picture(sewn.crest))
 			for part: String in ["way", "at", "over"]:
 				material.set_shader_parameter("crest_" + part, sewn[part])
 		_cache[key] = material
@@ -219,8 +209,8 @@ static func _motif(pattern: String) -> ImageTexture:
 	return _cache[key]
 
 
-## Un blason (Cosmetics.CRESTS), écu compris, sur fond transparent, aux bords lisses.
-static func _crest(crest: String) -> ImageTexture:
+## Un blason (Cosmetics.CRESTS, sauf « Sans blason »), écu compris, sur fond transparent, aux bords lisses.
+static func crest_picture(crest: String) -> ImageTexture:
 	var key := "blason/" + crest
 	if not _cache.has(key):
 		var entry: Dictionary = Cosmetics.CRESTS[crest]

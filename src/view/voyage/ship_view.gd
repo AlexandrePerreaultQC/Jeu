@@ -1,47 +1,37 @@
 extends Node3D
-## Le grand navire de la salle d'attente (modèle : tools/blender/navire.py) : il tangue, son sillage
-## s'ouvre, sa flamme bat et ses fanaux éclairent le pont. Ce qui est ajouté à « deck » le suit.
+## Le grand navire de la salle d'attente (modèle 130.2 : tools/concepts/ia/bateaux/navire_du_jeu.py) : il tangue, son
+## sillage s'ouvre et sa flamme bat. Le blason d'un joueur se pose sur la voile, la flamme et le banc : wear().
+## Ce qui est ajouté à « deck » le suit.
 
-const Body := preload("res://src/view/body_parts.gd")
 const BoatView := preload("res://src/view/boat_view.gd")
+const PropModel := preload("res://src/view/prop_model.gd")
 const Settings := preload("res://src/view/voyage/voyage_settings.gd")
 
 var deck := Node3D.new() ## la coque, qui tangue
 
 var _flag := Node3D.new()
 var _wake := MeshInstance3D.new()
+var _crests: Array[MeshInstance3D] = []
 var _clock := 0.0
 
 
-## lights : allumer les fanaux (pas en affichage léger).
-func _init(lights := true) -> void:
+func _init() -> void:
 	add_child(deck)
-	var paint := Body.own_paint(Settings.COLORS, "navire")
 	for piece in Settings.PIECES:
-		_piece(piece, paint, deck)
+		PropModel.build(deck, piece)
 	_flag.position = Settings.FLAG.at
 	deck.add_child(_flag)
-	_piece(Settings.FLAG.piece, paint, _flag)
+	PropModel.build(_flag, Settings.FLAG.piece)
 	_wake.mesh = BoatView.wake_mesh(Settings.WAKE)
 	_wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_wake)
-	if not lights:
-		return
-	for lantern in Settings.LANTERNS:
-		var light := OmniLight3D.new()
-		light.position = lantern[0]
-		light.omni_range = lantern[1]
-		light.light_energy = lantern[2]
-		light.light_color = Settings.LANTERN_COLOR
-		light.light_specular = 0.0
-		deck.add_child(light)
 
 
-func _piece(piece: String, paint: Material, parent: Node3D) -> void:
-	var node := MeshInstance3D.new()
-	node.mesh = Body.piece(piece)
-	node.material_override = paint
-	parent.add_child(node)
+## Aux armes d'un joueur (clé de Cosmetics.CRESTS). « Sans blason », les emblèmes restent unis.
+func wear(crest: String) -> void:
+	for node in _crests:
+		node.queue_free()
+	_crests = BoatView.hoist(deck, Settings.CRESTS, crest) + BoatView.hoist(_flag, Settings.FLAG.crest, crest)
 
 
 ## way : part de son allure, pour le sillage ; 0 : à l'arrêt.

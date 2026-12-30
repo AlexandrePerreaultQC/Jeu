@@ -21,6 +21,7 @@ const VIEWS := {"dragon": DragonView}
 const GRACE := 0.25 ## avant de retirer un disparu : le message de mort peut suivre
 
 var _client: MatchClient
+var _data: IslandData
 var _mounts := {}  ## cavalier -> sa monture (ids)
 var _views := {}    ## numéro -> AnimalView ou ResidentView
 var _missing := {}  ## numéro -> secondes d'absence
@@ -30,6 +31,7 @@ var _applied := {}  ## numéro -> dernier état montré
 ## data : l'île, pour que les zones d'attaque suivent son relief.
 func setup(client: MatchClient, data: IslandData = null) -> void:
 	_client = client
+	_data = data
 	ZoneMarks.ground = data.height_at if data != null else Callable()
 	Footing.ground = data.surface_at if data != null else Callable()
 	Footing.water = data.water_depth if data != null else Callable()
@@ -140,6 +142,8 @@ func _process(delta: float) -> void:
 			continue
 		var view := make(info.kind)
 		view.delay = _client.view_delay
+		if view is CartView:
+			view.style = CartView.style_of(_data, _client.convoy_from, info.pos)
 		add_child(view)
 		view.setup(info)
 		_views[id] = view

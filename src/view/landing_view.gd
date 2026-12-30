@@ -5,6 +5,7 @@ extends Node3D
 const IslandData := preload("res://src/world/island_data.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const LandingRules := preload("res://src/game/landing_rules.gd")
+const Cosmetics := preload("res://src/game/cosmetics.gd")
 const BoatView := preload("res://src/view/boat_view.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const ChestView := preload("res://src/view/chest_view.gd")
@@ -60,6 +61,9 @@ func _process(delta: float) -> void:
 		if sailing:
 			camera.make_current()
 			offing.anchor(state.spot)
+			var crest: String = Cosmetics.decode(_client.my_look).crest
+			offing.ship.wear(crest)
+			boat.wear(crest)
 			boat.visible = true
 			# À terre, il regarde vers l'intérieur de l'île.
 			_player.place(state.spot + Vector3.UP * 0.3, Vector3(0, _data.castle_y, 0))
