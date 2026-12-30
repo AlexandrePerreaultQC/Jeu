@@ -535,7 +535,7 @@ func _horse(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2) -> boo
 	var best := HORSE_SIGHT
 	for c in sim.population.near(f.pos, HORSE_SIGHT):
 		var gap := pos.distance_to(_flat(c.pos))
-		if gap < best and c.rider == 0 and not Riding.stats(c.kind).is_empty():
+		if gap < best and c.rider == 0 and not Riding.stats(c.kind).is_empty() and not c.stats.has("driven"):
 			best = gap
 			found = c
 	if found == null:
@@ -603,7 +603,7 @@ func may_ride(sim: MatchSim, f: Fighter) -> bool:
 	for mate in sim.members(f.team):
 		needed += int(mate.alive and mate.mount == null)
 	for c in sim.population.near(f.pos, HORSE_SIGHT):
-		needed -= int(c.rider == 0 and not Riding.stats(c.kind).is_empty())
+		needed -= int(c.rider == 0 and not Riding.stats(c.kind).is_empty() and not c.stats.has("driven"))
 	return needed <= 0
 
 

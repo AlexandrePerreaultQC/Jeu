@@ -258,6 +258,7 @@ const TEXTS := {
 	"%s · Donner %s  →  recevoir %s%s": "%s · Give %s  →  get %s%s",
 	"%s : descendre": "%s: dismount",
 	"%s : monter %s": "%s: ride %s",
+	"%s : conduire %s": "%s: drive %s",
 	"voler dans le coffre": "steal from the chest",
 	"ouvrir le coffre": "open the chest",
 	"voler": "steal",

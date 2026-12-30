@@ -53,6 +53,9 @@ const ZOOM_RANGE := Vector2(2.0, 16.0)  ## recul de la caméra, au plus près et
 const PITCH_RANGE := Vector2(-1.35, 1.0) ## regard, vers le bas et vers le haut
 const PIVOT_HEIGHT := 2.25    ## la visée, au centre de l'écran, passe au-dessus de la tête
 const AIM_PIVOT_HEIGHT := 2.0
+const CEILING_ROOM := 0.45    ## m laissés entre le pivot de la caméra et un plafond
+const CEILING_PROBE := 1.0    ## m au-dessus des pieds : d'où l'on cherche ce plafond
+const CEILING_RISE := 3.0     ## m/s : la caméra descend d'un coup, puis remonte en douceur
 const CROUCH_CAMERA_DROP := 0.35 ## la caméra descend un peu avec le joueur accroupi
 const RESCUE_DEPTH := 3.0     ## sous le relief de plus que cela : on replace le joueur
 
@@ -103,6 +106,7 @@ var _yaw: Node3D
 var _pitch: Node3D
 var _arm: SpringArm3D
 var _camera: Camera3D
+var _ceiling_drop := 0.0 ## m dont le pivot est abaissé sous un plafond
 var _model: BodyRig
 var motion := BodyMotion.new() ## ma démarche, reprise par match_view.gd
 var _pose := BodyPose.new()
@@ -608,8 +612,23 @@ func _update_aim(delta: float) -> void:
 	_arm.spring_length = lerpf(camera_reach(), AIM_DISTANCE, k)
 	_arm.position.x = AIM_SHOULDER * k
 	_seat = move_toward(_seat, saddle(), delta / SEAT_BLEND)
-	_yaw.position.y = lerpf(PIVOT_HEIGHT, AIM_PIVOT_HEIGHT, k) + _seat - CROUCH_CAMERA_DROP * crouch_blend
+	var height := lerpf(PIVOT_HEIGHT, AIM_PIVOT_HEIGHT, k) + _seat - CROUCH_CAMERA_DROP * crouch_blend
+	var room := _under_ceiling(height)
+	_ceiling_drop = maxf(move_toward(_ceiling_drop, 0.0, CEILING_RISE * delta), height - room)
+	_yaw.position.y = height - _ceiling_drop
 	_update_scope(delta)
+
+
+## Le bras de la caméra part du pivot : sous une voûte basse, un saut le ferait passer au
+## travers et l'on verrait par-dessus le plafond. On le garde donc dessous.
+func _under_ceiling(height: float) -> float:
+	var probe := CEILING_PROBE + _seat
+	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * probe,
+			global_position + Vector3.UP * (height + CEILING_ROOM), 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return height
+	return maxf(probe, hit.position.y - global_position.y - CEILING_ROOM)
 
 
 ## La longue-vue : l'œil à la lunette, la caméra revient sur le personnage, qu'on cache.

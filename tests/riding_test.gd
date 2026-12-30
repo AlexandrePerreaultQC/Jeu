@@ -70,7 +70,7 @@ func _test_stables() -> void:
 
 
 func _riders() -> Array:
-	return Catalog.KINDS.keys().filter(func(k: String) -> bool: return not Riding.stats(k).is_empty())
+	return Catalog.KINDS.keys().filter(func(k: String) -> bool: return Catalog.KINDS[k].has("ride"))
 
 
 ## Un combattant en selle au milieu du terrain.

@@ -301,3 +301,6 @@ L'annonce s'affiche et la carte le montre. Toucher à la charrette ou à un gard
 que pour l'escorte, qui défend. Charrette brisée ou escorte tombée : butin riche à terre. Il
 disparaît à destination ou dans la brume. Valeurs : `src/creatures/convoy_catalog.gd` et les
 lignes `cart`, `convoy_guard` de `creature_catalog.gd` ; logique : `convoy.gd`.
+
+L'escorte tombée et la charrette intacte, un joueur peut la conduire (touche de monte) : plus
+lente qu'à pied en courant, réglages « drive » de la ligne `cart`. Les bots ne la conduisent pas.
