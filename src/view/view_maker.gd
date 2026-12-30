@@ -82,7 +82,8 @@ func take(data: IslandData, display: Dictionary) -> Node3D:
 
 ## Demande d'arrêter, sans attendre.
 func cancel() -> void:
-	_stop.append(true)
+	if _stop.is_empty(): # une seule fois : l'autre fil lit ce tableau
+		_stop.append(true)
 
 
 func drop() -> void:

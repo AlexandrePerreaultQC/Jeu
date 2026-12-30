@@ -833,8 +833,7 @@ func _update_voyage() -> void:
 		return
 	# Bâtir une île est long : une seule fois, pour la bonne. Déjà bâtie, elle sert tout de suite.
 	if _moored.get("view") == null and not wanted.is_empty() and not Isle.fits(_moored.data, wanted):
-		if _boarding > 0:
-			_ahead.cancel()
+		_ahead.cancel()
 		_stop_boarding()
 		return
 	# L'écran de chargement d'abord.
@@ -1101,10 +1100,11 @@ func _back_to_lobby() -> void:
 	_loading.visible = false
 
 
-## Le décor en train ne servira pas.
+## Le décor en train ne servira pas, sauf celui de la partie seul encore en attente (retour au menu sans être entré en salle).
 func _forget_arrival() -> void:
 	_arrived = {}
-	_ahead.cancel()
+	if not _ahead.holds(_next.peek().get("data"), DisplaySettings.resolve(quality, shadows)):
+		_ahead.cancel()
 
 
 ## Génère l'île (et, chez l'hôte, la partie) dans le fil.
