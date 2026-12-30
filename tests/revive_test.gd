@@ -88,6 +88,11 @@ func _fell(f: Fighter) -> void:
 	sim._die(f, 0, "mist")
 
 
+func _clear_ground() -> void:
+	for id: int in _server.sim.loot.keys():
+		_server.sim.remove_loot(id)
+
+
 func _step(seconds: float) -> void:
 	for k in ceili(seconds / Rules.TICK):
 		_server.sim.step()
@@ -119,6 +124,7 @@ func _test_souls_and_ritual() -> void:
 	sim._drop(all[0].pos + Vector3(ReviveRules.SOUL_PULL + 3.0, 0, 0), "soul", "", 1)
 	_step(0.2)
 	_check(all[0].souls == 0, "jeton ramassé de trop loin : %d" % all[0].souls)
+	_clear_ground() # sinon l'allié revenu ramasse les jetons d'essai en passant
 	all[0].souls = 2
 	all[2].souls = 2 # mis en commun
 	_check(sim.revival.state(sim, all[0]) == "ready", "prêt : %s" % sim.revival.state(sim, all[0]))
@@ -139,6 +145,7 @@ func _test_interrupted() -> void:
 	var all := _rite()
 	var sim: MatchSim = _server.sim
 	_fell(all[1])
+	_clear_ground() # le jeton du mort, tout près, fausserait le compte
 	all[0].souls = 3
 	_press_e(all[0])
 	_step(5.0)

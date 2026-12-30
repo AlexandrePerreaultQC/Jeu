@@ -201,6 +201,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	var reach := LootTable.fill(self)
 	CaveLoot.fill(self, match_seed, reach)
 	chests.setup(self)
+	CaveLoot.hide_chests(self, reach)
 	population.setup(self, match_seed, reach)
 	dragon.setup(self)
 	powers.setup(self)

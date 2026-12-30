@@ -187,17 +187,17 @@ func _dry(at: Vector3) -> Vector3:
 func _show_chests() -> void:
 	for info: Dictionary in _client.beach_chests:
 		if not _chests.has(info.id):
-			_chests[info.id] = _build_chest(info.pos)
+			_chests[info.id] = _build_chest(info.pos, info.yaw)
 		var chest: Dictionary = _chests[info.id]
 		if info.open and not chest.open:
 			chest.open = true
 			chest.lid.rotate_object_local(Vector3.RIGHT, -LID_OPEN)
 
 
-func _build_chest(top: Vector3) -> Dictionary:
+func _build_chest(top: Vector3, yaw: float) -> Dictionary:
 	var node := Node3D.new()
 	node.position = top - Vector3.UP * LandingRules.CHEST_HEIGHT
-	node.rotation.y = atan2(-top.x, -top.z) + PI # ouvert vers la mer
+	node.rotation.y = yaw
 	add_child(node)
 	_box(node, Vector3(0, CHEST_BOX.y * 0.5, 0), CHEST_BOX, _wood)
 	var lid := MeshInstance3D.new()
