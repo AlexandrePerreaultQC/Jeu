@@ -13,6 +13,9 @@ const GROVES := {
 	"stones": {"count": 2, "radius": 55.0, "zones": [0.18, 0.62], "relief": 12.0, "road": 8.0,
 			"flatten": false, "ground": Color(0.56, 0.37, 0.14), "clears": ["oak", "pine", "palm"]},
 }
+## Le premier bosquet de chaque sorte se contente d'un sol plus accidenté si rien d'autre ne convient : le dénivelé
+## toléré (relief) est multiplié par chacun de ces facteurs, tour à tour.
+const EASES := [1.0, 1.4, 1.8]
 ## Plantations, un essai tous les « gap » mètres entre les parts « from » et « to » du rayon :
 ## « chance » de planter, « kinds » tirés au hasard, « scale » mini et maxi.
 const PLANTS := {

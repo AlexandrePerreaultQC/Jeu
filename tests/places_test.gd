@@ -610,8 +610,8 @@ func _test_bot_loots_sites() -> void:
 ## Une armure posée dans l'entrée d'un camp gardé, trop loin pour la prendre du dehors, sert d'appât : un bot venu avec « kit »
 ## ({hp, armor, shield, weapon}) la voit et choisit. {nearest: au plus près du milieu du
 ## camp, inside: a-t-il franchi la palissade, took: l'appât pris, opened: le coffre vidé, alive: le bandit vivant} ; vide sans
-## point de départ.
-func _bait_run(kit: Dictionary) -> Dictionary:
+## point de départ. seconds : le temps qu'on lui laisse.
+func _bait_run(kit: Dictionary, seconds := 15.0) -> Dictionary:
 	var f := _arena(0)
 	var sim := _server.sim
 	sim.fighters[1].human = true
@@ -643,7 +643,7 @@ func _bait_run(kit: Dictionary) -> Dictionary:
 	f.hp = kit.hp
 	var nearest := INF
 	var inside := false
-	for k in 60:
+	for k in ceili(seconds / 0.25):
 		_run_for(0.25)
 		nearest = minf(nearest, Vector2(f.pos.x, f.pos.z).distance_to(camp))
 		var local: Vector3 = home.inv * f.pos
@@ -659,7 +659,7 @@ func _check_keeps_out(who: String, kit: Dictionary) -> void:
 	for s in range(_seed, _seed + ISLANDS):
 		_data = first if s == _seed else IslandGenerator.generate(s)
 		_place = Vector2.INF # le terrain d'essai dépend de l'île
-		var witness := _bait_run({"hp": 100.0, "armor": 2, "shield": 1, "weapon": "sword"})
+		var witness := _bait_run({"hp": 100.0, "armor": 2, "shield": 1, "weapon": "sword"}, 25.0) # le bandit sort parfois à sa rencontre
 		var got := _bait_run(kit)
 		if witness.is_empty() or got.is_empty():
 			continue
@@ -689,12 +689,14 @@ func _test_camp_rushes_shooter() -> void:
 	_put(f, Vector2.ZERO)
 	# Du côté où rien ne barre la charge : le terrain dégagé ne l'est qu'à 28 m.
 	var side := 0.0
-	while side < TAU and not _server.nav.straight_clear(_place + Vector2(50, 0).rotated(side), _place):
+	var starts := [Vector2(50, -3), Vector2(50, 0), Vector2(50, 3)]
+	while side < TAU and not starts.all(func(p: Vector2) -> bool:
+			return _server.nav.straight_clear(_place + p.rotated(side), _place)):
 		side += TAU / 16.0
 	_check(side < TAU, "aucun côté dégagé pour la charge")
 	var crew: Array[Creature] = []
-	for k in 3:
-		var c := _spawn("bandit", Vector2(50, k * 3.0 - 3.0).rotated(side))
+	for start: Vector2 in starts:
+		var c := _spawn("bandit", start.rotated(side))
 		c.group = 2000
 		crew.append(c)
 	var far: float = crew[0].pos.distance_to(f.pos)

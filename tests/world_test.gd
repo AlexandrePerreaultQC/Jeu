@@ -16,6 +16,8 @@ const BotDirector := preload("res://src/bots/bot_director.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
+const UPSTAIRS := 2.0 ## m au-dessus du plancher : il a pris l'escalier, les murs et les meubles du bas ne sont plus à sa hauteur
+
 var _errors := ErrorCounter.new()
 var _failures := 0
 var _checks := 0
@@ -94,6 +96,13 @@ func _test_weather() -> void:
 	_check(seen.size() == Weather.KINDS.size(), "temps jamais vus : %s" % [seen.keys()])
 
 
+## Aucun mur de la maison, à cette hauteur au-dessus de son plancher, ne coupe ce pas.
+func _clear_above(home: Dictionary, from: Vector2, to: Vector2, up: float) -> bool:
+	var a: Vector3 = home.inv * Vector3(from.x, home.floor_y + up + 1.0, from.y)
+	var b: Vector3 = home.inv * Vector3(to.x, home.floor_y + up + 1.0, to.y)
+	return not (home.solids as Array).any(func(box: AABB) -> bool: return box.intersects_segment(a, b) != null)
+
+
 ## Aucun combattant ne traverse un mur, éveillé (pas de 0,05 s) ou endormi (0,2 s).
 func _test_walls() -> void:
 	var ground := _sim.ground
@@ -119,7 +128,9 @@ func _test_walls() -> void:
 					var before := Vector2(bot.pos.x, bot.pos.z)
 					_sim._move(bot, dt)
 					var after := Vector2(bot.pos.x, bot.pos.z)
-					crossed += int(before != after and not ground.homes.walk_clear(before, after))
+					var up: float = bot.pos.y - home.floor_y
+					crossed += int(before != after and not (ground.homes.walk_clear(before, after) if up < UPSTAIRS
+							else _clear_above(home, before, after, up)))
 	bot.intent.move_dir = Vector3.ZERO
 	_check(crossed == 0, "%d pas à travers un mur" % crossed)
 
