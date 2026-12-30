@@ -451,6 +451,8 @@ func _start_jump(delta: float) -> void:
 		_leap_left = 0.0
 	var pressed := wants_jump and not _jump_held
 	_jump_held = wants_jump
+	if pressed and not ride.is_empty() and is_on_floor() and not swimming:
+		velocity.y = sqrt(2.0 * GRAVITY * Riding.hop_height(ride)) # la monture saute
 	if not pressed or not ride.is_empty() or swimming or not (is_on_floor() or _wedged > WEDGED_AFTER) or _leap_left > 0.0 \
 			or _roll_left > 0.0:
 		return

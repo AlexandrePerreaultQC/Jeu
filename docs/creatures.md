@@ -140,6 +140,9 @@ Les objets rangés dans les maisons habitées, coffres compris, appartiennent au
 
 ## Montures
 
+La touche de saut fait sauter la monture d'environ 1,6 m (`HOP`, `src/game/riding.gd`, ou
+`hop` dans la ligne de la monture ; 0 : ne saute pas). La charrette du convoi ne saute pas.
+
 | Monture | Où | Galop | Vie | Armure |
 | --- | --- | --- | --- | --- |
 | Poney | côte | 9,8 m/s | 60 | |

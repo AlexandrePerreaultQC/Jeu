@@ -152,6 +152,18 @@ func _test_claims() -> void:
 	var run: float = Riding.stats("horse").run
 	var refused := _claim(f, run, 25)
 	_check(refused == 0, "galop refusé %d fois" % refused)
+	# Le saut en selle (player.gd) : le serveur l'accepte sans rien avoir à en savoir.
+	var hop := Riding.hop_height(Riding.stats("horse"))
+	_check(hop > 1.0 and hop < MatchSim.CLAIM_AIR, "hauteur du saut en selle")
+	_check(Riding.hop_height(Riding.stats("cart")) == 0.0, "la charrette ne saute pas")
+	var jumped := 0
+	for k in 21:
+		f.intent.has_claim = true
+		f.intent.claim = _at(Vector2(f.pos.x + run * Rules.TICK, f.pos.z)) + Vector3.UP * hop * sin(PI * k / 20.0)
+		f.intent.aim = Vector3.RIGHT
+		_server.sim.step()
+		jumped += _server.sim.refused.size()
+	_check(jumped == 0 and f.mount != null, "saut en selle refusé %d fois" % jumped)
 	f = _rider("horse")
 	_check(_claim(f, run * 1.6, 25) > 0, "vitesse impossible acceptée en selle")
 	f = _arena()

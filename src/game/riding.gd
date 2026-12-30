@@ -23,6 +23,16 @@ const GALLOP_SPEED := CHARGE_SPEED ## vitesse (m/s) à partir de laquelle on gal
 const HIP := Vector2(0.14, 0.82)   ## hanche d'un corps affiché : écart et hauteur
 
 
+## m : hauteur d'un saut en selle. Doit rester sous la marge que le serveur accorde à un
+## saut (MatchSim.CLAIM_AIR) : il n'a rien à savoir de plus. Une ligne « ride » ou « drive »
+## peut la changer (« hop » ; 0 : ne saute pas).
+const HOP := 1.6
+
+
+static func hop_height(ride: Dictionary) -> float:
+	return float(ride.get("hop", HOP)) if not ride.is_empty() else 0.0
+
+
 ## Qualités d'une monture, {} si cette créature ne se monte pas (ou à pied, "").
 static func stats(kind: String) -> Dictionary:
 	if kind == "":
