@@ -50,6 +50,19 @@ compte de la personne qui publie. Aucun nom de personne dans ce dépôt, auteur 
 - L'annonce donne la taille et l'empreinte du fichier ; un écart, et rien n'est changé.
 - Jamais de retour à une version plus ancienne, jamais d'adresse autre que https.
 
+## Deux emballages pour Windows
+
+- **« Windows separe »** (`build/separe/`) : pour le bouton du site et les essais. `BattleRoyale.exe`
+  est le programme officiel de Godot, tel quel (sans notre icône), et le jeu est à côté dans
+  `BattleRoyale.pck`. Les antivirus signalent à tort plus facilement un programme inconnu et modifié.
+  Les deux fichiers vont dans le même zip et doivent rester ensemble.
+- **« Windows »** : un seul fichier, pour l'annonce (`--package` de `tools/sign_release.gd`), car le
+  remplacement du programme n'extrait que `BattleRoyale.exe`. Son zip garde donc un autre nom que
+  celui du site. Le jeu contenu dans l'exe passe avant un `.pck` resté à côté.
+
+Les deux portent la même version et prennent le même pack de données : `config/program` ne
+change pas pour cela.
+
 ## Mac et Linux
 
 Le site offre aussi un zip par puce de Mac, pour rester sous la limite de taille de GitHub :
