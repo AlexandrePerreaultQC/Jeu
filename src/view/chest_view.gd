@@ -3,8 +3,9 @@ extends Node3D
 ## sa caisse et son couvercle, qui tourne sur sa charnière. Origine au milieu, au sol ; x le long, le devant vers +z.
 ## Pièces : tools/concepts/ia/armes/integrer.py.
 ##
-## Interface : make(style, size, reach) le construit à la taille de sa boîte de collision, settle(home, place, around) le pose
-## dans une maison sans qu'il en traverse les murs, set_open(open) le relève ou le referme, is_open() le dit.
+## Interface : prepare() charge ses pièces, make(style, size, reach) le construit à la taille de sa boîte de collision,
+## settle(home, place, around) le pose dans une maison sans qu'il en traverse les murs, set_open(open) le relève ou le
+## referme, is_open() le dit.
 
 const Styles := preload("res://src/world/island_styles.gd")
 const LootView := preload("res://src/view/loot_view.gd")
@@ -27,6 +28,8 @@ const WALL := {"gap": 0.12, "frame": 0.08, "frame_from": 0.80, "play": 0.01}
 var look := 1                ## numéro de son modèle
 var widest: float = LIFT.open ## angle où son couvercle s'arrête
 
+## Remplis une seule fois, par prepare() ; ensuite, le fil qui bâtit le décor ne fait que les lire.
+static var _meshes := {}     ## nom -> ArrayMesh
 static var _profiles := {}   ## numéro -> le couvercle vu de côté (z, y), autour de sa charnière
 
 var _body := Node3D.new()
@@ -37,8 +40,23 @@ var _box: MeshInstance3D     ## null tant qu'il n'a jamais été ouvert, comme l
 var _lid: MeshInstance3D
 
 
+## Charge toutes les pièces. À appeler sur le fil de l'affichage avant de bâtir un décor ailleurs : ces pièces viennent de
+## la réserve commune du butin et des personnages, où un seul fil peut écrire.
+static func prepare() -> void:
+	if not _meshes.is_empty():
+		return
+	for number: int in [1, 2, 3]:
+		for name_of: String in [CLOSED, BOX, LID]:
+			_meshes[name_of % number] = LootView.painted(name_of % number)
+		var points := PackedVector2Array()
+		for p: Vector3 in _meshes[LID % number].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			points.append(Vector2(p.z, p.y))
+		_profiles[number] = Geometry2D.convex_hull(points)
+
+
 ## size : longueur, hauteur, profondeur ; reach : au-delà, il n'est plus dessiné (0 : toujours).
 static func make(style: int, size: Vector3, reach := 0.0) -> Node3D:
+	prepare()
 	var out: Node3D = new()
 	out._build(LOOKS[style], size, reach)
 	return out
@@ -109,7 +127,7 @@ func _build(number: int, size: Vector3, reach: float) -> void:
 ## Le couvercle relevé de cet angle touche-t-il le mur de derrière, ou l'encadrement d'une fenêtre ?
 func _hits(angle: float) -> bool:
 	var fit := _body.scale
-	for p in _profile(look):
+	for p in _profiles[look]:
 		var at := (Vector2(p.x * cos(angle) + p.y * sin(angle), p.y * cos(angle) - p.x * sin(angle))
 				+ Vector2(HINGE.z, HINGE.y)) * Vector2(fit.z, fit.y)
 		var room: float = _size.z * 0.5 + WALL.gap - WALL.play - (WALL.frame if at.y > WALL.frame_from else 0.0)
@@ -118,21 +136,9 @@ func _hits(angle: float) -> bool:
 	return false
 
 
-## L'enveloppe du couvercle vu de côté : elle suffit pour savoir où il passe.
-static func _profile(number: int) -> PackedVector2Array:
-	if not _profiles.has(number):
-		var points := PackedVector2Array()
-		var lid := LootView.painted(LID % number)
-		for k in lid.get_surface_count():
-			for p: Vector3 in lid.surface_get_arrays(k)[Mesh.ARRAY_VERTEX]:
-				points.append(Vector2(p.z, p.y))
-		_profiles[number] = Geometry2D.convex_hull(points)
-	return _profiles[number]
-
-
 func _piece(name_of: String) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	node.mesh = LootView.painted(name_of % look)
+	node.mesh = _meshes[name_of % look]
 	node.visibility_range_end = _reach
 	_body.add_child(node)
 	return node

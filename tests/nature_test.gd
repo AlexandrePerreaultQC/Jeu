@@ -15,7 +15,9 @@ const CELL := 0.04           ## m : côté des points où l'on regarde ce que ca
 const SIDES := 3             ## côtés d'où on la regarde
 const CARDS := 9             ## les planches découpées, avant les matières pleines (nature_common.gdshaderinc)
 const CUT := 0.42            ## opacité sous laquelle un point d'une carte ne se dessine pas
-const HIDES := 0.85          ## une forme lointaine cache au moins cette part de ce que cache celle de près
+## Une forme cache au moins cette part de ce que cache celle de près. La moyenne arrive plus tôt sur un PC modeste
+## (« tree_near », display_settings.gd) : elle doit cacher autant. La lointaine arrive partout à la même distance.
+const HIDES: Array[float] = [1.0, 0.97, 0.85]
 const LOW := 0.25            ## m : une petite chose du sol ne cache personne, même couché
 const ISLANDS := [1, 2]
 ## Une seule des deux sortes de blé, d'orge… peut manquer à une île : ses champs sont tous près du rivage, ou tous loin.
@@ -59,7 +61,7 @@ func _test_forms() -> void:
 		if job[1] == 0:
 			near[job[0]] = job[3]
 		else:
-			_check(job[3] >= near[job[0]] * HIDES, "%s, forme %d : ne cache que %.0f %% de ce que cache celle de près" % [job[0], job[1], 100.0 * job[3] / near[job[0]]])
+			_check(job[3] >= near[job[0]] * HIDES[mini(job[1], HIDES.size() - 1)], "%s, forme %d : ne cache que %.0f %% de ce que cache celle de près" % [job[0], job[1], 100.0 * job[3] / near[job[0]]])
 
 
 ## Les mètres carrés que cachent ces surfaces ([toute pleine ?, ses tableaux]) à hauteur d'homme, en moyenne de plusieurs côtés.

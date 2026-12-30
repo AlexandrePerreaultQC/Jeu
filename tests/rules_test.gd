@@ -130,6 +130,7 @@ func _windup(f: Fighter) -> int:
 ## Une attaque de a, puis on laisse voler les flèches. Rend les dégâts subis par b.
 func _strike(sim: MatchSim, a: Fighter, b: Fighter, aim: Vector3, ticks := 50) -> float:
 	var before := b.hp
+	b.heading = atan2(b.pos.x - a.pos.x, b.pos.z - a.pos.z) # face à a : dans le dos, le coup vaudrait plus
 	a.intent.aim = aim.normalized()
 	a.intent.attack = true
 	var windup := _windup(a)

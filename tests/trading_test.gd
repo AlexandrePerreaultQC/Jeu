@@ -123,10 +123,13 @@ func _test_refused() -> void:
 				f.intent.trade = 3
 			"mort":
 				_server.sim.population.kill(_merchant(), 0)
+				for id: int in _server.sim.loot.keys():
+					_server.sim.remove_loot(id) # ses bandages au sol se ramassent en passant, sans échange
 		var had: int = f.supplies.bandage
 		var shield := f.shield
 		_server.sim.step()
-		_check(f.supplies.bandage == had and f.shield == shield, "échange conclu malgré : %s" % why)
+		var traded: bool = _server.sim.events.any(func(e: Dictionary) -> bool: return e.t == "traded")
+		_check(not traded and f.supplies.bandage == had and f.shield == shield, "échange conclu malgré : %s" % why)
 	# Le sac doit pouvoir tout prendre, une fois le prix payé.
 	var me := {"weapons": ["", ""], "slot": 0, "armor": 0, "shield": 0, "arrows": 0,
 			"supplies": {"food": 5, "bandage": 1}}

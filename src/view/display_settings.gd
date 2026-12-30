@@ -60,7 +60,7 @@ const PRESETS := {
 			"smoke_max": 14, "butterflies": 48, "fireflies": 120, "fish": 40, "puff_share": 1.0, "people_pictures": 1.0, "place_pictures": 1.0,
 			"yard_animals": true, "laundry": true},
 	"leger": {"name": "léger (PC modeste)", "shadows": true, "msaa": Viewport.MSAA_4X, "shadow_splits": 1, "shadow_range": 70.0, "shadow_atlas": 4096, "scale": 0.75,
-			"facade_range": 70.0, "fill_light": false, "water_detail": false, "surface_detail": false, "screen_effects": false, "interior_range": 40.0, "dressing_range": 90.0,
+			"facade_range": 70.0, "fill_light": false, "water_detail": false, "surface_detail": false, "screen_effects": false, "interior_range": 60.0, "dressing_range": 90.0,
 			"tree_near": 14.0, "bush_range": 420.0, "grass_range": 260.0,
 			"light_range": 220.0, "house_lamps": 0, "hall_lamps": 0,
 			"outdoor_lights": 0, "outdoor_light_range": 0.0, "site_lamps": 0, "carried_lights": false,
@@ -72,7 +72,7 @@ const PRESETS := {
 	# Les oiseaux restent ceux de « leger » : leur envol signale qui approche.
 	"minimal": {"name": "minimal (PC très faible)", "shadows": true, "msaa": Viewport.MSAA_DISABLED,
 			"shadow_splits": 1, "shadow_range": 70.0, "shadow_atlas": 1024, "scale": 0.6,
-			"facade_range": 40.0, "fill_light": false, "water_detail": false, "surface_detail": false, "screen_effects": false, "interior_range": 40.0, "dressing_range": 60.0,
+			"facade_range": 40.0, "fill_light": false, "water_detail": false, "surface_detail": false, "screen_effects": false, "interior_range": 60.0, "dressing_range": 60.0,
 			"tree_near": 14.0, "bush_range": 420.0, "grass_range": 260.0,
 			"light_range": 220.0, "house_lamps": 0, "hall_lamps": 0,
 			"outdoor_lights": 0, "outdoor_light_range": 0.0, "site_lamps": 0, "carried_lights": false,

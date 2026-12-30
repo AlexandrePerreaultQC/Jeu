@@ -611,7 +611,7 @@ func _test_bot_loots_sites() -> void:
 ## ({hp, armor, shield, weapon}) la voit et choisit. {nearest: au plus près du milieu du
 ## camp, inside: a-t-il franchi la palissade, took: l'appât pris, opened: le coffre vidé, alive: le bandit vivant} ; vide sans
 ## point de départ. seconds : le temps qu'on lui laisse.
-func _bait_run(kit: Dictionary, seconds := 15.0) -> Dictionary:
+func _bait_run(kit: Dictionary, seconds := 25.0) -> Dictionary:
 	var f := _arena(0)
 	var sim := _server.sim
 	sim.fighters[1].human = true
@@ -659,7 +659,7 @@ func _check_keeps_out(who: String, kit: Dictionary) -> void:
 	for s in range(_seed, _seed + ISLANDS):
 		_data = first if s == _seed else IslandGenerator.generate(s)
 		_place = Vector2.INF # le terrain d'essai dépend de l'île
-		var witness := _bait_run({"hp": 100.0, "armor": 2, "shield": 1, "weapon": "sword"}, 25.0) # le bandit sort parfois à sa rencontre
+		var witness := _bait_run({"hp": 100.0, "armor": 2, "shield": 1, "weapon": "sword"})
 		var got := _bait_run(kit)
 		if witness.is_empty() or got.is_empty():
 			continue

@@ -108,8 +108,8 @@ const STYLES := {
 ## moat     : douve carrée. half : du centre à son milieu ; corner : rayon des coins ; le reste
 ##            comme les douves des villes
 ## bridge   : un pont devant chacune des quatre portes, au niveau de la cour (rise)
-## towers   : tours rondes [face, corner] ; radius, top : haut du mur, roof : la flèche
-## donjon   : corps de logis derrière la salle du trône ; spire : sa haute tour, r et top
+## towers   : tours rondes [face, corner] ; radius, top : haut du mur, roof : sa pointe
+## donjon   : corps de logis derrière la salle du trône
 ## braziers : devant chaque porte, écart au milieu et distance au centre
 ## crags    : rochers noirs de la rive
 const CITADEL := {

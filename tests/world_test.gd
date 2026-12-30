@@ -100,7 +100,9 @@ func _test_weather() -> void:
 func _clear_above(home: Dictionary, from: Vector2, to: Vector2, up: float) -> bool:
 	var a: Vector3 = home.inv * Vector3(from.x, home.floor_y + up + 1.0, from.y)
 	var b: Vector3 = home.inv * Vector3(to.x, home.floor_y + up + 1.0, to.y)
-	return not (home.solids as Array).any(func(box: AABB) -> bool: return box.intersects_segment(a, b) != null)
+	var wide := Vector3(1, 0, 1) * (Homes.BODY - 0.01) * 2.0 # l'épaisseur de son corps, à un frôlement près
+	return not (home.solids as Array).any(func(box: AABB) -> bool:
+			return AABB(box.position - wide * 0.5, box.size + wide).intersects_segment(a, b) != null)
 
 
 ## Aucun combattant ne traverse un mur, éveillé (pas de 0,05 s) ou endormi (0,2 s).

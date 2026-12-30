@@ -131,12 +131,12 @@ static func of_bushes(data: IslandData) -> Array[Dictionary]:
 		var near := {"oak": 0, "pine": 0}
 		for x in range(-1, 2):
 			for z in range(-1, 2):
-				var here: Dictionary = count.get(_cell(bush.pos, AROUND) + Vector2i(x, z), near)
-				if here != near:
-					near = {"oak": near.oak + here.oak, "pine": near.pine + here.pine}
-		var kind := "pine" if near.pine > near.oak else "oak"
+				var here: Dictionary = count.get(_cell(bush.pos, AROUND) + Vector2i(x, z), {})
+				for kind: String in here:
+					near[kind] += here[kind]
+		var most := "pine" if near.pine > near.oak else "oak"
 		var rare := int(_chance(bush.pos, 3) * RARE) == 0
-		out.append(planted(data, _pick(RARE_BUSHES if rare else BUSHES[kind], bush.pos), bush))
+		out.append(planted(data, _pick(RARE_BUSHES if rare else BUSHES[most], bush.pos), bush))
 	return out
 
 

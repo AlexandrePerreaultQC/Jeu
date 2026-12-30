@@ -1,7 +1,7 @@
 extends SceneTree
 ## Les objets du décor et les coffres au modèle choisi (view/prop_looks.gd, view/chest_view.gd) : chaque lieu a son
 ## style, chaque modèle tient dans sa boîte de collision, rien ne disparaît avec la distance, et les râteliers de la salle
-## du trône arrêtent les tirs sans prendre la place du butin. Chaque meuble emplit la boîte que connaissent les règles, et
+## du trône laissent la place du butin (la simulation ne les connaît pas : simple décor, où le joueur ne fait que buter). Chaque meuble emplit la boîte que connaissent les règles, et
 ## chaque feu brûle à sa place.
 ## godot --headless --path . -s tests/props_test.gd
 

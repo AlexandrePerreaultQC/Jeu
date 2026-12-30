@@ -96,6 +96,7 @@ static func _nightfire(rng: RandomNumberGenerator) -> Vector2:
 
 
 ## Les réverbères : autour du puits, le plus loin possible les uns des autres, leur lanterne tournée vers lui.
+## Simple décor, comme les lanternes des portes : un poteau mince n'arrête ni un pas ni une flèche, partout pareil.
 static func _street_lamps(out: Dictionary, rng: RandomNumberGenerator, data: IslandData) -> void:
 	var set_up := Settings.STREET_LAMPS
 	for k in data.villages.size():

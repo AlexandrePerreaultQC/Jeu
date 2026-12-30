@@ -100,16 +100,26 @@ func _first(view: Node, kind: String) -> int:
 	return -1
 
 
-## Un point à « distance » (à plat) du plus proche oiseau du groupe, à la hauteur de celui-ci.
-func _beside(group: Dictionary, distance: float) -> Vector3:
-	var at: Vector3 = group.pos[0]
-	var nearest := 0.0
-	while nearest < distance:
-		at.x += 0.1
-		nearest = INF
-		for p: Vector3 in group.pos:
-			nearest = minf(nearest, Vector2(p.x - at.x, p.z - at.z).length())
-	return at
+## Un point à « distance » (à plat) du plus proche oiseau du groupe, à la hauteur de celui-ci. flocks : les autres
+## groupes, dont aucun perchoir n'est plus près : sinon c'est un voisin qui s'envolerait.
+func _beside(group: Dictionary, distance: float, flocks: Array = []) -> Vector3:
+	for turn in 16:
+		var out := Vector3.RIGHT.rotated(Vector3.UP, turn * TAU / 16.0)
+		var at: Vector3 = group.pos[0]
+		while _nearest(group.pos, at) < distance:
+			at += out * 0.1
+		if flocks.all(func(other: Dictionary) -> bool:
+				return other == group or _nearest(other.spots[other.spot].perches, at) >= distance):
+			return at
+	_check(false, "aucun point à %.0f m de ce groupe seul" % distance)
+	return group.pos[0]
+
+
+func _nearest(points: PackedVector3Array, at: Vector3) -> float:
+	var out := INF
+	for p in points:
+		out = minf(out, Vector2(p.x - at.x, p.z - at.z).length())
+	return out
 
 
 func _trace(view: Node) -> String:
@@ -158,7 +168,7 @@ func _test_flight() -> void:
 		_check(not group.air and view.counts.birds > 0, "%s : posés et dessinés" % kind)
 		var perch: Vector3 = group.pos[0]
 		var from: Vector3 = group.centre
-		var near := _beside(group, 4.0)
+		var near := _beside(group, 4.0, view.groups)
 		# Accroupi à 4 m : rien.
 		client.fighters[2] = {"pos": near, "speed": 1.9, "crouch": true}
 		_run_for(view, 2.0, eye)
