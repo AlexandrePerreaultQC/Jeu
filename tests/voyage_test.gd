@@ -19,12 +19,14 @@ const EnetLink := preload("res://src/net/enet_link.gd")
 const FinderClient := preload("res://src/net/finder_client.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
 const Invite := preload("res://src/net/invite.gd")
+const ViewMaker := preload("res://src/view/view_maker.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const LIMIT_MS := 120000
 const ROW_STEP := 0.1 ## s, en déroulant le retour de la barque
 const SEEN_WITHIN := 400.0 ## m : au-delà, on ne remarque plus son navire depuis la plage
 const HULL := 3.6 ## demi-largeur du pont où l'on peut se tenir (m)
+const ALIVE := 60 ## images au moins pendant qu'un décor se bâtit : la connexion n'est jamais figée
 
 var _errors := ErrorCounter.new()
 var _port := 7868
@@ -218,15 +220,52 @@ func _test_game() -> void:
 	await _wait(func() -> bool: return _main._voyage != null and _main.client == null, "retour à bord")
 	_check(_main._voyage != null and _main._voyage.crew.count() == 2, "les deux sont revenus")
 	_check(_main._around.data == island and _main.room.isle.seed != island.seed_value, "une autre île est annoncée")
-	await _wait(func() -> bool: return Isle.fits(_main._around.get("data"), _main.room.isle), "cap sur la nouvelle île")
+	await _test_given_up()
+	var alive := [0]
+	await _wait(func() -> bool:
+		alive[0] += int(ViewMaker.working())
+		return Isle.fits(_main._around.get("data"), _main.room.isle), "cap sur la nouvelle île")
+	_check(alive[0] > ALIVE, "la salle vit pendant que le décor se bâtit (%d images)" % alive[0])
+	_check(_main._voyage.crew.count() == 2 and _main.lobby.scenery and not _main._loading.visible, "les deux sont à bord")
 	_test_isle()
 	_guest.close()
 	_guest = null
 	await _wait(func() -> bool: return _main._voyage.crew.count() == 1, "l'amie est partie")
 	_main.leave_network()
 	_check(_main._voyage == null and _main.lobby == null, "le navire part avec la salle")
+	await _test_left_early()
 	_main.queue_free()
 	await process_frame
+
+
+## Une partie lancée pendant que le décor de son île se bâtit s'en sert ; arrêtée avant la fin, elle rend la salle.
+func _test_given_up() -> void:
+	await _wait(func() -> bool: return _building(), "le décor de la nouvelle île se bâtit")
+	var island: RefCounted = _main._moored.data
+	_main.session.send({"k": "start"})
+	await _wait(func() -> bool: return not _main._arrived.is_empty(), "l'île de la partie est là")
+	_check(_main._arrived.data == island and _main._ahead.holds(island, _main._ahead._view.display),
+			"le décor commencé dans la salle sert à la partie")
+	_main.room.finish()
+	await _wait(func() -> bool: return _main._arrived.is_empty(), "partie arrêtée pendant le chargement")
+	_check(_main.lobby.visible and not _main._loading.visible and _main.client == null and _main.player == null,
+			"retour à la salle sans être entré dans l'île")
+
+
+## Quitter pendant qu'un décor se bâtit : il s'arrête, et la cadence habituelle revient.
+func _test_left_early() -> void:
+	var usual := Engine.max_fps
+	await process_frame
+	_main.host_game("Hôte", _port)
+	await _wait(func() -> bool: return _building(), "le décor de l'île se bâtit")
+	_check(Engine.max_fps != usual, "l'écran de chargement laisse le processeur au décor")
+	_main.leave_network()
+	_check(_main.lobby == null and not _main._loading.visible, "parti pendant la construction")
+	await _wait(func() -> bool: return Engine.max_fps == usual, "la cadence habituelle revient")
+
+
+func _building() -> bool:
+	return not _main._moored.is_empty() and _main._ahead.busy()
 
 
 func _test_isle() -> void:

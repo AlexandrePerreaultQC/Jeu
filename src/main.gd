@@ -824,17 +824,19 @@ func _update_voyage() -> void:
 	if _moored.is_empty() or _wardrobe.visible or _settings_panel.visible:
 		_stop_boarding()
 		return
-	# Bâtir une île fige l'image : une seule fois, pour la bonne. Déjà bâtie, elle sert tout de suite.
+	# Bâtir une île est long : une seule fois, pour la bonne. Déjà bâtie, elle sert tout de suite.
 	if _moored.get("view") == null and not wanted.is_empty() and not Isle.fits(_moored.data, wanted):
 		_stop_boarding()
 		return
 	# L'écran de chargement d'abord.
-	if not _ahead.holds(_moored.data, DisplaySettings.resolve(quality, shadows)):
-		_ahead.cancel()
-	_loading.visible = true
-	_loading_label.text = "Le navire prend la mer…" if _voyage == null else "Cap sur l'île de la prochaine partie…"
+	if _boarding == 0:
+		_loading.visible = true
+		_loading_label.text = "Le navire prend la mer…" if _voyage == null else "Cap sur l'île de la prochaine partie…"
 	_boarding += 1
-	if _boarding > COVERED_FRAMES and not ViewMaker.working():
+	if _boarding <= COVERED_FRAMES:
+		return
+	_sink_voyage() # une seule île à la fois en mémoire
+	if _view_ready(_moored.data, _moored.get("view")):
 		_board()
 
 
@@ -870,13 +872,9 @@ func _board() -> void:
 	var next := _moored
 	_moored = {}
 	_boarding = 0
-	_sink_voyage()
 	var view: Node3D = next.get("view")
 	if view == null:
 		view = _ahead.take(next.data, DisplaySettings.resolve(quality, shadows))
-	if view == null:
-		view = _build_view(next.data)
-		remove_child(view)
 	_around = {"data": next.data, "map": next.get("map")}
 	_voyage = VoyageView.new()
 	add_child(_voyage)
@@ -902,8 +900,6 @@ func _leave_voyage() -> void:
 	_moored = {}
 	_stop_boarding()
 	_sink_voyage()
-	if lobby != null:
-		lobby.scenery = false
 
 
 ## L'embarquement n'aura pas lieu tout de suite : l'écran de chargement s'en va.
@@ -915,6 +911,8 @@ func _stop_boarding() -> void:
 
 func _sink_voyage() -> void:
 	_around = {}
+	if lobby != null:
+		lobby.scenery = false
 	if _voyage != null:
 		_sound.detach()
 		remove_child(_voyage)
@@ -1010,7 +1008,7 @@ func _online_process(delta: float) -> void:
 	# Un nouvel accueil (invité figé pendant la fin et la relance) : l'ancienne partie part.
 	if client != null and session.game != _game:
 		_leave_match()
-	if (_thread != null and _thread.is_alive()) or (not _arrived.is_empty() and ViewMaker.working()):
+	if (_thread != null and _thread.is_alive()) or (not _arrived.is_empty() and not _view_ready(_arrived.data, _built)):
 		if client != null:
 			client.update(delta)
 		return
@@ -1021,9 +1019,9 @@ func _online_process(delta: float) -> void:
 			if room.state == Room.State.STARTING:
 				server = result.server
 				room.begin(server)
-				_await_view(result)
+				_arrived = result
 		elif session.in_match and client != null:
-			_await_view(result)
+			_arrived = result
 		else:
 			_back_to_lobby()
 		return
@@ -1059,13 +1057,20 @@ func _online_process(delta: float) -> void:
 			room.tick()
 
 
-## L'île est générée : son décor se bâtit à son tour dans un fil, s'il n'est pas déjà là. Bâti sur place, il figerait
-## le réseau, et l'hôte et ses invités se croiraient partis (NetRules.TIMEOUT_MIN_MS).
-func _await_view(result: Dictionary) -> void:
-	_arrived = result
-	if _built == null and _view_script != null \
-			and not _ahead.holds(result.data, DisplaySettings.resolve(quality, shadows)):
-		_ahead.start(_new_view(), result.data)
+## En réseau, le décor d'une île se bâtit dans un fil : sur place, il figerait la connexion, et l'hôte et ses invités
+## se croiraient partis (NetRules.TIMEOUT_MIN_MS). À demander à chaque image : le lance s'il le faut, puis dit quand il
+## est prêt et que plus rien n'est en construction. built : ce décor, s'il est déjà bâti, ou null.
+func _view_ready(island: IslandData, built: Node3D) -> bool:
+	var needed := built == null and _view_script != null
+	if needed and _ahead.holds(island, DisplaySettings.resolve(quality, shadows)):
+		return not ViewMaker.working()
+	_ahead.cancel() # celui d'une autre île, ou d'un autre affichage
+	if ViewMaker.working():
+		return false
+	_ahead.drop()
+	if needed:
+		_ahead.start(_new_view(), island)
+	return not needed
 
 
 ## L'île et son décor sont prêts : y débarquer, sauf si la partie s'est arrêtée entre-temps.
@@ -1420,7 +1425,7 @@ func _process(delta: float) -> void:
 			_landing_screen.blocked = _controls_panel.visible or _bug_panel.visible
 	_update_ambience(delta)
 	_work_ahead()
-	_pace(_thread != null or not _arrived.is_empty())
+	_pace(_thread != null or not _arrived.is_empty() or _boarding > 0)
 	if _notice.visible and Time.get_ticks_msec() > _confirm_until:
 		_notice.visible = false
 	if mode == Mode.ONLINE:

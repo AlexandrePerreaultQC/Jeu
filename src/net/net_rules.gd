@@ -61,7 +61,7 @@ const MAX_TICKS := 3           ## tics de partie rattrapés par image du serveur
 const HELLO_MS := 8000         ## pour se présenter après la connexion
 const READY_MS := 45000        ## pour générer l'île avant que la partie commence sans vous
 const TIMEOUT_MIN_MS := 30000  ## silence : un pair est tenu pour parti entre ces deux bornes (large,
-const TIMEOUT_MAX_MS := 60000  ## l'hôte puis l'invité se figent l'un après l'autre en bâtissant l'île)
+const TIMEOUT_MAX_MS := 60000  ## un petit ordinateur se fige encore quelques secondes en entrant dans l'île)
 const END_SECONDS := 25.0      ## après la victoire, retour automatique à la salle
 
 const NAME_MAX := 16           ## caractères d'un nom

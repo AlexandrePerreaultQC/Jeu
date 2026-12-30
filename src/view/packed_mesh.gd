@@ -93,7 +93,8 @@ static func repack(file: Resource) -> bool:
 
 ## Change la couleur des sommets d'une maille déjà tassée, sans toucher au reste.
 static func recolor(file: Resource, colors: PackedColorArray) -> void:
-	var numbers := _in_columns(_open(file.get_meta(DATA)))
+	var data: Dictionary = file.get_meta(DATA)
+	var numbers := _open_old(data) if data.has("index") else _in_columns(_open(data))
 	for key: String in ["r", "g", "b", "a"]:
 		var values := PackedInt32Array()
 		for color in colors:
@@ -251,7 +252,9 @@ static func _shorter(values: PackedInt32Array, twin: PackedInt32Array) -> Array:
 		return [SAME, values]
 	var steps := _steps(values)
 	var shared := _steps(values, twin)
-	return [TWIN, shared] if _weight(shared) < _weight(steps) else [STEP, steps]
+	var out := [TWIN, shared] if _weight(shared) < _weight(steps) else [STEP, steps]
+	assert(_planes(out[1]) * 8 <= SHARE) # au-delà, elle déborderait sur sa voisine : voir WORDS
+	return out
 
 
 static func _weight(values: PackedInt32Array) -> int:

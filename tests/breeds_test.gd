@@ -504,6 +504,14 @@ func _test_old_packing(parts: Dictionary) -> void:
 	var file := Resource.new()
 	file.set_meta(PackedMesh.DATA, old)
 	var before := PackedMesh.spread(file)
+	var other := Resource.new()
+	other.set_meta(PackedMesh.DATA, old)
+	var blue := before.arrays[Mesh.ARRAY_COLOR].duplicate() as PackedColorArray
+	blue.fill(Color8(10, 20, 230, 40))
+	PackedMesh.recolor(other, blue)
+	var painted := PackedMesh.spread(other)
+	_check(painted.arrays[Mesh.ARRAY_COLOR] == blue and painted.arrays[Mesh.ARRAY_VERTEX] == before.arrays[Mesh.ARRAY_VERTEX],
+			"à l'ancienne : couleurs changées, positions intactes")
 	var worst := 0.0
 	for i in count:
 		var at := Vector3((i * 3) % 97, (i * 4) % 97, (i * 5) % 97) + Vector3.ONE * (300.0 if i % 5 == 0 else 0.0)
