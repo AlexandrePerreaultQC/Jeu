@@ -7,6 +7,7 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
+const TownCatalog := preload("res://src/world/town_catalog.gd")
 
 const CRATES := {
 	## maisons des villages qui peuvent en avoir (de plain-pied ; les étages sont trop hauts)
@@ -177,7 +178,7 @@ static func _fits(d: IslandData, b: Dictionary, way: int) -> bool:
 	var rect := ground(b, way)
 	var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
 	var village: Dictionary = d.villages[b.village]
-	var reach: float = village.radius - float(CRATES.rampart) if village.tier == 3 else INF
+	var reach: float = village.radius - float(CRATES.rampart) if TownCatalog.WORKS.has(village.tier) else INF
 	var near := d.buildings.filter(func(o: Dictionary) -> bool:
 			return o != b and o.kind != "field" and Vector2(o.pos.x - b.pos.x, o.pos.z - b.pos.z).length() < 30.0)
 	var nx := ceili(rect.size.x / 0.5)

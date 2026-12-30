@@ -16,6 +16,18 @@ XT, HT = -4.5, 2.75                                                             
 MURS = ((-16.0, XT - HT), (XT + HT, XG - ESP / 2 - 1.6), (XG + ESP / 2 + 1.6, 15.0))                                # les pans de mur entre eux
 
 
+class Planche:
+    """Où se dressent les morceaux, et leurs créneaux : ici ceux de la planche à choisir. remparts.py, pour le jeu, les pose à part et suit le plan du jeu."""
+    murs, tour, porte, marches, jeu = MURS, XT, XG, -15.8, False
+
+    courtines = ()
+    seuil = 0.0                                                                                                    # de combien les battants descendent sous le sol, dans le jeu inégal
+    avance = 0.20                                                                                                  # de combien le parapet de pierre s'avance au-dessus des mâchicoulis
+    pas = staticmethod(lambda x0, x1: 1.5)                                                                         # d'un créneau au suivant
+
+COTES = {False: (-1, 1), True: (-1,)}                                                                              # le jeu ne grave qu'un pilier et qu'un battant : il les pose des deux côtés
+
+
 def au_sol(x0, z0, y):
     """Un dallage vu d'en haut, comme un mur couché : s vers +x, « y » vers -z, n vers le haut."""
     def at(s, q, n=0.0):
@@ -112,8 +124,8 @@ def plancher(b, rng, tint, mat='chene', cx=XT):
     return b
 
 
-def pieux(b, a, z, y, rng, tint, plein=0.9, merlon=0.55, pas=0.25, r=0.125, motif=3):
-    """Une palissade de rondins pointus : trois hauts, trois bas, comme des créneaux."""
+def pieux(b, a, z, y, rng, tint, plein=0.9, merlon=0.55, pas=0.25, r=0.125, motif=3, creneau=0.0):
+    """Une palissade de rondins pointus : trois hauts, trois bas, comme des créneaux ; ou un groupe de hauts (0.75 m) au milieu de chaque « creneau » (m)."""
     a, z = np.asarray(a, float), np.asarray(z, float)
     L = np.linalg.norm(z - a)
     n = max(motif * 2, int(round(L / pas)))
@@ -121,7 +133,8 @@ def pieux(b, a, z, y, rng, tint, plein=0.9, merlon=0.55, pas=0.25, r=0.125, moti
     o = unit(np.cross(d, UP))
     for i in range(n):
         q = a + d * L * (i + 0.5) / n
-        h = plein + (merlon if (i // motif) % 2 == 0 else 0.0) + rng.uniform(-0.04, 0.04)
+        haut = abs(L * (i + 0.5) / n % creneau - creneau / 2) < 0.375 if creneau else (i // motif) % 2 == 0
+        h = plein + (merlon if haut else 0.0) + rng.uniform(-0.04, 0.04)
         rr = L / n * 0.52 * rng.uniform(0.92, 1.04)
         c = tints(rng, tint, 0.10, 0.012)
         tournage(b, 'chene', [(rr, -0.42), (rr * 0.98, h - 0.24), (rr * 0.72, h - 0.10), (0.012, h + 0.04)], q + UP * y, unit(UP + d * rng.uniform(-0.02, 0.02)), 9, np.stack([c * 0.8, c, c * 1.25, c * 1.4]), rng)
@@ -164,20 +177,31 @@ def merlons(b, x0, x1, y, rng, mat, tint, chaperon, plein=0.9, haut=0.55, large=
     return b
 
 
+def parapet_nu(b, x0, x1, y, rng, mat, tint, chaperon, plein=0.9, zf=0.80, epais=0.30, rang=0.30):
+    """Un parapet sans créneaux, sous ses dalles."""
+    for m in (Mur((x0, y, zf), (x1, y, zf), plein), Mur((x1, y, zf - epais), (x0, y, zf - epais), plein)):
+        appareiller(b, m, 0, plein, rng, rang, (0.45, 0.9), mat, tint, (0.0, 0.012), 0.014, 0.010, 0.07)
+    n = max(1, int(round((x1 - x0) / 0.8)))
+    for i in range(n):
+        block(b, mat, (x0 + (x1 - x0) * (i + 0.5) / n, y + plein + 0.03, zf - epais / 2), ((x1 - x0) / n - 0.01, 0.09, epais + 0.12), tints(rng, chaperon, 0.05), None, 0.02, 0.004, rng, 0.2)
+    return b
 
-def battants(b, rng, faire):
+
+def battants(b, plan, rng, faire):
     """Les deux battants, ouverts vers la ville, contre leurs piliers."""
-    m = Mur((XG - ESP / 2, 0, -1.10), (XG + ESP / 2, 0, -1.10), 6.0)
-    for sg in (-1, 1):
+    m = Mur((plan.porte - ESP / 2, 0, -1.10), (plan.porte + ESP / 2, 0, -1.10), 6.0)
+    for sg in COTES[plan.jeu]:
         leaf = faire(rng)
-        poser_vantail(b, m, 0.17 if sg < 0 else m.long - 0.17, 0.02, 0.0, leaf, -90, droite=sg > 0)
+        poser_vantail(b, m, 0.17 if sg < 0 else m.long - 0.17, 0.02 - plan.seuil, 0.0, leaf, -90, droite=sg > 0)
     return b
 
 
 # --- 1. Le rempart des brumes -----------------------------------------------------------------------------------------------------
 
-def brumes(e):
+def brumes(e, plan=Planche):
+    MURS, XT, XG = plan.murs, plan.tour, plan.porte
     b, tr, p, v, t, rng = e.partie('mur'), e.partie('tour'), e.partie('porte'), e.partie('vitres'), e.partie('toit'), e.rng
+    arc, bat = (e.partie('arche'), e.partie('battant')) if plan.jeu else (p, p)
     PI, F, BU = np.array((0.70, 0.72, 0.78)), np.asarray(FUME) * 1.25, (0.34, 0.42, 0.54)
     cv = dict(mat='chene', tint=np.asarray(FUME) * (1.10, 1.14, 1.20), rang=0.24, large=0.17, epais=0.020, forme='pointu', mousse=0.20, spread=0.12)
     gros = lambda o, m, y0, y1, **k: moellons(o, m, y0, y1, rng, (0.66, 0.40), PI, profond=(0.03, 0.12), bevel=0.05, mousse=0.18, spread=0.13, joint=(0.36, 0.36, 0.38), **k)
@@ -196,7 +220,9 @@ def brumes(e):
                 s = m.long * (i + 0.5) / k
                 block(b, 'bout', m.at(s, y, 0.20), (0.20, 0.20, 0.14), F * 1.05, None, 0.02, 0.004, rng, 0.2)
         frise(b, 1, 'runes', m.at(0.1, 4.02, 0.172), m.at(m.long - 0.1, 4.02, 0.172), m.n, 0.18, GRAVE[1])
-        pieux(b, (x0, 0, 0.66), (x1, 0, 0.66), Y, rng, F)
+        pieux(b, (x0, 0, 0.66), (x1, 0, 0.66), Y, rng, F, creneau=plan.jeu and plan.pas(x0, x1))
+        for x, sg in ((x0, -1), (x1, 1)) if plan.jeu else ():                                                      # les bouts, qui se voient aux portes
+            gros(b, Mur((x, 0, ZF * sg), (x, 0, -ZF * sg), Y), 0, Y - 0.05)
         k = max(1, int(round((x1 - x0) / 1.5)))
         for i in range(k):
             c = x0 + (x1 - x0) * (i + 0.5) / k
@@ -205,7 +231,7 @@ def brumes(e):
                 bouclier_rond(b, (c, 4.98, 0.92), unit(Z + UP * 0.08), 0.42, rng, *q, quartiers=(4, 6, 8)[(i // 2) % 3], embleme=(1, ('corbeau', 'betes', 'serpent')[(i // 2) % 3], (0.90, 0.92, 0.96)) if i % 4 == 0 else None)
         dallage(b, x0, x1, 0.50, ZI, Y, rng, 'taille', PI * 0.92)
         corbeaux(b, x0, x1, rng, 'chene', F * 0.95)
-    escalier(b, -15.8, rng, 'taille', PI * 0.88, PI)
+    escalier(b, plan.marches, rng, 'taille', PI * 0.88, PI)
 
     # --- la tour : un pied de blocs, des mâts sculptés, un toit à deux étages
     base = Corps(2 * HT, 2 * HT, Y, 0.0, (XT, 0))
@@ -228,10 +254,11 @@ def brumes(e):
             tr.merge(o, (XT + x, Y, z))
     poutre(tr, 'chene', (XT - HT + 0.3, Y + 0.88, HT - 0.2), (XT + HT - 0.3, Y + 0.88, HT - 0.2), 0.16, 0.14, UP, F, 0.015, rng)
     pieux(tr, (XT - HT + 0.5, 0, HT - 0.18), (XT + HT - 0.5, 0, HT - 0.18), Y, rng, F, 0.86, 0.0)
-    plancher(tr, rng, F * 1.1)
-    montee(tr, rng, F * 1.1)
+    plancher(tr, rng, F * 1.1, cx=XT)
+    montee(tr, rng, F * 1.1, cx=XT)
     for a, z in (((-HT, HT - 0.14), (HT, HT - 0.14)), ((HT - 0.14, HT), (HT - 0.14, -HT)), ((HT, -HT + 0.14), (1.35, -HT + 0.14)), ((-HT + 0.14, -1.45), (-HT + 0.14, HT))):
-        pieux(tr, (XT + a[0], 0, a[1]), (XT + z[0], 0, z[1]), 8.5, rng, F)
+        long, devant = abs(z[0] - a[0]) + abs(z[1] - a[1]), a[1] == z[1]
+        pieux(tr, (XT + a[0], 0, a[1]), (XT + z[0], 0, z[1]), 8.5, rng, F, merlon=0.55 if devant or not plan.jeu else 0.0, creneau=plan.jeu and plan.pas(0, long))
     for i, x in enumerate((-1.75, 0.0, 1.75)):
         bouclier_rond(tr, (XT + x, 9.0, HT + 0.12), unit(Z + UP * 0.08), 0.44, rng, *BL[i], quartiers=(4, 6, 8)[i])
     for x in (-HT + 0.2, HT - 0.2):
@@ -258,7 +285,7 @@ def brumes(e):
     tr.merge(b2, (XT + 0.4, 8.53, 0.7), scale=1.25)
 
     # --- la porte : deux piliers de blocs, deux guérites de bois, une poutre sculptée sous son petit toit
-    for sg in (-1, 1):
+    for sg in COTES[plan.jeu]:
         cx = XG + sg * (ESP / 2 + 0.8)
         pil = Corps(1.6, 2.2, 4.7, 0.0, (cx, 0))
         for m in pil.murs:
@@ -292,34 +319,49 @@ def brumes(e):
         tube(t, 'forge', [(cx, 12.9, 0), (cx, 14.35, 0)], (0.028, 0.012), 7, tint=FER)
         q = Mur((cx - 0.8, 0, 1.10), (cx + 0.8, 0, 1.10), 4.7)
         banniere(p, q, 0.8, 4.02, 0.98, 2.35, rng, 1, 'betes', BU, (0.95, 0.96, 1.0), (0.72, 0.76, 0.84), 'queue', 0.24, frise_=('runes', (0.86,)), pommes=('forge', FER_CLAIR))
-        o = Bag()
-        brasero_1(o, rng)
-        p.merge(o, (cx + sg * 1.35, 0.0, 2.2), scale=1.35)
+        if not plan.jeu:                                                                                           # dans le jeu, rien au sol que la simulation ne connaisse
+            o = Bag()
+            brasero_1(o, rng)
+            p.merge(o, (cx + sg * 1.35, 0.0, 2.2), scale=1.35)
     x0, x1 = XG - ESP / 2 - 0.2, XG + ESP / 2 + 0.2
     for y, h, d in ((4.98, 0.56, 0.62), (6.15, 0.40, 0.46)):
-        poutre(p, 'chene', (x0, y, 0), (x1, y, 0), d, h, UP, tints(rng, F * 1.05, 0.04), 0.04, rng)
+        poutre(arc, 'chene', (x0, y, 0), (x1, y, 0), d, h, UP, tints(rng, F * 1.05, 0.04), 0.04, rng)
     for sg in (-1, 1):
-        frise(p, 1, 'runes', np.array((XG - sg * (ESP / 2 - 0.1), 4.98, sg * 0.314)), np.array((XG + sg * (ESP / 2 - 0.1), 4.98, sg * 0.314)), Z * sg, 0.42, GRAVE[1])
+        frise(arc, 1, 'runes', np.array((XG - sg * (ESP / 2 - 0.1), 4.98, sg * 0.314)), np.array((XG + sg * (ESP / 2 - 0.1), 4.98, sg * 0.314)), Z * sg, 0.42, GRAVE[1])
         for i in range(8):
             a, z = x0 + 0.3 + i * 0.99, x0 + 0.3 + (i + 1) * 0.99
-            poutre(p, 'chene', ((a, 5.24, 0), (z, 5.98, 0))[0], ((a, 5.24, 0), (z, 5.98, 0))[1], 0.13, 0.13, Z, tints(rng, F, 0.06), 0.014, rng) if sg > 0 else poutre(p, 'chene', (a, 5.98, 0), (z, 5.24, 0), 0.13, 0.13, Z, tints(rng, F, 0.06), 0.014, rng)
-    pieux(p, (x0 + 0.1, 0, 0), (x1 - 0.1, 0, 0), 6.55, rng, F, 0.50, 0.42, 0.27)
+            poutre(arc, 'chene', ((a, 5.24, 0), (z, 5.98, 0))[0], ((a, 5.24, 0), (z, 5.98, 0))[1], 0.13, 0.13, Z, tints(rng, F, 0.06), 0.014, rng) if sg > 0 else poutre(arc, 'chene', (a, 5.98, 0), (z, 5.24, 0), 0.13, 0.13, Z, tints(rng, F, 0.06), 0.014, rng)
+    pieux(arc, (x0 + 0.1, 0, 0), (x1 - 0.1, 0, 0), 6.55, rng, F, 0.50, 0.42, 0.27)
     o, _ = pignonnet(rng, 1.35, 0.62, 1.35, cv, ('chene', F), (1, 'tresse', GRAVE[1]), 'dragon', 1.0, 0.55, 0.28, ('chene', np.asarray(FUME) * 1.08), 0.62)
-    p.merge(o, (XG, 6.30, 0))
-    bouclier_rond(p, (XG, 6.10, 0.66), Z, 0.86, rng, (0.24, 0.32, 0.50), (0.30, 0.32, 0.36), quartiers=8, embleme=(1, 'corbeau', (0.92, 0.94, 0.98)))
+    arc.merge(o, (XG, 6.30, 0))
+    bouclier_rond(arc, (XG, 6.10, 0.66), Z, 0.86, rng, (0.24, 0.32, 0.50), (0.30, 0.32, 0.36), quartiers=8, embleme=(1, 'corbeau', (0.92, 0.94, 0.98)))
     for x in (-2.6, 2.6):
-        chaine(p, (XG + x, 4.72, 0), (XG + x, 4.05, 0), 0.0, 0.08, 0.011)
-        p.merge(lanterne(1, 2.1, rng), (XG + x, 4.06, 0))
+        chaine(arc, (XG + x, 4.72, 0), (XG + x, 4.05, 0), 0.0, 0.08, 0.011)
+        arc.merge(lanterne(1, 2.1, rng), (XG + x, 4.06, 0))
     for sg in (-1, 1):                                                                                             # les liens entre les piliers et la poutre
         u = np.linspace(0, 1, 9)
-        poutre(p, 'chene', np.stack([XG + sg * (ESP / 2 + 0.02 - 1.15 * u ** 1.7), 3.55 + 1.18 * u ** 0.75, 0 * u], 1), None, 0.30, 0.24, Z, F, 0.02, rng)
-    battants(p, rng, lambda r: vantail(r, 3.6, 4.4, np.asarray(FUME) * 1.5, 'chene', 'planches', None, (FER_CLAIR, 'crosses'), 0.20))
+        poutre(arc, 'chene', np.stack([XG + sg * (ESP / 2 + 0.02 - 1.15 * u ** 1.7), 3.55 + 1.18 * u ** 0.75, 0 * u], 1), None, 0.30, 0.24, Z, F, 0.02, rng)
+    battants(bat, plan, rng, lambda r: vantail(r, 3.6, 4.4 + plan.seuil, np.asarray(FUME) * 1.5, 'chene', 'planches', None, (FER_CLAIR, 'crosses'), 0.20))
+    for x0, x1 in plan.courtines:                                                                                  # dans le jeu : ce qui joint la porte au rempart, par morceaux
+        c = e.partie('courtine')
+        for sg in (1, -1):
+            m = Mur((-sg * (x1 - x0) / 2, 0, sg * ZF), (sg * (x1 - x0) / 2, 0, sg * ZF), Y)
+            gros(c, m, 0, 4.05)
+            moellons(c, m.decale(0.16), 0, 0.72, rng, (0.84, 0.46), PI, profond=(0.04, 0.18), mousse=0.30)
+            for y in (2.15, 4.02):
+                poutre(c, 'chene', m.at(-0.01, y, 0.06), m.at(m.long + 0.01, y, 0.06), 0.26, 0.22, m.n, tints(rng, F, 0.05), 0.02, rng)
+                block(c, 'bout', m.at(m.long / 2, y, 0.20), (0.20, 0.20, 0.14), F * 1.05, None, 0.02, 0.004, rng, 0.2)
+            frise(c, 1, 'runes', m.at(0.05, 4.02, 0.172), m.at(m.long - 0.05, 4.02, 0.172), m.n, 0.18, GRAVE[1])
+            gros(c, Mur((sg * (x1 - x0) / 2, 0, sg * ZF), (sg * (x1 - x0) / 2, 0, -sg * ZF), Y), 0, Y - 0.05)
+        dallage(c, -(x1 - x0) / 2, (x1 - x0) / 2, ZF, -ZF, Y, rng, 'taille', PI * 0.92)
+        pieux(c, (-(x1 - x0) / 2, 0, 0.0), ((x1 - x0) / 2, 0, 0.0), Y, rng, F, 0.30, 0.30)
 
 
 # --- 2. Les remparts du bourg ------------------------------------------------------------------------------------------------------
-
-def bourg(e):
+def bourg(e, plan=Planche):
+    MURS, XT, XG = plan.murs, plan.tour, plan.porte
     b, tr, p, v, t, rng = e.partie('mur'), e.partie('tour'), e.partie('porte'), e.partie('vitres'), e.partie('toit'), e.rng
+    arc, bat = (e.partie('arche'), e.partie('battant')) if plan.jeu else (p, p)
     PI, CL, BRUN = np.array((0.86, 0.82, 0.80)), np.array((0.95, 0.93, 0.92)), np.array((0.62, 0.42, 0.33))
     TU = dict(mat='tuile', tint=TERRE_CUITE, rang=0.25, large=0.20, epais=0.018, forme='ecaille', mousse=0.0, spread=0.12)
     pierre = lambda o, m, y0, y1, **k: appareiller(o, m, y0, y1, rng, 0.36, (0.5, 1.0), 'taille', PI, (0.004, 0.018), 0.015, 0.010, 0.07, **k)
@@ -346,15 +388,18 @@ def bourg(e):
         appareiller(b, m.decale(0.16), 0, 0.95, rng, 0.47, (0.8, 1.4), 'taille', PI * 0.86, (0.0, 0.014), 0.03, mousse=0.15)
         moulure(b, m, 0.95, 0.16, 0.20, rng, 'larmier', tint=CL)
         machicoulis(b, m, Y - 0.08)
-        merlons(b, x0, x1, Y, rng, 'taille', PI * 1.04, CL, zf=ZF + 0.20)
+        merlons(b, x0, x1, Y, rng, 'taille', PI * 1.04, CL, zf=ZF + plan.avance, pas=plan.pas(x0, x1))
+        for x, sg in ((x0, -1), (x1, 1)) if plan.jeu else ():                                                      # les bouts, qui se voient aux portes
+            pierre(b, Mur((x, 0, ZF * sg), (x, 0, -ZF * sg), Y), 0, Y - 0.05)
+            pierre(b, Mur((x, Y, ZF if sg > 0 else ZF - 0.3), (x, Y, ZF - 0.3 if sg > 0 else ZF), 0.9), 0, 0.9)
         dallage(b, x0, x1, 0.70, ZI, Y, rng, 'taille', PI * 0.92)
         corbeaux(b, x0, x1, rng, 'taille', CL * 0.95)
         if x1 - x0 > 5:
             for s in np.arange(2.1, m.long - 0.5, 3.4):
-                contrefort(b, m, s, 0.70, [(0.0, 2.4, 0.55), (2.4, 3.5, 0.28)], rng, tint=PI, rang=0.36)
+                contrefort(b, m, s, 0.70, [(0.0, 2.4, 0.30 if plan.jeu else 0.55), (2.4, 3.5, 0.16 if plan.jeu else 0.28)], rng, tint=PI, rang=0.36)
             for i, s in enumerate(np.arange(3.8, m.long - 0.5, 3.4)):
                 ecu(b, m.at(s, 2.75, 0.10), Z, 0.80, 1.02, 2, ('tour', 'cles', 'soleil')[i % 3], ((0.60, 0.13, 0.115), (0.18, 0.28, 0.42))[i % 2], DORE)
-    escalier(b, -15.8, rng, 'taille', PI, CL * 0.96)
+    escalier(b, plan.marches, rng, 'taille', PI, CL * 0.96)
 
     # --- la tour
     base = Corps(2 * HT, 2 * HT, Y, 0.0, (XT, 0))
@@ -382,8 +427,8 @@ def bourg(e):
         tympan(tr, f, 0.0, f.long, -0.62, arc_plein(f.long, 1.40, 0.62), 1.40, 'taille', PI, 0.0, rng, 16)
         voussoirs(tr, f, f.long / 2, -0.62, f.long - 0.02, 1.40, 0.62, 0.26, 0.05, rng, 'taille', CL, 15, cle=(0.98, 0.80, 0.42))
     balustrade(tr, [(XT - HT + 0.55, Y, HT - 0.18), (XT + HT - 0.55, Y, HT - 0.18)], 0.90, rng, 'taille', CL, 'balustre', 0.26, des=False)
-    plancher(tr, rng, BRUN * 1.05)
-    montee(tr, rng, BRUN * 1.05)
+    plancher(tr, rng, BRUN * 1.05, cx=XT)
+    montee(tr, rng, BRUN * 1.05, cx=XT)
     hau = Corps(2 * HT, 2 * HT, 0.5, 0.0, (XT, 0), 8.05)
     for i, m in enumerate(hau.murs):
         s1 = m.long if i != 2 else 1.40
@@ -392,7 +437,12 @@ def bourg(e):
         moulure(tr, m, 0.0, 0.45, 0.26, rng, 'bandeau', tint=CL, s1=s1)
     for i, (x0, x1) in enumerate(((-HT - 0.2, HT + 0.2), (-HT - 0.2, HT + 0.2), (-HT - 0.2, -1.35), (-HT - 0.2, 1.45))):
         o = Bag()
-        merlons(o, x0, x1, 0, rng, 'taille', PI * 1.04, CL, zf=HT + 0.20, pas=1.55)
+        if not plan.jeu:
+            merlons(o, x0, x1, 0, rng, 'taille', PI * 1.04, CL, zf=HT + 0.20, pas=1.55)
+        elif i % 2:                                                                                                # la simulation n'y met qu'un muret
+            parapet_nu(o, x0 + 0.2, x1 - (0.2 if x1 > HT else 0.0), 0, rng, 'taille', PI * 1.04, CL, zf=HT)
+        else:
+            merlons(o, x0 + 0.2, min(x1, HT), 0, rng, 'taille', PI * 1.04, CL, zf=HT, pas=plan.pas(x0 + 0.2, min(x1, HT)))
         tr.merge(o, (XT, 8.5, 0), 90 * i)
     for x in (-HT + 0.2, HT - 0.2):
         for z in (-HT + 0.2, HT - 0.2):
@@ -415,7 +465,7 @@ def bourg(e):
 
     # --- la porte : une arche, un écu, deux échauguettes rondes, la herse relevée
     xl, xr = XG - ESP / 2, XG + ESP / 2
-    for sg in (-1, 1):
+    for sg in COTES[plan.jeu]:
         cx = XG + sg * (ESP / 2 + 0.8)
         pil = Corps(1.6, 2.2, 6.4, 0.0, (cx, 0))
         for m in pil.murs:
@@ -441,15 +491,16 @@ def bourg(e):
         t.merge(fan, (cx, 13.9, 0), 14)
         q = Mur((cx - 0.8, 0, 1.10), (cx + 0.8, 0, 1.10), 4.7)
         banniere(p, q, 0.8, 3.70, 0.90, 2.0, rng, 2, 'soleil', np.asarray(GARANCE) * 1.15, DORE, DORE, 'queue', 0.24, frise_=('losanges', (0.85,)))
-        o = Bag()
-        brasero_2(o, rng)
-        p.merge(o, (cx + sg * 1.35, 0.0, 2.2), scale=1.35)
+        if not plan.jeu:                                                                                           # dans le jeu, rien au sol que la simulation ne connaisse
+            o = Bag()
+            brasero_2(o, rng)
+            p.merge(o, (cx + sg * 1.35, 0.0, 2.2), scale=1.35)
     hf, fl = 5.75, 1.25
     for sg, z in ((1, 0.70), (-1, -0.70)):
         f = Mur((xl, 0, z), (xr, 0, z), 7.3) if sg > 0 else Mur((xr, 0, z), (xl, 0, z), 7.3)
         f.percer(0.0, ESP, 0.0, hf)
-        pierre(p, f, hf, 7.25)
-        tympan(p, f, 0.0, ESP, 0.0, arc_plein(ESP, hf, fl), hf, 'taille', PI, 0.0, rng, 24)
+        pierre(arc, f, hf, 7.25)
+        tympan(arc, f, 0.0, ESP, 0.0, arc_plein(ESP, hf, fl), hf, 'taille', PI, 0.0, rng, 24)
         k = 27
         A = np.linspace(-1, 1, k + 1)
         for i in range(k):
@@ -457,32 +508,43 @@ def bourg(e):
             g = 1.35 if i == k // 2 else 1.0
             (xi, yi), (xe, ye) = trace_arc(ESP, hf, fl, tt), trace_arc(ESP, hf, fl, tt, 0.50 * g)
             poly = np.vstack([np.stack([ESP / 2 + xi, yi], 1), np.stack([ESP / 2 + xe, ye], 1)[::-1]])
-            pave(p, f.at, poly, 0.07 * g, 0.018, 'taille', tints(rng, (0.98, 0.80, 0.42) if g > 1 else (CL if i % 2 else PI * 0.94), 0.04), rng, 0.010, -0.05)
-        moulure(p, f, 6.95, 0.30, 0.22, rng, 'corniche', tint=CL)
+            pave(arc, f.at, poly, 0.07 * g, 0.018, 'taille', tints(rng, (0.98, 0.80, 0.42) if g > 1 else (CL if i % 2 else PI * 0.94), 0.04), rng, 0.010, -0.05)
+        moulure(arc, f, 6.95, 0.30, 0.22, rng, 'corniche', tint=CL)
     u = np.linspace(0, ESP, 33)
     g = arc_plein(ESP, hf, fl)
     G = np.stack([np.stack([xl + u, g(u), np.full(33, z)], 1) for z in (0.70, -0.70)], 1)                             # le dessous de l'arche
-    grid(p, 'taille', G, np.stack([np.repeat(u[:, None], 2, 1), np.broadcast_to((0, 1.4), (33, 2))], -1) / 0.9, np.broadcast_to(PI * 0.62, G.shape), np.broadcast_to(-UP, G.shape), False)
-    grid(p, 'taille', G, np.stack([np.repeat(u[:, None], 2, 1), np.broadcast_to((0, 1.4), (33, 2))], -1) / 0.9, np.broadcast_to(PI * 0.62, G.shape), np.broadcast_to(-UP, G.shape), True)
+    grid(arc, 'taille', G, np.stack([np.repeat(u[:, None], 2, 1), np.broadcast_to((0, 1.4), (33, 2))], -1) / 0.9, np.broadcast_to(PI * 0.62, G.shape), np.broadcast_to(-UP, G.shape), False)
+    grid(arc, 'taille', G, np.stack([np.repeat(u[:, None], 2, 1), np.broadcast_to((0, 1.4), (33, 2))], -1) / 0.9, np.broadcast_to(PI * 0.62, G.shape), np.broadcast_to(-UP, G.shape), True)
     for zf, sg in ((0.78, 1), (-0.48, -1)):
-        merlons(p, xl + 0.75, xr - 0.75, 7.22, rng, 'taille', PI * 1.04, CL, 0.55, 0.50, 0.70, 1.3, zf, 0.30)
-    dallage(p, xl, xr, 0.6, -0.6, 7.22, rng, 'taille', PI * 0.92)
-    ecu(p, (XG, 6.55, 0.90), Z, 1.55, 1.95, 2, 'tour', (0.60, 0.13, 0.115), DORE)
+        merlons(arc, xl + 0.75, xr - 0.75, 7.22, rng, 'taille', PI * 1.04, CL, 0.55, 0.50, 0.70, 1.3, zf, 0.30)
+    dallage(arc, xl, xr, 0.6, -0.6, 7.22, rng, 'taille', PI * 0.92)
+    ecu(arc, (XG, 6.55, 0.90), Z, 1.55, 1.95, 2, 'tour', (0.60, 0.13, 0.115), DORE)
     for sg in (-1, 1):
-        ecu(p, (XG + sg * 1.75, 6.45, 0.82), Z, 0.95, 1.20, 2, 'soleil' if sg > 0 else 'cles', (0.18, 0.28, 0.42), DORE)
+        ecu(arc, (XG + sg * 1.75, 6.45, 0.82), Z, 0.95, 1.20, 2, 'soleil' if sg > 0 else 'cles', (0.18, 0.28, 0.42), DORE)
     for i in range(17):                                                                                            # la herse, dont on voit les pointes sous l'arche
         x = xl + 0.35 + i * (ESP - 0.7) / 16
         y0 = float(g(x - xl)) - 0.62
-        poutre(p, 'forge', (x, y0, -0.30), (x, y0 + 1.6, -0.30), 0.075, 0.075, Z, (0.42, 0.43, 0.46), 0.012)
-        tournage(p, 'forge', [(0.052, 0.0), (0.058, -0.05), (0.0, -0.24)][::-1], (x, y0, -0.30), UP, 4, (0.46, 0.47, 0.50), facettes=True)
+        poutre(arc, 'forge', (x, y0, -0.30), (x, y0 + 1.6, -0.30), 0.075, 0.075, Z, (0.42, 0.43, 0.46), 0.012)
+        tournage(arc, 'forge', [(0.052, 0.0), (0.058, -0.05), (0.0, -0.24)][::-1], (x, y0, -0.30), UP, 4, (0.46, 0.47, 0.50), facettes=True)
     x = np.linspace(xl + 0.3, xr - 0.3, 17)
     for q in (0.22, 0.50):
-        poutre(p, 'forge', np.stack([x, g(x - xl) - 0.62 + q, np.full(17, -0.30)], 1), None, 0.075, 0.045, Z, (0.42, 0.43, 0.46), 0.010)
+        poutre(arc, 'forge', np.stack([x, g(x - xl) - 0.62 + q, np.full(17, -0.30)], 1), None, 0.075, 0.045, Z, (0.42, 0.43, 0.46), 0.010)
     for x in (-2.5, 2.5):
         y = float(g(ESP / 2 + x))
-        chaine(p, (XG + x, y - 0.02, 0.2), (XG + x, y - 0.75, 0.2), 0.0, 0.08, 0.011, 'laiton', OR)
-        p.merge(lanterne(2, 2.1, rng), (XG + x, y - 0.74, 0.2))
-    battants(p, rng, lambda r: vantail(r, 3.6, 4.4, (0.72, 0.36, 0.28), 'chene', 'panneaux', None, (FER, 'crosses'), 0.20))
+        chaine(arc, (XG + x, y - 0.02, 0.2), (XG + x, y - 0.75, 0.2), 0.0, 0.08, 0.011, 'laiton', OR)
+        arc.merge(lanterne(2, 2.1, rng), (XG + x, y - 0.74, 0.2))
+    battants(bat, plan, rng, lambda r: vantail(r, 3.6, 4.4 + plan.seuil, (0.72, 0.36, 0.28), 'chene', 'panneaux', None, (FER, 'crosses'), 0.20))
+    for x0, x1 in plan.courtines:                                                                                  # dans le jeu : ce qui joint la porte au rempart, par morceaux
+        c, long = e.partie('courtine'), x1 - x0
+        for sg in (1, -1):
+            m = Mur((-sg * long / 2, 0, sg * ZF), (sg * long / 2, 0, sg * ZF), Y)
+            pierre(c, m, 0, Y)
+            appareiller(c, m.decale(0.16), 0, 0.95, rng, 0.47, (0.8, 1.4), 'taille', PI * 0.86, (0.0, 0.014), 0.03, mousse=0.15)
+            moulure(c, m, 0.95, 0.16, 0.20, rng, 'larmier', tint=CL)
+            machicoulis(c, m, Y - 0.08)
+            pierre(c, Mur((sg * long / 2, 0, sg * ZF), (sg * long / 2, 0, -sg * ZF), Y), 0, Y - 0.05)
+        dallage(c, -long / 2, long / 2, ZF, -ZF, Y, rng, 'taille', PI * 0.92)
+        merlons(c, -long / 2, long / 2, Y, rng, 'taille', PI * 1.04, CL, 0.12, 0.46, 0.62, long / 2, 0.25, 0.50, fente=False)
 
 
 # --- 3. Le mur des vagues ------------------------------------------------------------------------------------------------------------
@@ -666,7 +728,7 @@ def vagues(e):
     for q in (-2.5, 2.5):
         cord(p, [(XG + q, 4.85, 0), (XG + q, 4.25, 0)], 0.018, 5, 0.9)
         p.merge(lanterne(3, 2.4, rng), (XG + q, 4.30, 0))
-    battants(p, rng, lambda r: vantail(r, 3.6, 4.4, (0.46, 0.60, 0.62), 'bois', 'planches', None, (FER, 'crosses'), 0.20))
+    battants(p, Planche, rng, lambda r: vantail(r, 3.6, 4.4, (0.46, 0.60, 0.62), 'bois', 'planches', None, (FER, 'crosses'), 0.20))
 
 
 CHOIX = {'numero': 108, 'element': "Rempart, tour et porte de ville", 'boite': (31.0, 20.0, 6.4), 'choix': {

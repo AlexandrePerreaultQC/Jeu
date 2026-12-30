@@ -12,7 +12,9 @@ extends RefCounted
 ## bouts du pan entier de l'aile le long du faîte, pitch: pente (m par m), wing, side (+1 ou
 ## -1), axis (faîte le long de x : 0, de z : 1), mid: place du faîte en travers, reach: du
 ## faîte au bord du débord}. Entre ailes, les pans sont découpés en noues : ils ne se
-## couvrent pas. Un lieu à ciel ouvert n'a aucun pan.
+## couvrent pas. Un lieu à ciel ouvert n'a aucun pan. Une couverture épaisse (« thick » du
+## style, en m : le chaume) relève pans, faîte et pignons d'autant : on marche dessus, et une
+## flèche s'y plante. « verge » : le débord au pignon, s'il n'est pas celui de l'égout.
 
 const SURFACE := "wood" ## bruit de pas sur un toit (clé de SoundCatalog.STEP_SURFACES)
 const EDGE := 0.002     ## un point sur le bord d'un pan est dessus : pas de fente aux noues
@@ -136,6 +138,8 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 	var wings: Array[Dictionary] = out.wings
 	var pitch: float = style.roof
 	var over: float = style.overhang
+	var verge: float = style.get("verge", over)
+	var thick: float = style.get("thick", 0.0)
 	var pans: Array[Dictionary] = []
 	var gables: Array[Dictionary] = []
 	var ridges: Array[Dictionary] = []
@@ -146,7 +150,7 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 		var across := 1 - axis
 		var mid: float = r.get_center()[across]
 		var half: float = r.size[across] * 0.5
-		var eave: float = wing.eave
+		var eave: float = wing.eave + thick
 		var ends := [r.position[axis], r.end[axis]] # bords des pans
 		var ridge := ends.duplicate()              # bouts du faîte
 		var open := [false, false]                 # pignon visible à ce bout
@@ -162,8 +166,8 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 			for o in wings.size():
 				if o != w and (wings[o].rect as Rect2).has_point(beyond):
 					next = wings[o]
-			if not next.is_empty() and next.eave >= eave - 0.01:
-				if next.axis != axis and is_equal_approx(next.eave, eave):
+			if not next.is_empty() and next.eave >= wing.eave - 0.01:
+				if next.axis != axis and is_equal_approx(next.eave, wing.eave):
 					# Le toit pénètre dans le voisin jusqu'à son faîte.
 					var other: Rect2 = next.rect
 					ends[k] = other.get_center()[axis]
@@ -171,14 +175,14 @@ static func build(out: Dictionary, style: Dictionary, height: float) -> void:
 							+ sign_k * minf(half, other.size[axis] * 0.5)
 			else:
 				open[k] = true
-				ends[k] += sign_k * over
+				ends[k] += sign_k * verge
 				ridge[k] = ends[k]
 				var at := Vector2.ZERO
 				at[axis] = r.end[axis] if k == 1 else r.position[axis]
 				at[across] = mid
 				var side := (2 if k == 1 else 3) if axis == 0 else (0 if k == 1 else 1)
-				gables.append({"wing": w, "side": side, "at": at, "half": half, "base": eave,
-						"rise": half * pitch, "strips": strips})
+				gables.append({"wing": w, "side": side, "at": at, "half": half, "base": wing.eave,
+						"rise": half * pitch + thick, "strips": strips})
 		var from := minf(ends[0], ends[1])
 		var to := maxf(ends[0], ends[1])
 		for side: float in [1.0, -1.0]:

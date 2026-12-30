@@ -131,7 +131,7 @@ def horloge_noire(e):
         q = m.at(R + sg * 1.62, 2.85, 0.02)
         tube(b, 'forge', [q, q + X * 0.35 + UP * 0.22, q + X * 0.62 + UP * 0.12], 0.024, 6, 9, tint=FER)
         b.merge(lanterne(1, 1.25, rng), q + X * 0.62 + UP * 0.10)
-    vers_x(b, marches(Bag(), 0.0, 2, 2.9, rng, 'taille', PI * 1.1, 0.12, 0.40), (XT + R + 0.18, 0, 0))
+    vers_x(b, marches(Bag(), 0.0, 2, 2.9, rng, 'taille', PI * 1.1, 0.03 if e.jeu else 0.12, 0.40), (XT + R + 0.18, 0, 0))
     sol(b, rng)
     tourner(e, murs=b, vitres=v, toit=t)
 
@@ -266,7 +266,7 @@ def guildes(e):
         t.merge(o, np.array((XT, ys + 0.62, 0)) + turn(90 * i) @ np.array((0, 0, 1.55)), 90 * i)
     tournage(t, 'laiton', [(0.10, -0.40), (0.13, -0.05), (0.05, 0.02), (0.05, 0.30), (0.17, 0.40), (0.19, 0.52), (0.15, 0.64), (0.05, 0.70), (0.03, 0.95)], (XT, ys + 6.35, 0), UP, 14, OR)
     girouette(t, (XT, ys + 7.1, 0), rng, 'fanion', 1.5, 35, 0.9)
-    vers_x(b, marches(Bag(), 0.0, 2, 2.9, rng, 'taille', PI * 0.95, 0.12, 0.40), (XT + R + 0.14, 0, 0))
+    vers_x(b, marches(Bag(), 0.0, 2, 2.9, rng, 'taille', PI * 0.95, 0.03 if e.jeu else 0.12, 0.40), (XT + R + 0.14, 0, 0))
     sol(b, rng)
     tourner(e, murs=b, vitres=v, toit=t)
 
@@ -417,7 +417,7 @@ def marees(e):
         q = m.at(s, yy, 0.20)
         tournage(b, 'blanc', [(0.0, -0.22), (0.07, -0.20), (0.13, -0.05), (0.13, 0.08), (0.05, 0.22), (0.0, 0.23)], q, UP, 12, ton, rng)
         cord(b, [q + UP * 0.22, m.at(s - 0.05, 2.9, 0.06)], 0.010, 5, 0.9)
-    vers_x(b, marches(Bag(), 0.0, 2, 2.9, rng, 'taille', GR * 1.1, 0.12, 0.40), (XT + R + 0.16, 0, 0))
+    vers_x(b, marches(Bag(), 0.0, 2, 2.9, rng, 'taille', GR * 1.1, 0.03 if e.jeu else 0.12, 0.40), (XT + R + 0.16, 0, 0))
     sol(b, rng, 100, (0.96, 0.98, 0.86))
     tourner(e, murs=b, vitres=v, toit=t)
 

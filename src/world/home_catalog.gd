@@ -24,7 +24,7 @@ extends RefCounted
 ## Il faut un passage devant (+z) : les bots entrent par là. floor_color : couleur du sol.
 ## floor : sol sous les pas (clé de SoundCatalog.STEP_SURFACES)
 ## hearth_side : mur du feu (1 : fond, 3 : gauche), absent sans âtre ; roof : pente du toit ; knee : toit bombé
-## (roof_plan.gd, _strips)
+## (roof_plan.gd, _strips) ; thick : épaisseur du toit, posé d'autant plus haut que les murs (le chaume), absent sinon
 ## upstairs : hauteur du plancher de l'étage (voir deck_plan.gd), absent sans étage ;
 ## stair : entrée de DeckPlan.UPSTAIRS à prendre (à défaut, le nom de la sorte)
 ## pediment : grande lucarne au-dessus de la porte ; banners : une bannière à chaque pignon de façade
@@ -70,8 +70,8 @@ const BASE := {
 	"hut": {
 		"greenery": {"ivy": 0.12, "boxes": 0.15},
 		"floor": "wood",
-		"size_min": Vector3(6.4, 2.8, 5.8), "size_max": Vector3(7.8, 2.8, 6.6),
-		"wall": 0.25, "roof": 0.95, "overhang": 0.6, "post": 0.16, "beam": 0.09,
+		"size_min": Vector3(7.2, 2.8, 6.2), "size_max": Vector3(7.2, 2.8, 6.2),
+		"wall": 0.25, "roof": 0.95, "overhang": 0.6, "thick": 0.6, "post": 0.16, "beam": 0.09,
 		"door_at": -0.25, "door_w": 1.5, "door_h": 2.2, "window_h": 0.8,
 		"front": [0.55], "back": [], "right": [0.0], "left": [0.25],
 		"plinth": false, "hearth_side": 1, "facade": "boards", "cover": "thatch",
@@ -124,7 +124,7 @@ const BASE := {
 	"house": {
 		"greenery": {"ivy": 0.25, "boxes": 0.6},
 		"floor": "wood",
-		"size_min": Vector3(8.5, 3.2, 7.0), "size_max": Vector3(10.5, 4.2, 8.2),
+		"size_min": Vector3(9.6, 3.6, 7.6), "size_max": Vector3(9.6, 3.6, 7.6),
 		"wall": 0.3, "roof": 0.85, "overhang": 0.45, "post": 0.13, "beam": 0.13,
 		"door_at": 0.0, "door_w": 1.6, "door_h": 2.4, "window_h": 0.95,
 		"front": [-0.6, 0.6], "back": [-0.6], "right": [0.3], "left": [0.25],
@@ -145,8 +145,8 @@ const BASE := {
 	"manor": {
 		"greenery": {"ivy": 0.35, "boxes": 0.45},
 		"floor": "wood",
-		"size_min": Vector3(11.0, 5.5, 9.0), "size_max": Vector3(13.0, 7.5, 10.2),
-		"wall": 0.45, "roof": 0.95, "overhang": 0.45, "post": 0.28, "beam": 0.13,
+		"size_min": Vector3(12.0, 6.5, 9.6), "size_max": Vector3(12.0, 6.5, 9.6),
+		"wall": 0.45, "roof": 0.95, "overhang": 0.45, "verge": 0.16, "post": 0.28, "beam": 0.13,
 		"door_at": 0.0, "door_w": 2.0, "door_h": 2.8, "window_h": 1.3,
 		"front": [-0.6, 0.6], "back": [-0.6, 0.0], "right": [0.0], "left": [],
 		"plinth": true, "upstairs": 3.0, "stair": "manor", "hearth_side": 3,
@@ -324,7 +324,7 @@ const VARIANTS := {
 	# sur la rue ; « lived » : jamais abandonnée.
 	"tavern": {
 		"base": "house",
-		"size_min": Vector3(13.0, 4.2, 9.8), "size_max": Vector3(14.4, 4.4, 10.4),
+		"size_min": Vector3(12.0, 4.3, 9.6), "size_max": Vector3(12.0, 4.3, 9.6), # tient dans le plus petit manoir (« convert »)
 		"door_at": 0.0, "door_w": 2.0, "door_h": 2.7,
 		"front": [-0.66, -0.34, 0.34, 0.66], "back": [-0.66, 0.5], "right": [], "left": [0.6],
 		"hearth_side": 3, "lived": true, "sign": true,
@@ -360,7 +360,7 @@ const VARIANTS := {
 	# Hameaux : la chaumière longue et la chaumière en L.
 	"hut_long": {
 		"base": "hut",
-		"size_min": Vector3(10.6, 2.8, 5.8), "size_max": Vector3(12.4, 2.8, 6.4),
+		"size_min": Vector3(11.4, 2.8, 6.2), "size_max": Vector3(11.4, 2.8, 6.2),
 		"door_at": -0.15, "front": [-0.72, 0.3, 0.7], "back": [-0.5, 0.45], "right": [0.0], "left": [0.0],
 		"furniture": [
 			["bed", Vector2(-1, -1), Vector2(0, 0), Vector3(2.1, 0.55, 1.0)],
@@ -375,7 +375,7 @@ const VARIANTS := {
 	},
 	"hut_ell": {
 		"base": "hut",
-		"size_min": Vector3(9.6, 2.8, 10.0), "size_max": Vector3(10.4, 2.8, 10.8),
+		"size_min": Vector3(10.0, 2.8, 10.4), "size_max": Vector3(10.0, 2.8, 10.4),
 		"wings": [[-1.0, -1.0, 1.0, 0.14, 1, 0], [-1.0, 0.14, 0.1, 1.0, 1, 1]],
 		"door_at": 0.0, "window_gap": 3.2,
 		"furniture": [
@@ -388,7 +388,7 @@ const VARIANTS := {
 	# Bourgs : maison longue, en L, à étage, en L à étage.
 	"house_long": {
 		"base": "house",
-		"size_min": Vector3(12.4, 3.2, 6.8), "size_max": Vector3(13.8, 3.8, 7.4),
+		"size_min": Vector3(13.2, 3.5, 7.2), "size_max": Vector3(13.2, 3.5, 7.2),
 		"door_at": 0.1, "front": [-0.72, -0.32, 0.55], "back": [-0.6, 0.0, 0.6], "right": [0.0], "left": [0.0],
 		"furniture": [
 			["hearth", Vector2(0, -1), Vector2(-0.75, 0), Vector3(1.5, 1.3, 0.8)],
@@ -403,7 +403,7 @@ const VARIANTS := {
 	},
 	"house_ell": {
 		"base": "house",
-		"size_min": Vector3(11.4, 3.2, 11.6), "size_max": Vector3(12.6, 3.8, 12.4),
+		"size_min": Vector3(12.0, 3.5, 12.0), "size_max": Vector3(12.0, 3.5, 12.0),
 		"wings": [[-1.0, -1.0, 1.0, 0.14, 1, 0], [-1.0, 0.14, -0.05, 1.0, 1, 1]],
 		"door_at": 0.0, "window_gap": 3.2,
 		"furniture": [
@@ -419,7 +419,7 @@ const VARIANTS := {
 	},
 	"house_two": {
 		"base": "house",
-		"size_min": Vector3(9.4, 5.9, 7.4), "size_max": Vector3(10.6, 6.4, 8.2),
+		"size_min": Vector3(10.0, 6.1, 7.8), "size_max": Vector3(10.0, 6.1, 7.8),
 		"upstairs": 3.0, "stair": "timber", "hearth_side": 3,
 		"front": [-0.6, 0.6], "back": [0.0], "right": [0.3], "left": [-0.4],
 		"furniture": [
@@ -439,7 +439,7 @@ const VARIANTS := {
 	},
 	"house_ell_two": {
 		"base": "house",
-		"size_min": Vector3(11.6, 6.0, 11.6), "size_max": Vector3(12.6, 6.4, 12.4),
+		"size_min": Vector3(12.2, 6.1, 12.0), "size_max": Vector3(12.2, 6.1, 12.0),
 		"wings": [[-1.0, -1.0, 1.0, 0.14, 2, 0], [-1.0, 0.14, -0.05, 1.0, 2, 1]],
 		"upstairs": 3.0, "stair": "timber", "hearth_side": 2, "door_at": 0.0, "window_gap": 3.2,
 		"furniture": [
@@ -462,7 +462,7 @@ const VARIANTS := {
 	# Hautes villes : manoir en L et grande demeure à cour.
 	"manor_ell": {
 		"base": "manor",
-		"size_min": Vector3(13.0, 6.2, 13.0), "size_max": Vector3(14.2, 7.2, 14.0),
+		"size_min": Vector3(13.6, 6.6, 13.6), "size_max": Vector3(13.6, 6.6, 13.6),
 		"wings": [[-1.0, -1.0, 1.0, 0.14, 2, 0], [-1.0, 0.14, -0.1, 1.0, 2, 1]],
 		"hearth_side": 2, "door_at": 0.0, "window_gap": 3.4, "banners": true,
 		"furniture": [
@@ -485,7 +485,7 @@ const VARIANTS := {
 	},
 	"estate": {
 		"base": "manor",
-		"size_min": Vector3(17.4, 6.6, 13.6), "size_max": Vector3(18.6, 7.4, 14.6),
+		"size_min": Vector3(18.0, 6.8, 14.0), "size_max": Vector3(18.0, 6.8, 14.0),
 		"wings": [[-1.0, -1.0, 1.0, 0.1, 2, 0], [-1.0, 0.1, -0.36, 1.0, 2, 1], [0.36, 0.1, 1.0, 1.0, 2, 1]],
 		"door_at": 0.0, "door_w": 2.4, "door_h": 2.9, "window_gap": 3.6, "banners": true, "pediment": true,
 		"wall_colors": [Color(0.90, 0.85, 0.72), Color(0.80, 0.74, 0.66)],

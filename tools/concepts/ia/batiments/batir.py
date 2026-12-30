@@ -14,8 +14,10 @@ sys.path[:0] = [HERE, os.path.join(HERE, '../village'), os.path.join(HERE, '../n
 
 from atelier import *  # noqa: E402,F401,F403
 from objets import *  # noqa: E402,F401,F403
+from objets import bardeaux as pan_de_bardeaux  # noqa: E402
 from arbres import autour, plantes, rameaux, wave  # noqa: E402,F401
 import chantier as Ch  # noqa: E402
+import de_loin  # noqa: E402
 from chantier import Bag, UP, grid, mix, quad, tube, turn, unit  # noqa: E402
 
 Ch.SOFT.update(crepi=0.80, taille=0.85, tuile=0.85, chaume=0.80, fleurs=0.5, lierre=0.5, feuillu=0.6)
@@ -250,8 +252,10 @@ def appareiller(b, m, y0, y1, rng, rang=0.26, long=(0.42, 0.82), mat='taille', t
     Y_ = np.linspace(y0, haut, k + 1)
     if inegal and k > 2:
         Y_[1:-1] += rng.uniform(-inegal, inegal, k - 1) * rang
+    dans, b = b, Bag()
     if fond is not None:                                                                                           # sur un mur rond, une pierre droite rentre un peu : le mortier recule d'autant
-        crepir(b, m, fond, 'crepi', y0, haut, rng, 0.004, 0.8, 0.3, -0.006 - (long[1] ** 2 / (7.0 * m.r) if hasattr(m, 'r') else 0.0), trous, s0, s1)
+        mortier = crepir(Bag(), m, fond, 'crepi', y0, haut, rng, 0.004, 0.8, 0.3, -0.006 - (long[1] ** 2 / (7.0 * m.r) if hasattr(m, 'r') else 0.0), trous, s0, s1)
+        de_loin.ajoute(dans, mortier, de_loin.PRES)                                                                # de loin, on ne le voit plus : sa couleur ne compte pas
     R, C, D_ = [], [], []
     une = choix or (lambda r: tints(r, tint, spread, hue))
     for r in range(k):
@@ -288,13 +292,22 @@ def appareiller(b, m, y0, y1, rng, rang=0.26, long=(0.42, 0.82), mat='taille', t
                 R.append((a, z, lo, hi))
                 C.append(c)
                 D_.append(d)
-    return paves(b, m.at, R, D_, chanfrein, mat, np.array(C).reshape(-1, 3), rng, joint, jeu=jeu, tourne=tourne)
+    paves(b, m.at, R, D_, chanfrein, mat, np.array(C).reshape(-1, 3), rng, joint, jeu=jeu, tourne=tourne)
+    return _de_loin(dans, b, m, 'appareil' if rang > 0.14 else mat, y0, haut, (sors[0] + sors[1]) / 2, trous, s0, s1)
+
+
+def _de_loin(b, plein, m, mat, y0, y1, n, trous, s0=0.0, s1=None):
+    """Range un pan de mur fait pièce à pièce, et la surface unie qui le remplace de loin (de_loin.py)."""
+    rond = hasattr(m, 'r')
+    s1 = m.long if s1 is None else s1
+    plus = 0.0 if rond else max(n, 0.0)                                                                            # deux murs se rejoignent à l'angle
+    return de_loin.a_plat(b, plein, mat, lambda sac, teinte_: crepir(sac, m, teinte_, mat, y0, y1, np.random.default_rng(4), 0.0, 1.2, 0.0, n, trous, s0 - plus, s1 + plus, 0.0), None if rond else m.n)
 
 
 def moellons(b, m, y0, y1, rng, taille=(0.44, 0.26), tint=GRANIT, mat='roc', profond=(0.03, 0.09), bevel=0.04, spread=0.10, trous=None, joint=(0.48, 0.45, 0.40), mousse=0.0, chaux=0.0):
     """Un mur de pierres brutes, une à une, avec leur mortier en retrait. chaux : 0 à 1, le lait de chaux qui efface les joints."""
     trous = m.trous if trous is None else trous
-    crepir(b, m, joint, 'crepi', y0, y1, rng, 0.006, 0.7, 0.3, -0.004, trous)
+    de_loin.ajoute(b, crepir(Bag(), m, joint, 'crepi', y0, y1, rng, 0.006, 0.7, 0.3, -0.004, trous), de_loin.PRES)
     bas = Bag()
     at = lambda s, y, n=0.0: m.at(s, np.asarray(y) + y0, n)
     top = None
@@ -311,7 +324,7 @@ def moellons(b, m, y0, y1, rng, taille=(0.44, 0.26), tint=GRANIT, mat='roc', pro
         for ps in bas.mats.values():
             for v, f, uv, c, nn in ps:
                 c[:] = c + (np.asarray(teinte(tint)) - c) * chaux
-    return b.merge(bas)
+    return _de_loin(b, bas, m, 'moellon', y0, y1, (profond[0] + profond[1]) / 2, trous)
 
 
 def chaine_d_angle(b, coin, n1, n2, y0, y1, rng, rang=0.30, long=(0.24, 0.46), mat='taille', tint=CALCAIRE, sors=0.03, chanfrein=0.016, spread=0.05):
@@ -504,6 +517,15 @@ def vantail(rng, w, h, tint, mat='chene', sorte='planches', arc=None, ferrure=No
     at = lambda s, y, z=0.0: np.array((s, y, z), float)
     top = arc or (lambda s: h)
     t = np.asarray(teinte(tint))
+
+    def uni(sac, teinte_):                                                                                        # de loin : un panneau
+        k = 1 if arc is None else 6
+        ss = np.linspace(0, w, k + 1)
+        hh = np.array([float(top(q)) for q in ss])
+        for z in (epais, 0.0):
+            for i in range(k):
+                q = [at(ss[i], 0, z), at(ss[i + 1], 0, z), at(ss[i + 1], hh[i + 1], z), at(ss[i], hh[i], z)]
+                quad(sac, 'bardage', *(q if z else q[::-1]), teinte_, tuple((p[0] / TILE['bardage'][0], -p[1] / TILE['bardage'][1]) for p in (q if z else q[::-1])))
     if sorte == 'panneaux':
         k = max(1, int(round(h / 0.75)))
         cloison(b, mat, at(0, 0, 0), X, Y, w, h, max(2, int(h / 0.16)), epais * 0.5, t * 0.86, rng, out=0.0)
@@ -559,7 +581,17 @@ def vantail(rng, w, h, tint, mat='chene', sorte='planches', arc=None, ferrure=No
             o = at(w - 0.13, 0.47 * h, z)
             tournage(b, 'forge', [(0.055, 0), (0.055, 0.006), (0.030, 0.012), (0, 0.013)], o, Z, 12, fer)
             anneau(b, 'forge', o + (0, -0.050, 0.022), unit((0, 0.15, 1)), 0.052, 0.0085, FER_CLAIR, 14, 5)
-    return b
+    return de_loin.a_plat(Bag(), b, 'bardage', uni, Z)
+
+
+def bardage(b, m, haut, mat, tint, board, thick, gap, rng, bas=None, ragged=0.0, battens=True, trous=None, **k):
+    """Un mur de planches debout (chantier.boarding), de bas(s) à haut(s)."""
+    plein, trous = Bag(), m.trous if trous is None else trous
+    Ch.boarding(plein, m.at, m.n, haut, m.long, trous, mat, tint, board, thick, gap, rng, bas, ragged, battens, **k)
+    y0 = min(float(bas(s)) for s in (0.0, m.long / 2, m.long)) if bas else 0.0
+    plus = float(haut(m.long / 2)) - float(m.top(m.long / 2))
+    haut_ = m if abs(plus) < 1e-6 else Mur(m.a, m.b, m.haut + plus, m.pignon)
+    return _de_loin(b, plein, haut_, 'bardage', y0, float(haut_.top(m.long / 2)), thick * 0.5, trous)
 
 
 def poser_vantail(b, m, s, y, n, leaf, angle, droite=False):
@@ -619,7 +651,7 @@ def tympan(b, m, s0, w, y, top, h, mat, tint, n, rng, k=10):
 
 def embrasure(b, m, s0, s1, y0, y1, profond, mat='crepi', tint=(0.7, 0.68, 0.62), top=None, k=8, n=0.0, seuil=True):
     """L'épaisseur du mur autour d'une baie, du nu du mur (n) jusqu'au verre."""
-    w = s1 - s0
+    w, sac = s1 - s0, Bag()
     c = np.asarray(teinte(tint))
     bord = [(s0, y1 if top is None else y0 + float(top(0.0))), (s0, y0), (s1, y0), (s1, y1 if top is None else y0 + float(top(w)))]
     if top is None:
@@ -631,8 +663,8 @@ def embrasure(b, m, s0, s1, y0, y1, profond, mat='crepi', tint=(0.7, 0.68, 0.62)
         if not seuil and abs(u - y0) < 1e-6 and abs(v - y0) < 1e-6:
             continue
         k_ = 0.62 if v < u - 1e-6 or v > u + 1e-6 else (0.95 if abs(u - y0) < 1e-6 else 0.45)
-        quad(b, mat, m.at(a, u, n), m.at(z, v, n), m.at(z, v, n - profond), m.at(a, u, n - profond), c * k_)
-    return b
+        quad(sac, mat, m.at(a, u, n), m.at(z, v, n), m.at(z, v, n - profond), m.at(a, u, n - profond), c * k_)
+    return de_loin.ajoute(b, sac, de_loin.TOUT)                                                                    # sans elle, on verrait entre les deux faces du mur
 
 
 def plombs(b, m, s0, s1, y0, y1, n, pas=0.15, tint=(0.24, 0.25, 0.28), large=0.011, top=None, sorte='losanges'):
@@ -762,8 +794,9 @@ def jardiniere(b, m, s, y, w, rng, n=0.06, bac=('chene', VIEUX), tons=((0.95, 0.
 
 
 def porte(b, m, s, w, h, rng, bois=('chene', VIEUX), cadre=('chene', FUME), large=0.16, arc=0.0, ouverte=70, sorte='planches', ferrure=(FER, 'crosses'), profond=0.20, sors=0.05, mur_=('crepi', (0.60, 0.57, 0.50)),
-          droite=False, percer=True, n=0.0, deux=False, encadre=True, linteau=0.10, decor=None, seuil=('roc', (0.70, 0.71, 0.74)), y=0.0, planches=None):
-    """Une porte centrée en s : trou, embrasure, cadre, seuil et battant (deux : une porte à deux battants), ouvert vers dedans."""
+          droite=False, percer=True, n=0.0, deux=False, encadre=True, linteau=0.10, decor=None, seuil=('roc', (0.70, 0.71, 0.74)), y=0.0, planches=None, gonds=None):
+    """Une porte centrée en s : trou, embrasure, cadre, seuil et battant (deux : une porte à deux battants), ouvert vers dedans.
+    gonds : à quelle profondeur pend le battant (par défaut dans l'embrasure ; au ras du mur du dedans, il peut s'ouvrir tout contre lui)."""
     s0, s1 = s - w / 2, s + w / 2
     if percer:
         m.percer(s0, s1, y, y + h)
@@ -778,7 +811,7 @@ def porte(b, m, s, w, h, rng, bois=('chene', VIEUX), cadre=('chene', FUME), larg
         leaf = vantail(rng, vw - 0.012, h - 0.02, bois[1], bois[0], sorte, bord, ferrure, 0.055, planches)
         if decor:
             decor(leaf, vw - 0.012, h - 0.02)
-        poser_vantail(b, m, s0 + 0.006 if sg < 0 else s1 - 0.006, y + 0.015, n - profond + 0.05, leaf, -ouverte, droite=sg > 0)
+        poser_vantail(b, m, s0 + 0.006 if sg < 0 else s1 - 0.006, y + 0.015, n - profond + 0.05 if gonds is None else n - gonds, leaf, -ouverte, droite=sg > 0)
     if encadre:
         mat, tint = cadre
         t = np.asarray(teinte(tint))
@@ -1045,6 +1078,17 @@ class Chaume:
         return b
 
 
+UNIS = {'ardoise': 'ardoises', 'tuile': 'tuiles'}                                                                   # de loin, la matière d'un toit couvert pièce à pièce
+
+
+def bardeaux(b, faite, egout, rangs, mat='chene', tint=FUME, rng=None, large=0.16, epais=0.016, *a, **k):
+    """Un pan couvert pièce à pièce (objets.py) ; de loin, une seule face."""
+    pieces, (f0, f1), (e0, e1), uni = Bag(), faite, egout, UNIS.get(mat, 'bardage')
+    pan_de_bardeaux(pieces, faite, egout, rangs, mat, tint, rng, large, epais, *a, **k)
+    n = unit(np.cross(np.asarray(e1) - e0, (np.asarray(f0) + f1 - e0 - e1) / 2))
+    return de_loin.a_plat(b, pieces, uni, lambda sac, teinte_: quad(sac, uni, *(np.asarray(q) + n * epais * 1.5 for q in (e0, e1, f1, f0)), teinte_), n)
+
+
 def couvrir(b, c, rng, debord=0.45, cote=0.45, mat='tuile', tint=TERRE_CUITE, rang=0.24, large=0.20, epais=0.018, forme='ecaille', mousse=0.0, spread=0.12, hue=0.014, recouvre=1.45, bois=('chene', FUME), chevrons=0.62,
             coule=0.05, leve=0.07, dessous=True, irregulier=0.5, cotes=(1, -1), vert=(0.70, 0.76, 0.56), dessin=None, tuiles=True):
     """Un toit à deux pentes couvert pièce à pièce : tuiles, ardoises ou bardeaux, posés sur des voliges et des chevrons qui dépassent.
@@ -1060,7 +1104,18 @@ def couvrir(b, c, rng, debord=0.45, cote=0.45, mat='tuile', tint=TERRE_CUITE, ra
         g, d = (-xm, xm) if s > 0 else (xm, -xm)
         up = n * leve
         if tuiles:
-            bardeaux(t, (np.array((g, yr, 0)) + up, np.array((d, yr, 0)) + up), (np.array((g, ye, s * ze)) + up, np.array((d, ye, s * ze)) + up), rangs, mat, tint, rng, large, epais, recouvre, forme, irregulier, spread, hue, mousse, vert, dessin)
+            pieces = Bag()
+            pan_de_bardeaux(pieces, (np.array((g, yr, 0)) + up, np.array((d, yr, 0)) + up), (np.array((g, ye, s * ze)) + up, np.array((d, ye, s * ze)) + up), rangs, mat, tint, rng, large, epais, recouvre, forme, irregulier, spread, hue, mousse, vert, dessin)
+
+            def pan(sac, teinte_, s=s, g=g, d=d, n=n, up=up, uni=UNIS.get(mat, 'bardage')):
+                G, T_ = np.meshgrid(np.linspace(g, d, 2 + int(2 * xm / 3.0) if coule else 2), np.array((0.0, 1.0)), indexing='ij')
+                Q = np.stack([G, ye + (yr - ye) * T_, s * ze * (1 - T_)], -1) + up + n * epais * 1.5
+                grid(sac, uni, Q, np.stack([G * s, -T_ * ze * k], -1) / TILE[uni], np.broadcast_to(teinte_, Q.shape), np.broadcast_to(n, Q.shape))
+            de_loin.a_plat(t, pieces, UNIS.get(mat, 'bardage'), pan, n)
+            if de_loin.ACTIF:                                                                                      # sous les pièces, un lit sombre : le soleil ne passe pas entre elles
+                lit = Bag()
+                pan(lit, np.asarray(teinte(tint)) * 0.45, up=up * 0.93 - n * epais * 1.5, uni=mat)
+                t.merge(de_loin.marque(lit, de_loin.PRES))
         if dessous:
             G, T_ = np.meshgrid(np.linspace(g, d, max(3, int(2 * xm / 0.9))), np.linspace(0, 1, 5), indexing='ij')                     # les voliges, vues de dessous
             Q = np.stack([G, ye + (yr - ye) * T_, s * ze * (1 - T_)], -1) + up * 0.9

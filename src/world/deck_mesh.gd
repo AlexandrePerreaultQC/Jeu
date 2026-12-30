@@ -13,15 +13,14 @@ const LOOKS := {
 const TREAD := 0.06 ## dalle claire au bord de chaque marche, pour la voir
 
 
-static func build(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, stone: Color = LOOKS.stone) -> void:
+## furnished : un modèle dessine déjà l'étage et son escalier (view/prop_looks.gd, HOUSES) ; il ne reste que les caisses.
+static func build(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, stone: Color = LOOKS.stone, furnished := false) -> void:
 	for part: Dictionary in plan.floors + plan.rails:
-		if part.draw != "" and part.draw != DeckPlan.MADE:
+		if part.draw != "" and part.draw != DeckPlan.MADE and not furnished:
 			var box: AABB = part.box
 			mb.box(xf, box.position, box.end, stone if part.draw == "stone" else LOOKS[part.draw])
-	for box: AABB in plan.trim:
-		mb.box(xf, box.position, box.end, stone.darkened(0.2))
 	for ramp: Dictionary in plan.ramps:
-		if ramp.draw == "" or ramp.draw == DeckPlan.MADE:
+		if ramp.draw == "" or ramp.draw == DeckPlan.MADE or (furnished and ramp.draw != "crate"):
 			continue
 		if ramp.draw == "crate":
 			CrateMesh.build(mb, xf, ramp)

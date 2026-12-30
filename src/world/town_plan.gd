@@ -387,7 +387,7 @@ static func belfry(generator: RefCounted, index: int, village: Dictionary) -> Ar
 			front += 2.0
 	if not found:
 		return none
-	d.buildings.append({"kind": "belfry", "rot": area.rot, "size": size, "tint": 0.5, "town": index,
+	d.buildings.append({"kind": "belfry", "rot": area.rot, "size": size, "tint": 0.5, "town": index, "work": Catalog.WORKS[village.tier],
 			"pos": Vector3(area.c.x, d.height_at(area.c.x, area.c.y), area.c.y)})
 	return [area] as Array[Dictionary]
 

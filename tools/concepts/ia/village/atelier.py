@@ -1066,6 +1066,7 @@ def yeux(bag, at, avant, haut, long, tint=(1.0, 0.62, 0.18), mat='lisse', f=0.01
 
 class Objet(Studio):
     """Un élément proposé : des parties nommées (la caisse, le couvercle…), leurs lumières, leur feu."""
+    jeu = False                                                                                 # vrai : bâti pour le jeu, dont le sol est plat (pas de marches qu'on traverserait)
 
     def __init__(self, nom, graine=1):
         super().__init__(nom)

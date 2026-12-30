@@ -14,8 +14,6 @@ const GLASS := Color(0.16, 0.19, 0.24)
 const WOOD := Color(0.29, 0.18, 0.10)
 const PAVING := Color(0.60, 0.57, 0.52, Surface.STONE)
 const DEEP := 4.0           ## la maçonnerie descend d'autant sous le sol
-const TURRET := {"from": 4.6, "radius": 1.75, "top": 8.8, "roof": 4.2} ## échauguette d'une porte
-const TOWER_ROOF := {"posts": 2.9, "rise": 6.0, "over": 0.9}
 const QUAY_STEP := 0.24     ## hauteur des gradins d'un quai
 ## Couleurs d'une pierre sans style.
 const PLAIN := {"stone": Color(0.52, 0.50, 0.49, Surface.STONE), "dark": Color(0.36, 0.34, 0.34),
@@ -59,80 +57,6 @@ static func spire(mb: MeshBuilder, xf: Transform3D, at: Vector3, radius: float, 
 	mb.cone(xf, at - Vector3(0, 0.25, 0), radius * 0.94, radius, 0.25, sides, roof.darkened(0.35), turn)
 	mb.cone(xf, at, radius, radius * 0.62, rise * 0.26, sides, roof, turn)
 	mb.cone(xf, at + Vector3(0, rise * 0.26, 0), radius * 0.62, 0.0, rise * 0.74, sides, roof, turn)
-
-
-## Échauguette au sommet d'un pilier de porte : en encorbellement, au-dessus du passage.
-static func gate_turret(mb: MeshBuilder, xf: Transform3D, size: Vector3, look: Dictionary) -> void:
-	var r: float = TURRET.radius
-	var low: float = TURRET.from
-	var top: float = TURRET.top
-	mb.cone(xf, Vector3(0, low - 1.2, 0), size.x * 0.5, r, 1.2, 8, look.dark)
-	mb.cone(xf, Vector3(0, low, 0), r, r, top - low, 8, look.stone)
-	mb.cone(xf, Vector3(0, top - 0.5, 0), r + 0.18, r + 0.18, 0.3, 8, look.dark)
-	spire(mb, xf, Vector3(0, top, 0), r + 0.55, TURRET.roof, 8, look.roof)
-	flag(mb, xf, Vector3(0, top + float(TURRET.roof) - 0.3, 0), 1.9, look.banner)
-	for turn: float in [0.0, PI]:
-		var face := xf * Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO)
-		banner(mb, face, 0.0, top - 0.8, r * 0.93, 1.1, 3.0, look.banner)
-	for turn: float in [PI * 0.5, -PI * 0.5]:
-		var face := xf * Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO)
-		mb.box(face, Vector3(-0.14, 6.2, r * 0.8), Vector3(0.14, 7.5, r * 0.93 + 0.03), GLASS)
-
-
-## Le toit d'une tour de rempart, sur ses poteaux : la plateforme reste ouverte dessous.
-static func tower_roof(mb: MeshBuilder, xf: Transform3D, size: Vector3, look: Dictionary) -> void:
-	var h := size.x * 0.5
-	var y: float = size.y + float(TOWER_ROOF.posts)
-	for x: float in [-h, h - 0.3]:
-		for z: float in [-h, h - 0.3]:
-			mb.box(xf, Vector3(x, size.y, z), Vector3(x + 0.3, y, z + 0.3), WOOD)
-	for z: float in [-h, h - 0.3]:
-		mb.box(xf, Vector3(-h, y - 0.3, z), Vector3(h, y, z + 0.3), WOOD)
-	spire(mb, xf, Vector3(0, y, 0), h * sqrt(2.0) + float(TOWER_ROOF.over), TOWER_ROOF.rise, 4, look.roof, PI * 0.25)
-	flag(mb, xf, Vector3(0, y + float(TOWER_ROOF.rise) - 0.4, 0), 2.4, look.banner)
-
-
-## Le beffroi : une salle de pierre et sa tour à horloge (+z), flèche au-dessus.
-static func belfry(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, s: Vector3, depth: float, look: Dictionary) -> void:
-	var hx := s.x * 0.5
-	var hz := s.z * 0.5
-	var t: float = Catalog.BELFRY_TOWER.side * 0.5
-	var high: float = Catalog.BELFRY_TOWER.height
-	var back := hz - t * 2.0
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y - 2.2, back), look.stone)
-	mb.box(xf, Vector3(-hx - 0.12, -depth, -hz - 0.12), Vector3(hx + 0.12, 0.8, back), look.dark)
-	var nave := xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 0, (back - hz) * 0.5))
-	mb.gable(nave, (hz + back) * 0.5, hx, s.y - 2.2, 3.4, look.roof, look.stone, 0.35)
-	var tower := xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, hz - t))
-	mb.box(tower, Vector3(-t, -depth, -t), Vector3(t, high, t), look.stone)
-	mb.box(tower, Vector3(-t - 0.2, -depth, -t - 0.2), Vector3(t + 0.2, 1.1, t + 0.2), look.dark)
-	for y: float in [s.y, high - 0.6]:
-		mb.box(tower, Vector3(-t - 0.2, y, -t - 0.2), Vector3(t + 0.2, y + 0.4, t + 0.2), look.dark)
-	spire(mb, tower, Vector3(0, high, 0), t * sqrt(2.0) + 0.6, Catalog.BELFRY_TOWER.spire, 4, look.roof, PI * 0.25)
-	flag(mb, tower, Vector3(0, high + float(Catalog.BELFRY_TOWER.spire) - 0.4, 0), 2.2, look.banner)
-	for side in 4:
-		var face := tower * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO)
-		CastleDress.quoins(mb, face, t, t, 1.1, high - 0.7, look.dark)
-		# L'horloge, éclairée comme les lanternes, et les ouïes des cloches.
-		var clock: float = Catalog.BELFRY_TOWER.clock
-		var dial := face * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, clock, t))
-		mb.cone(dial, Vector3.ZERO, 1.25, 1.25, 0.12, 14, look.dark)
-		glow.cone(dial, Vector3(0, 0.1, 0), 1.05, 1.05, 0.06, 14, GOLD)
-		mb.box(face, Vector3(-0.06, clock, t + 0.16), Vector3(0.06, clock + 0.85, t + 0.2), WOOD)
-		mb.box(face, Vector3(-0.06, clock - 0.06, t + 0.16), Vector3(0.6, clock + 0.06, t + 0.2), WOOD)
-		if side != 2:
-			mb.box(face, Vector3(-0.35, s.y + 1.0, t - 0.1), Vector3(0.35, s.y + 2.6, t + 0.05), GLASS)
-			mb.box(face, Vector3(-0.55, s.y + 0.75, t - 0.1), Vector3(0.55, s.y + 1.0, t + 0.2), look.dark)
-	# La porte et ses bannières.
-	mb.box(xf, Vector3(-0.95, 0, hz), Vector3(0.95, 2.9, hz + 0.1), Color(WOOD, Surface.PLANKS))
-	for x: float in [-1.25, 0.95]:
-		mb.box(xf, Vector3(x, 0, hz), Vector3(x + 0.3, 3.2, hz + 0.24), look.dark)
-	mb.box(xf, Vector3(-1.4, 2.9, hz), Vector3(1.4, 3.3, hz + 0.28), look.dark)
-	for x: float in [-1.75, 1.75]:
-		banner(mb, xf, x, 6.6, hz, 0.9, 3.0, look.banner)
-	for x: float in [-1.0, 1.0]:
-		var side := xf * Transform3D(Basis(Vector3.UP, x * PI * 0.5), Vector3(0, 0, (back - hz) * 0.5))
-		CastleDress.slit(mb, side, 0.0, 1.8, hx, look.dark)
 
 
 ## Mur de soutènement : plein sous le bord d'une terrasse, dallé dessus.

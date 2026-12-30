@@ -7,12 +7,12 @@ const IslandData := preload("res://src/world/island_data.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const CaveMesh := preload("res://src/world/cave_mesh.gd")
 const CaveNetMesh := preload("res://src/world/cave_net_mesh.gd")
-const HomeMesh := preload("res://src/world/home_mesh.gd")
 const GroundDetails := preload("res://src/view/ground_details.gd")
 const Style := preload("res://src/world/ground_style.gd")
 const NatureLooks := preload("res://src/view/nature_looks.gd")
 const NatureModel := preload("res://src/view/nature_model.gd")
 const NatureView := preload("res://src/view/nature_view.gd")
+const TownWorks := preload("res://src/view/town_works.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const SEEDS: Array[int] = [1, 7, 531010, 345674]
@@ -150,14 +150,14 @@ func _test_lair_blocks(data: IslandData, seed_value: int) -> void:
 	_check(worst <= GAP, "île %d : un bloc flotte de %.2f m (%s)" % [seed_value, worst, where])
 
 
-## Les portes des villes : la maçonnerie descend GATE_DEEP m sous « pos », les battants de GATE_SILL.
+## Les portes des villes : la maçonnerie descend DEEP m sous « pos », les battants de SILL.
 func _test_gates(data: IslandData, seed_value: int) -> void:
 	var worst := 0.0
 	for b: Dictionary in data.buildings:
 		if not b.kind.begins_with("gate_"):
 			continue
 		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
-		var foot := -(HomeMesh.GATE_SILL if b.kind == "gate_leaf" else HomeMesh.GATE_DEEP)
+		var foot := -(TownWorks.SILL if b.kind == "gate_leaf" else TownWorks.DEEP)
 		for x: float in [-0.5, 0.0, 0.5]:
 			for z: float in [-0.5, 0.5]:
 				var p: Vector3 = xf * Vector3(x * b.size.x, 0.0, z * b.size.z)

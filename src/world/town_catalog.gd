@@ -24,8 +24,20 @@ extends RefCounted
 ## Styles par niveau de village : pris à tour de rôle, depuis un rang qui dépend de l'île.
 const ORDER := {2: ["timbers"], 3: ["slate", "terraces", "canals"]}
 const OWN_LOOK: Array[String] = ["tavern"] ## se reconnaît partout à ses couleurs
-const BELFRY := Vector3(6.4, 7.2, 9.6)     ## beffroi : la salle ; sa tour monte à « tower »
-const BELFRY_TOWER := {"side": 5.2, "height": 14.0, "spire": 8.0, "clock": 11.4}
+const BELFRY := Vector3(6.4, 7.2, 9.6)     ## beffroi : la salle ; sa tour (z = 2,2) monte à 14 m, sous sa flèche
+
+## Style des ouvrages d'une ville (église, beffroi, remparts, portes), selon son niveau : choix d'Alexandre du 29 décembre
+## 2026. 1 : bois debout, horloge noire, rempart des brumes ; 2 : pierre claire et tuiles rouges. view/town_works.gd les pose.
+const WORKS := {2: 1, 3: 2}
+## Ce que ces styles avancent devant les murs de la simulation, et qu'on ne traverse pas : boîtes dans le repère de l'ouvrage.
+const PORCHES := {
+	"church": {
+		1: [AABB(Vector3(-1.62, 0, 7.46), Vector3(0.44, 3.2, 0.44)), AABB(Vector3(1.18, 0, 7.46), Vector3(0.44, 3.2, 0.44)),
+				AABB(Vector3(-1.75, 3.2, 6.0), Vector3(3.5, 1.0, 2.1))],
+		2: [AABB(Vector3(-2.35, 0, 6.0), Vector3(1.05, 3.9, 0.85)), AABB(Vector3(1.3, 0, 6.0), Vector3(1.05, 3.9, 0.85)),
+				AABB(Vector3(-1.3, 3.2, 6.0), Vector3(2.6, 2.2, 0.8))],
+	},
+}
 
 const CANAL_WATER := {"shallow": Color(0.16, 0.36, 0.38), "deep": Color(0.05, 0.19, 0.24),
 		"flow_speed": 0.25, "streaks": 0.08, "wave_slope": 0.12, "source_length": 0.01, "foam_edge": 0.02}
@@ -44,6 +56,7 @@ const STYLES := {
 	},
 	# 41.1 : la cité d'ardoise.
 	"slate": {
+		"family": 1,
 		"square": Vector2.ZERO,
 		"bands": [{"around": [16.0, 18.0], "weight": 2.0}, {"around": [35.0, 39.0], "weight": 1.0}],
 		"belfry": {"front": [15.0, 24.0]},
@@ -55,6 +68,7 @@ const STYLES := {
 	},
 	# 41.2 : la ville en terrasses.
 	"terraces": {
+		"family": 2,
 		"square": Vector2.ZERO,
 		"homes": [["manor", 3.0, 2, 6], ["house_two", 4.0, 5, 16], ["house_long", 1.5, 1, 4], ["house", 2.0, 2, 8],
 				["tavern", 0.0, 0, 0]],
@@ -71,6 +85,7 @@ const STYLES := {
 	},
 	# 41.3 : la ville des canaux.
 	"canals": {
+		"family": 3,
 		"square": Vector2(2.0, 0.0),
 		"homes": [["estate", 0.0, 1, 1], ["manor_ell", 1.0, 1, 3], ["manor", 3.0, 3, 8], ["house_two", 3.0, 3, 8],
 				["house_long", 2.0, 1, 5], ["house_ell_two", 1.0, 1, 3], ["tavern", 0.0, 0, 0]],
@@ -124,6 +139,10 @@ const STREETS := {"inner": 48.0, "ring": 40.5, "town": 56.0}
 static func style_for(seed_value: int, tier: int, rank: int) -> String:
 	var list: Array = ORDER.get(tier, [])
 	return "" if list.is_empty() else list[posmod(rank + seed_value, list.size())]
+
+
+static func porches(b: Dictionary) -> Array:
+	return PORCHES[b.kind][b.work] if PORCHES.has(b.kind) else []
 
 
 ## Le style d'un village ({} sans style).

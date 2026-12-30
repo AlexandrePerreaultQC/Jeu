@@ -1195,7 +1195,8 @@ class Place:
     def shade(self, cell=0.20, strength=0.80, least=0.22, only=None):
         """Occlusion : le lieu en petits cubes, puis des cônes lancés depuis chaque sommet. only : ces objets seulement (et ce qui les entoure)."""
         wanted = {k: b for k, b in self.objects.items() if only is None or k in only}
-        parts = [(v, f, SPARSE.get(mat, 1.0)) for bag in self.objects.values() for mat, ps in bag.mats.items() if mat not in AIRY for v, f, uv, c, n in ps]
+        nom = lambda mat: mat.split('|')[0]                                                     # une matière peut porter un suffixe (../batiments/de_loin.py)
+        parts = [(v, f, SPARSE.get(nom(mat), 1.0)) for bag in self.objects.values() for mat, ps in bag.mats.items() if nom(mat) not in AIRY for v, f, uv, c, n in ps]
         V = np.concatenate([v for bag in wanted.values() for ps in bag.mats.values() for v, *_ in ps])
         lo, hi = V.min(0) - 1.5, V.max(0) + 1.5
         if only is not None:
@@ -1247,9 +1248,9 @@ class Place:
                         total += w * through
                     k = least + (1 - least) * np.clip(total / 0.80, 0, 1) ** 0.75
                     k = self.indoors(v, n, k)
-                    if mat in ('lueur', 'vitre'):
+                    if nom(mat) in ('lueur', 'vitre'):
                         k = np.ones(len(v))
-                    k = 1 - strength * SOFT.get(mat, 1.0) * (1 - k)
+                    k = 1 - strength * SOFT.get(nom(mat), 1.0) * (1 - k)
                     ps[index] = (v, f, uv, np.clip(c * k[:, None], 0, 1), n)
         return self
 

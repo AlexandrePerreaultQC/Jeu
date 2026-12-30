@@ -51,6 +51,26 @@ const FURNITURE := {
 	"crate": ["caisse", TOWNS],
 	"trough": ["auge", TOWNS],
 }
+## Les maisons entières (sortes de HomeCatalog.HOMES), dedans compris : un modèle par forme, bâti sur son plan
+## (tools/concepts/ia/batiments/maisons.py). Les meubles, la lanterne et les volets qui battent restent à part.
+## Sorte -> les familles (world/home_families.gd) qui ont leur modèle, « maison_<sorte>_<famille> ».
+const HOUSES := {
+	"hut": [1, 3],
+	"hut_long": [1, 3],
+	"hut_ell": [1, 3],
+	"house": [1, 2, 3],
+	"house_long": [1, 2, 3],
+	"house_ell": [1, 2, 3],
+	"house_two": [1, 2, 3],
+	"house_ell_two": [1, 2, 3],
+	"manor": [1, 2, 3],
+	"manor_ell": [1, 2, 3],
+	"estate": [1, 2, 3],
+	"tavern": [1, 2],
+	"farm_house": [2, 3],
+	"farm_barn": [2, 3],
+	"stable": [1, 2, 3],
+}
 const TABLES: Array[Dictionary] = [PROPS, FIXTURES, FURNITURE]
 
 
@@ -60,6 +80,12 @@ static func of(kind: String, style: int) -> String:
 		if table.has(kind):
 			return "%s_%d" % [table[kind][0], table[kind][1][style]]
 	return ""
+
+
+## Le modèle entier de ce bâtiment, « » s'il n'en a pas.
+static func house(b: Dictionary) -> String:
+	var family: int = b.look.get("family", 0) if b.has("look") else 0
+	return "maison_%s_%d" % [b.kind, family] if HOUSES.has(b.kind) and family in HOUSES[b.kind] else ""
 
 
 ## Tous les modèles de ces tables, sans doublon.

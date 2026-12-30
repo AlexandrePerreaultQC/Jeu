@@ -23,6 +23,7 @@ const Styles := preload("res://src/world/island_styles.gd")
 const PropField := preload("res://src/view/prop_field.gd")
 const PropModel := preload("res://src/view/prop_model.gd")
 const PropLooks := preload("res://src/view/prop_looks.gd")
+const TownWorks := preload("res://src/view/town_works.gd")
 const HomeFittings := preload("res://src/view/home_fittings.gd")
 const Flames := preload("res://src/view/flames.gd")
 const ChestView := preload("res://src/view/chest_view.gd")
@@ -101,9 +102,6 @@ const PAVE_DECK := Color(0.60, 0.59, 0.58, Surface.STONE)
 const COMMON := {"stone": STONE, "dark": STONE_DARK, "roof": SLATE, "banner": BANNER}
 const BACK := Transform3D(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3.ZERO) ## demi-tour
 const BANNER := Color(0.70, 0.13, 0.13)
-const CHURCH_WALL := Color(0.92, 0.89, 0.80, Surface.STONE)
-const CHURCH_TRIM := Color(0.99, 0.96, 0.86, Surface.STONE)
-const CHURCH_GOLD := Color(0.95, 0.76, 0.25)
 
 var data: IslandData
 ## Distances et ombres (display_settings.gd), à choisir avant build.
@@ -736,13 +734,10 @@ func _build_buildings() -> void:
 		var look := _look(b)
 		match b.kind:
 			_ when BuildingPlan.enterable(b.kind): _home(chunk, xf, b, depth, homes[k])
+			_ when TownWorks.has(b): _town_work(chunk, xf, b, look)
 			_ when BuildingPlan.is_prop(b.kind): _prop(chunk, xf, b)
 			"well": _well(mb, body, xf, depth)
 			"field": pass # les cultures : _build_crops
-			"church": _church(mb, body, xf, s, depth)
-			"belfry":
-				TownMesh.belfry(mb, chunk.glow, xf, s, depth, look)
-				_collide_box(body, xf, Vector3(-s.x * 0.5, -depth, -s.z * 0.5), s * Vector3(0.5, 1.0, 0.5))
 			"terrace_wall", "terrace_rail":
 				if b.kind == "terrace_wall":
 					TownMesh.terrace_wall(mb, xf, s, look)
@@ -752,9 +747,8 @@ func _build_buildings() -> void:
 			"terrace_turret":
 				TownMesh.terrace_turret(mb, chunk.glow, xf, s, look)
 				_collide_box(body, xf, Vector3(-s.x * 0.5, -depth, -s.z * 0.5), s * Vector3(0.5, 1.0, 0.5))
-			"castle_wall", "town_wall": _wall(mb, body, xf, s, depth, b.tint, look)
+			"castle_wall": _wall(mb, body, xf, s, depth, b.tint, look)
 			"castle_tower": _castle_tower(mb, body, xf, s, depth, look)
-			"town_tower": _town_tower(mb, body, xf, s, depth, look)
 			"castle_gate": _gate(mb, body, xf, s, depth, look)
 			"castle_keep": _keep(mb, body, xf, s, depth, look)
 			"castle_donjon":
@@ -765,7 +759,7 @@ func _build_buildings() -> void:
 				_collide_box(body, xf, Vector3(-s.x * 0.5, -depth, -s.z * 0.5), s * Vector3(0.5, 1.0, 0.5))
 		var decks := DeckPlan.make(b)
 		if not decks.is_empty():
-			DeckMesh.build(mb, xf, decks, look.stone.lightened(0.04))
+			DeckMesh.build(mb, xf, decks, look.stone.lightened(0.04), PropLooks.house(b) != "" or TownWorks.has(b))
 			for piece: Array in DeckMesh.solids(decks):
 				_collide(body, piece[0], xf * (piece[1] as Transform3D))
 
@@ -893,8 +887,11 @@ func _draw_home(k: int) -> Variant:
 	var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
 	var out := {"plan": BuildingPlan.make(b), "walls": MeshBuilder.new(), "glow": MeshBuilder.new(),
 			"detail": MeshBuilder.new(), "inner": MeshBuilder.new()}
-	HomeMesh.build(out.walls, out.glow, xf, b, out.plan, _foundation(xf, b.size.x * 0.5, b.size.z * 0.5),
-			out.detail, out.inner)
+	var depth := _foundation(xf, b.size.x * 0.5, b.size.z * 0.5)
+	if PropLooks.house(b) != "":
+		HomeMesh.around_model(out.walls, out.glow, xf, out.plan, depth, out.inner)
+	else:
+		HomeMesh.build(out.walls, out.glow, xf, b, out.plan, depth, out.detail, out.inner)
 	return out
 
 
@@ -916,6 +913,8 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, draw
 	# Coffres dans l'ordre de Chests.sites (l'étage a ses propres collisions, decks.gd).
 	var open: bool = plan.get("open", false)
 	var style := Styles.at(data, b.pos.x, b.pos.z)
+	if PropLooks.house(b) != "":
+		props.add(PropLooks.house(b), xf)
 	var reach := CHEST_SIGHT if open else minf(CHEST_SIGHT, display.interior_range)
 	for item: Dictionary in plan.furniture + plan.above:
 		if HomeFittings.drawn(item.kind): # à ciel ouvert, une caisse peut cacher un joueur : on la voit de partout
@@ -949,7 +948,8 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, draw
 			for side: float in [-1.0, 1.0]:
 				points.append(f * Vector3(side * float(gable.half), gable.base, z))
 				for strip: Dictionary in gable.strips: # le haut suit le toit, même bombé
-					points.append(f * Vector3(side * float(strip.near), RoofPlan.gable_top(gable, strip.near) - T, z))
+					for off: float in [strip.near, minf(strip.far, gable.half)]:
+						points.append(f * Vector3(side * off, maxf(gable.base, RoofPlan.gable_top(gable, off) - T), z))
 		shape.points = points
 		_collide(body, shape, xf)
 	lit.append(plan.has("hearth"))
@@ -1013,8 +1013,16 @@ func _prop(chunk: Dictionary, xf: Transform3D, b: Dictionary) -> void:
 	if is_same(look, COMMON):
 		look = TownMesh.PLAIN
 	HomeMesh.build_prop(chunk.mb, xf, PlaceCatalog.PROPS[b.kind].shape, b.size, b.tint, look)
-	if b.has("span"): # porte de ville : l'arche au-dessus du passage
-		HomeMesh.gate_arch(chunk.mb, xf, b.size, b.span, look)
+
+
+## Un ouvrage de ville : ses modèles, leurs feux, et sa maçonnerie qui descend sous le sol.
+func _town_work(chunk: Dictionary, xf: Transform3D, b: Dictionary, look: Dictionary) -> void:
+	for piece in TownWorks.pieces(b):
+		_add_fitting(piece, xf)
+	var half := Vector3(b.size.x * 0.5, 0, b.size.z * 0.5)
+	_collide_box(chunk.body, xf, -half - Vector3(0, TownWorks.DEEP, 0), half + Vector3(0, TownWorks.solid_height(b), 0))
+	if b.kind != "gate_leaf":
+		chunk.mb.box(xf, -half - Vector3(0, TownWorks.DEEP, 0), half, look.stone)
 
 
 ## Le puits et son campanile (la cloche, qui se balance : bell_view.gd), sur un pied de pierre jusque sous la pente.
@@ -1025,47 +1033,6 @@ func _well(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, depth: float) -
 	shape.radius = 1.2
 	shape.height = depth + 0.9
 	_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(0, (0.9 - depth) * 0.5, 0)))
-
-
-## L'église : nef de pierre, clocher et croix au-dessus de la porte (+z).
-func _church(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float) -> void:
-	var hx := s.x * 0.5
-	var hz := s.z * 0.5
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), CHURCH_WALL)
-	mb.gable(xf, hx, hz, s.y, 3.2, SLATE, CHURCH_WALL)
-	mb.box(xf, Vector3(-2.0, s.y, hz - 3.6), Vector3(2.0, s.y + 7.0, hz + 0.05), CHURCH_WALL)
-	mb.cone(xf, Vector3(0, s.y + 7.0, hz - 1.8), 2.9, 0.0, 6.0, 4, SLATE, PI * 0.25)
-	var top := s.y + 13.0
-	mb.box(xf, Vector3(-0.14, top - 0.4, hz - 1.9), Vector3(0.14, top + 2.0, hz - 1.7), CHURCH_GOLD)
-	mb.box(xf, Vector3(-0.7, top + 1.0, hz - 1.9), Vector3(0.7, top + 1.28, hz - 1.7), CHURCH_GOLD)
-	mb.box(xf, Vector3(-1.1, 0, hz), Vector3(1.1, 3.2, hz + 0.12), WOOD_DARK)
-	mb.box(xf, Vector3(-0.8, s.y + 3.6, hz + 0.05), Vector3(0.8, s.y + 5.8, hz + 0.14), GLASS)
-	for side: float in [-1.0, 1.0]:
-		for z: float in [-3.0, 0.5]:
-			_church_window(mb, xf, side * hx, z)
-	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
-
-
-## Fenêtre en ogive d'un flanc (x), centrée en z : vitrail, meneau, pierres d'encadrement et
-## pointe au-dessus. Sans relief de collision.
-func _church_window(mb: MeshBuilder, xf: Transform3D, x: float, z: float) -> void:
-	var out := signf(x)
-	var at := xf * Transform3D(Basis.IDENTITY, Vector3(x, 0, z))
-	var slab := func(z0: float, z1: float, y0: float, y1: float, depth: float, color: Color) -> void:
-		mb.box(at, Vector3(minf(0.0, out * depth), y0, z0), Vector3(maxf(0.0, out * depth), y1, z1), color)
-	slab.call(-0.5, 0.5, 1.8, 3.8, 0.05, GLASS)
-	for k in 3: # la pointe, en trois marches
-		var half := 0.38 - k * 0.14
-		slab.call(-half, half, 3.8 + k * 0.2, 4.0 + k * 0.2, 0.05, GLASS)
-		for s: float in [-1.0, 1.0]:
-			slab.call(minf(s * half, s * (half + 0.2)), maxf(s * half, s * (half + 0.2)),
-					3.8 + k * 0.2, 4.02 + k * 0.2, 0.16, CHURCH_TRIM)
-	slab.call(-0.1, 0.1, 4.4, 4.62, 0.16, CHURCH_TRIM)
-	for s: float in [-1.0, 1.0]:
-		slab.call(minf(s * 0.5, s * 0.68), maxf(s * 0.5, s * 0.68), 1.8, 3.8, 0.16, CHURCH_TRIM)
-	slab.call(-0.82, 0.82, 1.62, 1.82, 0.24, CHURCH_TRIM) # l'appui
-	slab.call(-0.035, 0.035, 1.82, 4.3, 0.08, CHURCH_TRIM)
-	slab.call(-0.5, 0.5, 2.95, 3.02, 0.08, CHURCH_TRIM)
 
 
 ## Créneaux le long de x, au bord z.
@@ -1123,17 +1090,6 @@ func _collide_round(body: StaticBody3D, xf: Transform3D, radius: float, top: flo
 	shape.radius = radius
 	shape.height = top + depth
 	_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(0, (top - depth) * 0.5, 0)))
-
-
-func _town_tower(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, look: Dictionary) -> void:
-	var hx := s.x * 0.5
-	var hz := s.z * 0.5
-	const WALK: float = DeckPlan.WALL.height
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, WALK, hz), look.stone)
-	mb.box(xf, Vector3(-hx - 0.3, WALK - 0.6, -hz - 0.3), Vector3(hx + 0.3, WALK - 0.02, hz + 0.3), look.dark)
-	mb.box(xf, Vector3(-0.2, 2.0, hz - 0.1), Vector3(0.2, 3.2, hz + 0.08), GLASS)
-	TownMesh.tower_roof(mb, xf, s, look)
-	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, WALK, hz))
 
 
 func _gate(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, look: Dictionary) -> void:

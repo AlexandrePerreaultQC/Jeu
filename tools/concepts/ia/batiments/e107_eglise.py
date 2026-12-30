@@ -155,7 +155,7 @@ def bois_debout(e):
     b.merge(lanterne(1, 1.35, rng), (xp - 0.35, 4.05, 0))
     cord(b, [(xp - 0.35, 4.02, 0), (xp - 0.35, 5.2, 0)], 0.012, 5, 0.7)
     for i, (x, z, a, q) in enumerate(((XT + r + 0.55, 0.0, 2.7, 0.95), (XT + r + 1.55, 0.0, 2.9, 0.9), (XT + r + 2.5, 0.15, 2.2, 0.8), (XT + r + 3.35, -0.12, 1.8, 0.8))):
-        block(b, 'roc', (x, 0.10 - 0.03 * i, z), (q, 0.24, a), tints(rng, (0.66, 0.68, 0.72), 0.06), turn(rng.uniform(-3, 3)), 0.05, 0.03, rng, 0.35)
+        block(b, 'roc', (x, (-0.07 - 0.01 * i) if e.jeu else 0.10 - 0.03 * i, z), (q, 0.24, a), tints(rng, (0.66, 0.68, 0.72), 0.06), turn(rng.uniform(-3, 3)), 0.05, 0.03, rng, 0.35)
     pied(b, rng, 130, sauf=[(xp + 0.8, 0, 1.5)])
     tourner(e, murs=b, vitres=v, toit=t)
 
@@ -303,7 +303,7 @@ def bourg(e):
                 boule(b, 'taille', q + UP * 0.14 + unit(u1 - u0) * 0.05, 0.060, CA * 1.04, 8, 5, 0.8)
     signe(b, 2, 'soleil', f.at(s, 4.62, 0.030), f.n, 0.80, UP, DORE)
     pinacle(b, (xp + 0.42, 3.42 + 1.28 * 2.08, 0), 1.25, 0.16, rng, tint=CA, boule_='or')
-    marches(b2 := Bag(), 0.0, 3, 3.4, rng, 'taille', FO, 0.11, 0.36)
+    marches(b2 := Bag(), 0.0, 3, 3.4, rng, 'taille', FO, 0.02 if e.jeu else 0.11, 0.36)
     vers_x(b, b2, (xp + 0.60, 0, 0))
     rosace(b, v, tour.droite, r, 7.42, 0.84, rng, VERRES_2, 8, 0.015, ('taille', CA * 1.02))
     for sg in (-1, 1):                                                                                             # deux lanternes du bourg de part et d'autre du portail
