@@ -61,7 +61,7 @@ Tout est dans `src/world/town_catalog.gd` : une entrée de `STYLES`, puis son no
 
 | Style | Où | Ce qui change |
 | --- | --- | --- |
-| `timbers` | les cinq bourgs | colombages, tuiles rouges, maisons autour d'une place pavée, beffroi à horloge |
+| `timbers` | les cinq bourgs | maisons autour d'une place pavée, beffroi à horloge, et depuis le 30 décembre 2026 une enceinte de pierre et de bois (52 m de rayon), ses portes et une église devant |
 | `slate` | une haute ville | pierre claire, ardoise bleue, bannières bleues |
 | `terraces` | une haute ville | deux terrasses de 3,2 m, cinq grands escaliers praticables, beffroi en haut |
 | `canals` | une haute ville | douve d'eau autour du rempart, canal à gradins, deux ponts de pierre ; l'eau compte comme une rivière |

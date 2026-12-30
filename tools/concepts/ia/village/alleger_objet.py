@@ -50,9 +50,14 @@ OBJETS.update({'maison_%s_%d' % (forme, k): ('maisons-%s_%d' % (forme, k), None,
 # Les ouvrages des villes (../batiments/ouvrages.py) : villes moyennes 1, hautes villes 2.
 OUVRAGES = ('eglise', 'beffroi', 'rempart', 'rempart_tour', 'escalier', 'tour', 'pilier', 'arche', 'battant', 'courtine')
 OBJETS.update({'%s_%d' % (nom, k): ('maisons-%s_%d' % (nom, k), None, (0, 0, 0)) for nom in OUVRAGES for k in (1, 2)})
+# Le château et son trône (../batiments/forteresse.py).
+CHATEAU = ('chateau_mur', 'chateau_tour', 'chateau_porte', 'chateau_battant_g', 'chateau_battant_d', 'salle_mur', 'salle_porte', 'salle_tour', 'salle_sol',
+           'salle_battant_g', 'salle_battant_d', 'donjon', 'corbeau_1', 'trone')
+OBJETS.update({nom: ('maisons-' + nom, None, (0, 0, 0)) for nom in CHATEAU})
 # Les meubles ne se voient que de près, à travers une porte ou une fenêtre : leurs formes lointaines viennent plus tôt et pèsent bien moins.
 FAR_DEDANS = ((9.0, 0.014), (17.0, 0.040), (26.0, 0.110))
 FAR_MAISONS = ((12.0, 0.020),)
+FAR_CHATEAU = ((12.0, 0.008),)                                        # ses tours rondes : simplifiées davantage, leurs pierres passent derrière leur mortier
 A_PART = ((26.0, '_moyen', 0.030), (75.0, '_loin', 0.090))             # puis ses formes dessinées à part (../batiments/de_loin.py) : d'où, le modèle, l'écart permis
 NEAR_MAISONS = 0.006
 SOL_MAISONS = -0.50                                                    # leurs fondations restent jusque-là : le terrain penche
@@ -199,7 +204,7 @@ def alleger(nom, modeles, images, sortie):
     numero, partie, place = OBJETS[nom]
     n = numero.split('-')[0]
     maison = n == 'maisons'
-    formes, pres, gardes = (FAR_MAISONS, NEAR_MAISONS, KEPT_MAISONS) if maison else (FAR_DEDANS if nom[:-2] in MEUBLES else FAR, NEAR, KEPT)
+    formes, pres, gardes = (FAR_CHATEAU if nom in CHATEAU else FAR_MAISONS, NEAR_MAISONS, KEPT_MAISONS) if maison else (FAR_DEDANS if nom[:-2] in MEUBLES else FAR, NEAR, KEPT)
     L.S = reglages(formes, pres, gardes)
     path = next(p for p in ('%s/%sp/%s.glb' % (modeles, n, numero), '%s/%s/%s.glb' % (modeles, n, numero)) if os.path.exists(p))
     at, normal, uv, tint, layer, tris = lire(path, partie)

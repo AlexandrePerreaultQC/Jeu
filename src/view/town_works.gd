@@ -21,7 +21,7 @@ const ARCH := "arche"
 const ARCH_SPAN := 8.0      ## passage que franchit le modèle de l'arche (m) ; il s'étire un peu pour les plus larges
 const WING := 1.945         ## longueur d'un morceau de courtine (m)
 const DEEP := 4.0           ## la maçonnerie descend d'autant sous le sol
-const SILL := 0.5           ## les battants aussi, sur un sol inégal
+const SILL := 0.75          ## les battants aussi, sur un sol inégal
 
 
 static func has(b: Dictionary) -> bool:

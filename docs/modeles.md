@@ -202,6 +202,30 @@ part de près, réunis par carré de loin) et `home_fittings.gd` étire un meubl
 Les formes lointaines des meubles commencent plus tôt (`FAR_DEDANS`), et ils s'effacent avec l'intérieur des maisons.
 Contrôle : `tests/props_test.gd`. Images : `tools/capture_props.gd`.
 
+## Les bâtiments
+
+Les maisons (101 à 106), les ouvrages des villes (107, 108, 141), le château et son trône (109, 110) sont les propositions choisies
+le 29 décembre 2026. Un bâtiment du jeu est redessiné sur son plan, avec les outils des planches : murs, portes, fenêtres, toits et
+étages tombent où la simulation les met.
+
+1. Maisons : `godot --headless --path . -s tools/concepts/ia/batiments/plans.gd -- --out=plans.json` écrit le plan de chaque forme
+   (`BuildingPlan`), puis `python tools/concepts/ia/batiments/maisons.py` bâtit `maison_<forme>_<famille>`, dedans compris
+   (`plan_de_maison.py` ; `chaumieres.py`, `bourgs.py`, `manoirs.py`, `tavernes.py`, `fermes.py` : un fichier par sorte).
+2. Ouvrages des villes : `ouvrages.py` (églises, beffrois, remparts et portes en morceaux). Château et trône : `forteresse.py`.
+3. `de_loin.py` tire de chacun deux formes lointaines de la même couleur : à 26 m, puis à 75 m.
+4. `python tools/concepts/ia/village/alleger_objet.py …`, puis `graver_lieu.gd -- --objets=…`, comme le décor de village.
+
+| Je veux changer | Où |
+|---|---|
+| Quel style de maison va à quel village (un seul par village) | `LOOKS`, `KIND_LOOKS`, `TAVERNS` dans `src/world/home_families.gd`, `family` des styles de `town_catalog.gd` |
+| Ce qu'un style ajoute au plan (avant-toit, balcon, appentis : on y marche, on s'y cache) | `PARTS` dans `src/world/home_families.gd` |
+| Quelles maisons ont leur modèle | `HOUSES` dans `src/view/prop_looks.gd` |
+| Quelles villes ont une enceinte et une église, et de quel style | `WORKS` dans `src/world/town_catalog.gd`, `TIERS` dans `church_plan.gd` |
+| Comment les morceaux s'assemblent | `src/view/town_works.gd`, `src/view/castle_works.gd` |
+
+Une taille de `home_catalog.gd` ou de `deck_plan.gd` changée, il faut rebâtir les modèles touchés. Contrôle : `tests/props_test.gd` (chaque
+maison contre son plan : ouvertures libres, meubles hors des murs, toit au ras de ce qu'on foule).
+
 ## La nature
 
 Arbres, rochers, pierres, buissons, herbes, cultures et petites choses du sol (120 à 128) sont les propositions choisies le
@@ -277,7 +301,7 @@ Vérifié : validateur glTF officiel sans erreur, `.glb` et `.fbx` relus dans un
 
 ## Outils communs
 
-Les outils communs (formes fondues, peinture, cuisson) sont dans `forme.py`. Le château reste construit par `island_view.gd` ; sa pierre taillée est dans `src/world/castle_dress.gd`.
+Les outils communs (formes fondues, peinture, cuisson) sont dans `forme.py`.
 
 ## Vues de loin
 

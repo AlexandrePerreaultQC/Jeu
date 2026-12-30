@@ -27,7 +27,7 @@ def rempart(k):
     """Où e108_rempart.py dresse ses morceaux, assez loin les uns des autres pour les reprendre un à un."""
     demi = PAN[k] / 2
     return SimpleNamespace(
-        murs=((-demi, demi), (-50 - demi, -50 - 2.75), (-50 + 2.75, -50 + demi)), tour=100.0, porte=200.0, marches=50.0, jeu=True, avance=0.0, seuil=0.55,
+        murs=((-demi, demi), (-50 - demi, -50 - 2.75), (-50 + 2.75, -50 + demi)), tour=100.0, porte=200.0, marches=50.0, jeu=True, avance=0.0, seuil=0.80,
         pas=lambda x0, x1: (x1 - x0) / max(1, int((x1 - x0) / 1.5)), courtines=((0.0, COURTINE),))
 
 

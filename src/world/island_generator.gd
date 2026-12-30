@@ -146,6 +146,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 		return null
 	VillageDecor.place(d) # il évite tout le reste sans rien déplacer
 	_clear_paved_plants() # après le décor : sans tirage, rien d'autre ne change
+	_clear_gate_fronts()
 	LairPlan.place(d) # en dernier, avec son propre hasard
 	CavePlan.place(d)
 	LairPlan.surround(d)
@@ -1144,6 +1145,7 @@ func _reroute(centre: Vector2, a: Vector2, b: Vector2, gate: Vector2, out: Vecto
 	for n in d.roads.size():
 		var road: PackedVector2Array = d.roads[n]
 		var line := PackedVector2Array()
+		var added := {} # rangs, dans « line », des points posés ici : un second passage retombe sur les mêmes places
 		var hits: Array[Vector2] = []
 		for k in road.size():
 			line.append(road[k])
@@ -1156,14 +1158,17 @@ func _reroute(centre: Vector2, a: Vector2, b: Vector2, gate: Vector2, out: Vecto
 			var way: Array[Vector2] = [gate + out * TOWN_GATE.approach, gate, gate - out * TOWN_GATE.approach]
 			if road[k].distance_to(centre) < road[k + 1].distance_to(centre):
 				way.reverse()
-			line.append_array(PackedVector2Array(way))
+			for p in way:
+				added[line.size()] = true
+				line.append(p)
 		if hits.is_empty():
 			continue
 		moved.append_array(hits)
 		var kept := PackedVector2Array()
-		for p in line:
-			var close := hits.any(func(h: Vector2) -> bool: return h.distance_to(p) < TOWN_GATE.approach)
-			if not close or road.find(p) < 0 or ends.has(p):
+		for k in line.size():
+			var p := line[k]
+			if added.has(k) or ends.has(p) \
+					or not hits.any(func(h: Vector2) -> bool: return h.distance_to(p) < TOWN_GATE.approach):
 				kept.append(p)
 		d.roads[n] = kept
 	for hit in moved:
@@ -1202,11 +1207,13 @@ func _road_crossing(mid: Vector2, reach: Vector2) -> Vector2:
 
 ## Recherche du passage d'une porte : voisinage lu, décalages puis élargissements essayés.
 const GATE_LANE := {"reach": 14.0, "shifts": [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0], "widths": [0.0, 1.5, 3.0, 4.5]}
-## Portes des hautes villes : à chaque ouverture du rempart, deux piliers et une arche là où
+## Portes des villes : à chaque ouverture du rempart, deux piliers et une arche là où
 ## passe la route (au milieu sans route), deux battants ouverts vers le bourg et des courtines
 ## jusqu'au rempart. passage : largeur libre au moins ; clear : jeu voulu autour des maisons ;
 ## apart : deux portes plus proches n'en font qu'une ; approach : ligne droite de part et d'autre.
 const TOWN_GATE := {"passage": 8.0, "clear": 0.3, "apart": 24.0, "approach": 8.0}
+## Devant elles, rien ne pousse : de chaque côté du passage, dehors et dedans (m).
+const GATE_FRONT := {"side": 2.5, "outside": 22.0, "inside": 8.0}
 
 
 func _place_gates() -> void:
@@ -1969,6 +1976,17 @@ func _clear_paved_plants() -> void:
 				var p := Vector2(plant.pos.x, plant.pos.z)
 				return not d.villages.any(func(v: Dictionary) -> bool:
 						return GroundStyle.paved(v, p, radius * float(plant.scale)))))
+
+
+## Ni arbre ni buisson devant une porte de ville : on la voit de loin et on y entre droit. Sans tirage.
+func _clear_gate_fronts() -> void:
+	var gates := d.buildings.filter(func(b: Dictionary) -> bool: return b.kind == "gate_post" and b.has("span"))
+	for plants: Array in [d.trees, d.bushes]:
+		plants.assign(plants.filter(func(plant: Dictionary) -> bool:
+				return not gates.any(func(b: Dictionary) -> bool:
+						var at := (Vector2(plant.pos.x - b.pos.x, plant.pos.z - b.pos.z)).rotated(b.rot)
+						return absf(at.x - (b.size.x + b.span) * 0.5) < b.span * 0.5 + float(GATE_FRONT.side) \
+								and at.y > -float(GATE_FRONT.inside) and at.y < float(GATE_FRONT.outside))))
 
 
 func _near_spawn(p: Vector2) -> bool:

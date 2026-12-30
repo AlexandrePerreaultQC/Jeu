@@ -41,23 +41,31 @@ def lucarne_ardente(b, c, cap, r, y, k, rng, cv, bois, mat='ardoise'):
 
 # --- 1. La citadelle des corbeaux -----------------------------------------------------------------------------------------------------
 
-def corbeaux(e):
-    s, p, w, t, k, d = morceaux(e)
-    rng = e.rng
+class Corbeaux:
+    """La pierre noire de 109.1 : ses teintes, ses appareils, ses tours. Sert à la planche et au château du jeu (forteresse.py)."""
     PI, BAS, TR, AR = np.array((0.46, 0.47, 0.54)), np.array((0.40, 0.41, 0.47)), np.array((0.64, 0.66, 0.73)), np.array((0.44, 0.50, 0.67))
     CR = np.array((0.56, 0.58, 0.66))
     PIQ, AG, F = (0.52, 0.53, 0.58), (0.90, 0.92, 0.98), np.array((0.34, 0.34, 0.38))
     CV = dict(mat='ardoise', tint=AR, forme='pointu', mousse=0.0, spread=0.10)
     JO = PI * 0.42
-    pierre = lambda o, m, y0, y1, **q: appareiller(o, m, y0, y1, rng, 0.58, (0.8, 1.7), 'taille', PI, (0.0, 0.045), 0.024, 0.016, spread=0.12, fond=JO, **q)
-    roche = lambda o, m, y1, **q: moellons(o, m, 0, y1, rng, (1.45, 0.92), BAS, profond=(0.06, 0.30), bevel=0.08, mousse=0.15, spread=0.13, joint=(0.20, 0.20, 0.23), **q)
 
-    def tour(o, c, r, top, rh, baies=(), n=14, nerv=8, lucarnes=4, y0=0.0, pied=True, champ=None, long=2.4):
+    def __init__(self, rng, pied=0.62, assise=(0.06, 0.30)):
+        """pied : de combien le socle de roche d'une tour déborde ; assise : la saillie de ses moellons."""
+        self.rng, self.pied, self.assise = rng, pied, assise
+
+    def pierre(self, o, m, y0, y1, **q):
+        return appareiller(o, m, y0, y1, self.rng, 0.58, (0.8, 1.7), 'taille', self.PI, (0.0, 0.045), 0.024, 0.016, spread=0.12, fond=self.JO, **q)
+
+    def roche(self, o, m, y1, **q):
+        return moellons(o, m, 0, y1, self.rng, (1.45, 0.92), self.BAS, profond=self.assise, bevel=0.08, mousse=0.15, spread=0.13, joint=(0.20, 0.20, 0.23), **q)
+
+    def tour(self, o, c, r, top, rh, baies=(), n=14, nerv=8, lucarnes=4, y0=0.0, pied=True, champ=None, long=2.4):
+        rng, PI, TR, PIQ = self.rng, self.PI, self.TR, self.PIQ
         if pied:
-            roche(o, MurRond(c, r + 0.62, 3.2, fruit=0.16), 3.2)
+            self.roche(o, MurRond(c, r + self.pied, 3.2, fruit=self.pied * 0.26), 3.2)
         f = MurRond(c, r, top)
         h = top - y0
-        pierre(o, f, max(y0, 2.0) if pied else y0, top - 1.6)
+        self.pierre(o, f, max(y0, 2.0) if pied else y0, top - 1.6)
         moulure(o, f, y0 + h * 0.52, 0.42, 0.20, rng, 'bandeau', tint=TR, pas=1.3)
         for i in range(nerv):
             pl = f.plat(360 * (i + 0.5) / nerv, 1.0)
@@ -66,17 +74,85 @@ def corbeaux(e):
         modillons(o, f, top - 2.95, 1.05, 0.70, rng, 2 * math.pi * r / (n * 2), 0.30, tint=TR, bord=0.0)
         g = MurRond(c, r + 0.68, 2.0, base=top - 1.92)
         moulure(o, g, 0.0, 0.30, 0.12, rng, 'tore', tint=TR, pas=1.2)
-        pierre(o, g, 0.28, 1.94)
+        self.pierre(o, g, 0.28, 1.94)
         anneau_plein(o, c, r - 0.5, r + 0.68, top + 0.01, 'taille', PI * 0.9)
-        couronne(o, c, r + 0.68, top, n, rng, 'taille', PI, 'croc', 1.05, 0.52, 0.56, CR, PIQ)
-        toit_rond(o, c, [(r + 0.05, top + 0.02), (r * 0.88, top + rh * 0.09), (r * 0.52, top + rh * 0.42), (r * 0.21, top + rh * 0.76), (0.03, top + rh)], rng, 'ardoise', AR, 0.42, 0.34, 0.03, forme='pointu', spread=0.12, mousse=0.06)
+        couronne(o, c, r + 0.68, top, n, rng, 'taille', PI, 'croc', 1.05, 0.52, 0.56, self.CR, PIQ)
+        toit_rond(o, c, [(r + 0.05, top + 0.02), (r * 0.88, top + rh * 0.09), (r * 0.52, top + rh * 0.42), (r * 0.21, top + rh * 0.76), (0.03, top + rh)], rng, 'ardoise', self.AR, 0.42, 0.34, 0.03, forme='pointu', spread=0.12, mousse=0.06)
         for i in range(lucarnes):
-            lucarne_ardente(o, c, 45 + 360 * i / lucarnes, r * 0.78, top + rh * 0.13, 0.22 * r + 0.25, rng, CV, ('chene', F))
+            lucarne_ardente(o, c, 45 + 360 * i / lucarnes, r * 0.78, top + rh * 0.13, 0.22 * r + 0.25, rng, self.CV, ('chene', self.F))
         tournage(o, 'forge', [(0.30, -0.9), (0.20, -0.2), (0.24, -0.1), (0.10, 0.1), (0.0, 0.9)], (c[0], top + rh, c[1]), UP, 8, PIQ)
         for cap, y, bw, bh in baies:
             baie_ardente(o, f.plat(cap, 3.0), 1.5, y, bw, bh, rng, 'taille', TR, 0.02, None, 0.24, 0.16)
         if champ:
-            mat_et_fanion(o, (c[0], top + rh + 0.5, c[1]), long * 1.25, long, long * 0.46, 1, 'corbeau', rng, champ, AG)
+            mat_et_fanion(o, (c[0], top + rh + 0.5, c[1]), long * 1.25, long, long * 0.46, 1, 'corbeau', rng, champ, self.AG)
+
+    def couronnement(self, p, z):
+        """Au-dessus de la porte : une couronne de fer entre deux corbeaux qui s'envolent."""
+        rng, PI, TR = self.rng, self.PI, self.TR
+        block(p, 'taille', (0, 15.0, z), (3.0, 0.8, 2.2), TR, None, 0.06, 0.008, rng, 0.2)
+        couronne_royale(p, (0, 15.4, z), 1.25, 2.3, rng, 'forge', (0.62, 0.64, 0.70), 6)
+        for sg in (-1, 1):
+            block(p, 'taille', (sg * 2.75, 15.3, z + 0.3), (1.35, 1.3, 1.35), TR, None, 0.06, 0.008, rng, 0.2)
+            sculpture(p, 'envol', 'taille', (sg * 2.75, 15.95, z + 0.3), unit((sg * 0.45, 0, 1)), UP, tint=PI * 1.05, triangles=6000, taille=22.0)
+
+    def corbeau(self, p, at, sg):
+        """Un corbeau de pierre sur son socle, la tête un peu tournée vers le chemin."""
+        rng, PI, TR, AG = self.rng, self.PI, self.TR, self.AG
+        q = np.asarray(at, float)
+        for y, l, h in ((0.35, 2.7, 0.7), (1.75, 1.9, 2.1), (2.95, 2.3, 0.35)):
+            block(p, 'taille', q + UP * y, (l, h, l), tints(rng, TR if y != 1.75 else PI * 1.1, 0.04), None, 0.07, 0.008, rng, 0.2)
+        signe(p, 1, 'betes', q + UP * 1.75 + Z * 0.96, Z, 1.35, UP, AG)
+        sculpture(p, 'corbeau', 'taille', q + UP * 3.12, unit((-sg * 0.35, 0, 1)), UP, 3.0, PI * 1.05, 3000)
+
+    def donjon(self, d):
+        """Le corps de logis, ses échauguettes, la haute tour et ses clochetons ; il se dresse en ZD."""
+        rng, PI, TR, AR, JO, PIQ = self.rng, self.PI, self.TR, self.AR, self.JO, self.PIQ
+        c = Corps(WD, DD, HD, 1.75, (0, ZD))
+        for i, m in enumerate(c.murs):
+            appareiller(d, m, 0, 99 if m.pignon else HD, rng, 0.62, (0.9, 1.9), 'taille', PI, (0.0, 0.045), 0.024, 0.016, spread=0.12, fond=JO)
+            if not m.pignon:
+                modillons(d, m, HD - 1.55, 0.85, 0.58, rng, 0.92, 0.28, tint=TR)
+                moulure(d, m, HD - 0.70, 0.62, 0.72, rng, 'corniche', tint=TR, pas=1.3)
+                moulure(d, m, 17.2, 0.40, 0.24, rng, 'bandeau', tint=TR, pas=1.3)
+                for x in (0.9, 5.55, WD - 5.55, WD - 0.9):
+                    pilastre(d, m, x, 1.0, 0.0, 22.6, 0.55, rng, 'taille', PI * 1.1, 1.15)
+                for x in (3.2, 7.1, WD - 7.1, WD - 3.2):
+                    baie_ardente(d, m, x, 11.8, 1.35, 4.0, rng, 'taille', TR, 0.02, None, 0.30, 0.22, 0.30)
+                    baie_ardente(d, m, x, 18.3, 1.35, 4.4, rng, 'taille', TR, 0.02, None, 0.30, 0.22, 0.30)
+        y = couvrir(d, c, rng, 0.75, 0.35, 'ardoise', AR, 0.42, 0.34, 0.03, 'pointu', 0.0, 0.12, chevrons=3.0, coule=0.0, leve=0.20, bois=('chene', (0.27, 0.29, 0.35)))
+        crete(d, -WD / 2, WD / 2, y + 0.05, ZD, rng, 1.0, 0.8, None, PIQ)
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                c2, h = (sx * WD / 2, ZD + sz * DD / 2), 15.4 if sx * sz > 0 else 12.6
+                culot(d, c2, 1.80, 12.6, 15.2, rng, 'taille', TR, 6, 0.10, 22)
+                ec = MurRond(c2, 1.72, h, base=15.1)
+                self.pierre(d, ec, 0, h)
+                for a in (0, 90 * sx):
+                    baie_ardente(d, ec.plat(a, 1.6, 0.0, h * 0.45), 0.8, 0.0, 0.62, 2.0, rng, 'taille', TR, 0.02, None, 0.17, 0.12, meneau=False)
+                modillons(d, ec, h - 1.0, 0.55, 0.36, rng, 0.75, 0.22, tint=TR, bord=0.0)
+                moulure(d, ec, h - 0.45, 0.45, 0.44, rng, 'corniche', tint=TR, pas=0.9)
+                toit_rond(d, c2, [(2.30, 15.1 + h - 0.02), (1.95, 15.1 + h + 0.75), (1.05, 15.1 + h + 3.4), (0.40, 15.1 + h + 6.2), (0.03, 15.1 + h + 8.0)], rng, 'ardoise', AR, 0.36, 0.30, 0.026, forme='pointu', spread=0.12)
+                tournage(d, 'forge', [(0.16, -0.6), (0.10, 0.0), (0.0, 1.5)], (c2[0], 15.1 + h + 8.0, c2[1]), UP, 7, PIQ)
+        self.tour(d, (0, ZD), RD, TD, FD, [(a, y_, 1.15, 3.6) for a in (0, 90, -90, 180) for y_ in (30.0,)] + [(0, 12.4, 1.15, 3.8), (0, 19.2, 1.15, 3.8)], 12, 8, 4)
+        for i in range(4):                                                                                             # quatre clochetons serrés contre la flèche
+            q = turn(45 + 90 * i) @ np.array((0, 0, RD + 0.75))
+            c2 = (q[0], ZD + q[2])
+            culot(d, c2, 0.98, TD - 6.4, TD - 4.6, rng, 'taille', TR, 5, 0.08, 18)
+            ec = MurRond(c2, 0.94, 7.2, base=TD - 4.65)
+            self.pierre(d, ec, 0, 7.2)
+            moulure(d, ec, 6.85, 0.36, 0.28, rng, 'corniche', tint=TR, pas=0.8)
+            baie_ardente(d, ec.plat(45 + 90 * i, 1.2, 0.0, 4.2), 0.6, 0.0, 0.42, 1.7, rng, 'taille', TR, 0.02, None, 0.13, 0.09, meneau=False)
+            toit_rond(d, c2, [(1.32, TD + 2.5), (1.10, TD + 3.0), (0.55, TD + 5.0), (0.03, TD + 8.4)], rng, 'ardoise', AR, 0.32, 0.26, 0.022, forme='pointu', spread=0.12)
+            tournage(d, 'forge', [(0.10, -0.4), (0.07, 0.0), (0.0, 1.1)], (c2[0], TD + 8.4, c2[1]), UP, 6, PIQ)
+        girouette(d, (0, TD + FD + 0.2, ZD), rng, 'corbeau', 3.6, 35, 2.4)
+
+
+def corbeaux(e):
+    s, p, w, t, k, d = morceaux(e)
+    rng = e.rng
+    noir = Corbeaux(rng)
+    PI, TR, AR, CR, PIQ, AG, F, JO = noir.PI, noir.TR, noir.AR, noir.CR, noir.PIQ, noir.AG, noir.F, noir.JO
+    pierre, roche, tour = noir.pierre, noir.roche, noir.tour
 
     plateau(s, rng)
 
@@ -118,16 +194,9 @@ def corbeaux(e):
     m = Mur((-3.2, 0, Z0 + 0.6), (3.2, 0, Z0 + 0.6), 8.0)
     for sg in (-1, 1):
         poser_vantail(p, m, 0.10 if sg < 0 else 6.30, 0.04, 0.0, vantail(rng, 3.1, 4.4, np.asarray(FUME) * 1.4, 'chene', 'planches', None, (FER_CLAIR, 'crosses'), 0.22), -88, droite=sg > 0)
-    block(p, 'taille', (0, 15.0, Z0 + 1.7), (3.0, 0.8, 2.2), TR, None, 0.06, 0.008, rng, 0.2)
-    couronne_royale(p, (0, 15.4, Z0 + 1.7), 1.25, 2.3, rng, 'forge', (0.62, 0.64, 0.70), 6)
+    noir.couronnement(p, Z0 + 1.7)
     for sg in (-1, 1):
-        block(p, 'taille', (sg * 2.75, 15.3, Z0 + 2.0), (1.35, 1.3, 1.35), TR, None, 0.06, 0.008, rng, 0.2)
-        sculpture(p, 'envol', 'taille', (sg * 2.75, 15.95, Z0 + 2.0), unit((sg * 0.45, 0, 1)), UP, tint=PI * 1.05, triangles=6000, taille=22.0)
-        q = np.array((sg * 6.6, 0, Z0 + 8.4))                                                                      # deux corbeaux de pierre sur le chemin
-        for y, l, h in ((0.35, 2.7, 0.7), (1.75, 1.9, 2.1), (2.95, 2.3, 0.35)):
-            block(p, 'taille', q + UP * y, (l, h, l), tints(rng, TR if y != 1.75 else PI * 1.1, 0.04), None, 0.07, 0.008, rng, 0.2)
-        signe(p, 1, 'betes', q + UP * 1.75 + Z * 0.96, Z, 1.35, UP, AG)
-        sculpture(p, 'corbeau', 'taille', q + UP * 3.12, unit((-sg * 0.35, 0, 1)), UP, 3.0, PI * 1.05, 3000)
+        noir.corbeau(p, (sg * 6.6, 0, Z0 + 8.4), sg)                                                           # deux corbeaux de pierre sur le chemin
         o = Bag()
         brasero_1(o, rng)
         p.merge(o, (sg * 5.2, 0, Z0 + 5.4), scale=1.9)
@@ -193,45 +262,7 @@ def corbeaux(e):
     marches(k, 0.55, 3, 9.5, rng, 'taille', TR, 0.16, 0.55)
     salle_a_ciel_ouvert(k, rng, 'taille', PI, JO)
 
-    # --- le donjon et la grande flèche
-    c = Corps(WD, DD, HD, 1.75, (0, ZD))
-    for i, m in enumerate(c.murs):
-        appareiller(d, m, 0, 99 if m.pignon else HD, rng, 0.62, (0.9, 1.9), 'taille', PI, (0.0, 0.045), 0.024, 0.016, spread=0.12, fond=JO)
-        if not m.pignon:
-            modillons(d, m, HD - 1.55, 0.85, 0.58, rng, 0.92, 0.28, tint=TR)
-            moulure(d, m, HD - 0.70, 0.62, 0.72, rng, 'corniche', tint=TR, pas=1.3)
-            moulure(d, m, 17.2, 0.40, 0.24, rng, 'bandeau', tint=TR, pas=1.3)
-            for x in (0.9, 5.55, WD - 5.55, WD - 0.9):
-                pilastre(d, m, x, 1.0, 0.0, 22.6, 0.55, rng, 'taille', PI * 1.1, 1.15)
-            for x in (3.2, 7.1, WD - 7.1, WD - 3.2):
-                baie_ardente(d, m, x, 11.8, 1.35, 4.0, rng, 'taille', TR, 0.02, None, 0.30, 0.22, 0.30)
-                baie_ardente(d, m, x, 18.3, 1.35, 4.4, rng, 'taille', TR, 0.02, None, 0.30, 0.22, 0.30)
-    y = couvrir(d, c, rng, 0.75, 0.35, 'ardoise', AR, 0.42, 0.34, 0.03, 'pointu', 0.0, 0.12, chevrons=3.0, coule=0.0, leve=0.20, bois=('chene', (0.27, 0.29, 0.35)))
-    crete(d, -WD / 2, WD / 2, y + 0.05, ZD, rng, 1.0, 0.8, None, PIQ)
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            c2, h = (sx * WD / 2, ZD + sz * DD / 2), 15.4 if sx * sz > 0 else 12.6
-            culot(d, c2, 1.80, 12.6, 15.2, rng, 'taille', TR, 6, 0.10, 22)
-            ec = MurRond(c2, 1.72, h, base=15.1)
-            pierre(d, ec, 0, h)
-            for a in (0, 90 * sx):
-                baie_ardente(d, ec.plat(a, 1.6, 0.0, h * 0.45), 0.8, 0.0, 0.62, 2.0, rng, 'taille', TR, 0.02, None, 0.17, 0.12, meneau=False)
-            modillons(d, ec, h - 1.0, 0.55, 0.36, rng, 0.75, 0.22, tint=TR, bord=0.0)
-            moulure(d, ec, h - 0.45, 0.45, 0.44, rng, 'corniche', tint=TR, pas=0.9)
-            toit_rond(d, c2, [(2.30, 15.1 + h - 0.02), (1.95, 15.1 + h + 0.75), (1.05, 15.1 + h + 3.4), (0.40, 15.1 + h + 6.2), (0.03, 15.1 + h + 8.0)], rng, 'ardoise', AR, 0.36, 0.30, 0.026, forme='pointu', spread=0.12)
-            tournage(d, 'forge', [(0.16, -0.6), (0.10, 0.0), (0.0, 1.5)], (c2[0], 15.1 + h + 8.0, c2[1]), UP, 7, PIQ)
-    tour(d, (0, ZD), RD, TD, FD, [(a, y_, 1.15, 3.6) for a in (0, 90, -90, 180) for y_ in (30.0,)] + [(0, 12.4, 1.15, 3.8), (0, 19.2, 1.15, 3.8)], 12, 8, 4)
-    for i in range(4):                                                                                             # quatre clochetons serrés contre la flèche
-        q = turn(45 + 90 * i) @ np.array((0, 0, RD + 0.75))
-        c2 = (q[0], ZD + q[2])
-        culot(d, c2, 0.98, TD - 6.4, TD - 4.6, rng, 'taille', TR, 5, 0.08, 18)
-        ec = MurRond(c2, 0.94, 7.2, base=TD - 4.65)
-        pierre(d, ec, 0, 7.2)
-        moulure(d, ec, 6.85, 0.36, 0.28, rng, 'corniche', tint=TR, pas=0.8)
-        baie_ardente(d, ec.plat(45 + 90 * i, 1.2, 0.0, 4.2), 0.6, 0.0, 0.42, 1.7, rng, 'taille', TR, 0.02, None, 0.13, 0.09, meneau=False)
-        toit_rond(d, c2, [(1.32, TD + 2.5), (1.10, TD + 3.0), (0.55, TD + 5.0), (0.03, TD + 8.4)], rng, 'ardoise', AR, 0.32, 0.26, 0.022, forme='pointu', spread=0.12)
-        tournage(d, 'forge', [(0.10, -0.4), (0.07, 0.0), (0.0, 1.1)], (c2[0], TD + 8.4, c2[1]), UP, 6, PIQ)
-    girouette(d, (0, TD + FD + 0.2, ZD), rng, 'corbeau', 3.6, 35, 2.4)
+    noir.donjon(d)
     for q in ((0, 14.0, ZD + 9), (0, 33.0, ZD + 9)):
         lueur_de(d, q, 'ff8038', 22, 2.0)
 

@@ -54,6 +54,7 @@ const PROPS := {
 	"gate_leaf": {"size": Vector3(0.3, 4.4, 3.6), "wall": true, "map_color": Color(0.36, 0.22, 0.12)},
 	"crag": {"shape": "crag", "size": Vector3(7.0, 8.0, 6.0), "wall": true, "map_color": Color(0.30, 0.28, 0.27)},
 	"castle_crag": {"shape": "crag", "size": Vector3(5.0, 6.0, 4.0), "wall": true, "map_color": Color(0.16, 0.16, 0.20)}, # rive de la citadelle
+	"castle_raven": {"size": Vector3(2.3, 4.4, 2.3), "wall": true, "map_color": Color(0.24, 0.24, 0.30)}, # devant ses portes
 	"rockwall": {"shape": "rockwall", "size": Vector3(7.0, 9.0, 5.0), "wall": true, "map_color": Color(0.30, 0.28, 0.27)},
 	"boulder": {"shape": "boulder", "size": Vector3(2.6, 3.0, 2.6), "wall": true, "map_color": Color(0.36, 0.34, 0.33)},
 	"menhir": {"shape": "menhir", "size": Vector3(2.4, 6.5, 1.6), "wall": true, "map_color": Color(0.60, 0.70, 0.85)},

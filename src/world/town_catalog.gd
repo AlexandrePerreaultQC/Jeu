@@ -115,16 +115,15 @@ const CITADEL := {
 	"walls": {"stone": Color(0.24, 0.26, 0.34), "dark": Color(0.13, 0.14, 0.19),
 		"roof": Color(0.10, 0.11, 0.17), "banner": Color(0.47, 0.05, 0.11), "rock": Color(0.17, 0.17, 0.21)},
 	"paving": Color(0.36, 0.37, 0.42),
-	"window": Color(1.0, 0.42, 0.14),
 	"moat": {"half": 80.0, "corner": 10.0, "width": 10.0, "drop": 3.2, "slope": 0.7, "flat": 100.0},
 	"water": {"shallow": Color(0.30, 0.09, 0.07), "deep": Color(0.11, 0.03, 0.03),
 		"flow_speed": 0.2, "streaks": 0.08, "wave_slope": 0.12, "source_length": 0.01, "foam_edge": 0.02},
 	"bridge": {"length": 24.0, "rise": 0.05},
-	"towers": {"corner": {"radius": 6.0, "top": 21.0, "roof": 12.0},
-		"gate": {"radius": 3.6, "top": 17.5, "roof": 9.0, "x": 7.0}},
-	"keep_roof": 12.0,
-	"donjon": {"pos": Vector2(0, -25.5), "size": Vector3(20, 25, 7), "spire": {"radius": 4.2, "top": 37.0, "roof": 15.0}},
+	"towers": {"corner": {"radius": 6.0, "top": 21.0},
+		"gate": {"radius": 3.6, "top": 17.5, "x": 7.0}},
+	"donjon": {"pos": Vector2(0, -25.5), "size": Vector3(20, 25, 7)},
 	"braziers": {"size": Vector3(1.3, 1.5, 1.3), "x": 7.5, "out": 62.6},
+	"ravens": {"x": 7.6, "out": 67.5}, # deux corbeaux de pierre devant chaque porte
 	"crags": {"count": 28, "out": [87.5, 93.0], "axis": 12.0, "size": [3.5, 7.0], "high": [4.0, 9.0]},
 }
 

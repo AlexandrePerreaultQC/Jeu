@@ -3,6 +3,7 @@ extends RefCounted
 ## routes), terrasses et canaux (après), beffrois, places des maisons. Tout hasard vient du
 ## générateur. Aucun nœud de scène.
 
+const PlaceCatalog := preload("res://src/world/place_catalog.gd")
 const Catalog := preload("res://src/world/town_catalog.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
@@ -154,6 +155,8 @@ static func dress_citadel(generator: RefCounted) -> void:
 		for s: float in [-1.0, 1.0]:
 			generator._add_building("castle_brazier", Vector2(s * float(spec.braziers.x), spec.braziers.out).rotated(-turn),
 					turn, spec.braziers.size, y, 0.5)
+			generator._add_building("castle_raven", Vector2(s * float(spec.ravens.x), spec.ravens.out).rotated(-turn),
+					turn, PlaceCatalog.PROPS.castle_raven.size, y, 0.5)
 	var crags: Dictionary = spec.crags
 	var rng := RandomNumberGenerator.new() # à part : rien d'autre ne change
 	rng.seed = hash([d.seed_value, "citadel"])

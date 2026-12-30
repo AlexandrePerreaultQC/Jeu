@@ -13,6 +13,9 @@ const RACKS := {Styles.MIST: 1, Styles.GUILD: 1, Styles.SEA: 3, Styles.CASTLE: 2
 ## Les trois encore, mais la première au château : le sien est de cette famille.
 const TOWNS := {Styles.MIST: 1, Styles.GUILD: 2, Styles.SEA: 3, Styles.CASTLE: 1}
 
+## Un seul modèle, partout.
+const ONE := {Styles.MIST: 1, Styles.GUILD: 1, Styles.SEA: 1, Styles.CASTLE: 1}
+
 ## Sorte -> [début du nom du modèle, variantes].
 const PROPS := {
 	"cart": ["charrette", EACH],
@@ -25,6 +28,7 @@ const PROPS := {
 	"log_pile": ["rondins", SHORE],
 	"plank_stack": ["planches", SHORE],
 	"sawhorse": ["chevalet", SHORE],
+	"castle_raven": ["corbeau", ONE],
 }
 ## Le puits et sa cloche, les clôtures (view/countryside_view.gd), les lumières (view/light_plan.gd).
 const FIXTURES := {
