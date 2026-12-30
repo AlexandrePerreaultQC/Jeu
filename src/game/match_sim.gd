@@ -57,6 +57,9 @@ const CLAIM_HOVER := 15.0    ## plus haut que cela au-dessus du sol, ce ne peut 
 const CLAIM_LATE := 0.8      ## secondes de retard admis, au plus, d'une position sur cette chute
 const CLAIM_PERCH := 2.5     ## mètres de paroi où porte un grand saut, au plus, depuis le dernier point hors de la roche
 const CLAIM_HUNG := 1.5      ## secondes de refus d'affilée, en l'air, avant de reposer un joueur (_unhang)
+const CLAIM_STEP := 0.5      ## m entre deux points contrôlés le long d'un pas, contre la roche
+const CLAIM_SLIP_RISE := 0.1 ## montée admise, au plus, pour qui la pente pousse dans le flanc d'un massif
+const CLAIM_SLIP_SLOPE := 2.0 ## pente (montée par mètre) à partir de laquelle la paroi pousse un joueur
 const SWIM_Y := -1.25        ## hauteur des pieds d'un humain à la nage
 const WADE_LOOK := 1.5       ## alentours regardés pour l'eau d'un humain (m)
 const PERCH_MARGIN := 2.5    ## un toit déborde d'autant de son bâtiment (m)
@@ -1156,7 +1159,8 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	if ok:
 		ok = not _through_wall(f.pos, claim) and not ground.decks.through_roof(f.pos, claim)
 	# On n'entre pas dans la roche d'une montagne ; qui s'y trouve déjà peut bouger et sortir. Un grand saut porte un
-	# peu sur son flanc : on y reste près d'où l'on a sauté, donc du même côté, jusqu'à en redescendre.
+	# peu sur son flanc : on y reste près d'où l'on a sauté, donc du même côté, jusqu'à en redescendre. De même pour qui
+	# la pente raide d'un massif y pousse, sans monter.
 	var walled := ok and Massif.is_wall(data, claim)
 	var perch: Vector3 = f.pos
 	if Massif.is_wall(data, f.pos):
@@ -1164,7 +1168,11 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 			perch = _perch[f.id]
 			ok = ok and _near_perch(f, perch, claim)
 	elif walled:
-		ok = f.leap_left > 0.0 and _near_perch(f, perch, claim)
+		var slips: bool = claim.y <= f.pos.y + CLAIM_SLIP_RISE and data.slope_at(claim.x, claim.z) >= CLAIM_SLIP_SLOPE \
+				and Massif.is_thick(data, claim)
+		ok = (f.leap_left > 0.0 or slips) and _near_perch(f, perch, claim)
+	elif ok:
+		ok = not _through_rock(f, claim)
 	ok = ok and dragon.claim_ok(self, f, claim)
 	if ok:
 		if claim.y - maxf(ground.support_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
@@ -1191,6 +1199,16 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		_unhang(f)
 		refused.append(f.id)
 	return ok
+
+
+## La roche est-elle en travers d'un pas qui part et arrive hors d'elle ? Seul un grand saut en frôle le flanc.
+func _through_rock(f: Fighter, claim: Vector3) -> bool:
+	var steps := ceili(Vector2(claim.x - f.pos.x, claim.z - f.pos.z).length() / CLAIM_STEP)
+	for k in range(1, steps):
+		var p := f.pos.lerp(claim, float(k) / steps)
+		if Massif.is_wall(data, p) and not (f.leap_left > 0.0 and _near_perch(f, f.pos, p)):
+			return true
+	return false
 
 
 ## Ce point est-il à portée de « from », d'où ce joueur a sauté sur la paroi ? Qui en a été poussé plus loin peut toujours s'en

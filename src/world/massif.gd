@@ -201,6 +201,13 @@ static func is_wall(d: IslandData, p: Vector3) -> bool:
 	return _wall_cell(d, d.index_at(p.x, p.z)) and not _at_foot(d, p)
 
 
+## Roche d'un massif plein (paroi et crête épaisses), et non d'un réseau de galeries.
+static func is_thick(d: IslandData, p: Vector3) -> bool:
+	var at := Vector2(p.x, p.z)
+	return d.mountains.any(func(m: Dictionary) -> bool:
+			return not m.has("net") and at.distance_to(m.pos) < float(m.spec.massif.cliff))
+
+
 static func _wall_cell(d: IslandData, i: int) -> bool:
 	if d.blocked[i] != 1:
 		return false

@@ -126,10 +126,12 @@ func _run() -> void:
 	var stalls := await _stalls(sim, data)
 	var bridges := _bridges(sim, data)
 	var mountain := _mountain()
+	var across := _across_rock()
+	var slopes := await _slopes()
 	var hung := _hung(sim, data, rng)
 	var steep := _steep(sim, data)
 	var gate := _over_the_gate(data)
-	var ok := mountain and bridges and hung and steep and gate and survived and stalls and sent > 2000 and refused == 0 and booted > 0 and fast == booted and _errors.count == 0
+	var ok := across and slopes and mountain and bridges and hung and steep and gate and survived and stalls and sent > 2000 and refused == 0 and booted > 0 and fast == booted and _errors.count == 0
 	if not ok:
 		print("ÉCHEC : %d positions honnêtes refusées %s" % [refused, places])
 	print("RÉSUMÉ : joueur honnête, île %d, %d positions, %d refusée(s), sortes %s, %d erreur(s) de script" % [
@@ -312,6 +314,90 @@ func _mountain() -> bool:
 	print("montagnes des îles 4 et 7 : %d entrées acceptées, %d sorties refusées sur %d" % [entered, stuck, walls])
 	print("sol plat au pied de la roche : %d pas, %d refusé(s)" % [flats, flat_refused])
 	return walls > 50 and entered == 0 and stuck == 0 and flats > 50 and flat_refused == 0
+
+
+## Un pas qui part et arrive sur un sol libre, avec la roche entre les deux, n'est pas accepté.
+func _across_rock() -> bool:
+	const STEP := 5.0
+	const ENOUGH := 40
+	var tried := 0
+	var taken := 0
+	for seed_value: int in [4, 7]:
+		var data := IslandGenerator.generate(seed_value)
+		var sim := MatchSim.new()
+		sim.setup(data, 1, 1)
+		var f := sim.fighters[0]
+		var here := 0
+		for i in data.blocked.size():
+			if here >= ENOUGH:
+				break
+			var mid := data.cell_pos(i)
+			if not Massif.is_wall(data, Vector3(mid.x, 0.0, mid.y)):
+				continue
+			for k in 8:
+				var way := Vector2.from_angle(k * TAU / 8.0) * STEP * 0.5
+				var a := mid - way
+				var b := mid + way
+				var from := Vector3(a.x, sim.ground.ground_y(a.x, a.y), a.y)
+				var to := Vector3(b.x, sim.ground.ground_y(b.x, b.y), b.y)
+				if Massif.is_wall(data, from) or Massif.is_wall(data, to) or absf(to.y - from.y) > 1.0:
+					continue
+				here += 1
+				f.pos = from
+				sim._footing.erase(f.id)
+				sim._perch.erase(f.id)
+				sim._budget[f.id] = 100.0
+				taken += int(sim._apply_claim(f, to))
+		tried += here
+	print("pas avec la roche en travers : %d essais, %d acceptés" % [tried, taken])
+	return tried > 10 and taken == 0
+
+
+## Immobile sur une paroi raide de la caverne du troll, on glisse dans les cases de roche : la position reste acceptée.
+func _slopes() -> bool:
+	const PLACES := {4: [[112, 24.0], [112, 24.4], [304, 27.6], [304, 28.0]], 7: [[172, 27.2], [216, 27.6]]}
+	const WAIT := 90
+	var tried := 0
+	var rocky := 0
+	var frozen := 0
+	for seed_value: int in PLACES:
+		var data := IslandGenerator.generate(seed_value)
+		var view := IslandView.new()
+		root.add_child(view)
+		view.build(data)
+		var sim := MatchSim.new()
+		sim.setup(data, 1, 1)
+		for c in sim.population.list:
+			c.alive = false
+		var f := sim.fighters[0]
+		for lair: Dictionary in data.lairs.filter(func(l: Dictionary) -> bool: return l.kind == "troll_cave"):
+			for place: Array in PLACES[seed_value]:
+				var p: Vector2 = lair.pos + Vector2.from_angle(deg_to_rad(place[0])) * float(place[1])
+				var at := Vector3(p.x, sim.ground.ground_y(p.x, p.y) + 0.1, p.y)
+				var player := Player.new()
+				player.local_control = false
+				player.data = data
+				root.add_child(player)
+				player.place(at, at + Vector3.FORWARD)
+				f.pos = at
+				sim._footing.erase(f.id)
+				sim._perch.erase(f.id)
+				var streak := 0
+				for i in WAIT:
+					player.set_intent(Vector3.ZERO, false, false)
+					await physics_frame
+					if i % 3 == 2:
+						sim._budget.erase(f.id)
+						streak = 0 if sim._apply_claim(f, player.global_position) else streak + 1
+				tried += 1
+				rocky += int(Massif.is_wall(data, player.global_position))
+				frozen += int(streak > 0)
+				player.queue_free()
+				await physics_frame
+		view.queue_free()
+		await physics_frame
+	print("immobile sur les parois : %d places, %d dans la roche, %d figées" % [tried, rocky, frozen])
+	return tried == 6 and rocky > 2 and frozen == 0
 
 
 ## Refusé sans fin en l'air, un joueur honnête est reposé : au sol, sous lui, s'il tombait d'une falaise ; sur son
