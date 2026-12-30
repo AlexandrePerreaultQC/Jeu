@@ -58,7 +58,7 @@ def load(path):
 
 
 def save(path, pieces):
-    """Écrit un .glb que Godot et graver.gd lisent : une matière par surface, sans image."""
+    """Écrit un .glb que Godot et graver.gd lisent : une matière par surface, sans image. « color », s'il y est : quatre parts par sommet."""
     names = sorted({s['material'] for surfaces in pieces.values() for s in surfaces})
     doc = dict(asset=dict(version='2.0', generator='alleger.py'), scene=0,
                scenes=[dict(nodes=list(range(len(pieces))))], nodes=[], meshes=[], accessors=[], bufferViews=[],
@@ -80,7 +80,8 @@ def save(path, pieces):
             material=names.index(s['material']), indices=add(s['index'].astype(np.uint32), 'SCALAR', 34963),
             attributes=dict(POSITION=add(s['at'].astype(np.float32), 'VEC3', 34962),
                             NORMAL=add(s['normal'].astype(np.float32), 'VEC3', 34962),
-                            TEXCOORD_0=add(s['uv'].astype(np.float32), 'VEC2', 34962)))
+                            TEXCOORD_0=add(s['uv'].astype(np.float32), 'VEC2', 34962),
+                            **({'COLOR_0': add(s['color'].astype(np.float32), 'VEC4', 34962)} if 'color' in s else {})))
             for s in surfaces]))
     doc['buffers'] = [dict(byteLength=len(blob))]
     text = json.dumps(doc, separators=(',', ':')).encode()

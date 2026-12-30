@@ -37,6 +37,7 @@ Une même bête vit sous une à trois apparences (`BREEDS`) : mêmes forces, mê
 - Deux races d'une même bête ne vivent jamais côte à côte : les bandes qui pourraient se croiser forment un seul territoire, d'une seule race (`territories`). `APART` dit de combien de laisses les écarter.
 - Une grotte n'a qu'une sorte de chauves-souris, une sorte d'araignées.
 - L'ours aux pierres ne vit que sur une île où le sorcier a son repaire (`boss`), dans les territoires les plus proches de lui, et reste le plus rare (`share`). Ses runes sont celles du Porteur de menhirs : si ce sorcier change de nom dans `KINDS`, changer `boss` aussi.
+- Brebis : une seule sorte par élevage, celle de son lieu (`style`) : 134.3 au rivage, 134.2 dans les hauts lieux, 134.1 ailleurs. Si aucun élevage de l'île n'est dans l'un de ces lieux, le quart le plus proche de là prend sa sorte (`of_beasts`, `BEASTS_SHARE` dans `src/world/island_styles.gd`) : les trois se voient sur chaque île.
 - Montures : une race par bande, les bandes se mêlent.
 
 Sur une île à plusieurs territoires, les races viennent à tour de rôle : on les voit toutes.

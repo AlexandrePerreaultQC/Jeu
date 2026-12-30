@@ -6,31 +6,23 @@ extends RefCounted
 ## Les oiseaux. Une sorte = une entrée.
 ## Où : « beaches » groupes sur les plages ; « per_village » groupes par bourg des niveaux
 ## « tiers » ; « per_field » groupes par champ. « roof » : part des perchoirs sur les faîtes.
-## « flock » : [au moins, au plus] ; « size » : longueur (m) ; « span » : envergure (m) ;
-## « spread » : étalement du groupe posé ; « height », « orbit » : hauteur et rayon de la ronde ;
-## « speed » : vitesse (m/s) ; « flap » : battements (rad/s) ; « glide » : part planée (0 à 1) ;
-## « tip » : bout des ailes, en part de leur couleur.
+## « flock » : [au moins, au plus] ; « model » : ses trois variantes, une par lieu (small_beasts.gd) ;
+## « size » : longueur (m), un peu moins que la moitié de son envergure ; « spread » : étalement du groupe posé ; « height », « orbit » : hauteur et rayon de la ronde ;
+## « speed » : vitesse (m/s) ; « flap » : battements (rad/s) ; « glide » : part planée (0 à 1).
 const BIRDS := {
-	"gull": {"beaches": 28, "roof": 0.0, "flock": [4, 7], "size": 0.56, "span": 1.35,
-			"spread": 2.6, "height": [8.0, 13.0], "orbit": 9.0, "speed": 9.0, "flap": 8.0,
-			"glide": 0.8, "body": Color(0.95, 0.95, 0.93), "wing": Color(0.66, 0.70, 0.76),
-			"tip": 0.25, "beak": Color(0.95, 0.70, 0.12), "legs": Color(0.90, 0.55, 0.20)},
-	"crow": {"per_field": 1, "per_village": 1, "tiers": [1, 2], "roof": 0.25, "flock": [3, 6],
-			"size": 0.46, "span": 1.05, "spread": 2.4, "height": [8.0, 14.0], "orbit": 10.0,
-			"speed": 8.0, "flap": 9.0, "glide": 0.4, "body": Color(0.08, 0.08, 0.10),
-			"wing": Color(0.12, 0.12, 0.16), "tip": 0.6, "beak": Color(0.22, 0.20, 0.19),
-			"legs": Color(0.20, 0.17, 0.15)},
-	"sparrow": {"per_village": 2, "tiers": [1, 2], "roof": 0.35, "flock": [4, 8], "size": 0.24,
-			"span": 0.50, "spread": 1.5, "height": [5.0, 8.0], "orbit": 5.0, "speed": 7.0,
-			"flap": 22.0, "glide": 0.0, "body": Color(0.56, 0.40, 0.24),
-			"wing": Color(0.42, 0.28, 0.17), "tip": 0.6, "beak": Color(0.30, 0.22, 0.14),
-			"legs": Color(0.62, 0.45, 0.34)},
-	"pigeon": {"per_village": 3, "tiers": [2, 3], "roof": 0.65, "flock": [4, 7], "size": 0.36,
-			"span": 0.80, "spread": 1.8, "height": [9.0, 13.0], "orbit": 8.0, "speed": 8.0,
-			"flap": 13.0, "glide": 0.25, "body": Color(0.50, 0.54, 0.64),
-			"wing": Color(0.66, 0.68, 0.76), "tip": 0.35, "beak": Color(0.85, 0.80, 0.74),
-			"legs": Color(0.82, 0.35, 0.34)},
+	"gull": {"model": "mouette", "beaches": 28, "roof": 0.0, "flock": [4, 7], "size": 0.56,
+			"spread": 2.6, "height": [8.0, 13.0], "orbit": 9.0, "speed": 9.0, "flap": 8.0, "glide": 0.8},
+	"crow": {"model": "corneille", "per_field": 1, "per_village": 1, "tiers": [1, 2], "roof": 0.25, "flock": [3, 6],
+			"size": 0.46, "spread": 2.4, "height": [8.0, 14.0], "orbit": 10.0, "speed": 8.0, "flap": 9.0, "glide": 0.4},
+	"sparrow": {"model": "moineau", "per_village": 2, "tiers": [1, 2], "roof": 0.35, "flock": [4, 8], "size": 0.24,
+			"spread": 1.5, "height": [5.0, 8.0], "orbit": 5.0, "speed": 7.0, "flap": 22.0, "glide": 0.0},
+	"pigeon": {"model": "pigeon", "per_village": 3, "tiers": [2, 3], "roof": 0.65, "flock": [4, 7], "size": 0.36,
+			"spread": 1.8, "height": [9.0, 13.0], "orbit": 8.0, "speed": 8.0, "flap": 13.0, "glide": 0.25},
 }
+## Gestes des oiseaux (small_beasts.gd). Posés : « peck », ils picorent, [battements du tour, seuil au-delà duquel ils s'y mettent,
+## coups de bec par tour] ; « tail » : de petits coups de queue [rad, vitesse]. En vol : « beat », une aile monte de ce premier
+## angle, plus ou moins le second (rad) ; « hand », son bout la suit d'autant, avec ce retard (rad).
+const BIRD_MOVES := {"peck": [0.63, 0.55, 2.07], "tail": [0.16, 5.0], "beat": [0.12, 0.85], "hand": [0.55, 0.9]}
 const PERCH_TRIES := 12              ## essais par place libre d'un perchoir
 const SPOTS := 4                     ## perchoirs connus de chaque groupe
 const SPOT_HOP := [18.0, 45.0]       ## distance entre deux perchoirs voisins (m)
@@ -70,11 +62,12 @@ const FIREFLY := {"bush_every": 1, "river_every": 2, "per_site": 7, "range": 45.
 
 ## Poissons : bancs près des côtes et dans les rivières. depth : fond (m) où un banc peut
 ## vivre ; per_site : poissons par banc ; flee : ils filent devant qui approche à cette
-## distance ; jump : un saut tous les tant de secondes par banc, haut de « leap » (m).
+## distance ; jump : un saut tous les tant de secondes par banc, haut de « leap » (m) ;
+## sway : l'échine ondule [ampleur, vitesse, retard de la queue (rad), ce qu'un poisson qui file y ajoute].
 const FISH := {"coast": 90, "river_every": 6, "depth": [0.35, 2.5], "per_site": 5, "range": 55.0,
 		"size": 0.46, "radius": 1.6, "speed": 0.55, "flee": 5.0, "flee_speed": 3.5,
-		"jump": [7.0, 16.0], "leap": 0.7, "color": Color(0.16, 0.22, 0.22),
-		"belly": Color(0.72, 0.76, 0.78)}
+		"jump": [7.0, 16.0], "leap": 0.7, "model": "poisson",
+		"sway": [0.5, 7.0, 1.1, 1.4]}
 
 ## Feux de camp : une mince fumée, plus forte quand le feu brûle (la nuit), jamais rien
 ## sous la grosse pluie.

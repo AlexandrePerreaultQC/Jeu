@@ -5,7 +5,7 @@ extends Node3D
 ## match_view.gd. Réglages : wildlife_catalog.gd et display_settings.gd (docs/vie-ambiante.md).
 ##
 ## Les lieux ne dépendent que du numéro de l'île. Un MultiMesh par forme, seulement autour
-## de la caméra.
+## de la caméra. Les oiseaux et les poissons sont dessinés par small_beasts.gd.
 
 const VillageLife := preload("res://src/view/village_life.gd")
 const IslandData := preload("res://src/world/island_data.gd")
@@ -15,9 +15,12 @@ const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const Decor := preload("res://src/view/decor.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
+const FacadeMesh := preload("res://src/world/facade_mesh.gd")
 const Catalog := preload("res://src/view/wildlife_catalog.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const LightPlan := preload("res://src/view/light_plan.gd")
+const IslandStyles := preload("res://src/world/island_styles.gd")
+const SmallBeasts := preload("res://src/view/small_beasts.gd")
 const VillageFlags := preload("res://src/view/village_flags.gd")
 
 const NEAR_EVERY := 0.5 ## secondes entre deux recherches de ce qui est proche
@@ -27,7 +30,7 @@ const HASH := 32.0      ## côté des cases où sont rangés les lieux des insec
 
 signal took_off(pos: Vector3, kind: String) ## un groupe d'oiseaux s'envole (le son)
 
-## Les groupes d'oiseaux : {kind, spots: Array[{centre, perches, radius}], spot, target, air, t, span,
+## Les groupes d'oiseaux : {kind, rank (sa variante, celle du lieu : island_styles.gd), spots: Array[{centre, perches, radius}], spot, target, air, t, span,
 ## from, centre, rest, flights, pos, head (cap de chaque oiseau)}.
 var groups: Array[Dictionary] = []
 var chimneys := PackedVector3Array() ## haut de chaque cheminée qui fume
@@ -48,12 +51,10 @@ var _glows := {}       ## case -> Array[Vector3]
 var _near_grass: Array[Vector3] = []
 var _near_glows: Array[Vector3] = []
 var _near_chimneys: Array[Vector3] = []
-var _bodies := {}      ## sorte d'oiseau -> MultiMeshInstance3D
-var _wings: Array[MultiMeshInstance3D] = [] ## droites, gauches
+var _beasts: SmallBeasts ## les oiseaux et les poissons dessinés
 var _smoke: MultiMeshInstance3D
 var _embers: MultiMeshInstance3D
-var _fish: MultiMeshInstance3D
-var _schools := {}     ## case -> Array[{pos (y = surface), seed}]
+var _schools := {}     ## case -> Array[{pos (y = surface), seed, rank}]
 var _near_schools: Array = []
 var _scared := {}      ## numéro de banc -> temps restant de fuite
 var _flags: Node3D
@@ -114,13 +115,15 @@ func update(delta: float, eye: Vector3, sky: Dictionary) -> void:
 	var hour: float = sky.get("hour", 12.0)
 	var night: float = sky.get("night", 0.0)
 	var rain: float = sky.get("rain", 0.0)
-	_update_birds(delta, eye, night)
+	_beasts.begin(eye)
+	_update_birds(delta, eye)
+	_update_fish(delta)
+	_beasts.finish()
 	_smoke_wait -= delta
 	if _smoke_wait <= 0.0:
 		_smoke_wait = SMOKE_EVERY
 		_update_smoke(hour, night, rain)
 		_update_embers(night, rain)
-	_update_fish(delta)
 	_flags.set_wind(float(sky.get("cloud", 0.0)), rain)
 	_update_butterflies(night, rain)
 	_update_fireflies(night, rain)
@@ -176,6 +179,15 @@ func _place_birds(rng: RandomNumberGenerator) -> void:
 		for b in _fields:
 			for k in int(entry.get("per_field", 0)):
 				_add_group(kind, _land_spots(rng, entry, Vector2(b.pos.x, b.pos.z), -1))
+		_choose_ranks(groups.filter(func(group: Dictionary) -> bool: return group.kind == kind), "centre")
+
+
+## Une volée ou un banc n'a qu'une variante, celle du lieu où il vit. key : sa place, dans son dictionnaire.
+func _choose_ranks(all: Array, key: String) -> void:
+	var ranks := IslandStyles.of_beasts(_data, PackedVector2Array(all.map(func(one: Dictionary) -> Vector2:
+			return Vector2(one[key].x, one[key].z))))
+	for k in all.size():
+		all[k].rank = ranks[k]
 
 
 ## Des perchoirs autour d'un point : au sol et sur les faîtes des maisons de ce village.
@@ -294,11 +306,12 @@ func _roof_spot(rng: RandomNumberGenerator, index: int, seats: int, gap: float) 
 	var parts := RoofPlan.chimney(plan, b.size.y)
 	var lo := minf(ridge.from, ridge.to) + 0.3
 	var hi := maxf(ridge.from, ridge.to) - 0.3
+	var top := float(ridge.ridge) + float(FacadeMesh.COVERS.get(HomeCatalog.style_of(b).get("cover", ""), {}).get("ridge", 0.1))
 	var perches := PackedVector3Array()
 	for attempt in seats * Catalog.PERCH_TRIES:
 		var u := rng.randf_range(lo, hi)
-		var local := Vector3(u, float(ridge.ridge) + 0.1, ridge.mid) if ridge.axis == 0 \
-				else Vector3(ridge.mid, float(ridge.ridge) + 0.1, u)
+		var local := Vector3(u, top, ridge.mid) if ridge.axis == 0 \
+				else Vector3(ridge.mid, top, u)
 		var clear := true
 		for part in parts:
 			clear = clear and not part.grow(0.3).has_point(local)
@@ -419,6 +432,10 @@ func _place_fish() -> void:
 		var line: PackedVector3Array = river.points
 		for k in range(2, line.size(), int(set_up.river_every)):
 			_add_school(line[k], rng.randf() * 100.0)
+	var all := []
+	for cell: Array in _schools.values():
+		all.append_array(cell)
+	_choose_ranks(all, "pos")
 
 
 func _add_school(at: Vector3, seed_value: float) -> void:
@@ -439,10 +456,8 @@ func _place_campfires() -> void:
 
 func _update_fish(delta: float) -> void:
 	var set_up := Catalog.FISH
-	var mesh := _fish.multimesh
 	var threats := _near_threats
 	if _near_schools.is_empty():
-		_show(_fish, 0)
 		counts.fish = 0
 		return
 	var n := 0
@@ -477,9 +492,11 @@ func _update_fish(delta: float) -> void:
 					at.y = centre.y + sin(age / 0.8 * PI) * float(set_up.leap) - 0.05
 					pitch = lerpf(0.9, -0.9, age / 0.8)
 			var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
-			mesh.set_instance_transform(n, Transform3D(basis.scaled_local(Vector3.ONE * float(set_up.size)), at))
+			var wave := _clock * float(set_up.sway[1]) * (1.0 + dart * float(set_up.sway[3])) + i * 2.1 + seed_k
+			var bend := float(set_up.sway[0]) * (1.0 + dart * float(set_up.sway[3]))
+			_beasts.add(set_up.model, school.rank, "", Transform3D(basis, at), set_up.size,
+					Vector4(sin(wave) * bend, sin(wave - float(set_up.sway[2])) * bend, 0.0, 0.0))
 			n += 1
-	_show(_fish, n)
 	counts.fish = n
 
 
@@ -502,26 +519,6 @@ func _update_embers(night: float, rain: float) -> void:
 			mesh.set_instance_color(n, color)
 			n += 1
 	_show(_embers, n)
-
-
-static func _fish_mesh() -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var back: Color = Catalog.FISH.color
-	var belly: Color = Catalog.FISH.belly
-	var nose := Vector3(0, 0, -0.5)
-	var tail := Vector3(0, 0, 0.28)
-	var up := Vector3(0, 0.13, -0.08)
-	var down := Vector3(0, -0.11, -0.08)
-	for side: float in [-1.0, 1.0]:
-		var flank := Vector3(side * 0.09, 0, -0.1)
-		mb.tri(nose, up, flank, back)
-		mb.tri(flank, up, tail, back)
-		mb.tri(nose, flank, down, belly)
-		mb.tri(flank, tail, down, belly)
-	mb.tri(tail, Vector3(0, 0.14, 0.52), Vector3(0, -0.14, 0.52), back)
-	var material := _material(false, false)
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return mb.mesh(material)
 
 
 # --- Oiseaux ------------------------------------------------------------------------
@@ -615,7 +612,7 @@ func _land(group: Dictionary) -> void:
 	group.centre = group.spots[group.spot].centre
 
 
-func _update_birds(delta: float, eye: Vector3, night: float) -> void:
+func _update_birds(delta: float, eye: Vector3) -> void:
 	var reach: float = _display.bird_range
 	var active: Array[Vector2] = [] # (distance, indice)
 	for k in groups.size():
@@ -631,11 +628,7 @@ func _update_birds(delta: float, eye: Vector3, night: float) -> void:
 		_threat_wait = THREAT_EVERY
 		_near_threats = _threats() if not active.is_empty() or not _near_schools.is_empty() else ([] as Array[Vector4])
 	var threats := _near_threats
-	var drawn := {}
-	for kind: String in _bodies:
-		drawn[kind] = 0
 	var total := 0
-	var wings := 0
 	for near in active:
 		var k := int(near.y)
 		var group := groups[k]
@@ -644,43 +637,34 @@ func _update_birds(delta: float, eye: Vector3, night: float) -> void:
 		var pos: PackedVector3Array = group.pos
 		var share := clampi(ceili(pos.size() * float(_display.bird_share)), mini(2, pos.size()), pos.size())
 		share = mini(share, int(_display.bird_max) - total)
-		var body: MultiMesh = _bodies[group.kind].multimesh
-		var size: float = entry.size
-		# La nuit, les oiseaux posés restent ; on les voit seulement moins.
-		var tone := Color.WHITE.darkened(night * 0.2)
 		for i in share:
 			var yaw: float = group.head[i]
-			var tilt := 0.0
-			if not group.air:
-				# Picore de temps en temps, et se tourne par petits coups.
-				var beat := _clock * 0.9 + i * 1.7 + k
-				tilt = -0.7 * maxf(sin(beat * 2.3), 0.0) if sin(beat * 0.7) > 0.55 else 0.0
-				yaw += 0.6 * floorf(sin(beat * 0.45) * 2.0)
-			var turn := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, tilt)
-			var at := pos[i]
-			body.set_instance_transform(drawn[group.kind], Transform3D(turn.scaled_local(Vector3.ONE * size), at))
-			body.set_instance_color(drawn[group.kind], tone)
-			drawn[group.kind] += 1
+			var act := _flying(entry, group, i) if group.air else _perched(i, k)
+			if not group.air: # il se tourne par petits coups
+				yaw += 0.6 * floorf(sin((_clock * 0.9 + i * 1.7 + k) * 0.45) * 2.0)
+			_beasts.add(entry.model, group.rank, "vol" if group.air else "pose",
+					Transform3D(Basis(Vector3.UP, yaw), pos[i]), entry.size, act)
 			total += 1
-			if not group.air:
-				continue
-			var cruise := smoothstep(0.0, 1.0, minf(group.t - 1.0, group.span - 2.0 - group.t))
-			var amp := 1.0 - float(entry.glide) * cruise * (0.5 + 0.5 * sin(_clock * 0.8 + i * 2.0))
-			var flap := 0.12 + sin(_clock * float(entry.flap) + i * 1.3) * 0.85 * amp
-			var span := float(entry.span) * 0.5 - size * 0.12
-			for side in 2:
-				var s := 1.0 if side == 0 else -1.0
-				var wing: MultiMesh = _wings[side].multimesh
-				var roll := turn * Basis(Vector3.BACK, s * flap)
-				wing.set_instance_transform(wings, Transform3D(roll.scaled_local(Vector3(span, size, size)),
-						at + turn * Vector3(s * 0.12, 0.45, 0.0) * size))
-				wing.set_instance_color(wings, (entry.wing as Color) * Color(tone, 1.0))
-			wings += 1
-	for kind: String in _bodies:
-		_show(_bodies[kind], drawn[kind])
-	for side in _wings:
-		_show(side, wings)
 	counts.birds = total
+
+
+## Posé, il picore de temps en temps et remue la queue.
+func _perched(i: int, k: int) -> Vector4:
+	var moves := Catalog.BIRD_MOVES
+	var beat := _clock * 0.9 + i * 1.7 + k
+	var down := smoothstep(moves.peck[1], float(moves.peck[1]) + 0.15, sin(beat * float(moves.peck[0])))
+	var peck := down * (0.55 + 0.45 * sin(beat * float(moves.peck[2]) * TAU))
+	return Vector4(peck, 0.0, 0.0, maxf(sin(beat * float(moves.tail[1])), 0.0) * float(moves.tail[0]) * (1.0 - down))
+
+
+## En vol, il bat des ailes, le bout un peu après le bras ; les planeurs s'arrêtent de temps en temps.
+func _flying(entry: Dictionary, group: Dictionary, i: int) -> Vector4:
+	var moves := Catalog.BIRD_MOVES
+	var cruise := smoothstep(0.0, 1.0, minf(group.t - 1.0, group.span - 2.0 - group.t))
+	var amp := 1.0 - float(entry.glide) * cruise * (0.5 + 0.5 * sin(_clock * 0.8 + i * 2.0))
+	var beat := _clock * float(entry.flap) + i * 1.3
+	return Vector4(0.0, float(moves.beat[0]) + sin(beat) * float(moves.beat[1]) * amp,
+			sin(beat - float(moves.hand[1])) * float(moves.hand[0]) * amp, 0.0)
 
 
 func _move(group: Dictionary, index: int, entry: Dictionary, delta: float,
@@ -820,15 +804,11 @@ static func _show(node: MultiMeshInstance3D, count: int) -> void:
 
 
 func _build_nodes() -> void:
-	var birds: int = _display.bird_max
-	var solid := _material(false, false)
-	for kind: String in Catalog.BIRDS:
-		_bodies[kind] = _multi(_body_mesh(Catalog.BIRDS[kind], solid), birds, true)
-	for side: float in [1.0, -1.0]:
-		_wings.append(_multi(_wing_mesh(side, solid), birds, true))
+	_beasts = SmallBeasts.new()
+	add_child(_beasts)
+	_beasts.setup(maxi(_display.bird_max, _display.fish))
 	_smoke = _multi(_puff_mesh(), int(_display.smoke_max) * int(Catalog.SMOKE.puffs), true)
 	_embers = _multi(_puff_mesh(), int(_display.smoke_max) * int(Catalog.SMOKE.puffs), true)
-	_fish = _multi(_fish_mesh(), int(_display.fish), false)
 	_butterflies = _multi(_butterfly_mesh(), int(_display.butterflies), true)
 	_fireflies = _multi(_firefly_mesh(), int(_display.fireflies), false)
 
@@ -858,45 +838,6 @@ static func _material(unshaded: bool, see_through: bool) -> StandardMaterial3D:
 	if see_through:
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return material
-
-
-## Un oiseau posé, longueur 1, pattes à l'origine, tête vers -z, ailes repliées.
-static func _body_mesh(entry: Dictionary, material: Material) -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var id := Transform3D.IDENTITY
-	var coat: Color = entry.body
-	var wing: Color = entry.wing
-	mb.hexa(id, [Vector3(-0.11, 0.24, -0.24), Vector3(0.11, 0.24, -0.24), Vector3(0.06, 0.32, 0.28), Vector3(-0.06, 0.32, 0.28)],
-			[Vector3(-0.16, 0.52, -0.22), Vector3(0.16, 0.52, -0.22), Vector3(0.09, 0.46, 0.28), Vector3(-0.09, 0.46, 0.28)], coat)
-	mb.box(id, Vector3(-0.11, 0.46, -0.40), Vector3(0.11, 0.70, -0.18), coat.lightened(0.05))
-	mb.hexa(id, [Vector3(-0.05, 0.53, -0.40), Vector3(0.05, 0.53, -0.40), Vector3(0.012, 0.53, -0.56), Vector3(-0.012, 0.53, -0.56)],
-			[Vector3(-0.05, 0.61, -0.40), Vector3(0.05, 0.61, -0.40), Vector3(0.012, 0.55, -0.56), Vector3(-0.012, 0.55, -0.56)], entry.beak)
-	mb.hexa(id, [Vector3(-0.07, 0.35, 0.26), Vector3(0.07, 0.35, 0.26), Vector3(0.12, 0.38, 0.56), Vector3(-0.12, 0.38, 0.56)],
-			[Vector3(-0.07, 0.43, 0.26), Vector3(0.07, 0.43, 0.26), Vector3(0.12, 0.41, 0.56), Vector3(-0.12, 0.41, 0.56)], wing)
-	for side: float in [-1.0, 1.0]:
-		mb.box(id, Vector3(side * 0.15 - 0.03, 0.34, -0.14), Vector3(side * 0.15 + 0.03, 0.50, 0.30), wing)
-		mb.box(id, Vector3(side * 0.12 - 0.025, 0.38, 0.28), Vector3(side * 0.12 + 0.025, 0.45, 0.46), wing.darkened(1.0 - float(entry.tip)))
-		mb.box(id, Vector3(side * 0.07 - 0.018, 0.0, -0.02), Vector3(side * 0.07 + 0.018, 0.28, 0.02), entry.legs)
-		mb.box(id, Vector3(side * 0.112 - 0.008, 0.58, -0.34), Vector3(side * 0.112 + 0.008, 0.63, -0.29), Color(0.05, 0.04, 0.04))
-	return mb.mesh(material)
-
-
-## Aile déployée d'un côté, longueur 1 ; le bout est plus sombre. La couleur de la sorte
-## vient de l'instance.
-static func _wing_mesh(side: float, material: Material) -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var front := [Vector3(0, 0, -0.20), Vector3(0.62, 0, -0.24), Vector3(1.0, 0, 0.02)]
-	var back := [Vector3(0, 0, 0.22), Vector3(0.62, 0, 0.14), Vector3(1.0, 0, 0.14)]
-	var mirror := Vector3(side, 1, 1)
-	for k in 2:
-		var shade := Color.WHITE if k == 0 else Color(0.34, 0.34, 0.34)
-		var a: Vector3 = front[k] * mirror
-		var b: Vector3 = front[k + 1] * mirror
-		var c: Vector3 = back[k + 1] * mirror
-		var d: Vector3 = back[k] * mirror
-		mb.quad(a, b, c, d, shade)
-		mb.quad(d, c, b, a, shade)
-	return mb.mesh(material)
 
 
 ## Une bouffée : une image douce, toujours tournée vers la caméra.

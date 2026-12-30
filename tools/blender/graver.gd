@@ -37,6 +37,7 @@ const HEAVY := {"troll_mousse": 512, "troll_epaves": 512, "troll_clochers": 512,
 ## rangées par maille_fine.gd, image en WebP (decor.gd la déplie). Leurs sources, trop lourdes pour
 ## le dépôt, sont refaites par tools/concepts/ia/betes (finir.sh puis integrer.py) et lues avec « --depuis ».
 const FINE := {"lapin_garenne": 256, "renard_bruyeres": 384, "cerf_futaies": 512, "sanglier_solitaire": 512,
+		"brebis_1": 512, "brebis_2": 512, "brebis_3": 512, "chien_1": 512, "chien_2": 512, "chien_3": 512, # integrer_betes.py
 		"loup_gris": 512, "loup_enchaine": 512, "ours_balafre": 640, "ours_pierres": 640,
 		"chauve_rousse": 512, "chauve_vampire": 512, "chauve_veilleuse": 512,
 		"araignee_roches": 512, "araignee_verre": 512, "mere_oeufs": 640, "mere_voilee": 640, "mere_champignons": 640,
@@ -73,6 +74,12 @@ const ARMS := {"armes": 1536, "coffres": 1536}
 ## Les corps d'une seule pièce qui ne sont pas des gens (tools/concepts/ia/bateaux/mannequin_du_jeu.py) : rangés comme eux, mais
 ## leurs membres, cousus et liés aux jointures, restent d'un bloc.
 const STUFFED := {"mannequin": 768}
+
+## Les poules, les oiseaux et les poissons (src/view/small_beasts.gd), refaits par tools/concepts/ia/fermiers_betes/integrer_betes.py :
+## le côté de l'image de chaque sorte, en trois variantes. Leurs formes lointaines sont des pièces à part ; leurs sommets portent déjà
+## leur partie et son pli.
+const SMALL_BEASTS := {"poule": 384, "mouette": 256, "corneille": 256, "moineau": 256, "pigeon": 256, "poisson": 256}
+const VARIANTS := 3
 const HELD_SIDE := 256 ## une arme (« <modèle>_arme ») ou un bouclier (« <modèle>_ecu »)
 const FINE_QUALITY := 0.85 ## du WebP
 ## Les boss 22 à 25, les épées des chevaliers et leur butin : rangés comme les races, mais déjà allégés
@@ -107,13 +114,18 @@ const DROPPED: Array[String] = ["troll_corps", "troll_bras", "troll_jambe", "sor
 		"corps", "equipement", "barbe_", "chev_", "moustache", "pan_", "visage_f"]
 
 
-var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent, PLAYER, ARMS, STUFFED
+var _fine := {} ## toutes les familles rangées par maille_fine.gd : FINE, FOLK et ce qu'ils tiennent, PLAYER, ARMS, STUFFED, SMALL_BEASTS
+var _whole: Array[String] = [] ## parmi elles, celles de SMALL_BEASTS
 var _only: PackedStringArray = [] ## vide : tout
 var _from := FROM ## « --depuis » : lire les sources ailleurs que dans assets/style
 
 
 func _initialize() -> void:
 	_fine = FINE.merged(FOLK).merged(PLAYER).merged(ARMS).merged(STUFFED)
+	for kind: String in SMALL_BEASTS:
+		for k in VARIANTS:
+			_whole.append("%s_%d" % [kind, k + 1])
+			_fine[_whole[-1]] = SMALL_BEASTS[kind]
 	for model: String in FOLK:
 		for held: String in ["_arme", "_ecu"]:
 			_fine[model + held] = HELD_SIDE
@@ -223,7 +235,7 @@ func _dressed(name: String) -> void:
 				color.g = SoftJoints.STIFF_MARK
 			var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 			var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var worn: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if name in CARVED else PackedColorArray()
+			var worn: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if name in CARVED or name in _whole else PackedColorArray()
 			# Coudes et genoux (hinges.gd) : poids de pliage dans le bleu et l'alpha.
 			var bends := SoftJoints.weights(arrays, piece.trim_prefix(name), mesh.surface_get_material(k).resource_name, joints) \
 					if soft else Hinges.weights(arrays, piece, mesh.surface_get_material(k).resource_name)
@@ -301,7 +313,7 @@ func _save(st: SurfaceTool, file: String, corners: int, material: String) -> voi
 	var arrays := st.commit_to_arrays()
 	var path := TO + "corps/" + file + ".res"
 	if _fine.has(material) or BOSSES.has(material):
-		var fine := FineMesh.build(arrays, material, [] if BOSSES.has(material) else FineMesh.BEASTS if FINE.has(material) else FineMesh.PEOPLE)
+		var fine := FineMesh.build(arrays, material, [] if BOSSES.has(material) or material in _whole else FineMesh.BEASTS if FINE.has(material) else FineMesh.PEOPLE)
 		print(file, " ", FineMesh.counts(fine), " ", error_string(ResourceSaver.save(PackedMesh.pack(fine), path)))
 		return
 	if HEAVY.has(material):

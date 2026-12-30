@@ -1,6 +1,6 @@
 extends SceneTree
 ## La vie ambiante : mêmes lieux pour un même numéro d'île, envol quand on passe près et pas
-## quand on approche accroupi, retour au sol, refuge occupé, répit, ailes, fumée, insectes, niveau léger, aucun nœud oublié.
+## quand on approche accroupi, retour au sol, refuge occupé, répit, ailes, variantes par lieu, fumée, insectes, niveau léger, aucun nœud oublié.
 ## godot --headless --path . -s tests/wildlife_test.gd
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -8,9 +8,13 @@ const IslandGenerator := preload("res://src/world/island_generator.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const WildlifeView := preload("res://src/view/wildlife_view.gd")
 const Catalog := preload("res://src/view/wildlife_catalog.gd")
+const SmallBeasts := preload("res://src/view/small_beasts.gd")
+const VillageLife := preload("res://src/view/village_life.gd")
+const IslandStyles := preload("res://src/world/island_styles.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const SoundCatalog := preload("res://src/audio/sound_catalog.gd")
 
+const MOST_TRIANGLES := [2000, 850, 200] ## une petite bête, de près, à mi-distance et de loin
 const STEP := 0.1
 const DAY := {"hour": 11.0, "night": 0.0, "rain": 0.0}
 const NIGHT := {"hour": 23.0, "night": 1.0, "rain": 0.0}
@@ -50,6 +54,7 @@ func _run() -> void:
 	_test_busy_refuge()
 	_test_rest()
 	_test_wings()
+	_test_variants()
 	_test_long_ridge()
 	_test_sky()
 	_test_light()
@@ -311,21 +316,74 @@ func _test_wings() -> void:
 	var view: Node = world.view
 	var k := _first(view, "gull")
 	var group: Dictionary = view.groups[k]
-	# Seul ce groupe est dessiné, pour compter ses ailes.
+	# Seul ce groupe est dessiné, pour compter ses ailes : la maille en vol a les deux ouvertes, l'autre aucune.
 	view.groups.assign([group])
 	var eye: Vector3 = group.centre + Vector3(0, 6, 12)
-	var shown := func(node: MultiMeshInstance3D) -> int:
-		return node.multimesh.visible_instance_count if node.visible else 0
+	for level in SmallBeasts.LEVELS.size():
+		var flying := _parts(SmallBeasts.mesh_of("mouette", group.rank, "vol", level))
+		_check(flying.has("aile_d") and flying.has("aile_g"), "en vol, forme %d : les deux ailes" % level)
+		var sitting := _parts(SmallBeasts.mesh_of("mouette", group.rank, "pose", level))
+		_check(not sitting.has("aile_d") and not sitting.has("aile_g"), "au sol, forme %d : ailes pliées" % level)
 	_run_for(view, 1.0, eye)
-	for side: MultiMeshInstance3D in view._wings:
-		_check(shown.call(side) == 0, "au sol : pas d'ailes déployées")
+	_check(view._beasts.shown("vol") == 0, "au sol : pas d'ailes déployées")
+	_check(view._beasts.shown("pose") == view.counts.birds, "au sol et dessinés")
 	world.client.fighters[2] = {"pos": _beside(group, 4.0), "speed": 7.5, "crouch": false}
 	_run_for(view, 3.0, eye)
 	_check(group.air and view.counts.birds > 0, "en vol et dessinés")
-	for side: MultiMeshInstance3D in view._wings:
-		_check(shown.call(side) == view.counts.birds,
-				"en vol : %d ailes pour %d oiseaux" % [shown.call(side), view.counts.birds])
+	_check(view._beasts.shown("vol") == view.counts.birds,
+			"en vol : %d paires d'ailes pour %d oiseaux" % [view._beasts.shown("vol"), view.counts.birds])
 	_drop(world)
+
+
+## Les parties présentes dans une maille de petite bête.
+func _parts(mesh: ArrayMesh) -> Array:
+	var found := {}
+	for color: Color in mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+		found[SmallBeasts.PARTS[roundi(color.g * SmallBeasts.PARTS.size())]] = true
+	return found.keys()
+
+
+## Chaque petite bête a ses trois variantes, plus légères de loin ; les îles les montrent toutes, une seule par volée,
+## par banc et par village, toujours les mêmes pour un même numéro.
+func _test_variants() -> void:
+	for model: String in SmallBeasts.JOINTS:
+		for rank in range(1, 4):
+			for pose: String in ["pose", "vol"] if SmallBeasts.JOINTS[model] == SmallBeasts.BIRD else [""]:
+				var counts := range(SmallBeasts.LEVELS.size()).map(func(level: int) -> int:
+						return SmallBeasts.mesh_of(model, rank, pose, level).surface_get_array_index_len(0) / 3)
+				_check(counts[0] <= MOST_TRIANGLES[0] and counts[1] <= MOST_TRIANGLES[1] and counts[2] <= MOST_TRIANGLES[2],
+						"%s %d %s : %s triangles" % [model, rank, pose, counts])
+	var seen := {}
+	for number in range(1, 4):
+		var data := _data if number == 1 else IslandGenerator.generate(number)
+		var worlds := [_make(DisplaySettings.DEFAULT, data), _make(DisplaySettings.DEFAULT, data)]
+		var ranks := worlds.map(func(world: Dictionary) -> Array: return _ranks(world.view, data, seen))
+		_check(ranks[0] == ranks[1], "île %d : mêmes variantes pour un même numéro" % number)
+		for world: Dictionary in worlds:
+			_drop(world)
+	for what: String in ["gull", "crow", "sparrow", "pigeon", "poisson", "hen", "dog"]:
+		_check(range(1, 4).all(func(rank: int) -> bool: return seen.has([what, rank])), "%s : une variante ne se voit nulle part" % what)
+
+
+func _ranks(view: Node, data: RefCounted, seen: Dictionary) -> Array:
+	var out := []
+	for group: Dictionary in view.groups:
+		out.append([group.kind, group.rank])
+	for cell: Array in view._schools.values():
+		for school: Dictionary in cell:
+			out.append(["poisson", school.rank])
+	var yards: Node = view.get_children().filter(func(node: Node) -> bool: return node is VillageLife).front()
+	for a: Dictionary in yards.animals:
+		var best := 0
+		for k in data.villages.size():
+			if a.home.distance_to(data.villages[k].pos) < a.home.distance_to(data.villages[best].pos):
+				best = k
+		_check(a.rank == IslandStyles.of_village(data, best), "cour : une bête qui n'est pas de son village")
+		out.append([a.kind, a.rank])
+	for one: Array in out:
+		_check(one[1] >= 1 and one[1] <= 3, "variante inconnue : %s" % [one])
+		seen[one] = true
+	return out
 
 
 ## Le rayon de chaque perchoir couvre tous ses oiseaux, et un accroupi au bout d'un long

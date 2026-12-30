@@ -61,15 +61,17 @@ func _run() -> void:
 	_camera.far = 3000.0
 	root.add_child(_camera)
 	_life = _main._wildlife
-	var data: RefCounted = _main.data
+	await _tour(_main.data)
+	quit()
 
+
+func _tour(data: RefCounted) -> void:
 	await _gulls(data)
 	await _village_birds("pigeon")
 	await _village_birds("crow")
 	await _smoke(data)
 	await _butterflies(data)
 	await _fireflies(data)
-	quit()
 
 
 func _gulls(data: RefCounted) -> void:
