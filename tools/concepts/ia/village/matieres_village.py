@@ -3,7 +3,7 @@
     python matieres_village.py <dossier> [nom nom …]        (sans nom : toutes, celles des lieux comprises)
 
 frise1 à frise3 : huit bandes sculptées de 12 cm, l'une sous l'autre, qui se répètent en longueur (FRISES dit leur rang) ;
-signe1 à signe3 : quatre emblèmes peints ou brûlés, sans fond (SIGNES) ; bout : quatre bouts de rondins sciés ;
+signe1 à signe4 : quatre emblèmes peints ou brûlés, sans fond (SIGNES ; signe4 : les hors-la-loi et les bêtes) ; bout : quatre bouts de rondins sciés ;
 fetus et poils : des touffes sans fond, pour les bords de paille et de fourrure. 1 : fer des brumes, 2 : guilde, 3 : os et mer.
 """
 import math
@@ -26,11 +26,11 @@ HAUT_FRISE = 0.12
 FRISES = {1: ('tresse', 'runes', 'anneaux', 'spirales', 'torsade', 'entailles', 'corbeaux', 'cable'),
           2: ('merlons', 'quatrefeuilles', 'losanges', 'pampre', 'arcs', 'tours', 'rosettes', 'perles'),
           3: ('vagues', 'ecailles', 'cordage', 'baleines', 'coquilles', 'mailles', 'ronds', 'poissons')}
-SIGNES = {1: ('corbeau', 'betes', 'noeud', 'serpent'), 2: ('tour', 'cles', 'balance', 'soleil'), 3: ('baleine', 'ancre', 'rose', 'poissons')}
+SIGNES = {1: ('corbeau', 'betes', 'noeud', 'serpent'), 2: ('tour', 'cles', 'balance', 'soleil'), 3: ('baleine', 'ancre', 'rose', 'poissons'), 4: ('crane', 'masque', 'arete', 'griffes')}
 
 M.TILE.update(vitrail=(0.8, 0.8), chene=(2.4, 0.6), bout=(1.0, 1.0), paille=(1.0, 1.0), chaume=(1.2, 1.2), fetus=(1.0, 0.5), fourrure=(0.5, 0.5), poils=(1.0, 0.5),
               osier=(0.32, 0.32), laine=(0.5, 0.5), brocart=(0.6, 0.6), lisse=(0.5, 0.5), glacis=(0.5, 0.5), croute=(0.4, 0.4), laiton=(0.5, 0.5), dorure=(0.6, 0.6),
-              grains=(0.16, 0.16), tuile=(0.8, 0.8), taille=(0.9, 0.9), crepi=(1.6, 1.6), moellon=(1.6, 1.6), appareil=(2.0, 2.0), bardage=(1.92, 2.4), ardoises=(1.6, 1.6), tuiles=(1.6, 1.6), forge=(0.5, 0.5), basane=(0.4, 0.4), **{'frise%d' % k: (0.96, 0.96) for k in (1, 2, 3)}, **{'signe%d' % k: (1.0, 1.0) for k in (1, 2, 3)})
+              grains=(0.16, 0.16), tuile=(0.8, 0.8), taille=(0.9, 0.9), crepi=(1.6, 1.6), moellon=(1.6, 1.6), appareil=(2.0, 2.0), bardage=(1.92, 2.4), ardoises=(1.6, 1.6), tuiles=(1.6, 1.6), forge=(0.5, 0.5), basane=(0.4, 0.4), **{'frise%d' % k: (0.96, 0.96) for k in (1, 2, 3)}, **{'signe%d' % k: (1.0, 1.0) for k in SIGNES})
 M.PAINTS.update(vitrail=dict(rough=0.12, spec=0.7, glow=[0.72, 1.55], rim=0.12), chene=dict(rough=0.72, spec=0.35, bump=0.9), bout=dict(rough=0.86, spec=0.2, bump=0.8), paille=dict(rough=0.92, spec=0.2, bump=1.0),
                 chaume=dict(rough=0.92, spec=0.2, bump=1.0), fetus=dict(rough=0.95, spec=0.15, cut=0.40), fourrure=dict(rough=0.95, spec=0.2, bump=0.9),
                 poils=dict(rough=0.95, spec=0.2, cut=0.36), osier=dict(rough=0.80, spec=0.3, bump=1.0), laine=dict(rough=1.0, spec=0.08, bump=0.8, two=True),
@@ -40,7 +40,7 @@ M.PAINTS.update(vitrail=dict(rough=0.12, spec=0.7, glow=[0.72, 1.55], rim=0.12),
                 moellon=dict(rough=0.90, spec=0.2, bump=1.2), appareil=dict(rough=0.88, spec=0.2, bump=1.1), bardage=dict(rough=0.78, spec=0.3, bump=1.0),
                 ardoises=dict(rough=0.70, spec=0.35, bump=1.0), tuiles=dict(rough=0.84, spec=0.22, bump=1.0),
                 forge=dict(rough=0.46, metal=0.40, spec=0.6, bump=0.9), basane=dict(rough=0.62, spec=0.4, bump=0.8, two=True),
-                **{'frise%d' % k: dict(rough=0.74, spec=0.35, bump=1.0) for k in (1, 2, 3)}, **{'signe%d' % k: dict(rough=0.80, spec=0.2, blend=True) for k in (1, 2, 3)})
+                **{'frise%d' % k: dict(rough=0.74, spec=0.35, bump=1.0) for k in (1, 2, 3)}, **{'signe%d' % k: dict(rough=0.80, spec=0.2, blend=True) for k in SIGNES})
 
 
 # --- Bois, paille, poil ---------------------------------------------------------------------------------
@@ -748,7 +748,7 @@ def signe1():
         ring = np.stack([r * np.cos(a), r * np.sin(a)], 1)[:-1]
         r2 = 0.150 - 0.040 * np.cos(6 * a)
         d.knot([ring, np.stack([r2 * np.cos(a), r2 * np.sin(a)], 1)[:-1]], 0.022, 0.006, vein=0.0)
-        for P in De.petals(4, 0.078, 0.034, 0.10, 45):
+        for P in De.petals(5, 0.080, 0.032, 0.10, 90):                          # cinq pétales : quatre, dans un cercle, feraient penser à une croix
             d.area(P)
         d.ring(0, 0, 0.228, 0.007)
     return _signe((raven, beasts, knot, serpent), 541)
@@ -846,6 +846,66 @@ def signe3():
         d.ring(0, 0, 0.236, 0.0075)
         d.disk(0, 0, 0.017)
     return _signe((whale, anchor, rose, three), 561)
+
+
+def signe4():
+    """Ceux des hors-la-loi et des bêtes : un crâne de bélier, un loup de velours sur deux dagues, une arête, quatre coups de griffe."""
+    def ram(d):
+        for s in (-1, 1):
+            P = De.curve([(s * x, y) for x, y in ((0.030, 0.105), (0.080, 0.178), (0.162, 0.176), (0.214, 0.100), (0.196, 0.012), (0.132, -0.020), (0.092, 0.026), (0.120, 0.068))], 90)
+            d.stroke(P, np.linspace(0.062, 0.012, len(P)))
+            for t in np.linspace(0.10, 0.86, 13):                                           # les anneaux des cornes
+                i = int(t * (len(P) - 2))
+                q = P[i + 1] - P[i]
+                q = np.array((-q[1], q[0])) / np.hypot(*q) * (0.028 - 0.020 * t)
+                d.stroke([P[i] - q, P[i] + q], 0.0048, 0.0)
+        half = [(0.0, 0.142), (0.040, 0.134), (0.066, 0.092), (0.074, 0.038), (0.052, -0.012), (0.040, -0.080), (0.045, -0.140), (0.030, -0.186), (0.0, -0.196)]
+        d.area(De.smooth(half + [(-x, y) for x, y in half[-2:0:-1]], 2))
+        for s in (-1, 1):
+            d.area(De.smooth([(s * x, y) for x, y in ((0.018, 0.028), (0.040, 0.056), (0.062, 0.044), (0.056, 0.014), (0.032, 0.006))], 2), 0.0)
+            d.area(De.smooth([(s * x, y) for x, y in ((0.004, -0.106), (0.020, -0.120), (0.021, -0.152), (0.007, -0.160))], 2), 0.0)
+        d.stroke([(0, 0.135), (0.006, 0.098), (-0.005, 0.072), (0.003, 0.046)], 0.0050, 0.0)
+        for x in (-0.018, 0.0, 0.018):
+            d.stroke([(x, -0.176), (x, -0.200)], 0.0042, 0.0)
+
+    def mask(d):
+        for s in (-1, 1):                                                                   # deux dagues croisées, pointes en bas
+            q = math.radians(90 + 40 * s)
+            u, v = np.array((math.cos(q), -math.sin(q))), np.array((math.sin(q), math.cos(q)))
+            at = lambda a, b: u * a + v * b + np.array((0, 0.010))
+            if s > 0:
+                d.stroke([at(-0.12, 0), at(0.23, 0)], 0.052, 0.0)
+            d.area([at(-0.100, -0.017), at(0.135, -0.015), at(0.238, 0), at(0.135, 0.015), at(-0.100, 0.017)])
+            d.stroke([at(-0.085, 0), at(0.165, 0)], 0.0042, 0.0)
+            d.stroke([at(-0.108, -0.052), at(-0.100, 0), at(-0.108, 0.052)], 0.017)
+            d.stroke([at(-0.115, 0), at(-0.200, 0)], 0.017)
+            d.disk(*at(-0.212, 0), 0.017)
+        top = [(0.0, 0.050), (0.045, 0.076), (0.110, 0.092), (0.186, 0.108), (0.168, 0.050), (0.140, 0.002), (0.092, -0.026), (0.042, -0.020), (0.018, 0.004), (0.0, 0.014)]
+        P = np.array(top + [(-x, y) for x, y in top[-2:0:-1]])
+        d.area(De.smooth(P * (1.10, 1.22) + (0, -0.006), 2), 0.0).area(De.smooth(P, 2))
+        for s in (-1, 1):
+            d.area(De.smooth([(s * x, y) for x, y in ((0.036, 0.030), (0.066, 0.056), (0.116, 0.056), (0.124, 0.034), (0.088, 0.016), (0.052, 0.016))], 2), 0.0)
+
+    def bones(d):
+        d.stroke(De.curve([(-0.120, 0.012), (-0.02, 0.020), (0.080, 0.006), (0.150, -0.006)], 40), np.linspace(0.021, 0.011, 40))
+        for k_ in range(7):
+            x, h = -0.084 + 0.036 * k_, 0.100 * (1 - 0.105 * k_)
+            y = 0.018 - 0.0025 * k_
+            for s in (-1, 1):
+                d.stroke(De.curve([(x, y), (x + 0.020, y + s * h * 0.55), (x + 0.052, y + s * h)], 14), np.linspace(0.0135, 0.005, 14))
+        head = [(-0.244, 0.004), (-0.196, 0.060), (-0.140, 0.078), (-0.110, 0.056), (-0.120, 0.012), (-0.108, -0.036), (-0.140, -0.056), (-0.190, -0.046), (-0.222, -0.022), (-0.186, -0.006)]
+        d.area(De.smooth(head, 2)).disk(-0.168, 0.034, 0.0135, 0.0)
+        d.stroke(De.curve([(-0.136, 0.060), (-0.146, 0.010), (-0.136, -0.040)], 14), 0.0045, 0.0)
+        d.area(De.smooth([(0.138, -0.004), (0.196, 0.070), (0.242, 0.092), (0.222, 0.030), (0.214, -0.004), (0.226, -0.044), (0.240, -0.100), (0.192, -0.074)], 2))
+        for y in (0.056, 0.030, -0.034, -0.062):
+            d.stroke([(0.168, y * 0.45 - 0.002), (0.234, y * 1.15)], 0.0042, 0.0)
+
+    def claws(d):
+        for k_ in range(4):
+            x, h = -0.126 + 0.084 * k_, (0.176, 0.226, 0.216, 0.160)[k_]
+            P = De.curve([(x + 0.055, h), (x + 0.018, h * 0.35), (x - 0.006, -h * 0.35), (x - 0.050, -h)], 40)
+            d.stroke(P, 0.046 * np.sin(np.pi * np.linspace(0.02, 0.98, 40)) ** 0.75 + 0.002)
+    return _signe((ram, mask, bones, claws), 571)
 
 
 # --- Terre cuite, pierre et enduit ---------------------------------------------------------------------
@@ -1008,7 +1068,7 @@ def vitrail():
 
 
 NOUVELLES = ('tuile', 'taille', 'crepi', 'moellon', 'appareil', 'bardage', 'ardoises', 'tuiles', 'chene', 'bout', 'paille', 'chaume', 'fetus', 'fourrure', 'poils', 'osier', 'laine', 'brocart', 'lisse', 'glacis', 'croute', 'laiton', 'dorure', 'grains', 'forge', 'basane', 'vitrail',
-             'frise1', 'frise2', 'frise3', 'signe1', 'signe2', 'signe3')
+             'frise1', 'frise2', 'frise3', 'signe1', 'signe2', 'signe3', 'signe4')
 M.MAKERS.update({k: globals()[k] for k in NOUVELLES})
 
 

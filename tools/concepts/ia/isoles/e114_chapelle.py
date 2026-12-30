@@ -538,24 +538,6 @@ def debout(e):
 
 # --- 3. La nef de la baleine -----------------------------------------------------------------------------------------------------
 
-OS = np.array((0.96, 0.94, 0.89))
-
-
-def vertebre(b, at, d, k, rng, tint=OS, epine=1.0, ailes=1.0):
-    """Une vertèbre de baleine : son corps en bobine, son épine, ses deux ailes. d : le sens de l'échine ; k : sa taille (1 : 0.37 m de large)."""
-    at, d = np.asarray(at, float), unit(d)
-    u = unit(UP - d * d[1]) if abs(d[1]) < 0.94 else unit(Z - d * d[2])
-    w = np.cross(d, u)
-    c = tints(rng, tint, 0.05)
-    tournage(b, 'os', [(0.0, -0.15 * k), (0.185 * k, -0.15 * k), (0.15 * k, -0.06 * k), (0.15 * k, 0.06 * k), (0.185 * k, 0.15 * k), (0.0, 0.15 * k)], at, d, 11, c, rng)
-    if epine:
-        poutre(b, 'os', at + u * 0.12 * k, at + u * (0.14 + 0.46 * epine) * k - d * 0.10 * k, 0.055 * k, 0.17 * k, d, tints(rng, tint, 0.05), 0.02 * k, rng)
-    for sg in (-1, 1):
-        if ailes:
-            poutre(b, 'os', at + w * sg * 0.13 * k, at + w * sg * (0.13 + 0.50 * ailes) * k - u * 0.14 * k, 0.15 * k, 0.05 * k, u, tints(rng, tint, 0.05), 0.016 * k, rng)
-    return b
-
-
 def ammonite(u, t, tons=((0.92, 0.92, 0.89), (0.36, 0.45, 0.51), (0.76, 0.56, 0.40)), pas=1.95):
     """Une ammonite, pour galets() : son enroulement, ses côtes."""
     if u > 0.90:

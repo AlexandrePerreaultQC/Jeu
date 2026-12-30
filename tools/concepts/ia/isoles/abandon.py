@@ -14,6 +14,7 @@ from noble import Ch  # noqa: E402
 SOMBRE = (0.10, 0.12, 0.15)                                                                 # une vitre derrière laquelle personne ne vit
 ROUILLE = (0.50, 0.37, 0.31)
 NEIGE = (0.93, 0.95, 1.0)
+OS = np.array((0.96, 0.94, 0.89))
 
 
 def sur(b, at, rot=None):
@@ -443,4 +444,19 @@ def verriere(b, vb, m, s, y, w, h, arc, n, rng, couleur, maille=(0.150, 0.200), 
             for d, sens in ((0.006, 1), (-0.006, -1)):
                 v = np.array([m.at(s - w / 2 + u, y + q, n + d) for u, q in Q])[::sens]
                 vb.add('vitrail', v, ((0, 1, 2), (0, 2, 3)), np.stack([v @ m.d, v[:, 1]], 1) / 0.8 + rng.random(2), np.clip(ton, 0, 1), np.broadcast_to(m.n * sens, v.shape))
+    return b
+
+
+def vertebre(b, at, d, k, rng, tint=OS, epine=1.0, ailes=1.0):
+    """Une vertèbre de baleine : son corps en bobine, son épine, ses deux ailes. d : le sens de l'échine ; k : sa taille (1 : 0.37 m de large)."""
+    at, d = np.asarray(at, float), unit(d)
+    u = unit(UP - d * d[1]) if abs(d[1]) < 0.94 else unit(Z - d * d[2])
+    w = np.cross(d, u)
+    c = tints(rng, tint, 0.05)
+    tournage(b, 'os', [(0.0, -0.15 * k), (0.185 * k, -0.15 * k), (0.15 * k, -0.06 * k), (0.15 * k, 0.06 * k), (0.185 * k, 0.15 * k), (0.0, 0.15 * k)], at, d, 11, c, rng)
+    if epine:
+        poutre(b, 'os', at + u * 0.12 * k, at + u * (0.14 + 0.46 * epine) * k - d * 0.10 * k, 0.055 * k, 0.17 * k, d, tints(rng, tint, 0.05), 0.02 * k, rng)
+    for sg in (-1, 1):
+        if ailes:
+            poutre(b, 'os', at + w * sg * 0.13 * k, at + w * sg * (0.13 + 0.50 * ailes) * k - u * 0.14 * k, 0.15 * k, 0.05 * k, u, tints(rng, tint, 0.05), 0.016 * k, rng)
     return b

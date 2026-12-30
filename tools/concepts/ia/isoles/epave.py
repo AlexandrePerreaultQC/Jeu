@@ -282,8 +282,9 @@ def mat_couche(b, rng, mat, tint, r=0.24, long=8.0, cercles=('forge', FER), cote
     return p
 
 
-def tentacule(b, pts, r0, rng, dessus, dessous, mat='lisse', n=60, cotes=11, bout=0.10, ventouses=True, vers_=None, enroule=0.0, spread=0.05, plis=0.05, serre=1.25):
-    """Un bras géant, pétrifié : fuselé, ridé, deux rangs de ventouses du côté « vers_ » (une direction, ou une fonction du point). Rend (points, rayons)."""
+def tentacule(b, pts, r0, rng, dessus, dessous, mat='lisse', n=60, cotes=11, bout=0.10, ventouses=True, vers_=None, spread=0.05, plis=0.05, serre=1.25, taches=None):
+    """Un bras géant, pétrifié : fuselé, ridé, deux rangs de ventouses du côté « vers_ » (une direction, ou une fonction du point) ; taches : la teinte
+    des plaques pâles de son dos. Rend (points, rayons)."""
     p = Ch.spline(np.asarray(pts, float), n)
     s = lengths(p)
     t = s / s[-1]
@@ -302,7 +303,12 @@ def tentacule(b, pts, r0, rng, dessus, dessous, mat='lisse', n=60, cotes=11, bou
     P = p[:, None] + (w[:, None] * np.cos(a)[None, :, None] + u[:, None] * np.sin(a)[None, :, None]) * R[..., None]
     N = np.broadcast_to(w[:, None] * np.cos(a)[None, :, None] + u[:, None] * np.sin(a)[None, :, None], P.shape)
     k = np.clip((np.cos(a) + 0.15) * 1.6, 0, 1)[None, :, None]
-    c = np.asarray(dessus) * (1 - k) + np.asarray(dessous) * k
+    dos = np.broadcast_to(np.asarray(dessus, float), P.shape)
+    if taches is not None:
+        f = rng.uniform(0, 6.28, 3)
+        q = np.sin(s[:, None] * 5.1 / r0 * 0.4 + f[0] + 2.1 * np.sin(a + f[1])) + np.sin(s[:, None] * 13.0 / r0 * 0.4 - 1.7 * np.cos(2 * a + f[2]))
+        dos = dos + (np.asarray(taches, float) - dos) * np.clip(q * 0.9 - 0.45, 0, 0.85)[..., None]
+    c = dos * (1 - k) + np.asarray(dessous) * k
     c = c * (1 + 0.10 * np.sin(s * 9.0 + 2 * np.sin(s * 3.1)))[:, None, None] * (1 - 0.12 * (ride[..., None] < 1))
     nappe(b, mat, P, np.stack(np.broadcast_arrays(s[:, None] / 0.9, a[None] / (2 * np.pi) * max(1, round(r0 * 6))), -1), c, N)
     if ventouses:
@@ -314,41 +320,41 @@ def tentacule(b, pts, r0, rng, dessus, dessous, mat='lisse', n=60, cotes=11, bou
             for sg in (-1, 1):
                 o = unit(w[i] * 0.90 + u[i] * sg * 0.52)
                 at = p[i] + o * r[i] * 0.88 + d[i] * sg * e * 0.45
-                tournage(b, mat, [(e * 0.62, -0.10 * e), (e * 0.92, 0.12 * e), (e, 0.36 * e), (e * 0.80, 0.52 * e), (e * 0.52, 0.34 * e), (0.0, 0.10 * e)], at, o, 9, tints(rng, np.asarray(dessous) * 1.10, spread))
+                tournage(b, 'lisse', [(e * 0.62, -0.10 * e), (e * 0.92, 0.12 * e), (e, 0.36 * e), (e * 0.80, 0.52 * e), (e * 0.52, 0.34 * e), (0.0, 0.10 * e)], at, o, 9, tints(rng, np.asarray(dessous) * 1.10, spread))
             q += e * 2 * serre
     return p, r
 
 
-def bouclier(b, at, normale, r, rng, motif, tons, roulis=0.0, umbo=('forge', FER_CLAIR), bord=(0.40, 0.35, 0.33)):
-    """Un bouclier rond de planches peintes : motif 'rayons' (huit pointes tournantes), 'parti', 'quartiers', 'cible' ou 'uni'."""
+def bouclier(b, at, normale, r, rng, motif, tons, roulis=0.0, umbo=('acier', (0.62, 0.63, 0.66)), bord=(0.40, 0.35, 0.33)):
+    """Un bouclier rond de planches peintes, ses joints et ses éraflures. motif : 'rayons' (huit pointes tournantes), 'parti', 'quartiers', 'cible' ou 'uni'."""
     m = face(normale, UP) @ turn(0, 0, roulis)
-    o = Bag()
-    n = 24
-    bombe = lambda q: 0.050 * r / 0.42 * (1 - (q / r) ** 2)
-    a = np.linspace(0, 2 * np.pi, n + 1)
-    R = np.array((0.20, 0.45, 0.72, 0.97)) * r
-    for j in range(len(R) - 1):
-        for i in range(n):
-            t = a[i:i + 2]
-            P = np.stack([np.stack([np.cos(t) * q, np.sin(t) * q, 0 * t + bombe(q)], 1) for q in (R[j], R[j + 1])], 1)
-            if motif == 'rayons':
-                k = ((i + j * 1.0) // 3) % 2
-            elif motif == 'parti':
-                k = int(math.sin((a[i] + a[i + 1]) / 2 + 0.6) > 0)
-            elif motif == 'quartiers':
-                k = (i // (n // 4)) % 2
-            elif motif == 'cible':
-                k = j % 2
-            else:
-                k = 0
-            x = float(P[..., 0].mean())
-            c = np.asarray(tons[int(k)]) * (0.94 + 0.10 * ((math.floor(x / 0.15) * 0.37) % 1)) * (0.80 if abs((x / 0.15) % 1) < 0.10 else 1)
-            nappe(o, 'blanc', P, P[..., (1, 0)] / np.asarray(TILE['blanc']), c, np.broadcast_to(Z, P.shape))
+    o, s = Bag(), r / 0.42
+    bombe = lambda q: 0.050 * s * (1 - (q / r) ** 2)
+    pose_ = lambda x, y, k=0.0: np.stack([x, y, bombe(np.hypot(x, y)) + k], -1)
+    secteurs, torsion = {'rayons': (8, 1.0), 'parti': (2, 1.6), 'quartiers': (4, 0.0), 'cible': (1, 0.0), 'uni': (1, 0.0)}[motif]
+    R = np.array((0.20, 0.42, 0.70, 0.97)) * r
+    anneaux = ((0, 2), (1, 3), (2, 4)) if motif == 'cible' else ((0, 4),)
+    for k in range(secteurs):
+        for i, (r0, r1) in enumerate(anneaux):
+            Q, A = np.meshgrid(R[r0:r1], np.linspace(k, k + 1, 24 // secteurs + 1) * 2 * np.pi / secteurs, indexing='ij')
+            A = A + torsion * Q / r
+            P = pose_(np.cos(A) * Q, np.sin(A) * Q)
+            nappe(o, 'blanc', P, P[..., (1, 0)] / np.asarray(TILE['blanc']), tints(rng, tons[(k + i) % len(tons)], 0.03), np.broadcast_to(Z, P.shape))
+    for x in np.arange(-2.5, 3) * 0.135 * s:                                                # les joints des planches
+        y = np.linspace(-1, 1, 7) * math.sqrt((0.965 * r) ** 2 - x * x)
+        P = np.stack([pose_(np.full(7, x + q * 0.0030 * s), y, 0.0018) for q in (-1, 1)], 0)
+        nappe(o, 'chene', P, P[..., :2], (0.22, 0.19, 0.17), np.broadcast_to(Z, P.shape))
+    for _ in range(5):                                                                      # le bois à nu où une lame a mordu
+        t, q, u = rng.uniform(0, 6.28), rng.uniform(0.35, 0.80) * r, rng.uniform(0, 3.14)
+        c, d, w = np.array((math.cos(t), math.sin(t))) * q, np.array((math.cos(u), math.sin(u))) * rng.uniform(0.025, 0.060) * s, np.array((-math.sin(u), math.cos(u))) * 0.0045 * s
+        P = np.stack([np.stack([pose_(*(c + d * v + w * h * (1 - abs(v))), 0.0030) for v in (-1, 0, 1)]) for h in (-1, 1)])
+        nappe(o, 'bois', P, P[..., :2] / 0.6, (1.0, 0.90, 0.76), np.broadcast_to(Z, P.shape))
+    a = np.linspace(0, 2 * np.pi, 25)
     q = np.stack([np.cos(a) * r, np.sin(a) * r, 0 * a], 1)
-    tube(o, 'cuir', q, 0.026 * r / 0.42, 6, tint=bord, caps=False)
+    tube(o, 'cuir', q, 0.026 * s, 6, tint=bord, caps=False)
     v = np.vstack([[(0, 0, -0.02)], q * 0.98 - Z * 0.02])
-    o.add('chene', v, [(0, i + 1, i) for i in range(1, n + 1)], v[:, :2] / 0.6, (0.50, 0.46, 0.44), np.broadcast_to(-Z, v.shape))
-    tournage(o, umbo[0], [(0.115, 0.0), (0.110, 0.012), (0.076, 0.016), (0.066, 0.050), (0.036, 0.078), (0.0, 0.086)], (0, 0, bombe(0.1 * r)), Z, 14, umbo[1])
+    o.add('chene', v, [(0, i + 1, i) for i in range(1, 25)], v[:, :2] / 0.6, (0.50, 0.46, 0.44), np.broadcast_to(-Z, v.shape))
+    tournage(o, umbo[0], [(0.115, 0.0), (0.110, 0.012), (0.076, 0.016), (0.066, 0.050), (0.036, 0.078), (0.0, 0.086)], (0, 0, float(bombe(0.1 * r))), Z, 14, umbo[1])
     t = a[:-1:3]
     semis(o, umbo[0], np.stack([np.cos(t) * 0.093, np.sin(t) * 0.093, 0 * t + bombe(0.09) + 0.010], 1), np.broadcast_to(Z, (len(t), 3)), 0.010, umbo[1])
     return b.merge(o, at, matrix=m)

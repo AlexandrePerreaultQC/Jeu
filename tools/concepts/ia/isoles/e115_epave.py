@@ -7,6 +7,7 @@ from epave import *  # noqa: F401,F403
 from e89_scierie import ancre
 from e98_autel import corail
 from e104_taverne import os_courbe
+from marine import curl
 
 W, D = 7.0, 15.0
 ABATTU = (np.array((-4.9, 0.0, -0.6)), 8.0)                                                 # où est couché le mât, et de combien de degrés il est tourné
@@ -69,12 +70,20 @@ def drakkar(e):
     for sg in (-1, 1):
         P = np.stack([pts[2:] + (sg * 0.1535, 0, 0) + unit(np.cross(X, np.gradient(pts, axis=0)[2:])) * q for q in (-0.13, 0.0, 0.13)], 1)
         frise_libre(b, 1, 'spirales', P if sg > 0 else P[::-1], GRAVE[1], normale=(sg, 0, 0))
-    poser_figure(b, 'b_dragon', 'chene', (0.0, 5.32, -8.30), unit((0, -0.06, -1)), UP, 7.6, DK * 1.30, 5200, creux=0.42)
+    tete = poser_figure(b, 'b_dragon', 'chene', (0.0, 5.32, -8.30), unit((0, -0.06, -1)), UP, 7.6, DK * 1.30, 5200, creux=0.42)
     for sg in (-1, 1):
-        boule(b, 'dorure', (sg * 0.142, 5.53, -8.52), 0.050, (0.95, 0.80, 0.42), 8, 6)
-    # --- la poupe éventrée, et la queue du dragon
+        boule(b, 'dorure', tete((0.0125, 0.0130, sg * 0.0146)), 0.034, (0.95, 0.80, 0.42), 9, 6)
+    # --- la poupe éventrée, et l'étambot en crosse
     fragments_poupe(b, rng, 'chene', lambda r, y, g: tints(g, DK * 1.1, 0.09))
-    sculpture(b, 'queue', 'chene', (2.62, 1.80, 6.34), X, UP, 0.0, DK * 1.35, 2600, taille=15.0, creux=0.42)
+    crosse = curl((1.10, 6.30), 0.34, 2.05, 1.35, 0.36) + (2.62, 0, 0)
+    poutre(b, 'chene', crosse, None, 0.24, 0.17, X, DK * 1.30, 0.022, rng, 0.8, scale=np.linspace(1.0, 0.42, len(crosse)))
+    for sg in (-1, 1):
+        t = unit(np.gradient(crosse, axis=0))
+        w = np.cross(X, t)
+        k = (np.linspace(1.0, 0.42, len(crosse)) * 0.075)[:, None]
+        P = np.stack([crosse + (sg * 0.0865, 0, 0) * np.linspace(1.0, 0.42, len(crosse))[:, None] + w * k * q for q in (1, 0, -1)], 1)[4:-3]
+        frise_libre(b, 1, 'tresse', P if sg > 0 else P[::-1], GRAVE[1], normale=(sg, 0, 0))
+    b.merge(lanterne(1, 2.6, rng), crosse[int(np.argmax(crosse[:, 2]))] - UP * 0.10)
     # --- le pont avant, la cale
     pont_avant(bois, rng, 'chene', CL, barrot=DK * 1.2)
     poutre(bois, 'chene', (-2.92, 2.40, -2.62), (2.92, 2.40, -2.62), 0.13, 0.24, UP, DK * 1.25, 0.02, rng, 0.8)
@@ -100,7 +109,7 @@ def drakkar(e):
 
     def trou_(u, w):
         return w > 0.62 + 0.30 * math.sin(9.5 * u + f_[1]) + 0.13 * math.sin(27 * u + f_[2]) or (math.sin(7 * u + f_[3]) + math.sin(9 * w + f_[4] + 5 * u) > 1.52)
-    ray = lambda u, w: (np.array((0.80, 0.26, 0.21)) if int(u * 11) % 2 == 0 else np.array((0.97, 0.92, 0.81))) * (1 - 0.18 * w)
+    ray = lambda u, w: (np.array((0.84, 0.47, 0.40)) if int(u * 11) % 2 == 0 else np.array((0.97, 0.92, 0.81))) * (1 - 0.18 * w)
     voile_crevee(v, toile_, 44, 16, ray, trou_, rng)
     for q in np.linspace(0.05, 0.95, 12):
         c = V0 + (V1 - V0) * q
@@ -155,7 +164,7 @@ def balustre(b, at, h, tint, mat='blanc', r=0.040):
 def caraque(e):
     b, bois, v, o, p, vb, rng = e.partie('coque'), e.partie('bois'), e.partie('voiles'), e.partie('objets'), e.partie('plantes'), e.partie('verre'), e.rng
     MI, BR = np.array((0.86, 0.77, 0.67)), np.array((0.58, 0.52, 0.49))
-    TE, CR, DO = np.array((0.38, 0.57, 0.60)), np.array((0.95, 0.91, 0.81)), np.array((0.95, 0.80, 0.42))
+    TE, CR, DO = np.array((0.38, 0.57, 0.60)), np.array((0.95, 0.91, 0.81)), np.array((0.93, 0.87, 0.74))
     H = 0.30
     flancs = {c: Flanc(c, breche=BRECHE if c > 0 else None) for c in (1, -1)}
 
@@ -185,7 +194,7 @@ def caraque(e):
     pts = Ch.spline(np.array([(0, -0.15, -6.70), (0, 1.1, -7.10), (0, 2.4, -7.40), (0, 3.4, -7.66)]), 10)
     poutre(b, 'chene', pts, None, 0.32, 0.46, -Z, BR, 0.03, rng, 0.8, scale=np.linspace(1.0, 0.86, 10))
     tournage(b, 'dorure', [(0.0, -0.10), (0.24, -0.08), (0.28, 0.0), (0.20, 0.07), (0.13, 0.12), (0.17, 0.17), (0.0, 0.18)], (0, 3.46, -7.70), unit((0, 1, -0.2)), 14, DO)
-    sculpture(b, 'hippocampe', 'dorure', (0.0, 3.58, -7.76), -Z, unit((0, 1, -0.10)), 0.0, DO, 3600, taille=12.5, creux=0.40)
+    sculpture(b, 'hippocampe', 'dorure', (0.0, 3.58, -7.76), -Z, unit((0, 1, -0.10)), 0.0, DO, 3600, taille=12.5, creux=0.62)
     tronc_casse(bois, 'chene', [(0.50, 2.66, -4.7), (0.42, 3.62, -7.3), (0.36, 4.52, -9.7)], 0.155, 0.105, rng, MI * 0.95, long=0.5)
     for z, y in ((-6.3, 3.26), (-8.2, 3.96)):
         for j in range(4):
@@ -328,7 +337,7 @@ def caraque(e):
 def kraken(e):
     b, bois, k_, v, o, p, rng = e.partie('coque'), e.partie('bois'), e.partie('kraken'), e.partie('voiles'), e.partie('objets'), e.partie('plantes'), e.rng
     FL, SO, SA = np.array((0.88, 0.92, 0.92)), np.array((0.66, 0.72, 0.74)), np.array((0.47, 0.66, 0.68))
-    CO, NA = np.array((0.70, 0.36, 0.33)), np.array((0.97, 0.88, 0.80))                       # le corail éteint du dos, la nacre des ventouses
+    CO, NA = np.array((0.73, 0.47, 0.49)), np.array((0.98, 0.92, 0.86))                       # le corail éteint du dos, la nacre des ventouses
     H = 0.28
     flancs = {c: Flanc(c, breche=BRECHE if c > 0 else None) for c in (1, -1)}
 
@@ -362,12 +371,16 @@ def kraken(e):
         ([(-2.75, -0.5, 7.60), (-2.70, 0.7, 7.25), (-2.62, 1.65, 6.70), (-2.50, 2.02, 6.05), (-2.42, 1.80, 5.45), (-2.50, 1.45, 5.10), (-2.62, 1.55, 4.80), (-2.62, 1.80, 4.95)], 0.34, None),
         ([(-3.95, -0.5, -4.85), (-3.45, 1.0, -4.60), (-2.85, 2.35, -4.45), (-1.85, 3.00, -4.45), (-0.85, 2.95, -4.10), (-0.15, 2.92, -3.40), (0.05, 2.78, -2.75), (-0.10, 2.40, -2.35), (-0.45, 2.25, -2.30), (-0.62, 2.45, -2.42)], 0.36, None))
     for q, r0, vers_ in bras:
-        tentacule(k_, q, r0, rng, CO, NA, n=max(44, len(q) * 6), vers_=vers_)
+        P, R = tentacule(k_, q, r0, rng, CO, NA, 'crepi', n=max(44, len(q) * 6), vers_=vers_, taches=(0.88, 0.73, 0.70))
+        i = np.array([j for j in range(len(P)) if 0.05 < P[j][1] < 1.7])                     # les balanes ont gagné le bas des bras
+        i = i[rng.integers(len(i), size=16)]
+        o_ = unit(rng.normal(0, 1, (16, 3)) * (1, 0.3, 1))
+        balanes(k_, P[i] + o_ * R[i][:, None] * 0.97, o_, rng, 0.055)
     # --- la voile, prise dans l'étreinte
     f_ = rng.uniform(0, 6.28, 5)
     V0, V1 = np.array((-0.55, 4.55, -1.62)), np.array((3.15, 4.85, -1.66))
     tube(bois, 'bois', [V0 - (0.5, 0.06, 0), (V0 + V1) / 2, V1 + (0.5, 0.05, 0)], (0.055, 0.085, 0.055), 8, tint=FL * 0.9, rng=rng)
-    voile_crevee(v, lambda u, w: V0 + (V1 - V0) * u[..., None] + np.stack([0.10 * np.sin(5 * w + f_[0]) * w, -0.05 - 1.75 * w, 0.06 + 0.32 * np.sin(np.pi * w * 0.8) + 0.05 * np.sin(u * 22) * w], -1), 30, 14, lambda u, w: np.array((0.72, 0.84, 0.83)) * (1 - 0.18 * w) * (0.90 if int(u * 8) % 2 else 1.05),
+    voile_crevee(v, lambda u, w: V0 + (V1 - V0) * u[..., None] + np.stack([0.10 * np.sin(5 * w + f_[0]) * w, -0.05 - 1.75 * w, 0.06 + 0.32 * np.sin(np.pi * w * 0.8) + 0.05 * np.sin(u * 22) * w], -1), 30, 14, lambda u, w: np.array((0.86, 0.92, 0.91)) * (1 - 0.18 * w) * (0.90 if int(u * 8) % 2 else 1.05),
                  lambda u, w: w > 0.60 + 0.34 * math.sin(10 * u + f_[1]) + 0.12 * math.sin(29 * u) or math.sin(9 * u + f_[3]) + math.sin(10 * w + f_[4]) > 1.45, rng)
     # --- la mer a tout pris : coraux, moules, balanes, étoiles
     F, G = flancs[1], flancs[-1]
@@ -406,7 +419,7 @@ def kraken(e):
     # --- le mât abattu, un bras jeté dessus
     with sur(e.partie('mat'), ABATTU[0], turn(ABATTU[1])) as q:
         mat_couche(q, rng, 'bois', FL * 0.95, cercles=('corde', 0.85))
-        tentacule(q, [(-0.55, -0.35, 2.35), (-0.45, 0.35, 2.15), (0.0, 0.78, 1.80), (0.42, 0.42, 1.45), (0.35, 0.08, 1.05), (-0.20, 0.06, 0.80)], 0.20, rng, CO, NA, n=40)
+        tentacule(q, [(-0.55, -0.35, 2.35), (-0.45, 0.35, 2.15), (0.0, 0.78, 1.80), (0.42, 0.42, 1.45), (0.35, 0.08, 1.05), (-0.20, 0.06, 0.80)], 0.20, rng, CO, NA, 'crepi', n=40, taches=(0.88, 0.73, 0.70))
         for z in (-3.0, -1.9, -0.6):
             balanes(q, [(0.17 * math.sin(t), 0.27 + 0.20 * math.cos(t), z + rng.normal(0, 0.12)) for t in rng.uniform(-1.2, 1.2, 6)], [(0.6 * math.sin(t), 1, 0) for t in rng.uniform(-1, 1, 6)], rng, 0.05)
         etoile(q, (0.05, 0.52, -2.5), 0.14, 20, UP, (0.86, 0.50, 0.34))

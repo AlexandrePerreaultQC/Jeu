@@ -65,14 +65,14 @@ FAMILLE = ('acier', 'basane', 'bois', 'bout', 'brocart', 'chaume', 'chene', 'cor
            'frise1', 'frise2', 'frise3', 'glacis', 'grains', 'herbe', 'laine', 'laiton', 'lisse', 'lueur', 'os', 'osier', 'paille', 'poils', 'poisson',
            'roc', 'signe1', 'signe2', 'signe3', 'toile', 'verre',
            'crepi', 'taille', 'tuile', 'terre', 'dorure', 'blanc', 'goudron', 'ardoise', 'fleurs', 'vitre', 'lierre', 'feuillu', 'ocre', 'rouge', 'cuir', 'vitrail', 'gazon',
-           'moellon', 'appareil', 'bardage', 'ardoises', 'tuiles')
+           'moellon', 'appareil', 'bardage', 'ardoises', 'tuiles', 'signe4')
 THIN = ('toile', 'laine', 'brocart', 'basane', 'poisson', 'herbe', 'fetus', 'poils', 'cuir', 'fleurs', 'lierre', 'feuillu')      # vues des deux côtés, ou découpées
-NET = ('filet', 'signe1', 'signe2', 'signe3')                          # et à travers : filets, emblèmes peints
+NET = ('filet', 'signe1', 'signe2', 'signe3', 'signe4')                          # et à travers : filets, emblèmes peints
 AIRY = NET + ('herbe', 'fetus', 'poils', 'fleurs', 'lierre', 'feuillu')                               # n'arrêtent pas le regard : le foin sous son filet, la planche sous son emblème se voient
 # Jamais simplifiés ni fondus : la part gardée à chaque forme lointaine. Une touffe et un emblème s'effacent de loin.
 KEPT = {**{m: (1.0, 0.7, 0.4, 0.2) for m in ('fleurs', 'lierre', 'feuillu')},
-        'herbe': (1.0, 0.5, 0.0, 0.0), 'fetus': (1.0, 0.5, 0.0, 0.0), 'poils': (1.0, 0.4, 0.0, 0.0), 'signe1': (1.0, 0.0, 0.0, 0.0), 'signe2': (1.0, 0.0, 0.0, 0.0), 'signe3': (1.0, 0.0, 0.0, 0.0)}
-KEPT_MAISONS = {'corde': (1.0,), **{m: (0.8,) for m in ('fleurs', 'lierre', 'feuillu')}, **{m: (0.6,) for m in ('herbe', 'fetus', 'poils')}, **{m: (1.0,) for m in ('signe1', 'signe2', 'signe3')}}
+        'herbe': (1.0, 0.5, 0.0, 0.0), 'fetus': (1.0, 0.5, 0.0, 0.0), 'poils': (1.0, 0.4, 0.0, 0.0), 'signe1': (1.0, 0.0, 0.0, 0.0), 'signe2': (1.0, 0.0, 0.0, 0.0), 'signe3': (1.0, 0.0, 0.0, 0.0), 'signe4': (1.0, 0.0, 0.0, 0.0)}
+KEPT_MAISONS = {'corde': (1.0,), **{m: (0.8,) for m in ('fleurs', 'lierre', 'feuillu')}, **{m: (0.6,) for m in ('herbe', 'fetus', 'poils')}, **{m: (1.0,) for m in ('signe1', 'signe2', 'signe3', 'signe4')}}
 LOOSE = ('corde', 'filet', 'poisson', 'fer', 'verre', 'acier', 'lueur', 'forge', 'laiton', 'grains', 'croute')     # minces de partout : de loin, ils peuvent s'effacer
 NEAR = 0.0045                                                          # écart permis de tout près (m)
 # La lumière du jeu est plus dure et plus froide que celle des planches : un chêne noirci y devient un trou noir. Ce qui
