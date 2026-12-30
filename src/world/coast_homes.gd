@@ -10,7 +10,7 @@ const TURF := Color(0.30, 0.42, 0.20)
 const HOMES := {
 	# 39.1 : une coque de bateau retournée. L'arrière effilé est fermé par une étagère.
 	"hull_house": {
-		"base": "hut", "made": true, "greenery": {}, "lamp": false,
+		"base": "hut", "made": true, "greenery": {}, "lamp": false, "thick": 0.0,
 		"size_min": Vector3(6.2, 2.4, 9.25), "size_max": Vector3(7.0, 2.4, 11.25),
 		"wall": 0.3, "roof": 0.81, "knee": Vector2(0.6, 0.17), "overhang": 0.15,
 		"door_at": 0.0, "door_w": 1.4, "door_h": 2.1, "front": [], "back": [], "right": [], "left": [],
@@ -58,7 +58,7 @@ const HOMES := {
 	},
 	# 39.3 : une maison de tourbe adossée aux côtes de la baleine, étroite et profonde.
 	"turf_house_west": {
-		"base": "hut", "made": true, "greenery": {}, "lamp": false,
+		"base": "hut", "made": true, "greenery": {}, "lamp": false, "thick": 0.0,
 		"size_min": Vector3(3.84, 2.15, 5.9), "size_max": Vector3(3.84, 2.15, 9.1),
 		"wall": 0.3, "roof": 1.28, "overhang": 0.15,
 		"door_at": -0.286, "door_w": 1.2, "door_h": 2.05, "front": [], "back": [], "right": [], "left": [],

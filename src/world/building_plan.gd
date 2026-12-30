@@ -56,7 +56,7 @@ static func around(plan: Dictionary, item: Dictionary) -> Array[AABB]:
 ## nodes: PackedVector2Array (passages : derrière la porte, au milieu, entre les ailes, puis autour
 ## de chaque table) ; avec un âtre seulement : hearth: Vector3, hearth_side}
 static func make(b: Dictionary) -> Dictionary:
-	var style: Dictionary = HomeCatalog.HOMES[b.kind]
+	var style: Dictionary = HomeCatalog.style_of(b)
 	if style.has("blocks"):
 		return _site(style)
 	var s: Vector3 = b.size
@@ -80,7 +80,7 @@ static func make(b: Dictionary) -> Dictionary:
 	var walls: Array[AABB] = []
 	var corners: Array[Dictionary] = []
 	for face in faces:
-		_wall_boxes(face, t, walls, corners)
+		_wall_boxes(face, t, walls, corners, float(style.get("thick", 0.0)) if is_equal_approx(face.hi, s.y) else 0.0)
 	out.faces = faces
 	out.walls = walls
 	out.corners = corners
@@ -254,7 +254,8 @@ static func _window_fits(out: Dictionary, style: Dictionary, face: Dictionary, x
 
 
 ## Les boîtes d'un pan de mur percé, et ses coins sortants (montants, pierres d'angle).
-static func _wall_boxes(face: Dictionary, t: float, walls: Array[AABB], corners: Array[Dictionary]) -> void:
+## thick : ce que le mur monte de plus, dans l'épaisseur du toit (roof_plan.gd).
+static func _wall_boxes(face: Dictionary, t: float, walls: Array[AABB], corners: Array[Dictionary], thick: float) -> void:
 	var side: int = face.side
 	var holes: Array[Dictionary] = []
 	if face.door:
@@ -287,10 +288,11 @@ static func _wall_boxes(face: Dictionary, t: float, walls: Array[AABB], corners:
 		x1 = clampf(x1, from, to)
 		if x1 - x0 < 0.001:
 			continue
+		var high: float = r.size.y + (thick if is_equal_approx(r.end.y, face.hi) else 0.0)
 		if side < 2:
-			walls.append(AABB(Vector3(x0, r.position.y, inward), Vector3(x1 - x0, r.size.y, t)))
+			walls.append(AABB(Vector3(x0, r.position.y, inward), Vector3(x1 - x0, high, t)))
 		else:
-			walls.append(AABB(Vector3(inward, r.position.y, x0), Vector3(t, r.size.y, x1 - x0)))
+			walls.append(AABB(Vector3(inward, r.position.y, x0), Vector3(t, high, x1 - x0)))
 	if side < 2:
 		return
 	for k in 2:

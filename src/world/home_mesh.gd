@@ -29,6 +29,7 @@ const FLAME := Color(1.0, 0.55, 0.15)
 const HAY := Color(0.82, 0.66, 0.26)
 const LAMP := Color(1.0, 0.80, 0.42)
 const IRON := Color(0.30, 0.30, 0.33)
+const MODEL_DEPTH := 0.45 ## les maisons au modèle entier ont leur propre pied jusque-là sous le sol (m)
 
 
 ## mb : maillage éclairé ; glow : maillage qui brille seul (flammes, lanternes) ; detail :
@@ -45,10 +46,7 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 		_site(mb, glow, xf, style, plan, tint, depth)
 		return
 	if style.get("made", false): # murs, toit et porte : voir view/site_model.gd
-		for item: Dictionary in plan.furniture:
-			_furniture(inner, glow, xf, item)
-		if plan.has("stage"):
-			_stage(inner, glow, xf, plan.stage)
+		_inside(inner, glow, xf, plan)
 		return
 	var wall: Color = (style.wall_colors[0] as Color).lerp(style.wall_colors[1], tint)
 	var roof: Color = (style.roof_colors[0] as Color).lerp(style.roof_colors[1], tint)
@@ -78,16 +76,31 @@ static func build(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, b: Dictio
 	FacadeMesh.build(mb, detail, xf, b, plan, style, wall, roof)
 	if style.has("greenery"):
 		HomeGreenery.build(detail, xf, b, plan, style.greenery)
-	for item: Dictionary in plan.furniture + plan.above:
-		_furniture(inner, glow, xf, item)
-	if plan.has("stage"):
-		_stage(inner, glow, xf, plan.stage)
+	_inside(inner, glow, xf, plan)
 	if style.get("sign", false):
 		_sign(mb, glow, xf, plan)
 	if plan.has("hearth"):
 		_chimney(mb, xf, plan, s.y)
 	if style.get("worn", false):
 		_wear(mb, xf, plan, s.x * 0.5, s.z * 0.5, tint)
+
+
+## Ce qu'un modèle entier (view/prop_looks.gd, HOUSES) laisse à dessiner : le pied des murs, jusque sous la pente, et
+## les meubles qui n'ont pas encore le leur.
+static func around_model(mb: MeshBuilder, glow: MeshBuilder, xf: Transform3D, plan: Dictionary, depth: float,
+		inner: MeshBuilder) -> void:
+	if depth > MODEL_DEPTH:
+		for wing: Dictionary in plan.wings:
+			var r: Rect2 = wing.rect
+			mb.box(xf, Vector3(r.position.x, -depth, r.position.y), Vector3(r.end.x, -MODEL_DEPTH, r.end.y), STONE_DARK)
+	_inside(inner, glow, xf, plan)
+
+
+static func _inside(inner: MeshBuilder, glow: MeshBuilder, xf: Transform3D, plan: Dictionary) -> void:
+	for item: Dictionary in plan.furniture + plan.above:
+		_furniture(inner, glow, xf, item)
+	if plan.has("stage"):
+		_stage(inner, glow, xf, plan.stage)
 
 
 ## Lieu à ciel ouvert : un sol usé, les blocs du plan selon leur matière, puis les meubles.
@@ -330,25 +343,7 @@ static func _wear(mb: MeshBuilder, xf: Transform3D, plan: Dictionary,
 
 
 ## Décor d'un lieu (PlaceCatalog.PROPS), dessiné à l'intérieur de sa boîte de collision.
-const GATE_STONE := Color(0.52, 0.50, 0.49, Surface.STONE)
-const GATE_DARK := Color(0.36, 0.34, 0.34)
-const GATE_ROOF := Color(0.30, 0.24, 0.30)
-const GATE_WOOD := Color(0.45, 0.29, 0.16)
-const GATE_IRON := Color(0.20, 0.20, 0.23)
 const TownMesh := preload("res://src/world/town_mesh.gd")
-const GATE_DEEP := 4.0 ## m : la maçonnerie descend d'autant sous le sol du bourg
-const GATE_SILL := 0.7 ## m : les battants aussi, sur un sol inégal
-
-
-## L'arche d'une porte de ville, portée par son premier pilier : d'un pilier à l'autre, sur
-## « span » mètres de passage.
-static func gate_arch(mb: MeshBuilder, xf: Transform3D, post: Vector3, span: float, look: Dictionary) -> void:
-	var a := post.x * 0.5
-	mb.box(xf, Vector3(a, 4.7, -0.7), Vector3(a + span, 5.6, 0.7), look.dark)
-	var teeth := int(span / 1.5)
-	for k in teeth:
-		var x := a + (k + 0.5) * span / teeth
-		mb.box(xf, Vector3(x - 0.35, 5.6, -0.7), Vector3(x + 0.35, 6.1, 0.7), look.stone)
 
 
 static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Vector3, tint: float,
@@ -357,25 +352,6 @@ static func build_prop(mb: MeshBuilder, xf: Transform3D, shape: String, size: Ve
 	match shape:
 		"crag", "rockwall", "boulder", "menhir", "ruinwall", "grave", "bones", "relic", "deadtree", "mound":
 			LairMesh.build(mb, xf, shape, size, tint, look.get("rock", LairMesh.ROCK))
-		"gatepost": # pilier de porte, débord et chaperon
-			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z), Vector3(h.x, size.y - 0.5, h.z), look.stone)
-			mb.box(xf, Vector3(-h.x - 0.15, -GATE_DEEP, -h.z - 0.15), Vector3(h.x + 0.15, 0.9, h.z + 0.15), look.dark)
-			mb.box(xf, Vector3(-h.x - 0.2, size.y - 0.5, -h.z - 0.2), Vector3(h.x + 0.2, size.y - 0.15, h.z + 0.2), look.dark)
-			TownMesh.gate_turret(mb, xf, size, look)
-		"gatewing": # courtine entre la porte et le rempart
-			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z), Vector3(h.x, size.y, h.z), look.stone)
-			mb.box(xf, Vector3(-h.x, -GATE_DEEP, -h.z - 0.2), Vector3(h.x, 0.9, h.z + 0.2), look.dark)
-			var teeth := maxi(int(size.x / 1.5), 1)
-			for k in teeth:
-				var x := -h.x + (k + 0.5) * size.x / teeth
-				mb.box(xf, Vector3(x - 0.35, size.y, -h.z), Vector3(x + 0.35, size.y + 0.55, h.z), look.stone)
-		"gateleaf": # battant ouvert, contre le passage : planches et pentures de fer
-			mb.box(xf, Vector3(-h.x, -GATE_SILL, -h.z), Vector3(h.x, size.y, h.z), GATE_WOOD)
-			for k in range(1, 6):
-				var z := -h.z + k * size.z / 6.0
-				mb.box(xf, Vector3(-h.x - 0.02, -GATE_SILL, z - 0.03), Vector3(h.x + 0.02, size.y, z + 0.03), GATE_WOOD.darkened(0.3))
-			for y: float in [0.7, size.y * 0.5, size.y - 0.6]:
-				mb.box(xf, Vector3(-h.x - 0.05, y, -h.z), Vector3(h.x + 0.05, y + 0.22, h.z), GATE_IRON)
 		"rubble":
 			var rng := RandomNumberGenerator.new()
 			rng.seed = int(tint * 100000.0)

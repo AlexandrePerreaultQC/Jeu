@@ -598,6 +598,20 @@ def grown(more, at, normal, uv, layer, *shades):
             np.concatenate([layer, kind]), *(np.concatenate([q, q[like]]) for q in shades))
 
 
+def beside(p, v):
+    """La distance de chaque point p (…, 3) à son triangle v (…, 3, 3), et s'il est à l'aplomb de lui : une grande pierre a peu de points semés, et l'un de ceux du mortier,
+    derrière elle, est parfois plus près que les siens."""
+    out = np.full(v.shape[:-2], np.inf)
+    for k in range(3):
+        a, side = v[..., k, :], v[..., (k + 1) % 3, :] - v[..., k, :]
+        s = np.clip(((p - a) * side).sum(-1) / np.maximum((side ** 2).sum(-1), 1e-18), 0, 1)
+        out = np.minimum(out, np.linalg.norm(p - a - s[..., None] * side, axis=-1))
+    n = np.cross(v[..., 1, :] - v[..., 0, :], v[..., 2, :] - v[..., 0, :])
+    size = np.maximum(np.linalg.norm(n, axis=-1), 1e-18)
+    inside = np.all([(np.cross(v[..., (k + 1) % 3, :] - v[..., k, :], p - v[..., k, :]) * n).sum(-1) >= 0 for k in range(3)], 0)
+    return np.where(inside, np.abs(((p - v[..., 0, :]) * n).sum(-1)) / size, out), inside
+
+
 def source_of(at, layer, near_, t, face, most):
     """La face de près dont vient chaque face lointaine, d'après quelques points de l'une et de l'autre : parmi celles
     tournées du même côté, la plus proche ; à moins de COAT, celle de dessus (la neige, pas la pierre dessous)."""
@@ -611,10 +625,11 @@ def source_of(at, layer, near_, t, face, most):
     tree, votes = cKDTree(sown), []
     for g in np.array(((1, 1, 1), (4, 1, 1), (1, 4, 1), (1, 1, 4))) / np.array((3, 6, 6, 6))[:, None]:
         p = (at[t] * g[None, :, None]).sum(1).astype(np.float64)
-        off, k = (q.reshape(len(t), -1) for q in tree.query(p, k=min(16, len(who))))
+        k = tree.query(p, k=min(16, len(who)))[1].reshape(len(t), -1)
+        off, above = beside(p[:, None], v[who[k]])
         off = off + 1e3 * (np.einsum('tkc,tc->tk', n[who[k]], face) < TURNED)
         over = np.einsum('tkc,tc->tk', sown[k] - p[:, None], face)
-        close = off <= np.maximum(off.min(1), min(most, COAT))[:, None]
+        close = above & (off <= np.maximum(off.min(1), min(most, COAT))[:, None])      # au-dessus, pas à côté : le plomb ne couvre pas tout le vitrail
         pick = np.where(close.sum(1) > 1, np.where(close, over, -1e9).argmax(1), off.argmin(1))
         votes.append(who[k[np.arange(len(t)), pick]])
     votes = np.stack(votes, 1)

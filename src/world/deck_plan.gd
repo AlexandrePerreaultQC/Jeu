@@ -12,9 +12,11 @@ extends RefCounted
 
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const HomeFamilies := preload("res://src/world/home_families.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
 const CratePlan := preload("res://src/world/crate_plan.gd")
 const CoastDecks := preload("res://src/world/coast_decks.gd")
+const TownCatalog := preload("res://src/world/town_catalog.gd")
 
 const STEP_RISE := 0.26   ## hauteur d'une marche visible
 const MADE := CoastDecks.MADE
@@ -30,7 +32,6 @@ const WALL := {
 	"parapet_h": 0.9,   ## sa hauteur pleine
 	"merlon": 0.75,     ## largeur d'un créneau
 	"merlon_h": 0.55,
-	"corbel_gap": 3.0,  ## un corbeau sous la galerie tous les tant de mètres
 	"walk_z": -0.45,    ## ligne que suivent les bots
 }
 
@@ -92,6 +93,11 @@ static func make(b: Dictionary) -> Dictionary:
 		var coast := _empty()
 		CoastDecks.build(coast, b)
 		return coast
+	if TownCatalog.PORCHES.has(b.kind):
+		var porch := _empty()
+		for box: AABB in TownCatalog.porches(b):
+			_rail(porch, box, "") # dans son modèle
+		return porch
 	var spec: Dictionary = HomeCatalog.HOMES.get(b.kind, {})
 	if not spec.has("roof") and not spec.has("upstairs"):
 		return {}
@@ -102,9 +108,42 @@ static func make(b: Dictionary) -> Dictionary:
 	if not spec.get("made", false):
 		for part: AABB in RoofPlan.chimney(home, b.size.y):
 			_rail(plan, part, "") # dessinée par home_mesh.gd
+	for part: Array in HomeFamilies.parts(b):
+		for box in _outside(part[1], home.wings, b.size.y):
+			_rail(plan, box, "") # dans le modèle de la maison
 	if b.has("crates"):
 		CratePlan.build(plan, b, home)
 	return plan
+
+
+## Ce qui, de cette boîte, n'est pas dans les pièces : entier au-dessus des murs (wall_height), et dehors plus bas.
+static func _outside(box: AABB, wings: Array, wall_height: float) -> Array[AABB]:
+	var out: Array[AABB] = []
+	if box.end.y > wall_height:
+		var from := maxf(box.position.y, wall_height)
+		out.append(_box(box.position.x, from, box.position.z, box.end.x, box.end.y, box.end.z))
+	if box.position.y >= wall_height:
+		return out
+	var left: Array[Rect2] = [Rect2(box.position.x, box.position.z, box.size.x, box.size.z)]
+	for wing: Dictionary in wings:
+		var room: Rect2 = wing.rect
+		var next: Array[Rect2] = []
+		for area in left:
+			if not area.intersects(room):
+				next.append(area)
+				continue
+			var a := maxf(area.position.x, room.position.x)
+			var z := minf(area.end.x, room.end.x)
+			for piece: Rect2 in [Rect2(area.position, Vector2(a - area.position.x, area.size.y)),
+					Rect2(Vector2(z, area.position.y), Vector2(area.end.x - z, area.size.y)),
+					Rect2(a, area.position.y, z - a, room.position.y - area.position.y),
+					Rect2(a, room.end.y, z - a, area.end.y - room.end.y)]:
+				if piece.size.x > 0.01 and piece.size.y > 0.01:
+					next.append(piece)
+		left = next
+	for area in left:
+		out.append(_box(area.position.x, box.position.y, area.position.y, area.end.x, minf(box.end.y, wall_height), area.end.y))
+	return out
 
 
 static func _top(b: Dictionary) -> Dictionary:
@@ -116,7 +155,7 @@ static func _top(b: Dictionary) -> Dictionary:
 
 static func _empty() -> Dictionary:
 	return {"floors": [], "ramps": [], "rails": [], "nodes": PackedVector3Array(), "links": [],
-			"entries": [], "spots": [], "trim": [], "roofs": [], "wings": []}
+			"entries": [], "spots": [], "roofs": [], "wings": []}
 
 
 static func _box(x0: float, y0: float, z0: float, x1: float, y1: float, z1: float) -> AABB:
@@ -171,9 +210,6 @@ static func _wall(b: Dictionary) -> Dictionary:
 	_rail(plan, _box(-hx, -1.0, -hz, hx, top - WALL.slab, hz), "", false) # le mur lui-même
 	_floor(plan, _box(-hx, top - WALL.slab, inner, hx, top, -hz), "stone")
 	_floor(plan, _box(-hx, top - WALL.slab, -hz, hx, top, hz))
-	for k in int(s.x / WALL.corbel_gap): # corbeaux sous la galerie (décor)
-		var x: float = -hx + (k + 0.5) * s.x / int(s.x / WALL.corbel_gap)
-		plan.trim.append(_box(x - 0.2, top - 0.9, inner + 0.3, x + 0.2, top - WALL.slab, -hz))
 	var z0: float = hz - WALL.parapet
 	if b.get("towered", false):
 		var gap: float = TOWER.side * 0.5
@@ -222,7 +258,6 @@ static func _tower(b: Dictionary) -> Dictionary:
 	var x0: float = TOWER.stair_x0
 	var x1: float = TOWER.stair_x1
 	_ramp(plan, x0, x1, -h, strip, walk, top, walk - 0.35)
-	plan.trim.append(_box(x0, walk - 0.9, -h + 0.3, -h, walk - 0.35, strip))
 	_ramp(plan, x1, h, -h, strip, top, top, walk)
 	_parapet(plan, -h, h, h - 0.3, h, top)
 	_parapet(plan, x1, h, -h, -h + 0.3, top)

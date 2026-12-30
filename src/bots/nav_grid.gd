@@ -258,6 +258,13 @@ func is_walkable(cell: int) -> bool:
 	return cell >= 0 and cell < N * N and _walk[cell] == 1
 
 
+## Debout hors des cases praticables et hors d'une maison (un talus trop raide, le bord d'une
+## falaise) : straight_clear n'y voit rien, quoi qu'il y ait devant.
+func off_grid(p: Vector2) -> bool:
+	var cell := data.index_at(p.x, p.y)
+	return _walk[cell] == 0 and _blocked[cell] != 2
+
+
 func can_step(from: int, to: int) -> bool:
 	if from < 0 or from >= N * N:
 		return false

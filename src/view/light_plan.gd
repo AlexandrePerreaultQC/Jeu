@@ -16,6 +16,7 @@ const SiteModel := preload("res://src/view/site_model.gd")
 const SiteSettings := preload("res://src/view/site_settings.gd")
 const Styles := preload("res://src/world/island_styles.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
+const TownWorks := preload("res://src/view/town_works.gd")
 const PropLooks := preload("res://src/view/prop_looks.gd")
 const PropModel := preload("res://src/view/prop_model.gd")
 const HomeFittings := preload("res://src/view/home_fittings.gd")
@@ -60,6 +61,9 @@ static func make(data: IslandData) -> Dictionary:
 			_brazier(out, rng, data, HomeFittings.brazier(b), xf)
 		elif b.kind == "well":
 			_lantern(out, rng, data, PropLooks.of("well", style), xf)
+		if TownWorks.has(b):
+			for piece in TownWorks.pieces(b):
+				_lantern(out, rng, data, piece[0], xf * (piece[1] as Transform3D))
 		for spot: Array in Settings.WALL_TORCHES.get(b.kind, []):
 			var s: Vector3 = b.size
 			_torch(out, rng, torch, xf, Vector3(spot[0] * s.x * 0.5, spot[1], spot[2] * s.z * 0.5), spot[2])
@@ -92,6 +96,7 @@ static func _nightfire(rng: RandomNumberGenerator) -> Vector2:
 
 
 ## Les réverbères : autour du puits, le plus loin possible les uns des autres, leur lanterne tournée vers lui.
+## Simple décor, comme les lanternes des portes : un poteau mince n'arrête ni un pas ni une flèche, partout pareil.
 static func _street_lamps(out: Dictionary, rng: RandomNumberGenerator, data: IslandData) -> void:
 	var set_up := Settings.STREET_LAMPS
 	for k in data.villages.size():

@@ -1,13 +1,14 @@
 extends RefCounted
-## Une église près de chaque grande ville, avec son parvis devant la porte (+z), où se
+## Une église près de chaque ville, moyenne ou haute, avec son parvis devant la porte (+z), où se
 ## fait la résurrection. Placée tout à la fin, sans tirage du générateur : le reste de
 ## l'île ne change pas.
 
 const CaveNet := preload("res://src/world/cave_net.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const DragonPlan := preload("res://src/world/dragon_plan.gd")
+const TownCatalog := preload("res://src/world/town_catalog.gd")
 
-const TIERS := [3]                        ## niveaux de village qui ont leur église
+const TIERS := [2, 3]                     ## niveaux de village qui ont leur église (choix d'Alexandre, 29 décembre 2026)
 const SIZE := Vector3(8.0, 6.0, 12.0)
 const PARVIS := 3.5                       ## du mur de la porte au milieu du parvis
 const FROM := 12.0                        ## au-delà du rayon de la ville : de…
@@ -46,7 +47,7 @@ static func _place_one(generator: RefCounted, d: IslandData, field: PackedInt32A
 				continue
 			var y := d.height_at(p.x, p.y)
 			d.buildings.append({"kind": "church", "pos": Vector3(p.x, y, p.y), "rot": rot,
-					"size": SIZE, "tint": 0.5})
+					"size": SIZE, "tint": 0.5, "town": index, "work": TownCatalog.WORKS[v.tier]})
 			d.churches.append({"pos": p, "y": y, "rot": rot, "altar": altar, "village": index})
 			_clear_plants(d, p)
 			return

@@ -139,6 +139,8 @@ func _pair(weapon: String, guard_weapon := "sword", shield := 0, angle := 0.0,
 	_put(sim, b, 30.0 + dist, LINE_Z)
 	a.intent.aim = Vector3.RIGHT
 	b.intent.aim = Vector3.LEFT.rotated(Vector3.UP, deg_to_rad(angle))
+	for f: Fighter in [a, b]: # au départ, chacun regarde le milieu de son île (match_sim.gd)
+		f.heading = atan2(-f.intent.aim.x, -f.intent.aim.z)
 	return sim
 
 

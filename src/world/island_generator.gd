@@ -4,6 +4,8 @@ extends RefCounted
 
 const GroundStyle := preload("res://src/world/ground_style.gd")
 const IslandData := preload("res://src/world/island_data.gd")
+const HomeFamilies := preload("res://src/world/home_families.gd")
+const Styles := preload("res://src/world/island_styles.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
 const TownPlan := preload("res://src/world/town_plan.gd")
 const CoastPlan := preload("res://src/world/coast_plan.gd")
@@ -65,11 +67,12 @@ const TIERS := {
 			# première sorte trouvée, de préférence une qui en reste après le minimum) : elle
 			# tient dans son emprise, le reste de l'île ne bouge pas.
 			"convert": {"tavern": ["manor_ell", "estate"]}},
-	2: {"count": 5, "radius": 46.0, "from": 0.30, "to": 0.50, "houses": 12, "homes": [
+	2: {"count": 5, "radius": 52.0, "from": 0.30, "to": 0.50, "houses": 12, "homes": [
 			["house", 3.0, 1, 12], ["house_long", 2.0, 1, 12], ["house_ell", 2.0, 1, 12],
 			["house_two", 2.5, 1, 12], ["house_ell_two", 1.0, 1, 4]]},
 	1: {"count": 7, "radius": 34.0, "from": 0.10, "to": 0.22, "houses": 7, "homes": [
-			["hut", 4.0, 1, 7], ["hut_long", 4.0, 1, 7], ["hut_ell", 1.5, 1, 3]]},
+			["hut", 4.0, 1, 7], ["hut_long", 4.0, 1, 7], ["hut_ell", 1.5, 1, 3]],
+			"shore": [["tavern", 0.0, 1, 1]]}, # de plus quand le village touche la plage
 }
 ## Placement des maisons : essais par village et par maison, espace entre deux maisons, devant
 ## une porte, autour du puits, d'une route, d'une rivière, sous le rempart, et distance à
@@ -149,6 +152,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 		return null
 	VillageDecor.place(d) # il évite tout le reste sans rien déplacer
 	_clear_paved_plants() # après le décor : sans tirage, rien d'autre ne change
+	_clear_gate_fronts()
 	LairPlan.place(d) # en dernier, avec son propre hasard
 	CavePlan.place(d)
 	LairPlan.surround(d)
@@ -846,6 +850,9 @@ func _add_building(kind: String, p: Vector2, rot: float, size: Vector3, y := NAN
 	d.buildings.append({"kind": kind, "rot": rot, "size": size,
 			"tint": rng.randf() if is_nan(tint) else tint,
 			"pos": Vector3(p.x, d.height_at(p.x, p.y) if is_nan(y) else y, p.y)})
+	var look := HomeFamilies.look_outside(d, kind, p.x, p.y)
+	if not look.is_empty():
+		d.buildings[-1].look = look
 
 
 func _place_castle() -> void:
@@ -878,7 +885,7 @@ func _place_houses() -> void:
 		var centre: Vector2 = v.pos
 		var radius: float = v.radius
 		_add_building("well", centre + IslandData.WELL_OFFSET, 0.0, Vector3(2.4, 2.4, 2.4))
-		if tier == 3:
+		if TownCatalog.WORKS.has(tier):
 			_place_town_wall(index, centre, radius)
 		_place_homes(index, tier, centre, radius)
 		if tier == 1:
@@ -892,7 +899,7 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 	var style := TownCatalog.of(d.villages[index])
 	var taken := TownPlan.belfry(self, index, d.villages[index])
 	var walls := TownPlan.terrace_areas(d, index)
-	var table := home_table(d.villages[index])
+	var table := home_table(d, index)
 	var queue: Array[String] = []
 	for line: Array in table:
 		for k in int(line[2]):
@@ -947,7 +954,7 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 				or homes.any(func(o: Dictionary) -> bool: return not _apart(area, o, HOUSING.gap)) \
 				or porches.any(func(q: Vector2) -> bool: return _point_gap(area, q) < float(HOUSING.porch_gap)):
 			continue
-		if tier == 3 and _corners_of(area).any(func(q: Vector2) -> bool:
+		if TownCatalog.WORKS.has(tier) and _corners_of(area).any(func(q: Vector2) -> bool:
 				return q.distance_to(centre) > radius - float(HOUSING.wall)):
 			continue
 		if not _clear_ground(area):
@@ -974,15 +981,18 @@ func _place_homes(index: int, tier: int, centre: Vector2, radius: float) -> void
 		_add_building(kind, p, turn, size)
 		d.buildings[-1].village = index
 	_convert_homes(index, tier)
-	if style.has("home"):
-		for b in d.buildings:
-			if b.get("village", -1) == index and not b.kind in TownCatalog.OWN_LOOK:
-				b.look = style.home
+	for b in d.buildings:
+		if b.get("village", -1) == index and BuildingPlan.enterable(b.kind):
+			var look := HomeFamilies.look(b.kind, HomeFamilies.of_home(d, index, b.kind))
+			b.look = look if b.kind in TownCatalog.OWN_LOOK else (style.get("home", {}) as Dictionary).merged(look)
 
 
-## Les formes de maisons d'un village : celles de son style, sinon de son niveau (TIERS).
-static func home_table(village: Dictionary) -> Array:
-	return TownCatalog.of(village).get("homes", TIERS[village.tier].homes)
+## Les formes de maisons d'un village : celles de son style, sinon de son niveau (TIERS) ; de plus, au rivage, celles de « shore ».
+static func home_table(data: IslandData, index: int) -> Array:
+	var village := data.villages[index]
+	var table: Array = TownCatalog.of(village).get("homes", TIERS[village.tier].homes)
+	var shore: Array = TIERS[village.tier].get("shore", [])
+	return table if shore.is_empty() or Styles.of_village(data, index) != Styles.SEA else table + shore
 
 
 func _home_size(kind: String) -> Vector3:
@@ -997,7 +1007,7 @@ func _home_size(kind: String) -> Vector3:
 ## la nouvelle emprise tient dans l'ancienne. Son hasard est à part.
 func _convert_homes(index: int, tier: int) -> void:
 	var town := TownCatalog.of(d.villages[index])
-	var table := home_table(d.villages[index])
+	var table := home_table(d, index)
 	var minimum := {}
 	for line: Array in table:
 		minimum[line[0]] = int(line[2])
@@ -1095,6 +1105,7 @@ func _clear_ground(area: Dictionary) -> bool:
 func _place_town_wall(index: int, centre: Vector2, radius: float) -> void:
 	const SIDES: int = DeckPlan.WALL.sides
 	var doubles := _double_openings(centre, radius)
+	var work: int = TownCatalog.WORKS[d.villages[index].tier]
 	for s in SIDES:
 		var a := (s + 0.5) * TAU / SIDES
 		var p := centre + Vector2.from_angle(a) * radius
@@ -1105,11 +1116,11 @@ func _place_town_wall(index: int, centre: Vector2, radius: float) -> void:
 			continue
 		var y: float = d.villages[index].y # un chemin de ronde de niveau
 		_add_building("town_wall", p, PI * 0.5 - a, Vector3(length, DeckPlan.WALL.height, DeckPlan.WALL.thick), y)
-		d.buildings[-1].merge({"ring": index, "town": index, "side": s, "towered": s % 5 == 2, "stair": false})
+		d.buildings[-1].merge({"ring": index, "town": index, "work": work, "side": s, "towered": s % 5 == 2, "stair": false})
 		if s % 5 == 2:
 			_add_building("town_tower", p, PI * 0.5 - a, 
 					Vector3(DeckPlan.TOWER.side, DeckPlan.TOWER.height, DeckPlan.TOWER.side), y)
-			d.buildings[-1].merge({"ring": index, "town": index, "walk": DeckPlan.WALL.height})
+			d.buildings[-1].merge({"ring": index, "town": index, "work": work, "walk": DeckPlan.WALL.height})
 
 
 func _wall_opens(p: Vector2, length: float, side: int) -> bool:
@@ -1183,6 +1194,7 @@ func _reroute(centre: Vector2, a: Vector2, b: Vector2, gate: Vector2, out: Vecto
 	for n in d.roads.size():
 		var road: PackedVector2Array = d.roads[n]
 		var line := PackedVector2Array()
+		var added := {} # rangs, dans « line », des points posés ici : un second passage retombe sur les mêmes places
 		var hits: Array[Vector2] = []
 		for k in road.size():
 			line.append(road[k])
@@ -1195,14 +1207,17 @@ func _reroute(centre: Vector2, a: Vector2, b: Vector2, gate: Vector2, out: Vecto
 			var way: Array[Vector2] = [gate + out * TOWN_GATE.approach, gate, gate - out * TOWN_GATE.approach]
 			if road[k].distance_to(centre) < road[k + 1].distance_to(centre):
 				way.reverse()
-			line.append_array(PackedVector2Array(way))
+			for p in way:
+				added[line.size()] = true
+				line.append(p)
 		if hits.is_empty():
 			continue
 		moved.append_array(hits)
 		var kept := PackedVector2Array()
-		for p in line:
-			var close := hits.any(func(h: Vector2) -> bool: return h.distance_to(p) < TOWN_GATE.approach)
-			if not close or road.find(p) < 0 or ends.has(p):
+		for k in line.size():
+			var p := line[k]
+			if added.has(k) or ends.has(p) \
+					or not hits.any(func(h: Vector2) -> bool: return h.distance_to(p) < TOWN_GATE.approach):
 				kept.append(p)
 		d.roads[n] = kept
 	for hit in moved:
@@ -1241,11 +1256,13 @@ func _road_crossing(mid: Vector2, reach: Vector2) -> Vector2:
 
 ## Recherche du passage d'une porte : voisinage lu, décalages puis élargissements essayés.
 const GATE_LANE := {"reach": 14.0, "shifts": [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0], "widths": [0.0, 1.5, 3.0, 4.5]}
-## Portes des hautes villes : à chaque ouverture du rempart, deux piliers et une arche là où
+## Portes des villes : à chaque ouverture du rempart, deux piliers et une arche là où
 ## passe la route (au milieu sans route), deux battants ouverts vers le bourg et des courtines
 ## jusqu'au rempart. passage : largeur libre au moins ; clear : jeu voulu autour des maisons ;
 ## apart : deux portes plus proches n'en font qu'une ; approach : ligne droite de part et d'autre.
 const TOWN_GATE := {"passage": 8.0, "clear": 0.3, "apart": 24.0, "approach": 8.0}
+## Devant elles, rien ne pousse : de chaque côté du passage, dehors et dedans (m).
+const GATE_FRONT := {"side": 2.5, "outside": 22.0, "inside": 8.0}
 
 
 func _place_gates() -> void:
@@ -1259,7 +1276,7 @@ func _place_gates() -> void:
 	var others := d.buildings.filter(func(b: Dictionary) -> bool: return b.kind != "field")
 	for index in d.villages.size():
 		var v := d.villages[index]
-		if v.tier != 3:
+		if not TownCatalog.WORKS.has(v.tier):
 			continue
 		var centre: Vector2 = v.pos
 		var radius: float = v.radius
@@ -1288,22 +1305,19 @@ func _place_gates() -> void:
 			width = opening.y
 			for end: float in [-1.0, 1.0]:
 				var edge := at + end * (width * 0.5 + post.x * 0.5)
-				var piece := _gate_piece(others, "gate_post", mid + along * edge, rot, post, y)
+				var piece := _gate_piece(others, index, "gate_post", mid + along * edge, rot, post, y)
 				if piece.is_empty():
 					continue
-				piece.town = index
 				if end < 0.0:
 					piece.span = width
-				_gate_piece(others, "gate_leaf", mid + along * (at + end * (width * 0.5 + leaf.x * 0.5))
+				_gate_piece(others, index, "gate_leaf", mid + along * (at + end * (width * 0.5 + leaf.x * 0.5))
 						- out * (post.z * 0.5 + leaf.z * 0.5), rot, leaf, y)
 				var from := at + end * (width * 0.5 + post.x)
 				var length := half - end * from
 				if length > 1.0:
 					var wing: Vector3 = PlaceCatalog.PROPS.gate_wing.size
-					var part := _gate_piece(others, "gate_wing", mid + along * (from + end * length * 0.5), rot,
+					_gate_piece(others, index, "gate_wing", mid + along * (from + end * length * 0.5), rot,
 							Vector3(length, wing.y, wing.z), y)
-					if not part.is_empty():
-						part.town = index
 
 
 ## Milieu et largeur d'une porte dont le passage contient un chemin de cases libres : la grille
@@ -1361,7 +1375,7 @@ func _lane_through(mid: Vector2, rot: float, at: float, width: float, full: Dict
 
 ## Pose une pièce de porte si elle ne traverse aucun bâtiment ; {} sinon. L'arche n'est
 ## tendue que si ses deux piliers tiennent.
-func _gate_piece(others: Array, kind: String, p: Vector2, rot: float, size: Vector3, y: float) -> Dictionary:
+func _gate_piece(others: Array, town: int, kind: String, p: Vector2, rot: float, size: Vector3, y: float) -> Dictionary:
 	var mine := _footprint(p, rot, Vector2(size.x, size.z) * 0.5 - Vector2.ONE * 0.05)
 	for o: Dictionary in others:
 		var at := Vector2(o.pos.x, o.pos.z)
@@ -1372,6 +1386,7 @@ func _gate_piece(others: Array, kind: String, p: Vector2, rot: float, size: Vect
 				Vector2(o.size.x, o.size.z) * 0.5 + Vector2.ONE * grow)).is_empty():
 			return {}
 	_add_building(kind, p, rot, size, y, 0.0)
+	d.buildings[-1].merge({"town": town, "work": TownCatalog.WORKS[d.villages[town].tier]})
 	return d.buildings[-1]
 
 
@@ -2010,6 +2025,17 @@ func _clear_paved_plants() -> void:
 				var p := Vector2(plant.pos.x, plant.pos.z)
 				return not d.villages.any(func(v: Dictionary) -> bool:
 						return GroundStyle.paved(v, p, radius * float(plant.scale)))))
+
+
+## Ni arbre ni buisson devant une porte de ville : on la voit de loin et on y entre droit. Sans tirage.
+func _clear_gate_fronts() -> void:
+	var gates := d.buildings.filter(func(b: Dictionary) -> bool: return b.kind == "gate_post" and b.has("span"))
+	for plants: Array in [d.trees, d.bushes]:
+		plants.assign(plants.filter(func(plant: Dictionary) -> bool:
+				return not gates.any(func(b: Dictionary) -> bool:
+						var at := (Vector2(plant.pos.x - b.pos.x, plant.pos.z - b.pos.z)).rotated(b.rot)
+						return absf(at.x - (b.size.x + b.span) * 0.5) < b.span * 0.5 + float(GATE_FRONT.side) \
+								and at.y > -float(GATE_FRONT.inside) and at.y < float(GATE_FRONT.outside))))
 
 
 func _near_spawn(p: Vector2) -> bool:

@@ -30,14 +30,15 @@ SIGNES = {1: ('corbeau', 'betes', 'noeud', 'serpent'), 2: ('tour', 'cles', 'bala
 
 M.TILE.update(vitrail=(0.8, 0.8), chene=(2.4, 0.6), bout=(1.0, 1.0), paille=(1.0, 1.0), chaume=(1.2, 1.2), fetus=(1.0, 0.5), fourrure=(0.5, 0.5), poils=(1.0, 0.5),
               osier=(0.32, 0.32), laine=(0.5, 0.5), brocart=(0.6, 0.6), lisse=(0.5, 0.5), glacis=(0.5, 0.5), croute=(0.4, 0.4), laiton=(0.5, 0.5), dorure=(0.6, 0.6),
-              grains=(0.16, 0.16), tuile=(0.8, 0.8), taille=(0.9, 0.9), crepi=(1.6, 1.6), moellon=(1.6, 1.6), appareil=(2.0, 2.0), forge=(0.5, 0.5), basane=(0.4, 0.4), **{'frise%d' % k: (0.96, 0.96) for k in (1, 2, 3)}, **{'signe%d' % k: (1.0, 1.0) for k in (1, 2, 3)})
+              grains=(0.16, 0.16), tuile=(0.8, 0.8), taille=(0.9, 0.9), crepi=(1.6, 1.6), moellon=(1.6, 1.6), appareil=(2.0, 2.0), bardage=(1.92, 2.4), ardoises=(1.6, 1.6), tuiles=(1.6, 1.6), forge=(0.5, 0.5), basane=(0.4, 0.4), **{'frise%d' % k: (0.96, 0.96) for k in (1, 2, 3)}, **{'signe%d' % k: (1.0, 1.0) for k in (1, 2, 3)})
 M.PAINTS.update(vitrail=dict(rough=0.12, spec=0.7, glow=[0.72, 1.55], rim=0.12), chene=dict(rough=0.72, spec=0.35, bump=0.9), bout=dict(rough=0.86, spec=0.2, bump=0.8), paille=dict(rough=0.92, spec=0.2, bump=1.0),
                 chaume=dict(rough=0.92, spec=0.2, bump=1.0), fetus=dict(rough=0.95, spec=0.15, cut=0.40), fourrure=dict(rough=0.95, spec=0.2, bump=0.9),
                 poils=dict(rough=0.95, spec=0.2, cut=0.36), osier=dict(rough=0.80, spec=0.3, bump=1.0), laine=dict(rough=1.0, spec=0.08, bump=0.8, two=True),
                 brocart=dict(rough=0.70, spec=0.35, bump=0.6, two=True), lisse=dict(rough=0.55, spec=0.35, bump=0.5), glacis=dict(rough=0.16, spec=0.6, bump=0.4),
                 croute=dict(rough=0.85, spec=0.2, bump=1.0), laiton=dict(rough=0.36, metal=0.45, spec=0.6, bump=0.7), dorure=dict(rough=0.30, metal=0.45, spec=0.65, bump=0.5), grains=dict(rough=0.75, spec=0.3, bump=1.0),
                 tuile=dict(rough=0.82, spec=0.25, bump=0.9), taille=dict(rough=0.86, spec=0.2, bump=0.8), crepi=dict(rough=0.95, spec=0.1, bump=0.9),
-                moellon=dict(rough=0.90, spec=0.2, bump=1.2), appareil=dict(rough=0.88, spec=0.2, bump=1.1),
+                moellon=dict(rough=0.90, spec=0.2, bump=1.2), appareil=dict(rough=0.88, spec=0.2, bump=1.1), bardage=dict(rough=0.78, spec=0.3, bump=1.0),
+                ardoises=dict(rough=0.70, spec=0.35, bump=1.0), tuiles=dict(rough=0.84, spec=0.22, bump=1.0),
                 forge=dict(rough=0.46, metal=0.40, spec=0.6, bump=0.9), basane=dict(rough=0.62, spec=0.4, bump=0.8, two=True),
                 **{'frise%d' % k: dict(rough=0.74, spec=0.35, bump=1.0) for k in (1, 2, 3)}, **{'signe%d' % k: dict(rough=0.80, spec=0.2, blend=True) for k in (1, 2, 3)})
 
@@ -492,7 +493,6 @@ def _frises2():
         d.area([(x - 0.021, -0.050), (x + 0.021, -0.050), (x + 0.021, 0.036), (x - 0.021, 0.036)])
         d.area([(x - 0.026, 0.024), (x + 0.026, 0.024), (x + 0.026, 0.036), (x - 0.026, 0.036)])
         d.stroke([(x, -0.026), (x, 0.012)], 0.0052, 0.0)
-        d.stroke([(x - 0.009, -0.008), (x + 0.009, -0.008)], 0.0044, 0.0)
         d.area([(x + 0.021, -0.050), (x + 0.039, -0.050), (x + 0.039, -0.008), (x + 0.021, -0.008)])
     m.every(0.06, merlon)
     q = Bande().rails()
@@ -933,6 +933,72 @@ def appareil():
     return lichens(times(c, 1 + 0.08 * fine + 0.05 * marks - 0.30 * np.clip(1 - np.abs(edge - 0.012) / 0.012, 0, 1)), 1005, 0.35), h, 0.022
 
 
+# --- De loin : tout un ouvrage en une image (../batiments/de_loin.py). Presque sans couleur, la teinte vient des sommets. ----
+
+def bardage():
+    """Huit planches debout, du sol au toit, un joint noir entre elles."""
+    boards = 8
+    y, x = np.mgrid[0:N, 0:N] / N
+    x = x * boards + 0.05 * noise(4, 3, 1011)
+    k = np.floor(x).astype(int) % boards
+    rng = np.random.default_rng(1013)
+    who = rng.random(boards)[k]
+    f = x - np.floor(x)
+    edge = np.minimum(f, 1 - f)
+    fil = noise(boards * 9, 5, 1015) * 0.6 + noise(boards * 22, 9, 1017) * 0.4
+    joint = step(0.018, 0.050, edge)
+    h = joint * (0.72 + 0.10 * fil + 0.14 * (who - 0.5) + 0.10 * step(0.0, 0.18, edge))
+    c = mix((0.70, 0.685, 0.665), (1.0, 0.985, 0.965), np.clip(0.10 + 0.55 * who + 0.45 * (0.5 + 0.5 * fil), 0, 1))
+    return mix((0.13, 0.125, 0.12), c, joint), h, 0.020
+
+
+def _couverture(rows, cols, rond, seed, dark, light):
+    """Des rangs de pièces qui se recouvrent, à joints croisés : chacune s'épaissit vers son bord du bas, où tombe son ombre. rond : son bout arrondi."""
+    y, x = np.mgrid[0:N, 0:N] / N
+    rng = np.random.default_rng(seed)
+    cut = [np.sort((np.arange(cols) + 0.5 * (r % 2) + rng.uniform(-0.12, 0.12, cols)) / cols % 1.0) for r in range(rows)]
+    tags = rng.random((rows, cols))
+
+    def rang(r):
+        """Pour chaque point, sa place dans la pièce de ce rang : en travers (-1 à 1), et son tirage."""
+        c = cut[r]
+        i = np.searchsorted(c, x[0]) % cols
+        a, b = c[i - 1], c[i]
+        wide = (b - a) % 1.0
+        return ((x[0] - a) % 1.0) / wide * 2 - 1, tags[r][i], wide
+    h, who, side, drop = np.zeros((N, N)), np.zeros((N, N)), np.zeros((N, N)), np.ones((N, N))
+    f = y * rows
+    row = np.floor(f).astype(int) % rows
+    f = f - np.floor(f)                                                                                    # 0 : sous le rang du dessus ; 1 : le bord du bas
+    for r in range(rows):
+        here = row == r
+        (u, w, _), (u1, w1, _) = rang(r), rang((r - 1) % rows)
+        end = 1.0 - rond * (1 - np.sqrt(np.maximum(1 - u ** 2, 0)))                                        # le bord du bas de la pièce, arrondi
+        under = f > end[None]                                                                              # entre deux bouts ronds : la pièce du rang d'après
+        u2, w2, _ = rang((r + 1) % rows)
+        pick = lambda a, b: np.where(under, np.broadcast_to(b[None], f.shape), np.broadcast_to(a[None], f.shape))
+        su, sw = pick(u, u2), pick(w, w2)
+        hh = np.where(under, 0.10, 0.25 + 0.65 * f / np.maximum(end[None], 1e-3))
+        dd = np.where(under, 0.55, np.clip(0.50 + f / 0.16, 0, 1))                                         # l'ombre du rang du dessus
+        h[here], who[here], side[here], drop[here] = hh[here], sw[here], su[here], dd[here]
+        del u1, w1
+    joint = step(0.0, 0.10, 1 - np.abs(side))
+    big, fine = fbm(6, 6, seed + 2, 4, 0.55), noise(170, 170, seed + 4)
+    c = mix(dark, light, np.clip(0.10 + 0.75 * who + 0.25 * big, 0, 1))
+    c = times(c, (0.45 + 0.55 * joint) * drop * (1 + 0.08 * fine))
+    return lichens(c, seed + 6, 0.35), h * (0.35 + 0.65 * joint) + 0.02 * fine, 0.030
+
+
+def ardoises():
+    """Un toit d'ardoises : huit rangs de 20 cm."""
+    return _couverture(8, 7, 0.0, 1021, (0.66, 0.67, 0.69), (1.0, 1.0, 1.0))
+
+
+def tuiles():
+    """Un toit de tuiles plates au bout arrondi : sept rangs."""
+    return _couverture(7, 8, 0.45, 1031, (0.68, 0.655, 0.64), (1.0, 0.98, 0.95))
+
+
 def vitrail():
     """Verre d'église : clair, brossé par le peintre, piqué de bulles. Sa couleur vient du sommet ; il s'éclaire du dedans, un peu le jour, fort la nuit."""
     swirl = fbm(3, 5, 1011, 4, warp=(0.12 * noise(3, 3, 1013), 0.12 * noise(3, 3, 1015)))
@@ -941,7 +1007,7 @@ def vitrail():
     return c, None, 0
 
 
-NOUVELLES = ('tuile', 'taille', 'crepi', 'moellon', 'appareil', 'chene', 'bout', 'paille', 'chaume', 'fetus', 'fourrure', 'poils', 'osier', 'laine', 'brocart', 'lisse', 'glacis', 'croute', 'laiton', 'dorure', 'grains', 'forge', 'basane', 'vitrail',
+NOUVELLES = ('tuile', 'taille', 'crepi', 'moellon', 'appareil', 'bardage', 'ardoises', 'tuiles', 'chene', 'bout', 'paille', 'chaume', 'fetus', 'fourrure', 'poils', 'osier', 'laine', 'brocart', 'lisse', 'glacis', 'croute', 'laiton', 'dorure', 'grains', 'forge', 'basane', 'vitrail',
              'frise1', 'frise2', 'frise3', 'signe1', 'signe2', 'signe3')
 M.MAKERS.update({k: globals()[k] for k in NOUVELLES})
 

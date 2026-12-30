@@ -99,6 +99,7 @@ const TEXTS := {
 	"Blanche": "White",
 	"Grise": "Grey",
 	"Isabelle": "Dun",
+	"Tenue": "Outfit",
 	"Couleurs": "Colours",
 	"Blason": "Crest",
 	"Robe du cheval": "Horse coat",

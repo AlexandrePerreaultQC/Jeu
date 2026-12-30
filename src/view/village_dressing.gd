@@ -18,7 +18,6 @@ const GOLD := Color(0.93, 0.72, 0.22)
 const LANE_HALF := 2.2     ## demi-largeur d'une allée de la cour
 const LANE_FROM := 22.5    ## du centre : pied des murs de la salle du trône
 const LANE_TO := 51.5      ## du centre : sous les portes
-const BANNER_AT: Array[float] = [15.0, 31.0, 47.0] ## du milieu d'un rempart, entre les meurtrières
 
 var _data: IslandData
 var _chunks := {} ## Vector2i -> MeshBuilder
@@ -132,33 +131,9 @@ func _court() -> void:
 			# Jusqu'au seuil seulement : dedans, il cacherait les zones rouges des attaques.
 			_slab(mb, xf, -1.4, 22.2, 1.4, 34.0, LIFT + 0.02, GOLD.darkened(0.2))
 			_slab(mb, xf, -1.2, 22.2, 1.2, 33.8, LIFT + 0.03, CARPET)
-		# Bannières sur la face intérieure du rempart et sur le donjon.
-		var wall := xf * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, IslandData.CASTLE_HALF - 2.0))
-		for t: float in BANNER_AT:
-			for s: float in [-1.0, 1.0]:
-				_hanging(_chunk(Vector2(0, 30).rotated(-side * PI * 0.5)), wall, s * t, 9.6, 4.4, 0.3)
-		var keep := xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, 22.0))
-		for x: float in [-7.0, 7.0]:
-			_hanging(mb, keep, x, 9.0, 6.0, 0.2)
 
 
 func _slab(mb: MeshBuilder, xf: Transform3D, x0: float, z0: float, x1: float, z1: float, lift: float,
 		color: Color) -> void:
 	mb.quad(xf * Vector3(x0, lift, z1), xf * Vector3(x1, lift, z1), xf * Vector3(x1, lift, z0),
 			xf * Vector3(x0, lift, z0), color)
-
-
-## Bannière à deux pointes pendue à un mur (repère : x le long, z vers le dehors).
-func _hanging(mb: MeshBuilder, f: Transform3D, x: float, top: float, length: float, out: float) -> void:
-	var w := length * 0.2
-	var fork := top - length * 0.8
-	var low := top - length
-	mb.box(f, Vector3(x - w - 0.15, top, 0), Vector3(x + w + 0.15, top + 0.15, out + 0.05), GOLD.darkened(0.3))
-	mb.quad(f * Vector3(x - w, fork, out), f * Vector3(x + w, fork, out), f * Vector3(x + w, top, out),
-			f * Vector3(x - w, top, out), CARPET)
-	mb.tri(f * Vector3(x - w, fork, out), f * Vector3(x - w, low, out), f * Vector3(x, fork, out), CARPET)
-	mb.tri(f * Vector3(x, fork, out), f * Vector3(x + w, low, out), f * Vector3(x + w, fork, out), CARPET)
-	var mid := top - length * 0.38
-	var r := w * 0.55
-	mb.quad(f * Vector3(x - r, mid, out + 0.02), f * Vector3(x, mid - r * 1.4, out + 0.02),
-			f * Vector3(x + r, mid, out + 0.02), f * Vector3(x, mid + r * 1.4, out + 0.02), GOLD)

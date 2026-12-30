@@ -27,7 +27,7 @@ static func place(gen: RefCounted) -> void:
 	for k in 2:
 		for kind: String in Catalog.GROVES:
 			if k < int(Catalog.GROVES[kind].count):
-				_grove(gen, rng, kind)
+				_grove(gen, rng, kind, Catalog.EASES if k == 0 else [1.0])
 
 
 # --- Choisir une place --------------------------------------------------------
@@ -169,12 +169,16 @@ static func _farm(gen: RefCounted, rng: RandomNumberGenerator) -> void:
 
 # --- Bosquets -----------------------------------------------------------------
 
-static func _grove(gen: RefCounted, rng: RandomNumberGenerator, kind: String) -> void:
+## eases : par combien multiplier le dénivelé toléré, d'essai en essai, tant qu'aucune place ne convient.
+static func _grove(gen: RefCounted, rng: RandomNumberGenerator, kind: String, eases: Array) -> void:
 	var d: IslandData = gen.d
 	var spec: Dictionary = Catalog.GROVES[kind]
 	var radius: float = spec.radius
 	var skirt: float = 20.0 if spec.flatten else 0.0
-	var site := _find(d, rng, spec.zones, radius, radius + skirt, spec.road, spec.relief)
+	var site := {}
+	for slack: float in eases:
+		if site.is_empty():
+			site = _find(d, rng, spec.zones, radius, radius + skirt, spec.road, float(spec.relief) * slack)
 	if site.is_empty():
 		return
 	var p: Vector2 = site.pos

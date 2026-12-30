@@ -1032,9 +1032,9 @@ def signe_sur(bag, fam, nom, P, tint=1.0):
     return grid(bag, 'signe%d' % fam, P, np.stack(np.meshgrid(u, v, indexing='ij'), -1), np.broadcast_to(teinte(tint), P.shape), n)
 
 
-def sculpture(bag, nom, mat, at, avant=X, haut=Y, long=0.14, tint=FUME, triangles=900, miroir=False, taille=None, grain=1.0, creux=0.0):
+def sculpture(bag, nom, mat, at, avant=X, haut=Y, long=0.14, tint=FUME, triangles=900, miroir=False, taille=None, grain=1.0, creux=0.0, debout=False):
     """Une tête ou une bête de sculptures.py ; long : sa longueur le long de « avant » (ou taille : le nombre de fois sa taille de réserve) ; at : la nuque (ou les pattes).
-    creux : clarté minimale des creux (les lames minces sortent trop noires) ; grain : finesse du veinage."""
+    creux : clarté minimale des creux (les lames minces sortent trop noires) ; grain : finesse du veinage ; debout : le fil du bois monte, comme dans un poteau."""
     v, t, n, c = sculptures.prendre(nom, triangles)
     c = np.maximum(c, creux)
     size = taille or (long / (v[:, 0].max() - v[:, 0].min()) if nom != 'queue' else long / v[:, 1].max())
@@ -1046,7 +1046,7 @@ def sculpture(bag, nom, mat, at, avant=X, haut=Y, long=0.14, tint=FUME, triangle
     p, nn = v[g] * size, n[g]
     big = np.abs(nn)
     ax = big.argmax(1)
-    uv = np.where((ax == 0)[:, None], p[:, (2, 1)], np.where((ax == 1)[:, None], p[:, (0, 2)], p[:, (0, 1)])) * grain / np.asarray(TILE[mat]) + 0.21
+    uv = np.where((ax == 0)[:, None], p[:, (1, 2) if debout else (2, 1)], np.where((ax == 1)[:, None], p[:, (0, 2)], p[:, (1, 0) if debout else (0, 1)])) * grain / np.asarray(TILE[mat]) + 0.21
     b.add(mat, p, np.arange(len(p)).reshape(-1, 3), uv, np.clip(teinte(tint) * c[g][:, None], 0, 1), nn)
     return bag.merge(b, at, matrix=m @ (np.diag((1.0, 1, -1)) if miroir else np.eye(3)))
 
@@ -1066,6 +1066,7 @@ def yeux(bag, at, avant, haut, long, tint=(1.0, 0.62, 0.18), mat='lisse', f=0.01
 
 class Objet(Studio):
     """Un élément proposé : des parties nommées (la caisse, le couvercle…), leurs lumières, leur feu."""
+    jeu = False                                                                                 # vrai : bâti pour le jeu, dont le sol est plat (pas de marches qu'on traverserait)
 
     def __init__(self, nom, graine=1):
         super().__init__(nom)

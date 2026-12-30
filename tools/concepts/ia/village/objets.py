@@ -27,7 +27,7 @@ def fer_de_hache(b, at, manche, tranchant, normale, long, rng, mat='fer', tint=0
         rows.append([t * long * (q - 0.10) + h * long * up * 0.62 + n * long * e, t * long * (q - 0.10) - h * long * down * 0.80 + n * long * e])
     for s in (-1, 1):
         P = np.array([[p - n * 2 * np.dot(p, n) * (s < 0) for p in r] for r in rows]) + np.asarray(at, float)
-        c = np.array([[tint * k] * 2 for k in (0.75, 0.8, 0.9, 1.25, 1.5)])[..., None] * np.ones(3)
+        c = np.array([[teinte(tint) * k] * 2 for k in (0.75, 0.8, 0.9, 1.25, 1.5)])
         flip = np.dot(np.cross(P[-1, 0] - P[0, 0], P[0, 1] - P[0, 0]), n * s) > 0
         grid(b, mat, P, np.stack([(P - P[0, 0]) @ t, (P - P[0, 0]) @ h], -1) / 0.5, np.clip(c, 0, 1), np.broadcast_to(n * s, P.shape), flip)
     for q in (0, 1):                                                                          # le dessus et le dessous
@@ -939,7 +939,7 @@ def bouclier_rond(b, at, normale, r, rng, teinte_a=GARANCE, teinte_b=SUIE, cercl
 
 def bardeaux(b, faite, egout, rangs, mat='chene', tint=FUME, rng=None, large=0.16, epais=0.016, recouvre=1.45, forme='droit', irregulier=0.5, spread=0.11, hue=0.010, mousse=0.0, vert=(0.74, 0.86, 0.50), dessin=None):
     """Un pan de toit en bardeaux, lauzes ou ardoises. faite, egout : deux points chacun, de gauche à droite vus de dehors.
-    dessin(le long, montée, teinte) : un motif de couleurs, en mètres depuis le milieu de l'égout."""
+    dessin(le long, montée, teinte) : un motif de couleurs, en mètres depuis le milieu de l'égout ; None : la pièce est tombée."""
     rng = rng or np.random.default_rng(5)
     f0, f1, e0, e1 = (np.asarray(p, float) for p in (*faite, *egout))
     N = unit(np.cross(e1 - e0, (f0 + f1 - e0 - e1) / 2))
@@ -979,7 +979,10 @@ def bardeaux(b, faite, egout, rangs, mat='chene', tint=FUME, rng=None, large=0.1
             uv = np.array([(sy * pente, ux * W) for ux, sy in q] + [(s1 * pente, u1 * W), (s1 * pente, u0 * W)] + [(sy * pente - 0.02, ux * W) for ux, sy in q]) / np.asarray(TILE[mat]) + o
             c = tints(rng, tint, spread, hue)
             if dessin:
-                c = np.asarray(dessin(((u0 + u1) * 0.5 - 0.5) * W, s0 * pente, c))
+                c = dessin(((u0 + u1) * 0.5 - 0.5) * W, s0 * pente, c)
+                if c is None:
+                    continue
+                c = np.asarray(c)
             if mousse:
                 g = verdure((u0 + u1) * 0.5 * W, s0 * pente)
                 c = c * ((1 - g) + g * np.asarray(vert))

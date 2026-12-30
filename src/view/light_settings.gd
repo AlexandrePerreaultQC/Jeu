@@ -52,7 +52,7 @@ const OMNI := {"color": Color(1.0, 0.60, 0.26), "range": 10.0, "energy": 1.6, "f
 ## y en mètres au-dessus du pied du mur, face 1 (dehors) ou -1 (dedans).
 const WALL_TORCHES := {
 	"castle_gate": [[-0.59, 3.2, 1], [0.59, 3.2, 1], [-0.59, 3.2, -1], [0.59, 3.2, -1]],
-	"castle_wall": [[-0.5, 4.5, 1], [0.5, 4.5, 1], [-0.5, 4.5, -1], [0.5, 4.5, -1]],
+	"castle_wall": [[-0.79, 4.5, 1], [0.21, 4.5, 1], [-0.625, 4.5, -1], [0.375, 4.5, -1]], # entre ses nervures, à côté des fenêtres et des bannières
 }
 ## Remparts des bourgs : de chaque côté d'un passage, et au milieu d'un pan sur « every ».
 const TOWN_WALL := {"gate_x": 0.82, "height": 2.7, "every": 3}

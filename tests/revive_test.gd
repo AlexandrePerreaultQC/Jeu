@@ -5,6 +5,7 @@ extends "res://tests/team_test.gd"
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const ReviveRules := preload("res://src/game/revive_rules.gd")
 const RitualView := preload("res://src/view/ritual_view.gd")
+const ChurchPlan := preload("res://src/world/church_plan.gd")
 
 
 func _tests() -> void:
@@ -69,7 +70,7 @@ func _test_modes() -> void:
 
 
 func _test_churches() -> void:
-	var big: int = _data.villages.filter(func(v: Dictionary) -> bool: return v.tier == 3).size()
+	var big: int = _data.villages.filter(func(v: Dictionary) -> bool: return v.tier in ChurchPlan.TIERS).size()
 	_check(_data.churches.size() == big and big > 0, "%d églises pour %d villes" % [_data.churches.size(), big])
 	var field: PackedInt32Array = _data.walk_field()
 	var ground: MatchSim = MatchSim.new()

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Les objets du décor et les coffres au modèle choisi (view/prop_looks.gd, view/chest_view.gd) : chaque lieu a son
 ## style, chaque modèle tient dans sa boîte de collision, rien ne disparaît avec la distance, et les râteliers de la salle
-## du trône arrêtent les tirs sans prendre la place du butin. Chaque meuble emplit la boîte que connaissent les règles, et
+## du trône laissent la place du butin (la simulation ne les connaît pas : simple décor, où le joueur ne fait que buter). Chaque meuble emplit la boîte que connaissent les règles, et
 ## chaque feu brûle à sa place.
 ## godot --headless --path . -s tests/props_test.gd
 
@@ -18,6 +18,8 @@ const LootTable := preload("res://src/game/loot_table.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
 const BuildingPlan := preload("res://src/world/building_plan.gd")
 const HomeFittings := preload("res://src/view/home_fittings.gd")
+const RoofPlan := preload("res://src/world/roof_plan.gd")
+const HomeFamilies := preload("res://src/world/home_families.gd")
 const HomeMesh := preload("res://src/world/home_mesh.gd")
 const CoastHomes := preload("res://src/world/coast_homes.gd")
 const CoastPlan := preload("res://src/world/coast_plan.gd")
@@ -38,6 +40,14 @@ const CEILING := 0.02   ## ce qu'il peut rester à une hotte pour toucher le pla
 const JOINT := 0.2      ## d'une travée de clôture au poteau suivant (m)
 const GRAZE := 0.02     ## ce qu'un coin de coffre peut mordre dans une plinthe ou un chambranle, sans que ça se voie (m)
 const AROUND := 1.3     ## on regarde les murs jusqu'à cette distance d'un coffre (m)
+const DOWN := 40.0      ## de quelle hauteur on regarde un toit (m)
+const PATH := 0.7       ## de combien, de part et d'autre d'un mur, on regarde à travers une ouverture (m)
+const FRAME := 0.12     ## place d'un cadre autour d'une ouverture : le reste doit être libre (m)
+const TREAD := 0.35     ## écart permis entre le toit dessiné et celui où l'on marche (m)
+const RIM := 0.2        ## le bord d'un toit, dont les ardoises et les pierres d'angle ne suivent pas le tracé au plus juste (m)
+const PARAPET := 0.6    ## le mur à redans qui borde un toit au pignon, plus haut que lui (m)
+const DORMERS := 0.12   ## la part d'un toit que ses lucarnes, simple décor, peuvent relever
+const TREAD_FAR := 0.5  ## … et de loin
 const OPENED := 0.9     ## un couvercle se relève au moins de cet angle : on voit dans le coffre
 
 var _failed := 0
@@ -51,6 +61,7 @@ func _run() -> void:
 	await process_frame
 	_styles()
 	_models()
+	_houses()
 	_field()
 	_furniture()
 	_fires()
@@ -109,6 +120,94 @@ func _models() -> void:
 				_check(away.size[axis] > size[axis] * FAR_FILL,
 						"%s : de loin, il n'occupe que %s d'une boîte de %s" % [name, away, size])
 			_check(away.end.y > size.y * LOW, "%s : de loin, il n'a que %.2f m de haut" % [name, away.end.y])
+
+
+## Une maison au modèle entier montre ce que connaissent les règles, de près comme de loin : on voit par ses ouvertures,
+## ses murs cachent, et son toit est là où l'on marche.
+func _houses() -> void:
+	for kind: String in PropLooks.HOUSES:
+		var home: Dictionary = HomeCatalog.HOMES[kind]
+		_check(home.size_min.is_equal_approx(home.size_max), "%s : un modèle, mais plusieurs tailles" % kind)
+		for family: int in PropLooks.HOUSES[kind]:
+			var b := {"kind": kind, "size": home.size_min, "tint": 0.5, "look": HomeFamilies.look(kind, family)}
+			var plan := BuildingPlan.make(b)
+			var name := PropLooks.house(b)
+			var far := PropModel.new_far()
+			PropModel.append_far(far, name, Transform3D.IDENTITY)
+			_house(name, plan, HomeFamilies.parts(b), _faces(_soup(name)), TREAD)
+			_house(name + " de loin", plan, HomeFamilies.parts(b), _faces(_flat(far)), TREAD_FAR)
+
+
+func _house(name: String, plan: Dictionary, parts: Array, faces: TriangleMesh, tread: float) -> void:
+	var flue := RoofPlan.chimney(plan, 0.0)
+	var added := flue.duplicate() # tourelle, vigie : le toit est dessous
+	for part: Array in parts:
+		added.append(part[1])
+	var holes: Array[Dictionary] = []
+	holes.assign(plan.windows)
+	holes.append({"side": 0, "line": plan.door_z, "at": plan.door_x, "w": plan.door_w, "lo": BuildingPlan.FLOOR, "hi": plan.door_h})
+	for hole in holes:
+		if hole.side == 1 and flue.any(func(box: AABB) -> bool: return box.position.x < hole.at and hole.at < box.end.x):
+			continue # derrière le conduit de l'âtre
+		var shut := 0
+		for u: float in [-1.0, 0.0, 1.0]:
+			for v: float in [0.0, 0.5, 1.0]:
+				var along: float = hole.at + u * (hole.w * 0.5 - FRAME)
+				var up := lerpf(hole.lo + FRAME, hole.hi - FRAME, v)
+				var out := Vector3(0, 0, PATH) if hole.side < 2 else Vector3(PATH, 0, 0)
+				var at := Vector3(along, up, hole.line) if hole.side < 2 else Vector3(hole.line, up, along)
+				if faces.intersect_segment(at - out, at + out):
+					shut += 1
+		_check(shut == 0, "%s : l'ouverture en %.1f du côté %d est bouchée en %d points sur 9" % [name, hole.at, hole.side, shut])
+	for box: AABB in plan.walls:
+		var thin := 0 if box.size.x < box.size.z else 2
+		var out := Vector3.ZERO
+		out[thin] = PATH
+		_check(not faces.intersect_segment(box.get_center() - out, box.get_center() + out).is_empty(),
+				"%s : on voit à travers le mur %s" % [name, box])
+	var deep := 0.0
+	var seen := 0
+	var above := 0
+	for pan: Dictionary in plan.roof:
+		var area: Rect2 = pan.area.grow(-RIM)
+		for i in 9:
+			for j in 5:
+				var p := area.position + area.size * Vector2(i / 8.0, j / 4.0)
+				if not RoofPlan.covers(pan, p.x, p.y) or added.any(func(box: AABB) -> bool:
+						return Rect2(box.position.x, box.position.z, box.size.x, box.size.z).grow(TREAD).has_point(p)):
+					continue
+				var hit := faces.intersect_segment(Vector3(p.x, DOWN, p.y), Vector3(p.x, 0.0, p.y))
+				var off := -INF if hit.is_empty() else float(hit.position.y - RoofPlan.top(plan.roof, p.x, p.y))
+				deep = minf(deep, off)
+				seen += 1
+				var q := p[pan.axis]
+				above += int(off > tread and (plan.verge >= plan.overhang or minf(q - pan.from, pan.to - q) > PARAPET))
+	_check(deep > -tread, "%s : le toit dessiné est à %.2f m sous celui où l'on marche" % [name, -deep])
+	_check(above <= seen * DORMERS, "%s : %d points sur %d du toit dépassent de celui où l'on marche" % [name, above, seen])
+
+
+static func _faces(soup: PackedVector3Array) -> TriangleMesh:
+	var out := TriangleMesh.new()
+	out.create_from_faces(soup)
+	return out
+
+
+## Les triangles d'un modèle, de près, à la file.
+func _soup(name: String) -> PackedVector3Array:
+	var holder := Node3D.new()
+	var out := PackedVector3Array()
+	for piece in PropModel.build(holder, name):
+		out.append_array(_flat(piece.mesh.surface_get_arrays(0)))
+	holder.free()
+	return out
+
+
+static func _flat(arrays: Array) -> PackedVector3Array:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var out := PackedVector3Array()
+	for k: int in arrays[Mesh.ARRAY_INDEX]:
+		out.append(points[k])
+	return out
 
 
 func _points(name: String) -> PackedVector3Array:
@@ -242,15 +341,16 @@ func _lids() -> void:
 		if chests.is_empty():
 			continue
 		kinds[b.kind] = true
-		var drawn := _drawn(data, b, plan)
+		var drawn := {} # famille de la maison -> ses triangles
+		for family: int in PropLooks.HOUSES.get(b.kind, [0]):
+			var name := PropLooks.house({"kind": b.kind, "look": {"family": family}})
+			drawn[family] = _drawn(data, b, plan) if name == "" else _soup(name)
 		for item: Dictionary in chests:
 			var place := HomeMesh.chest_place(item)
-			var walls := PackedVector3Array()
-			for k in range(0, drawn.size(), 3):
-				if _box([drawn[k], drawn[k + 1], drawn[k + 2]]).grow(AROUND).has_point(place.origin):
-					walls.append_array(drawn.slice(k, k + 3))
 			var size: Vector3 = item.box.size
 			for style: int in ([Styles.SEA] if b.kind in CoastHomes.HOMES else PropLooks.TOWNS):
+				var walls: PackedVector3Array = drawn[style] if drawn.has(style) else drawn[drawn.keys()[0]]
+				walls = _close(walls, place.origin)
 				var chest := ChestView.make(style, Vector3(size.z, size.y, size.x) if item.front.x != 0.0 else size)
 				chest.settle(Transform3D.IDENTITY, place, BuildingPlan.around(plan, item))
 				root.add_child(chest)
@@ -265,6 +365,15 @@ func _lids() -> void:
 				_check(chest.widest > OPENED, "%s, coffre de style %d : ne s'ouvre que de %.2f" % [b.kind, style, chest.widest])
 				chest.free()
 	_check(kinds.size() > 15, "%d sortes de maison à coffre seulement" % kinds.size())
+
+
+## Ceux de ces triangles qui passent près de là.
+func _close(drawn: PackedVector3Array, at: Vector3) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for k in range(0, drawn.size(), 3):
+		if AABB(drawn[k], Vector3.ZERO).expand(drawn[k + 1]).expand(drawn[k + 2]).grow(AROUND).has_point(at):
+			out.append_array(drawn.slice(k, k + 3))
+	return out
 
 
 ## Les triangles dessinés d'une maison, dans son repère : les siens, ou ceux du modèle de son village quand il la dessine.

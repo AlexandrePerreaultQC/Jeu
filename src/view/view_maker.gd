@@ -7,6 +7,7 @@ extends RefCounted
 ## dessiner bloquerait donc tout : settle() les exécute elle-même.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const ChestView := preload("res://src/view/chest_view.gd")
 const NAP_MS := 2
 
 static var _running: Array[Thread] = []
@@ -37,6 +38,7 @@ func start(view: Node3D, data: IslandData) -> void:
 	island = data
 	_view = view
 	_stop = []
+	ChestView.prepare()
 	_thread = Thread.new()
 	_running.append(_thread)
 	_thread.start(_build.bind(view, data, _stop), Thread.PRIORITY_LOW)

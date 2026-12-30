@@ -217,7 +217,8 @@ func _test_chimneys() -> void:
 ## Venu de juste hors du débord, on ne passe pas d'un côté à l'autre du toit.
 func _test_roof_edge() -> void:
 	var sim := _arena_sim()
-	var b: Dictionary = _houses()[0]
+	var b: Dictionary = _data.buildings.filter(func(o: Dictionary) -> bool: # un toit qui déborde aussi au pignon
+			return o.has("crates") and BuildingPlan.make(o).verge > 0.4)[0]
 	var xf := _xf(b)
 	var pane := _pane(b)
 	var decks := sim.ground.decks

@@ -23,6 +23,8 @@ const Styles := preload("res://src/world/island_styles.gd")
 const PropField := preload("res://src/view/prop_field.gd")
 const PropModel := preload("res://src/view/prop_model.gd")
 const PropLooks := preload("res://src/view/prop_looks.gd")
+const TownWorks := preload("res://src/view/town_works.gd")
+const CastleWorks := preload("res://src/view/castle_works.gd")
 const HomeFittings := preload("res://src/view/home_fittings.gd")
 const Flames := preload("res://src/view/flames.gd")
 const ChestView := preload("res://src/view/chest_view.gd")
@@ -71,11 +73,12 @@ const WALL_CRUMBS: Array[float] = [0.3, 0.8]
 const FACADE_CHUNK := 48.0     ## morceaux du menu dessin des maisons
 const INNER_CHUNK := 24.0      ## morceaux des intérieurs : petits, leur portée est courte
 const FURNITURE_NEAR := 26.0   ## plus loin (m), les meubles d'un même carré ne font qu'une maille
+const CASTLE_NEAR := 160.0     ## de même pour le château
+const FLUSH := 0.03            ## une fondation s'arrête à ce peu sous le sol
 const BRAZIER_SEEN := 240.0    ## portée (m) des flammes des braseros du château
 const TownPlan := preload("res://src/world/town_plan.gd")
 const TownCatalog := preload("res://src/world/town_catalog.gd")
 const TownMesh := preload("res://src/world/town_mesh.gd")
-const CastleDress := preload("res://src/world/castle_dress.gd")
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const DOOR_ANGLE := 1.54
 
@@ -100,11 +103,7 @@ const SLATE := Color(0.26, 0.31, 0.41, Surface.TILES)
 const GLASS := Color(0.16, 0.19, 0.24)
 const PAVE_DECK := Color(0.60, 0.59, 0.58, Surface.STONE)
 const COMMON := {"stone": STONE, "dark": STONE_DARK, "roof": SLATE, "banner": BANNER}
-const BACK := Transform3D(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3.ZERO) ## demi-tour
 const BANNER := Color(0.70, 0.13, 0.13)
-const CHURCH_WALL := Color(0.92, 0.89, 0.80, Surface.STONE)
-const CHURCH_TRIM := Color(0.99, 0.96, 0.86, Surface.STONE)
-const CHURCH_GOLD := Color(0.95, 0.76, 0.25)
 
 var data: IslandData
 ## Distances et ombres (display_settings.gd), à choisir avant build.
@@ -116,6 +115,7 @@ var glow_material: StandardMaterial3D ## flammes et lanternes
 var water: WaterView                ## mer et rivières (reflets réglés par ambience.gd)
 var sites: Array[SiteView] = []     ## lieux au modèle d'un seul tenant (allumés par ambience.gd)
 var props: PropField               ## objets du décor au modèle choisi (prop_looks.gd)
+var _castle_props: PropField       ## le château, qu'on détaille de bien plus loin
 var _furniture: PropField          ## meubles des maisons, de même : derrière leurs murs, une courte portée suffit
 var _hearths := {}                 ## Vector2i -> places (Transform3D) des flammes des âtres
 var _braziers: Array[Transform3D] = [] ## flammes des braseros du château
@@ -178,6 +178,10 @@ func build(island, stop := []) -> void:
 	props = PropField.new()
 	props.name = "props"
 	add_child(props)
+	_castle_props = PropField.new()
+	_castle_props.name = "castle"
+	_castle_props.merged = CASTLE_NEAR
+	add_child(_castle_props)
 	_furniture = PropField.new()
 	_furniture.name = "furniture"
 	_furniture.side = INNER_CHUNK
@@ -204,6 +208,7 @@ func build(island, stop := []) -> void:
 func _finish_chunks() -> void:
 	CountrysideView.build(self, data, _solid, props)
 	props.finish()
+	_castle_props.finish()
 	_furniture.finish()
 	_build_flames()
 	_flush_chunks()
@@ -738,13 +743,11 @@ func _build_buildings() -> void:
 		var look := _look(b)
 		match b.kind:
 			_ when BuildingPlan.enterable(b.kind): _home(chunk, xf, b, depth, homes[k])
+			_ when TownWorks.has(b): _town_work(chunk, xf, b, look)
+			_ when CastleWorks.has(b): _castle(chunk, xf, b, depth, look)
 			_ when BuildingPlan.is_prop(b.kind): _prop(chunk, xf, b)
 			"well": _well(mb, body, xf, depth)
 			"field": pass # les cultures : _build_crops
-			"church": _church(mb, body, xf, s, depth)
-			"belfry":
-				TownMesh.belfry(mb, chunk.glow, xf, s, depth, look)
-				_collide_box(body, xf, Vector3(-s.x * 0.5, -depth, -s.z * 0.5), s * Vector3(0.5, 1.0, 0.5))
 			"terrace_wall", "terrace_rail":
 				if b.kind == "terrace_wall":
 					TownMesh.terrace_wall(mb, xf, s, look)
@@ -754,20 +757,12 @@ func _build_buildings() -> void:
 			"terrace_turret":
 				TownMesh.terrace_turret(mb, chunk.glow, xf, s, look)
 				_collide_box(body, xf, Vector3(-s.x * 0.5, -depth, -s.z * 0.5), s * Vector3(0.5, 1.0, 0.5))
-			"castle_wall", "town_wall": _wall(mb, body, xf, s, depth, b.tint, look)
-			"castle_tower": _castle_tower(mb, body, xf, s, depth, look)
-			"town_tower": _town_tower(mb, body, xf, s, depth, look)
-			"castle_gate": _gate(mb, body, xf, s, depth, look)
-			"castle_keep": _keep(mb, body, xf, s, depth, look)
-			"castle_donjon":
-				TownMesh.donjon(mb, chunk.glow, xf, s, depth, look, TownCatalog.CITADEL)
-				_collide_box(body, xf, Vector3(-s.x * 0.5, -depth, -s.z * 0.5), s * Vector3(0.5, 1.0, 0.5))
 			"castle_brazier":
 				_add_fitting(HomeFittings.brazier(b), xf)
 				_collide_box(body, xf, Vector3(-s.x * 0.5, -depth, -s.z * 0.5), s * Vector3(0.5, 1.0, 0.5))
 		var decks := DeckPlan.make(b)
 		if not decks.is_empty():
-			DeckMesh.build(mb, xf, decks, look.stone.lightened(0.04))
+			DeckMesh.build(mb, xf, decks, look.stone.lightened(0.04), PropLooks.house(b) != "" or TownWorks.has(b))
 			for piece: Array in DeckMesh.solids(decks):
 				_collide(body, piece[0], xf * (piece[1] as Transform3D))
 
@@ -895,8 +890,11 @@ func _draw_home(k: int) -> Variant:
 	var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
 	var out := {"plan": BuildingPlan.make(b), "walls": MeshBuilder.new(), "glow": MeshBuilder.new(),
 			"detail": MeshBuilder.new(), "inner": MeshBuilder.new()}
-	HomeMesh.build(out.walls, out.glow, xf, b, out.plan, _foundation(xf, b.size.x * 0.5, b.size.z * 0.5),
-			out.detail, out.inner)
+	var depth := _foundation(xf, b.size.x * 0.5, b.size.z * 0.5)
+	if PropLooks.house(b) != "":
+		HomeMesh.around_model(out.walls, out.glow, xf, out.plan, depth, out.inner)
+	else:
+		HomeMesh.build(out.walls, out.glow, xf, b, out.plan, depth, out.detail, out.inner)
 	return out
 
 
@@ -918,6 +916,8 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, draw
 	# Coffres dans l'ordre de Chests.sites (l'étage a ses propres collisions, decks.gd).
 	var open: bool = plan.get("open", false)
 	var style := Styles.at(data, b.pos.x, b.pos.z)
+	if PropLooks.house(b) != "":
+		props.add(PropLooks.house(b), xf)
 	var reach := CHEST_SIGHT if open else minf(CHEST_SIGHT, display.interior_range)
 	for item: Dictionary in plan.furniture + plan.above:
 		if HomeFittings.drawn(item.kind): # à ciel ouvert, une caisse peut cacher un joueur : on la voit de partout
@@ -951,7 +951,8 @@ func _home(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, draw
 			for side: float in [-1.0, 1.0]:
 				points.append(f * Vector3(side * float(gable.half), gable.base, z))
 				for strip: Dictionary in gable.strips: # le haut suit le toit, même bombé
-					points.append(f * Vector3(side * float(strip.near), RoofPlan.gable_top(gable, strip.near) - T, z))
+					for off: float in [strip.near, minf(strip.far, gable.half)]:
+						points.append(f * Vector3(side * off, maxf(gable.base, RoofPlan.gable_top(gable, off) - T), z))
 		shape.points = points
 		_collide(body, shape, xf)
 	lit.append(plan.has("hearth"))
@@ -969,7 +970,7 @@ func _add_fitting(fitting: Array, xf: Transform3D, field := props) -> void:
 	field.add(fitting[0], at)
 	for f: Array in PropModel.fires(fitting[0]).get("flames", []):
 		var flame := Flames.place(at * Vector3(f[0], f[1], f[2]), float(f[3]) * at.basis.y.length())
-		if field == props:
+		if field != _furniture:
 			_braziers.append(flame)
 		else:
 			_hearths.get_or_add(Vector2i(floori(at.origin.x / INNER_CHUNK), floori(at.origin.z / INNER_CHUNK)), []).append(flame)
@@ -1015,8 +1016,59 @@ func _prop(chunk: Dictionary, xf: Transform3D, b: Dictionary) -> void:
 	if is_same(look, COMMON):
 		look = TownMesh.PLAIN
 	HomeMesh.build_prop(chunk.mb, xf, PlaceCatalog.PROPS[b.kind].shape, b.size, b.tint, look)
-	if b.has("span"): # porte de ville : l'arche au-dessus du passage
-		HomeMesh.gate_arch(chunk.mb, xf, b.size, b.span, look)
+
+
+## Un ouvrage de ville : ses modèles, leurs feux, et sa maçonnerie qui descend sous le sol.
+func _town_work(chunk: Dictionary, xf: Transform3D, b: Dictionary, look: Dictionary) -> void:
+	for piece in TownWorks.pieces(b):
+		_add_fitting(piece, xf)
+	var half := Vector3(b.size.x * 0.5, 0, b.size.z * 0.5)
+	_collide_box(chunk.body, xf, -half - Vector3(0, TownWorks.DEEP, 0), half + Vector3(0, TownWorks.solid_height(b), 0))
+	if b.kind != "gate_leaf":
+		chunk.mb.box(xf, -half - Vector3(0, TownWorks.DEEP, 0), half, look.stone)
+
+
+## Un ouvrage du château : ses modèles, ses battants sur leurs gonds, ses masses pleines et sa fondation.
+func _castle(chunk: Dictionary, xf: Transform3D, b: Dictionary, depth: float, look: Dictionary) -> void:
+	for piece in CastleWorks.pieces(b):
+		_add_fitting(piece, xf, _castle_props)
+	for leaf in CastleWorks.leaves(b):
+		var pivot := Node3D.new()
+		pivot.name = "castle_leaf"
+		pivot.transform = xf * (leaf[1] as Transform3D)
+		pivot.set_meta("open", pivot.rotation.y + float(leaf[2]))
+		add_child(pivot)
+		PropModel.build(pivot, leaf[0])
+		_doors.append(pivot)
+	var body: StaticBody3D = chunk.body
+	var boxes: Array[AABB] = []
+	match b.kind:
+		"castle_wall", "castle_donjon":
+			boxes.append(AABB(Vector3(-b.size.x * 0.5, 0, -b.size.z * 0.5), b.size))
+		"castle_gate":
+			boxes = CastleWorks.gate_boxes(b.size)
+			var door := CastleWorks.gate_door(b.size)
+			_door_shapes.append(_collide_box(body, xf, door.position - Vector3(0, depth, 0), door.end))
+		"castle_keep":
+			boxes = ThroneHall.walls()
+			_door_shapes.append(_collide_box(body, xf, ThroneHall.door().position, ThroneHall.door().end))
+			var rack: Vector3 = PlaceCatalog.PROPS[ThroneHall.RACK].size
+			for at in ThroneHall.racks():
+				_collide_box(body, xf * at, Vector3(-rack.x * 0.5, 0, -rack.z * 0.5), Vector3(rack.x * 0.5, rack.y, rack.z * 0.5))
+				props.add(PropLooks.of(ThroneHall.RACK, Styles.CASTLE), xf * at)
+			# Braseros aux quatre coins : des repères pour s'orienter pendant le combat.
+			var corner := ThroneHall.HALF - 0.9
+			for x: float in [-corner, corner]:
+				for z: float in [-corner, corner]:
+					_add_fitting([PropLooks.of("brazier", Styles.CASTLE), Transform3D(Basis.IDENTITY, Vector3(x, 0, z))], xf)
+	for box in boxes:
+		var low := box.position
+		if low.y == 0.0: # un linteau ne descend pas en fondation
+			low.y = -depth
+			chunk.mb.box(xf, low, Vector3(box.end.x, -FLUSH, box.end.z), look.stone)
+		_collide_box(body, xf, low, box.end)
+	for tower in CastleWorks.round_towers(b):
+		_collide_round(body, xf * Transform3D(Basis.IDENTITY, tower[0]), tower[1], tower[2], depth)
 
 
 ## Le puits et son campanile (la cloche, qui se balance : bell_view.gd), sur un pied de pierre jusque sous la pente.
@@ -1029,273 +1081,11 @@ func _well(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, depth: float) -
 	_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(0, (0.9 - depth) * 0.5, 0)))
 
 
-## L'église : nef de pierre, clocher et croix au-dessus de la porte (+z).
-func _church(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float) -> void:
-	var hx := s.x * 0.5
-	var hz := s.z * 0.5
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), CHURCH_WALL)
-	mb.gable(xf, hx, hz, s.y, 3.2, SLATE, CHURCH_WALL)
-	mb.box(xf, Vector3(-2.0, s.y, hz - 3.6), Vector3(2.0, s.y + 7.0, hz + 0.05), CHURCH_WALL)
-	mb.cone(xf, Vector3(0, s.y + 7.0, hz - 1.8), 2.9, 0.0, 6.0, 4, SLATE, PI * 0.25)
-	var top := s.y + 13.0
-	mb.box(xf, Vector3(-0.14, top - 0.4, hz - 1.9), Vector3(0.14, top + 2.0, hz - 1.7), CHURCH_GOLD)
-	mb.box(xf, Vector3(-0.7, top + 1.0, hz - 1.9), Vector3(0.7, top + 1.28, hz - 1.7), CHURCH_GOLD)
-	mb.box(xf, Vector3(-1.1, 0, hz), Vector3(1.1, 3.2, hz + 0.12), WOOD_DARK)
-	mb.box(xf, Vector3(-0.8, s.y + 3.6, hz + 0.05), Vector3(0.8, s.y + 5.8, hz + 0.14), GLASS)
-	for side: float in [-1.0, 1.0]:
-		for z: float in [-3.0, 0.5]:
-			_church_window(mb, xf, side * hx, z)
-	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
-
-
-## Fenêtre en ogive d'un flanc (x), centrée en z : vitrail, meneau, pierres d'encadrement et
-## pointe au-dessus. Sans relief de collision.
-func _church_window(mb: MeshBuilder, xf: Transform3D, x: float, z: float) -> void:
-	var out := signf(x)
-	var at := xf * Transform3D(Basis.IDENTITY, Vector3(x, 0, z))
-	var slab := func(z0: float, z1: float, y0: float, y1: float, depth: float, color: Color) -> void:
-		mb.box(at, Vector3(minf(0.0, out * depth), y0, z0), Vector3(maxf(0.0, out * depth), y1, z1), color)
-	slab.call(-0.5, 0.5, 1.8, 3.8, 0.05, GLASS)
-	for k in 3: # la pointe, en trois marches
-		var half := 0.38 - k * 0.14
-		slab.call(-half, half, 3.8 + k * 0.2, 4.0 + k * 0.2, 0.05, GLASS)
-		for s: float in [-1.0, 1.0]:
-			slab.call(minf(s * half, s * (half + 0.2)), maxf(s * half, s * (half + 0.2)),
-					3.8 + k * 0.2, 4.02 + k * 0.2, 0.16, CHURCH_TRIM)
-	slab.call(-0.1, 0.1, 4.4, 4.62, 0.16, CHURCH_TRIM)
-	for s: float in [-1.0, 1.0]:
-		slab.call(minf(s * 0.5, s * 0.68), maxf(s * 0.5, s * 0.68), 1.8, 3.8, 0.16, CHURCH_TRIM)
-	slab.call(-0.82, 0.82, 1.62, 1.82, 0.24, CHURCH_TRIM) # l'appui
-	slab.call(-0.035, 0.035, 1.82, 4.3, 0.08, CHURCH_TRIM)
-	slab.call(-0.5, 0.5, 2.95, 3.02, 0.08, CHURCH_TRIM)
-
-
-## Créneaux le long de x, au bord z.
-func _merlons(mb: MeshBuilder, xf: Transform3D, hx: float, z: float, y: float, color: Color, size := 1.0) -> void:
-	var count := maxi(int(2.0 * hx / (size * 2.0)), 1)
-	var step := 2.0 * hx / count
-	for k in count:
-		var x := -hx + (k + 0.5) * step
-		mb.box(xf, Vector3(x - size * 0.5, y, z - 0.35), Vector3(x + size * 0.5, y + size * 1.1, z + 0.35), color)
-
-
-func _wall(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, tint: float, look: Dictionary) -> void:
-	var hx := s.x * 0.5
-	var hz := s.z * 0.5
-	var color := (look.stone as Color).darkened(tint * 0.1)
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz), color)
-	mb.box(xf, Vector3(-hx, -depth, -hz - 0.25), Vector3(hx, 0.9, hz + 0.25), look.dark)
-	mb.box(xf, Vector3(-hx, s.y - 0.35, -hz - 0.2), Vector3(hx, s.y - 0.05, hz + 0.2), look.dark)
-	for k in int(s.x / 8.0):
-		var x: float = -hx + (k + 0.5) * s.x / int(s.x / 8.0)
-		if s.y > 8.0:
-			for face: Transform3D in [xf, xf * BACK]:
-				CastleDress.slit(mb, face, x if face == xf else -x, s.y * 0.45, hz, look.dark)
-		else:
-			mb.box(xf, Vector3(x - 0.15, s.y * 0.45, -hz - 0.04), Vector3(x + 0.15, s.y * 0.7, hz + 0.04), GLASS)
-	var merlon := 1.2 if s.y > 8.0 else 0.75
-	if s.y > 8.0: # les remparts des bourgs ont leur parapet dans DeckPlan
-		for face: Transform3D in [xf, xf * BACK]:
-			CastleDress.buttresses(mb, face, hx, hz, s.y, depth, color)
-			CastleDress.corbels(mb, face, hx, hz, s.y - 0.35, look.dark)
-		_merlons(mb, xf, hx, hz - 0.2, s.y, color, merlon)
-	if s.z > 3.0:
-		_merlons(mb, xf, hx, -hz + 0.2, s.y, color, merlon)
-	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, s.y, hz))
-
-
-func _crown(mb: MeshBuilder, xf: Transform3D, hx: float, hz: float, y: float, size: float, color := STONE) -> void:
-	for side in 4:
-		var turned := xf * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO)
-		_merlons(mb, turned, hx if side % 2 == 0 else hz, (hz if side % 2 == 0 else hx) - 0.35, y, color, size)
-
-
-func _flag(mb: MeshBuilder, xf: Transform3D, base: Vector3, height: float) -> void:
-	mb.box(xf, base + Vector3(-0.12, 0, -0.12), base + Vector3(0.12, height, 0.12), WOOD_DARK)
-	mb.box(xf, base + Vector3(0.12, height - 1.6, -0.05), base + Vector3(2.8, height, 0.05), BANNER)
-
-
-func _castle_tower(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, look: Dictionary) -> void:
-	TownMesh.round_tower(mb, xf, Vector3.ZERO, s.x * 0.5, s.y, TownCatalog.CITADEL.towers.corner.roof, depth, look)
-	_collide_round(body, xf, s.x * 0.5, s.y, depth)
-
-
 func _collide_round(body: StaticBody3D, xf: Transform3D, radius: float, top: float, depth: float) -> void:
 	var shape := CylinderShape3D.new()
 	shape.radius = radius
 	shape.height = top + depth
 	_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(0, (top - depth) * 0.5, 0)))
-
-
-func _town_tower(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, look: Dictionary) -> void:
-	var hx := s.x * 0.5
-	var hz := s.z * 0.5
-	const WALK: float = DeckPlan.WALL.height
-	mb.box(xf, Vector3(-hx, -depth, -hz), Vector3(hx, WALK, hz), look.stone)
-	mb.box(xf, Vector3(-hx - 0.3, WALK - 0.6, -hz - 0.3), Vector3(hx + 0.3, WALK - 0.02, hz + 0.3), look.dark)
-	mb.box(xf, Vector3(-0.2, 2.0, hz - 0.1), Vector3(0.2, 3.2, hz + 0.08), GLASS)
-	TownMesh.tower_roof(mb, xf, s, look)
-	_collide_box(body, xf, Vector3(-hx, -depth, -hz), Vector3(hx, WALK, hz))
-
-
-func _gate(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, look: Dictionary) -> void:
-	var hx := s.x * 0.5
-	var hz := s.z * 0.5
-	const OPEN_X := 3.2
-	const OPEN_H := 8.0
-	for side: float in [-1.0, 1.0]:
-		var lo := Vector3(minf(side * OPEN_X, side * hx), -depth, -hz)
-		var hi := Vector3(maxf(side * OPEN_X, side * hx), s.y, hz)
-		mb.box(xf, lo, hi, look.stone)
-		_collide_box(body, xf, lo, hi)
-		var tower: Dictionary = TownCatalog.CITADEL.towers.gate
-		var at := Vector3(side * float(tower.x), 0, 0)
-		TownMesh.round_tower(mb, xf, at, tower.radius, tower.top, tower.roof, depth, look)
-		_collide_round(body, xf * Transform3D(Basis.IDENTITY, at), tower.radius, tower.top, depth)
-		TownMesh.banner(mb, xf, at.x, 12.5, float(tower.radius) + 0.12, 1.9, 6.0, look.banner)
-	mb.box(xf, Vector3(-OPEN_X, OPEN_H, -hz), Vector3(OPEN_X, s.y, hz), look.stone)
-	_collide_box(body, xf, Vector3(-OPEN_X, OPEN_H, -hz), Vector3(OPEN_X, s.y, hz))
-	# Encadrement de l'arche.
-	for side: float in [-1.0, 1.0]:
-		mb.box(xf, Vector3(side * OPEN_X - 0.45, 0, hz - 0.1), Vector3(side * OPEN_X + 0.45, OPEN_H, hz + 0.3), look.dark)
-		# Corbeaux qui adoucissent les coins de l'arche.
-		mb.hexa(xf, _ordered(side * OPEN_X, side * (OPEN_X - 0.05), 6.4, hz),
-				_ordered(side * OPEN_X, side * (OPEN_X - 1.6), OPEN_H, hz), look.dark)
-	mb.box(xf, Vector3(-OPEN_X - 0.45, OPEN_H, hz - 0.1), Vector3(OPEN_X + 0.45, OPEN_H + 0.8, hz + 0.3), look.dark)
-	mb.box(xf, Vector3(-hx - 0.3, s.y - 0.8, -hz - 0.3), Vector3(hx + 0.3, s.y, hz + 0.3), look.dark)
-	_crown(mb, xf, hx + 0.3, hz + 0.3, s.y, 1.1, look.stone)
-	CastleDress.quoins(mb, xf, hx, hz, 2.0, s.y - 0.8, look.dark)
-	CastleDress.corbels(mb, xf, hx, hz, s.y - 0.8, look.dark)
-	CastleDress.grate(mb, xf, OPEN_X, OPEN_H, hz - 0.5)
-	for side: float in [-1.0, 1.0]:
-		CastleDress.lantern(mb, xf, side * 4.0, 4.6, hz)
-	# Les deux battants, chacun sur son pivot.
-	for side: float in [-1.0, 1.0]:
-		var pivot := Node3D.new()
-		pivot.name = "Battant"
-		pivot.transform = xf * Transform3D(Basis.IDENTITY, Vector3(side * OPEN_X, 0, 1.6))
-		pivot.set_meta("open", pivot.rotation.y - side * DOOR_ANGLE)
-		var leaf := MeshBuilder.new()
-		var inner := -side * OPEN_X
-		var x0 := minf(0.0, inner)
-		var x1 := maxf(0.0, inner)
-		leaf.box(Transform3D.IDENTITY, Vector3(x0 + 0.02, 0.05, -0.25), Vector3(x1 - 0.02, OPEN_H, 0.25), WOOD)
-		for k in range(1, 5):
-			var x := x0 + k * (x1 - x0) / 5.0
-			leaf.box(Transform3D.IDENTITY, Vector3(x - 0.04, 0.05, 0.25), Vector3(x + 0.04, OPEN_H, 0.28), WOOD_DARK)
-		for y: float in [1.0, 4.0, 6.8]:
-			leaf.box(Transform3D.IDENTITY, Vector3(x0 + 0.02, y, -0.33), Vector3(x1 - 0.02, y + 0.35, 0.35), Color(0.22, 0.22, 0.25))
-		var node := MeshInstance3D.new()
-		node.mesh = leaf.mesh(_built)
-		pivot.add_child(node)
-		add_child(pivot)
-		_doors.append(pivot)
-	_door_shapes.append(_collide_box(body, xf, Vector3(-OPEN_X, -depth, 1.35), Vector3(OPEN_X, OPEN_H, 1.85)))
-
-
-## Quatre coins (-x-z, +x-z, +x+z, -x+z) d'un rectangle entre a et b.
-func _ordered(a: float, b: float, y: float, hz: float) -> Array:
-	var x0 := minf(a, b)
-	var x1 := maxf(a, b)
-	return [Vector3(x0, y, hz - 0.3), Vector3(x1, y, hz - 0.3), Vector3(x1, y, hz + 0.2), Vector3(x0, y, hz + 0.2)]
-
-
-## Le trône (throne_hall.gd, SEAT) : l'assise entre deux accoudoirs massifs, et le dossier derrière.
-func _throne(mb: MeshBuilder, xf: Transform3D, box: AABB, look: Dictionary) -> void:
-	const PLANK := 0.07 ## épaisseur du bois sur les accoudoirs
-	var at := box.position
-	var size := box.size
-	var arm := (size.x - float(ThroneHall.SEAT.wide)) * 0.5
-	var high := float(ThroneHall.SEAT.high)
-	var arms := float(ThroneHall.SEAT.arms)
-	var back := float(ThroneHall.SEAT.back)
-	mb.box(xf, at + Vector3(arm, 0, back), at + Vector3(size.x - arm, high, size.z), look.dark)
-	mb.box(xf, at, at + Vector3(size.x, size.y, back), look.dark)
-	mb.box(xf, at + Vector3(arm, high, back), at + Vector3(size.x - arm, size.y - 0.3, back + 0.02), look.banner)
-	for x: float in [0.0, size.x - arm]:
-		mb.box(xf, at + Vector3(x, 0, back), at + Vector3(x + arm, arms - PLANK, size.z), look.dark)
-		mb.box(xf, at + Vector3(x, arms - PLANK, back), at + Vector3(x + arm, arms, size.z), WOOD_DARK)
-
-
-## La salle du trône (throne_hall.gd) : quatre murs à ciel ouvert, une porte sur +z qui
-## s'ouvre avec celles du château, et une tour ronde à chaque coin, dehors.
-func _keep(mb: MeshBuilder, body: StaticBody3D, xf: Transform3D, s: Vector3, depth: float, look: Dictionary) -> void:
-	const HALF := ThroneHall.HALF
-	const OUTER := ThroneHall.OUTER
-	const HIGH := ThroneHall.HEIGHT
-	const DOOR := ThroneHall.DOOR_HALF
-	const DOOR_H := ThroneHall.DOOR_HEIGHT
-	var boxes := ThroneHall.walls()
-	var throne: AABB = boxes.pop_back()
-	for box: AABB in boxes:
-		# Le linteau ne descend pas en fondation.
-		var low := box.position - Vector3(0, depth if box.position.y == 0.0 else 0.0, 0)
-		mb.box(xf, low, box.end, look.stone)
-		_collide_box(body, xf, low, box.end)
-	# Créneaux, dallage et couronnement sombre.
-	for side in 4:
-		var turned := xf * Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.ZERO)
-		_merlons(mb, turned, OUTER, OUTER - 0.4, HIGH, look.stone, 1.2)
-		_merlons(mb, turned, HALF, HALF + 0.4, HIGH, look.dark, 0.8)
-		mb.box(turned, Vector3(-OUTER, HIGH - 0.45, HALF - 0.15), Vector3(OUTER, HIGH - 0.05, HALF), look.dark)
-		CastleDress.corbels(mb, turned, OUTER, OUTER, HIGH, look.dark)
-		for x: float in [-11.0, 11.0]:
-			CastleDress.slit(mb, turned, x, 3.4, OUTER, look.dark)
-		if side == 0:
-			continue # le mur de la porte n'a pas de bannières intérieures
-		for x in ThroneHall.BANNERS:
-			mb.box(turned, Vector3(x - 1.0, 3.2, HALF - 0.12), Vector3(x + 1.0, 8.6, HALF - 0.02), look.banner)
-	const TILE_SIDE := 3.0
-	var count := roundi(HALF * 2.0 / TILE_SIDE)
-	for ix in count:
-		for iz in count:
-			var x := -HALF + ix * TILE_SIDE
-			var z := -HALF + iz * TILE_SIDE
-			mb.quad(xf * Vector3(x, 0.012, z + TILE_SIDE), xf * Vector3(x + TILE_SIDE, 0.012, z + TILE_SIDE),
-					xf * Vector3(x + TILE_SIDE, 0.012, z), xf * Vector3(x, 0.012, z),
-					(look.stone as Color).darkened(0.28 if (ix + iz) % 2 == 0 else 0.4))
-	_throne(mb, xf, throne, look)
-	_collide_box(body, xf, throne.position, throne.end)
-	var rack: Vector3 = PlaceCatalog.PROPS[ThroneHall.RACK].size
-	for at in ThroneHall.racks():
-		_collide_box(body, xf * at, Vector3(-rack.x * 0.5, 0, -rack.z * 0.5), Vector3(rack.x * 0.5, rack.y, rack.z * 0.5))
-		props.add(PropLooks.of(ThroneHall.RACK, Styles.CASTLE), xf * at)
-	# Braseros aux quatre coins : des repères pour s'orienter pendant le combat.
-	for x: float in [-HALF + 0.9, HALF - 0.9]:
-		for z: float in [-HALF + 0.9, HALF - 0.9]:
-			mb.cone(xf, Vector3(x, 0, z), 0.25, 0.4, 1.3, 6, look.dark)
-			mb.cone(xf, Vector3(x, 1.3, z), 0.35, 0.0, 0.7, 5, Color(1.0, 0.55, 0.12))
-	for side: float in [-1.0, 1.0]:
-		CastleDress.lantern(mb, xf, side * (DOOR + 1.1), 4.4, OUTER)
-	# La porte : encadrement dehors, et deux battants qui s'ouvrent vers la cour.
-	for side: float in [-1.0, 1.0]:
-		mb.box(xf, Vector3(side * DOOR - 0.45, 0, OUTER - 0.1), Vector3(side * DOOR + 0.45, DOOR_H, OUTER + 0.35), look.dark)
-		var pivot := Node3D.new()
-		pivot.name = "BattantSalle"
-		pivot.transform = xf * Transform3D(Basis.IDENTITY, Vector3(side * DOOR, 0, ThroneHall.door().get_center().z))
-		pivot.set_meta("open", pivot.rotation.y - side * DOOR_ANGLE)
-		var leaf := MeshBuilder.new()
-		var x0 := minf(0.0, -side * DOOR)
-		var x1 := maxf(0.0, -side * DOOR)
-		leaf.box(Transform3D.IDENTITY, Vector3(x0 + 0.02, 0.05, -0.25), Vector3(x1 - 0.02, DOOR_H, 0.25), WOOD_DARK)
-		for y: float in [1.0, 3.6, 6.0]:
-			leaf.box(Transform3D.IDENTITY, Vector3(x0 + 0.02, y, -0.33), Vector3(x1 - 0.02, y + 0.35, 0.33), Color(0.22, 0.22, 0.25))
-		var node := MeshInstance3D.new()
-		node.mesh = leaf.mesh(_built)
-		pivot.add_child(node)
-		add_child(pivot)
-		_doors.append(pivot)
-	mb.box(xf, Vector3(-DOOR - 0.45, DOOR_H, OUTER - 0.1), Vector3(DOOR + 0.45, DOOR_H + 0.8, OUTER + 0.35), look.dark)
-	_door_shapes.append(_collide_box(body, xf, ThroneHall.door().position, ThroneHall.door().end))
-	for x: float in [-s.x * 0.5, s.x * 0.5]:
-		for z: float in [-s.z * 0.5, s.z * 0.5]:
-			const R := IslandData.TURRET_RADIUS
-			var top := s.y + IslandData.TURRET_RISE
-			TownMesh.round_tower(mb, xf, Vector3(x, 0, z), R, top, TownCatalog.CITADEL.keep_roof, depth, look)
-			var shape := CylinderShape3D.new()
-			shape.radius = R
-			shape.height = top + depth
-			_collide(body, shape, xf * Transform3D(Basis.IDENTITY, Vector3(x, (top - depth) * 0.5, z)))
 
 
 # --- Ponts ------------------------------------------------------------------

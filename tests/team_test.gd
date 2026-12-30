@@ -528,8 +528,15 @@ func _test_mist() -> void:
 	sim.time = 1000.0
 	var radius: float = Rules.mist_at(1000.0, -1.0).radius
 	var out := _place.normalized() * (radius + 40.0)
-	var walk := _data.cell_pos(_server.nav.nearest_walkable(out))
-	_check(walk.length() > radius + 10.0, "pas de point dans la brume")
+	# Au sommet d'une montagne entourée d'à-pics, aucun chemin ne mène au centre : on part d'une
+	# case reliée au reste de l'île, ici ou un peu plus loin sur le même cercle.
+	var start := -1
+	for k in 16:
+		start = _server.nav.nearest_walkable(out.rotated(k * TAU / 16.0), _server.nav.gate_field())
+		if start >= 0:
+			break
+	var walk := _data.cell_pos(maxi(start, 0))
+	_check(start >= 0 and walk.length() > radius + 10.0, "pas de point dans la brume")
 	all[0].pos = _at(walk)
 	all[1].pos = _at(walk + Vector2(1.5, 0))
 	all[0].hp = 100000.0

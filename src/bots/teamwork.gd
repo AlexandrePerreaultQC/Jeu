@@ -493,11 +493,14 @@ func _catch_up(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, tar
 		return
 	# Le repère le plus récent tout près : le plus proche faisait tourner sans fin quand la
 	# trace repasse sur elle-même (on revenait à son ancien passage, puis au nouveau).
+	# Sur un talus trop raide pour la grille, aucun repère ne paraît en vue : sans cette exception,
+	# l'allié revenait au plus ancien, puis repartait, sans fin.
 	var nearest := -1
 	var best := INF
+	var astray := nav.off_grid(pos)
 	for k in _crumbs.size():
 		var d := pos.distance_squared_to(_crumbs[k])
-		if d < CRUMB_HERE * CRUMB_HERE and nav.straight_clear(pos, _crumbs[k]):
+		if d < CRUMB_HERE * CRUMB_HERE and (astray or nav.straight_clear(pos, _crumbs[k])):
 			best = CRUMB_HERE * CRUMB_HERE
 			nearest = k
 		elif d <= best and (d >= CRUMB_HERE * CRUMB_HERE or best > CRUMB_HERE * CRUMB_HERE):

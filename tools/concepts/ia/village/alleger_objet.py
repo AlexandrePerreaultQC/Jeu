@@ -12,6 +12,7 @@ import json
 import multiprocessing
 import os
 import sys
+from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, '../lieux'), os.path.join(HERE, '../nature')]
@@ -42,19 +43,36 @@ OBJETS = {**{'%s_%d' % (nom, k): ('%d-%d' % (n, k), None, (0, 0, 0)) for n, nom 
           **{'%s_%d' % (nom, k): ('92-%d' % k, nom, at) for nom, at in FEUX.items() for k in (1, 2, 3)},
           # Les meubles, adossés en z = 0, la pièce devant (+z) : e93 à e96, et e142.
           **{'%s_%d' % (nom, k): ('%d-%d' % (n, k), partie, at) for nom, (n, partie, at) in MEUBLES.items() for k in (1, 2, 3)}}
+# Les maisons entières, dehors et dedans (../batiments/maisons.py) : forme de home_catalog.gd -> ses styles.
+MAISONS = {**{f: (1, 3) for f in ('hut', 'hut_long', 'hut_ell')}, **{f: (1, 2, 3) for f in ('house', 'house_long', 'house_ell', 'house_two', 'house_ell_two', 'manor', 'manor_ell', 'estate', 'stable')},
+           'farm_house': (2, 3), 'farm_barn': (2, 3), 'tavern': (1, 2, 3)}
+OBJETS.update({'maison_%s_%d' % (forme, k): ('maisons-%s_%d' % (forme, k), None, (0, 0, 0)) for forme in MAISONS for k in MAISONS[forme]})
+# Les ouvrages des villes (../batiments/ouvrages.py) : villes moyennes 1, hautes villes 2.
+OUVRAGES = ('eglise', 'beffroi', 'rempart', 'rempart_tour', 'escalier', 'tour', 'pilier', 'arche', 'battant', 'courtine')
+OBJETS.update({'%s_%d' % (nom, k): ('maisons-%s_%d' % (nom, k), None, (0, 0, 0)) for nom in OUVRAGES for k in (1, 2)})
+# Le château et son trône (../batiments/forteresse.py).
+CHATEAU = ('chateau_mur', 'chateau_tour', 'chateau_porte', 'chateau_battant_g', 'chateau_battant_d', 'salle_mur', 'salle_porte', 'salle_tour', 'salle_sol',
+           'salle_battant_g', 'salle_battant_d', 'donjon', 'corbeau_1', 'trone')
+OBJETS.update({nom: ('maisons-' + nom, None, (0, 0, 0)) for nom in CHATEAU})
 # Les meubles ne se voient que de près, à travers une porte ou une fenêtre : leurs formes lointaines viennent plus tôt et pèsent bien moins.
 FAR_DEDANS = ((9.0, 0.014), (17.0, 0.040), (26.0, 0.110))
+FAR_MAISONS = ((12.0, 0.020),)
+A_PART = ((26.0, '_moyen', 0.030), (75.0, '_loin', 0.090))             # puis ses formes dessinées à part (../batiments/de_loin.py) : d'où, le modèle, l'écart permis
+NEAR_MAISONS = 0.006
+SOL_MAISONS = -0.50                                                    # leurs fondations restent jusque-là : le terrain penche
 # Les matières, dans l'ordre des couches de l'image (64 au plus, site_common.gdshaderinc).
 FAMILLE = ('acier', 'basane', 'bois', 'bout', 'brocart', 'chaume', 'chene', 'corde', 'croute', 'ecorce', 'fer', 'fetus', 'filet', 'forge', 'fourrure',
            'frise1', 'frise2', 'frise3', 'glacis', 'grains', 'herbe', 'laine', 'laiton', 'lisse', 'lueur', 'os', 'osier', 'paille', 'poils', 'poisson',
            'roc', 'signe1', 'signe2', 'signe3', 'toile', 'verre',
-           'crepi', 'taille', 'tuile', 'terre', 'dorure', 'blanc', 'goudron', 'ardoise', 'fleurs', 'vitre', 'lierre', 'feuillu', 'ocre', 'rouge', 'cuir', 'vitrail', 'gazon')
+           'crepi', 'taille', 'tuile', 'terre', 'dorure', 'blanc', 'goudron', 'ardoise', 'fleurs', 'vitre', 'lierre', 'feuillu', 'ocre', 'rouge', 'cuir', 'vitrail', 'gazon',
+           'moellon', 'appareil', 'bardage', 'ardoises', 'tuiles')
 THIN = ('toile', 'laine', 'brocart', 'basane', 'poisson', 'herbe', 'fetus', 'poils', 'cuir', 'fleurs', 'lierre', 'feuillu')      # vues des deux côtés, ou découpées
 NET = ('filet', 'signe1', 'signe2', 'signe3')                          # et à travers : filets, emblèmes peints
 AIRY = NET + ('herbe', 'fetus', 'poils', 'fleurs', 'lierre', 'feuillu')                               # n'arrêtent pas le regard : le foin sous son filet, la planche sous son emblème se voient
 # Jamais simplifiés ni fondus : la part gardée à chaque forme lointaine. Une touffe et un emblème s'effacent de loin.
-KEPT = {**{m: (1.0, 0.7, 0.4) for m in ('fleurs', 'lierre', 'feuillu')},
-        'herbe': (1.0, 0.5, 0.0), 'fetus': (1.0, 0.5, 0.0), 'poils': (1.0, 0.4, 0.0), 'signe1': (1.0, 0.0, 0.0), 'signe2': (1.0, 0.0, 0.0), 'signe3': (1.0, 0.0, 0.0)}
+KEPT = {**{m: (1.0, 0.7, 0.4, 0.2) for m in ('fleurs', 'lierre', 'feuillu')},
+        'herbe': (1.0, 0.5, 0.0, 0.0), 'fetus': (1.0, 0.5, 0.0, 0.0), 'poils': (1.0, 0.4, 0.0, 0.0), 'signe1': (1.0, 0.0, 0.0, 0.0), 'signe2': (1.0, 0.0, 0.0, 0.0), 'signe3': (1.0, 0.0, 0.0, 0.0)}
+KEPT_MAISONS = {'corde': (1.0,), **{m: (0.8,) for m in ('fleurs', 'lierre', 'feuillu')}, **{m: (0.6,) for m in ('herbe', 'fetus', 'poils')}, **{m: (1.0,) for m in ('signe1', 'signe2', 'signe3')}}
 LOOSE = ('corde', 'filet', 'poisson', 'fer', 'verre', 'acier', 'lueur', 'forge', 'laiton', 'grains', 'croute')     # minces de partout : de loin, ils peuvent s'effacer
 NEAR = 0.0045                                                          # écart permis de tout près (m)
 # La lumière du jeu est plus dure et plus froide que celle des planches : un chêne noirci y devient un trou noir. Ce qui
@@ -65,9 +83,10 @@ WARM = (1.10, 1.0, 0.88)
 # Dans une maison, l'ombre du jeu est bleue : l'ardoise bleutée de ces familles y virerait au bleu vif. La part du bleu
 # de leurs meubles qui s'en va.
 SANS_BLEU = {1: 0.75}
-L.THIN, L.NET, L.KEPT, L.LOOSE, L.NEAR = THIN, NET, KEPT, LOOSE, NEAR
+L.THIN, L.NET = THIN, NET
 L.CORES = 1                                                            # un objet par cœur
-FAR = L.FAR
+FAR = L.SITES['cote'].far
+MUR_DU_DEDANS = 0.05                                                   # dans une pièce, une face d'au moins tant de m² se voit d'aussi loin que la maison : sans elle, on verrait au travers
 
 
 class Plat:
@@ -91,6 +110,53 @@ def feux(path, at, place):
     for sorte in ('flames', 'halos', 'pools'):
         out[sorte] = [[round(float(q - p), 4) for q, p in zip(f[:3], place)] + f[3:] for f in plan.get(sorte, []) if (low <= f[:3]).all() and (f[:3] <= high).all()]
     return {k: v for k, v in out.items() if v}
+
+
+def reglages(formes, pres, kept=KEPT):
+    """Ce que les outils des lieux lisent dans leur famille en cours (SITES de alleger_lieu.py)."""
+    return SimpleNamespace(**{**vars(L.SITES['cote']), 'paints': FAMILLE, 'cell': np.inf, 'near': ((np.inf, pres),), 'far': formes, 'kept': kept, 'loose': LOOSE, 'lowest': -np.inf, 'core': None})
+
+
+def grandes(v):
+    """Les faces d'au moins MUR_DU_DEDANS m² : un pan de mur presque caché par ses poutres se voit encore entre elles."""
+    return np.linalg.norm(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), axis=1) / 2 > MUR_DU_DEDANS
+
+
+def dedans(path, v):
+    """Les faces du dedans d'une maison (« salles » de son .json : [x0, z0, x1, z1] et le haut) assez grandes pour boucher la vue."""
+    mid, out = v.mean(1), np.zeros(len(v), bool)
+    for x0, z0, x1, z1 in json.load(open(path[:-4] + '.json')).get('salles', []):
+        out |= (mid[:, 0] > x0 - 0.03) & (mid[:, 0] < x1 + 0.03) & (mid[:, 2] > z0 - 0.03) & (mid[:, 2] < z1 + 0.03)
+    return out & grandes(v)
+
+
+def recentre(uv, layer, patch):
+    """Le point d'image de chaque plaque, ramené près de zéro de tuiles entières : il s'arrondit mieux."""
+    corner = np.full((patch.max() + 1, 2), 1e9, np.float64)
+    np.minimum.at(corner, patch, uv.astype(np.float64))
+    tile = np.array([TILE[m] for m in FAMILLE])[layer]
+    return (uv - np.floor(corner[patch] / tile) * tile).astype(np.float32)
+
+
+def sorte_de(layer):
+    """Sous quel matériau du jeu une couche se dessine : 0 plein, 1 mince, 2 filet (alleger_lieu.SORTS)."""
+    return np.array([2 if m in NET else 1 if m in THIN else 0 for m in FAMILLE])[layer]
+
+
+def a_part(path, ecart, d_ou, sol):
+    """Une forme lointaine dessinée à part : ses sommets, et ses faces qu'on voit d'où elle sert, simplifiées."""
+    L.S = reglages(((d_ou, ecart),), ecart)
+    at, normal, uv, tint, layer, tris = L.read_glb(path, FAMILLE)
+    tint = np.maximum(tint, 0.012)
+    tris = L.righted(at, normal, tris)
+    deux, plein = np.isin(layer, [FAMILLE.index(m) for m in THIN + NET]), ~np.isin(layer, [FAMILLE.index(m) for m in AIRY])
+    L._share(at, tris, deux[tris[:, 0]], sol.mesh(), plein[tris[:, 0]])
+    tris = tris[(L._visible_from(np.arange(len(tris))) >= L.FROM * d_ou * 0.999) | grandes(at[tris]) | (layer[tris[:, 0]] == FAMILLE.index('chaume'))]     # le chaume passe sous son faîtage
+    uv, sorte, out = recentre(uv, layer, L.groups(len(at), tris)), sorte_de(layer), []
+    for s in np.unique(sorte[tris[:, 0]]):
+        used, local = np.unique(tris[sorte[tris[:, 0]] == s].ravel(), return_inverse=True)
+        out.append(used[L.near(np.ascontiguousarray(at[used]), normal[used], tint[used], local.ravel(), ecart)].reshape(-1, 3))
+    return at, normal, uv, layer, tint, np.clip(tint, 0, 1).mean(1), np.concatenate(out)
 
 
 def lire(path, partie):
@@ -135,15 +201,19 @@ def relever(tint, clarte, famille):
 
 def alleger(nom, modeles, images, sortie):
     numero, partie, place = OBJETS[nom]
-    formes = FAR_DEDANS if nom[:-2] in MEUBLES else FAR
     n = numero.split('-')[0]
+    maison = n == 'maisons'
+    formes, pres, gardes = (FAR_MAISONS, NEAR_MAISONS, KEPT_MAISONS) if maison else (FAR_DEDANS if nom[:-2] in MEUBLES else FAR, NEAR, KEPT)
+    L.S = reglages(formes, pres, gardes)
     path = next(p for p in ('%s/%sp/%s.glb' % (modeles, n, numero), '%s/%s/%s.glb' % (modeles, n, numero)) if os.path.exists(p))
     at, normal, uv, tint, layer, tris = lire(path, partie)
     flammes = feux(path, at, place)
     if nom[:-2] in MEUBLES:
         tint = sans_bleu(tint, SANS_BLEU.get(int(nom[-1]), 0.0))
-    at, tint = at - np.array(place, np.float32), np.maximum(relever(tint, clartes(images)[layer], int(nom[-1])), 0.012)            # un creux presque noir : L.dyed ne le garde que gris
-    sol, tout = Plat(-place[1]), len(tris)
+    if not maison:                                                      # les maisons le sont déjà (de_loin.eclaircir)
+        tint = relever(tint, clartes(images)[layer], int(nom[-1]))
+    at, tint = at - np.array(place, np.float32), np.maximum(tint, 0.012)                        # un creux presque noir : L.dyed ne le garde que gris
+    sol, tout = Plat(SOL_MAISONS if maison else -place[1]), len(tris)
     tris = L.righted(at, normal, tris)
     deux, plein = np.isin(layer, [FAMILLE.index(m) for m in THIN + NET]), ~np.isin(layer, [FAMILLE.index(m) for m in AIRY])
     L._share(at, tris, deux[tris[:, 0]] | (np.linalg.norm(np.cross(at[tris[:, 1]] - at[tris[:, 0]], at[tris[:, 2]] - at[tris[:, 0]]), axis=1) / 2 > L.WIDE),
@@ -151,37 +221,37 @@ def alleger(nom, modeles, images, sortie):
     tris = tris[L._seen(np.arange(len(tris)))]
     vues = len(tris)
     spot = L.spots(at)
-    tris = L.soften(at, normal, layer, spot, tris)
-    sorte = np.array([2 if m in NET else 1 if m in THIN else 0 for m in FAMILLE])[layer]
+    tris = L.soften(at, normal, layer, spot, tris, np.zeros(len(FAMILLE), bool))
+    sorte = sorte_de(layer)
     keys = np.unique(spot.astype(np.int64) * 4 + sorte, return_inverse=True)[1].ravel()
     piece = L.groups(keys.max() + 1, keys[tris])[keys]
-    # Le point d'image de chaque plaque est ramené près de zéro, de tuiles entières : il s'arrondit mieux.
     patch = L.groups(len(at), tris)
-    corner = np.full((patch.max() + 1, 2), 1e9, np.float64)
-    np.minimum.at(corner, patch, uv.astype(np.float64))
-    tile = np.array([TILE[m] for m in FAMILLE])[layer]
-    uv = (uv - np.floor(corner[patch] / tile) * tile).astype(np.float32)
+    uv = recentre(uv, layer, patch)
     sortes = np.unique(sorte[tris[:, 0]])
     close = []
     for s in sortes:
         used, local = np.unique(tris[sorte[tris[:, 0]] == s].ravel(), return_inverse=True)
-        close.append(used[L.near(np.ascontiguousarray(at[used]), normal[used], tint[used], local.ravel())].reshape(-1, 3))
+        close.append(used[L.near(np.ascontiguousarray(at[used]), normal[used], tint[used], local.ravel(), pres)].reshape(-1, 3))
     whole = np.concatenate(close)
     owner = np.repeat(np.arange(len(sortes)), [len(c) for c in close])
-    tone, kept = np.clip(tint, 0, 1).mean(1), np.isin(FAMILLE, list(KEPT))
+    tone, kept = np.clip(tint, 0, 1).mean(1), np.isin(FAMILLE, list(gardes))
     L._share(at, whole, deux[whole[:, 0]], sol.mesh(), plein[whole[:, 0]])
     far_off = L._visible_from(np.arange(len(whole)))
+    if maison:
+        far_off[dedans(path, at[whole])] = A_PART[0][0]
+        v = at[whole]                                                   # le mortier : une fente suffit pour le voir, et sans lui on voit le ciel entre les pierres
+        far_off[(layer[whole[:, 0]] == FAMILLE.index('crepi')) & (np.linalg.norm(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), axis=1) / 2 > L.WIDE)] = A_PART[0][0]
     after = tone.copy()
     used, far_tone = L.away(at, layer, tone, whole[~kept[layer[whole[:, 0]]]], piece)
     after[used] = far_tone
     dye = np.clip(tint, 0, 1) * (after / np.maximum(tone, 1e-6))[:, None]
     loose = np.isin(FAMILLE, LOOSE)
     lot = patch[whole[:, 0]] % 10 / 10                                 # une touffe part ou reste entière
-    wanted, shapes = [], []
+    wanted, shapes, more = [], [], []
     for step, (start, most) in enumerate(formes):
         part = np.full(len(whole), -1.0)
-        for m in KEPT:
-            part[layer[whole[:, 0]] == FAMILLE.index(m)] = KEPT[m][step]
+        for m in gardes:
+            part[layer[whole[:, 0]] == FAMILLE.index(m)] = gardes[m][step]
         plain = (part < 0) & (far_off >= L.FROM * start * 0.999)
         faces = whole[plain]
         fondu = formes is FAR_DEDANS and step == len(formes) - 1        # derrière une fenêtre, de loin : une silhouette suffit
@@ -193,10 +263,20 @@ def alleger(nom, modeles, images, sortie):
         for group in np.split(order, np.flatnonzero(np.diff(where[order])) + 1):
             if len(group):
                 used, local = np.unique(faces[group].ravel(), return_inverse=True)
-                shape = L.distant(np.ascontiguousarray(at[used]), normal[used], layer[used], dye[used], L.spots(at[used]), local.ravel(), most / 2 ** grade[group[0]])
-                made[where[group[0]] // 8].append(used[shape].reshape(-1, 3))
+                here = np.ascontiguousarray(at[used])
+                shape, new = L.distant(here, normal[used], uv[used], layer[used], dye[used], L.spots(here), local.ravel(), most / 2 ** grade[group[0]])
+                made[where[group[0]] // 8].append(np.where(shape < len(used), used[np.minimum(shape, len(used) - 1)], shape - len(used) + len(at) + len(more)))
+                more += [(used[v], used[like], *q) for v, like, *q in new]
         shapes.append([np.concatenate(m) for m in made])
         wanted.append(np.concatenate([faces, whole[lot < part]]))
+    at, normal, uv, layer, tint, after = L.grown(more, at, normal, uv, layer, tint, after)
+    for start, suffixe, ecart in A_PART if maison else ():
+        *neuf, faces = a_part(path[:-4] + suffixe + '.glb', ecart, start, sol)
+        faces, qui = faces + len(at), sorte_de(neuf[3])[faces[:, 0]]
+        assert np.isin(qui, sortes).all()
+        shapes.append([faces[qui == s] for s in sortes])
+        formes += ((start, ecart),)
+        at, normal, uv, layer, tint, after = (np.concatenate(q) for q in zip((at, normal, uv, layer, tint, after), neuf))
     sizes = np.cumsum([len(p) for parts in shapes for p in parts])[:-1]
     v, way, fixed = L.turned(at, normal, np.concatenate([p for parts in shapes for p in parts]))
     fixed = np.split(fixed, sizes)
@@ -213,6 +293,10 @@ def alleger(nom, modeles, images, sortie):
         for (start, _), parts in zip(formes, shapes):                     # une forme trop peu gagnée attend la suivante
             if 0 < parts[k].size <= L.GAIN * (steps[-1][1] if steps else index).size:
                 steps.append((start, parts[k].ravel()))
+        used = np.unique(np.concatenate([index] + [shape for _, shape in steps]))                    # deux sommets que le fichier du jeu écrirait pareils n'en font qu'un
+        twin = used[L.alike(at[used], normal[used], uv[used], np.column_stack([L.dyed(np.clip(tint[used], 0, 1), layer[used]), L.rounded(after[used])]))]
+        index, *rest = (L.slim(twin[np.searchsorted(used, t)]) for t in [index] + [shape for _, shape in steps])
+        steps = [(start, shape) for (start, _), shape in zip(steps, rest)]
         tally += [len(index) // 3] + [parts[k].size // 3 for parts in shapes]
         used, local = np.unique(np.concatenate([index] + [shape for _, shape in steps]), return_inverse=True)
         local = np.split(local.ravel(), np.cumsum([len(index)] + [len(shape) for _, shape in steps])[:-1])
