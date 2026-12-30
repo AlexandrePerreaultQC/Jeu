@@ -18,7 +18,6 @@ const Creatures := preload("res://src/creatures/creature_catalog.gd")
 const Population := preload("res://src/creatures/population.gd")
 const AnimalView := preload("res://src/view/animal_view.gd")
 const CaveBeastView := preload("res://src/view/cave_beast_view.gd")
-const MatchSim := preload("res://src/game/match_sim.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -198,11 +197,21 @@ func _test_rock(server: MatchServer, cave: Dictionary) -> void:
 					break
 				entered += int(Massif.is_wall(data, server.sim.fighters[0].pos))
 	_check(walls > 40 and entered == 0, "%d positions acceptées dans la roche (%d murs)" % [entered, walls])
-	# Un grand saut porte sur le flanc d'une paroi, jamais au travers ni en haut.
-	var f := server.sim.fighters[0]
+	_test_leaps(server, cave, starts)
+
+
+## Un grand saut porte sur le flanc d'une paroi, jamais au travers ni en haut ; et qui y reste pris est rendu au sol.
+func _test_leaps(server: MatchServer, cave: Dictionary, starts: Array[Vector2]) -> void:
+	const FAR := IslandData.CELL * 0.75 ## m : moins qu'une case de roche
+	const HIGH := 7.5 ## m : un grand saut, et la marge
+	var sim := server.sim
+	var data := sim.data
+	var f := sim.fighters[0]
 	var leaps := 0
 	var far := 0.0
 	var high := 0.0
+	var crossed := 0
+	var kept := 0
 	for k in starts.size():
 		for turn in (1 if k < 48 else 8):
 			var at := starts[k]
@@ -210,6 +219,7 @@ func _test_rock(server: MatchServer, cave: Dictionary) -> void:
 			_put(server, at)
 			var foot := f.pos # d'où il a sauté
 			var on_rock := false
+			var side := CaveNet.kind_at(cave.net, data.index_at(at.x, at.y))
 			for step in 400:
 				at += dir * 0.25
 				f.leap_left = 0.5
@@ -223,9 +233,19 @@ func _test_rock(server: MatchServer, cave: Dictionary) -> void:
 				if not walled:
 					foot = f.pos
 				on_rock = walled
+				var kind := CaveNet.kind_at(cave.net, data.index_at(at.x, at.y))
+				if kind in [CaveNet.FLOOR, CaveNet.OUT, CaveNet.PORCH]: # par l'entrée, on change de côté ; pas par la roche
+					crossed += int(CaveNet.PORCH not in [kind, side] and side in [CaveNet.FLOOR, CaveNet.OUT] and kind != side)
+					side = kind
 			f.leap_left = 0.0
-	_check(leaps > 0 and far <= MatchSim.CLAIM_PERCH + 0.01 and high <= float(Rules.JUMP.height) + MatchSim.CLAIM_AIR + 0.01,
-			"un grand saut sur la roche : %d positions, jusqu'à %.1f m du bord et %.1f m de haut" % [leaps, far, high])
+			if on_rock: # tout lui est refusé pendant deux secondes, comme à qui la pente emporte trop loin
+				for tick in 40:
+					sim.time += 0.05
+					_claim(server, at)
+				kept += int(Massif.is_wall(data, f.pos) or f.pos.distance_to(foot) > 1.0)
+	_check(leaps > 0 and far <= FAR and high <= HIGH and crossed == 0,
+			"un grand saut sur la roche : %d positions, jusqu'à %.1f m du bord et %.1f m de haut, %d traversées" % [leaps, far, high, crossed])
+	_check(kept == 0, "%d joueurs restés pris sur la roche après un grand saut" % kept)
 
 
 ## Le long de chaque galerie : le serveur suit chaque pas, le sol est doux, le bot y a sa case,
