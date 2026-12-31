@@ -22,9 +22,10 @@ func _initialize() -> void:
 		for file in DirAccess.get_files_at(folder):
 			if file.ends_with(".res"):
 				var from: Resource = load(folder + file)
-				var own: Array = from.get_meta("cases", [])
-				for k in own.size():
-					cells.append(["%s, pièce %d" % [file.get_basename(), k], own[k]])
+				_gather(cells, file.get_basename(), from.get_meta("cases", []))
+				var pieces: Dictionary = from.get_meta("pieces", {}) # les pièces à part d'un lieu
+				for name: String in pieces:
+					_gather(cells, name, pieces[name].cases)
 	_found.resize(cells.size())
 	_forms.resize(cells.size())
 	var task := WorkerThreadPool.add_group_task(func(k: int) -> void: _found[k] = _cell(cells[k][0], cells[k][1], k), cells.size())
@@ -41,6 +42,11 @@ func _initialize() -> void:
 		printerr("ÉCHEC : aucune forme lointaine regardée")
 	print("far_forms_test : %d formes, %d échec(s)" % [checks, failed])
 	quit(1 if failed > 0 else 0)
+
+
+func _gather(cells: Array[Array], name: String, own: Array) -> void:
+	for k in own.size():
+		cells.append(["%s, pièce %d" % [name, k], own[k]])
 
 
 func _cell(name: String, cell: Resource, rank: int) -> PackedStringArray:
