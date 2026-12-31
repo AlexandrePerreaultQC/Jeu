@@ -46,9 +46,11 @@ func setup(data: IslandData) -> void:
 		var key: String = "v%d" % b.ring if b.has("ring") else "b%d" % k
 		var xf := Transform3D(Basis(Vector3.UP, b.rot), b.pos)
 		var hard: Array[AABB] = []
+		var rays: Array[AABB] = []
 		for rail: Dictionary in plan.rails:
 			hard.append(rail.box)
-		var rays: Array[AABB] = hard.duplicate()
+			if not rail.get("open", false):
+				rays.append(rail.box)
 		for floor_part: Dictionary in plan.floors:
 			if floor_part.box.size.y > 0.0:
 				rays.append(floor_part.box)

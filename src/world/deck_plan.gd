@@ -175,8 +175,9 @@ static func _floor(plan: Dictionary, box: AABB, draw := "") -> void:
 
 
 ## solid : la vue doit en faire une collision (faux si le bâtiment s'en charge).
-static func _rail(plan: Dictionary, box: AABB, draw: String, solid := true) -> void:
-	plan.rails.append({"box": box, "draw": draw, "solid": solid})
+## open : des barreaux, on n'y passe pas mais les flèches et le regard si.
+static func _rail(plan: Dictionary, box: AABB, draw: String, solid := true, open := false) -> void:
+	plan.rails.append({"box": box, "draw": draw, "solid": solid, "open": open})
 
 
 static func _ramp(plan: Dictionary, x0: float, x1: float, z0: float, z1: float, y0: float,
@@ -344,7 +345,7 @@ static func _banister(plan: Dictionary, ramp: Dictionary, low: float) -> void:
 	for k: int in range(BANISTER.free, BANISTER.parts):
 		var foot: float = lerpf(ramp.y0, ramp.y1, float(k) / BANISTER.parts)
 		_rail(plan, _box(ramp.x0 + k * run, foot, ramp.z1, ramp.x0 + (k + 1) * run, minf(foot + BANISTER.height, low),
-				ramp.z1 + BANISTER.thick), "")
+				ramp.z1 + BANISTER.thick), "", true, true)
 
 
 ## Marches d'une volée, en boîtes, pour les flèches et l'affichage.
