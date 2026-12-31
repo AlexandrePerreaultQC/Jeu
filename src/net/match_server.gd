@@ -381,6 +381,8 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 	if landing != null and landing.active(): # rien d'autre ne compte avant la partie
 		if kind == "beach":
 			landing.choose(fighter_id, msg.get("v"))
+		elif kind == "kit":
+			landing.equip(fighter_id, msg.get("v"))
 		elif kind == "skip":
 			landing.skip(fighter_id)
 		return

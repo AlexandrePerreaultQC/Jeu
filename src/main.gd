@@ -52,6 +52,7 @@ const Rank := preload("res://src/game/rank.gd")
 const BotLevels := preload("res://src/bots/bot_levels.gd")
 const NextMatch := preload("res://src/game/next_match.gd")
 const Challenges := preload("res://src/game/challenges.gd")
+const Departures := preload("res://src/game/departures.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Wardrobe := preload("res://src/ui/wardrobe.gd")
@@ -1632,6 +1633,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 		client.view_delay = OFFLINE_DELAY
 		if not training: # ni records, ni défis, ni couronne, ni partie préparée
 			_follow_result()
+	elif client != null: # en réseau : les défis seuls
+		_follow_online_challenges()
 	if client != null:
 		client.data = data
 		client.update(0.0) # accueil et position de départ
@@ -1727,6 +1730,10 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_landing_screen = LandingScreen.new()
 		add_child(_landing_screen)
 		_landing_screen.setup(data, map, client)
+		if not training:
+			_landing_screen.keep_saves = _keep_saves
+			_landing_screen.offer(Departures.unlocked(challenges.done),
+					Departures.load_choice() if _keep_saves else Departures.DEFAULT)
 		_landing_view = LandingView.new()
 		add_child(_landing_view)
 		_landing_view.setup(data, client, player)
@@ -1759,6 +1766,21 @@ func _follow_result() -> void:
 				func(a: Dictionary) -> bool: return a.alive):
 			_remember_winner(Crown.BOT)
 			_record())
+
+
+## En réseau : pas de records ni de couronne, mais les défis avancent, donc les départs.
+func _follow_online_challenges() -> void:
+	_recorded = false
+	var count := func() -> void:
+		var rank: int = 1 if client.won() else int(client.me.rank)
+		if not _recorded and rank > 0:
+			_recorded = true
+			_record_challenges(rank)
+	client.match_over.connect(func(_id: int) -> void: count.call())
+	client.fighter_died.connect(func(_id: int, _by: int, _cause: String, _rank: int) -> void:
+		if not client.me.alive and not client.allies.values().any(
+				func(a: Dictionary) -> bool: return a.alive):
+			count.call())
 
 
 ## Une fois par partie.
@@ -1829,8 +1851,8 @@ func _prepare_next(seed_value: int) -> void:
 
 ## Les défis suivent le même sort que les records : une fois par partie finie.
 func _record_challenges(rank: int) -> void:
-	var update := Challenges.update(challenges, match_mode, Challenges.result(client.stats,
-			client.feats, rank, client.won(), client.me.get("crown", false)))
+	var update := Challenges.update(challenges, client.mode, Challenges.result(client.stats,
+			client.feats, rank, client.won(), client.me.get("crown", false), _teams()))
 	challenges = update.state
 	if _keep_saves:
 		Challenges.save_state(challenges)

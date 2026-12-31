@@ -27,6 +27,7 @@ const Stats := preload("res://src/game/stats.gd")
 const MatchSettings := preload("res://src/game/match_settings.gd")
 const Revival := preload("res://src/game/revival.gd")
 const ReviveRules := preload("res://src/game/revive_rules.gd")
+const Departures := preload("res://src/game/departures.gd")
 const LandingRules := preload("res://src/game/landing_rules.gd")
 const DragonQuest := preload("res://src/game/dragon_quest.gd")
 const Meteor := preload("res://src/game/meteor.gd")
@@ -224,7 +225,7 @@ func _put_ashore(f: Fighter, spawn: Vector3) -> void:
 
 ## Débarquement après le choix des plages (landing.gd) : « places » : équipe -> indice du
 ## départ. Chaque équipe trouve à côté un coffre d'arme de base.
-func land(places: Dictionary) -> void:
+func land(places: Dictionary, kits := {}) -> void:
 	for f in fighters:
 		_put_ashore(f, data.spawns[places[f.team]])
 		_footing.erase(f.id)
@@ -235,7 +236,12 @@ func land(places: Dictionary) -> void:
 		var spawn := data.spawns[places[team]]
 		var item: Array = LandingRules.CHEST_ITEMS[chest_rng.randi_range(0,
 				LandingRules.CHEST_ITEMS.size() - 1)]
-		chests.add_beach(self, spawn, item)
+		var humans := members(team).filter(func(f: Fighter) -> bool: return f.human)
+		if humans.size() < members(team).size(): # les bots de l'équipe ont le leur
+			chests.add_beach(self, spawn, [item])
+		for f: Fighter in humans: # chacun le sien, à côté de lui
+			chests.add_beach(self, f.pos,
+					Departures.items(kits.get(f.id, Departures.DEFAULT), chest_rng), f.id)
 	_update_awake()
 	population.update_awake(self)
 

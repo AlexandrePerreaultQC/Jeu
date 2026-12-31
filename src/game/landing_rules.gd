@@ -22,6 +22,7 @@ const TEAM_GAP := 150.0     ## écart voulu entre deux équipes au débarquement
 const GAP_SHRINK := 0.8    ## s'il n'y a plus la place, l'écart demandé rétrécit d'autant
 const CHEST_AWAY := 3.0     ## le coffre, à tant de mètres vers l'intérieur des terres
 const CHEST_HEIGHT := 0.6
-## Ce qu'il peut contenir : une arme de base, une seule.
+## Équipe sans joueur : une arme de base, une seule. Un joueur a son propre coffre, qui
+## contient le départ qu'il a choisi (departures.gd).
 const CHEST_ITEMS := [["weapon", "dagger", 0], ["weapon", "axe", 0], ["weapon", "spear", 0]]
 const RESEND_TICKS := 5    ## l'état du choix est renvoyé au moins à ce rythme

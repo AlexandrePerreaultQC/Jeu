@@ -383,6 +383,9 @@ const TEXTS := {
 	"Départ dans %d s": "Setting off in %d s",
 	"Débarquement dans %d s": "Landing in %d s",
 	"Passer la traversée": "Skip the crossing",
+	"Départ : %s": "Start: %s",
+	"Clic ou T : changer": "Click or T: change",
+	"Défis : d'autres à débloquer": "Challenges: more to unlock",
 	"Espace : passer": "Space: skip",
 	"Clic, flèches, 1 à 8 ou manette : choisir — on peut changer jusqu'au départ":
 			"Click, arrows, 1 to 8 or gamepad: choose — you can change until you set off",
