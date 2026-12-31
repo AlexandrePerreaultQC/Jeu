@@ -211,7 +211,7 @@ lieux, repaires, grottes, ponts, rivières, rivages, églises, château).
 
 | Défaut | Ce qui a été fait |
 |---|---|
-| Rivière qui finit en rectangle dans la mer | elle s'effiloche dans la mer (`mouth_fade`) |
+| Rivière qui finit en rectangle dans la mer | elle devient transparente en descendant vers la mer et s'y fond (`river_mouth.gdshader`, `mouth_fade`) |
 | Source coupée net, large comme la rivière | un filet qui s'élargit (`source_length`) |
 | Sol des camps et rampes des ponts en faux plancher | un aplat (alpha 1) prend le veinage du bois : la terre porte `RAW_ROCK` |
 | Églises : fentes noires sur les flancs | fenêtres en ogive encadrées de pierre |

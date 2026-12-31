@@ -78,7 +78,7 @@ func _lay_planks() -> void:
 		var deck := {"index": _data.buildings.size() + k, "key": "planks", "xf": xf,
 				"inv": xf.affine_inverse(), "plan": plan, "hard": hard, "rays": rays,
 				"bounds": box.grow(0.01)}
-		list.append(deck)
+		# Pas dans « list » : ce sont les ouvrages des bâtiments, et leur « index » en est un.
 		_mark(deck)
 		_register(deck)
 

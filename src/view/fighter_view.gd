@@ -215,6 +215,9 @@ func _read_leap(last: Dictionary, next: Dictionary) -> void:
 	next.top = maxf(last.top if last.aloft else from, next.pos.y)
 	if not next.leap or not last.leap:
 		next.aloft = next.leap
+		# Le saut est fini et il n'a pas bougé en hauteur : il était déjà reçu à la nouvelle d'avant.
+		if last.leap and absf(down) < float(LANDED.level):
+			last.aloft = false
 	elif last.aloft:
 		var below: float = last.top - from
 		next.aloft = below < float(LANDED.below) \

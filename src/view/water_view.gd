@@ -7,6 +7,7 @@ const Decor := preload("res://src/view/decor.gd")
 const Settings := preload("res://src/view/water_settings.gd")
 const SeaShader := preload("res://shaders/sea.gdshader")
 const RiverShader := preload("res://shaders/river.gdshader")
+const MouthShader := preload("res://shaders/river_mouth.gdshader")
 const WakeShader := preload("res://shaders/wake.gdshader")
 
 const SEA_SIZE := 40000.0
@@ -23,9 +24,11 @@ func setup(data: IslandData, detail: bool) -> void:
 	var sea_material := _water_material(SeaShader, Settings.SEA, heights, detail)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * SEA_SIZE
+	sea_material.render_priority = -2 # avant les rivières, elles-mêmes avant le reste de transparent
 	plane.material = sea_material
 	_add(plane, "Mer")
-	var river_material := _water_material(RiverShader, Settings.RIVER, heights, detail)
+	var river_material := _water_material(MouthShader, Settings.RIVER, heights, detail)
+	river_material.render_priority = -1
 	var own := {}
 	for river in data.rivers:
 		var mesh := _river_mesh(data, river)
