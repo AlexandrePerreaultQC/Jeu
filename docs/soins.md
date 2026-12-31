@@ -41,7 +41,7 @@ La nourriture vient aussi des bêtes et des fermiers (`creature_catalog.gd`, `dr
 - **Boussole** en haut de l'écran (`src/ui/compass.gd`), nord vers -Z comme la carte, avec le château (centre de la brume) et sa distance.
 - **Carte** (M) : bord de la brume et prochain cercle.
 - **Survivants** et temps sous la boussole.
-- **Château** : grande annonce et cor à l'ouverture ; une annonce anticipée à `GATE_WARNING_SURVIVORS` (13) vivants ou `GATE_WARNING_SECONDS` (60 s) avant `GATE_TIME`.
+- **Château** : la grosse cloche sonne à l'ouverture, sans annonce ; une annonce anticipée à `GATE_WARNING_SURVIVORS` (13) vivants ou `GATE_WARNING_SECONDS` (60 s) avant `GATE_TIME`.
 
 ## Réseau
 

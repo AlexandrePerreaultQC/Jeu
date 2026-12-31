@@ -578,8 +578,11 @@ func _on_dragon_news(what: String, info: Dictionary) -> void:
 		_sounds.play(sound, info.pos, 1.0, 1.0, pow(Catalog.ECHO_STEP, float(info.k)) if what == "echo" else 1.0)
 
 
+## La grosse cloche sonne au donjon : on l'entend de toute l'île, de plus en plus faiblement.
 func _on_gates() -> void:
-	_sounds.play_own(Catalog.EVENTS.gates)
+	var data := _client.data
+	var ground := data.height_at(0.0, 0.0) if data != null else 0.0
+	_sounds.play(Catalog.EVENTS.gates, Vector3(0.0, ground + Catalog.KEEP_BELL, 0.0))
 
 
 ## L'alarme sort de la bouche du garde visible le plus proche, sinon d'un témoin ; jamais

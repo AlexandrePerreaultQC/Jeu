@@ -446,7 +446,6 @@ const TEXTS := {
 	"le seigneur du château": "the lord of the castle",
 	"Le seigneur du château est tombé !": "The lord of the castle has fallen!",
 	"un garde du château": "a castle guard",
-	"Le seigneur attend dans la salle du trône. Y entrer n'est pas obligé.": "The lord waits in the throne room. You needn't go in.",
 	"La brume gagne le trône : le seigneur et sa garde se retirent.": "The mist reaches the throne: the lord and his guard withdraw.",
 	"bulles et voix": "bubbles and voices",
 	"bulles seules": "bubbles only",

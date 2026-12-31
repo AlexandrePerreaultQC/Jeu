@@ -28,7 +28,7 @@
 - **Réputation** (fait, voir `creatures.md`) : les gardes n'attaquent pas les joueurs par défaut ; pris à voler, tous les gardes te cherchent pour te tuer. Tuer un autre joueur n'est pas un crime.
 - **Soins** (fait, voir `soins.md`) : bandages, nourriture, potions, avec un temps d'utilisation vulnérable.
 - **Inventaire limité** (fait, voir `soins.md`) : nombre maximal d'objets, sans notion de poids.
-- **Repères** (fait, voir `soins.md`) : boussole, brume sur la carte, survivants, annonce d'ouverture du château.
+- **Repères** (fait, voir `soins.md`) : boussole, brume sur la carte, survivants, cloche à l'ouverture du château.
 - **Discrétion** (fait, voir `monde.md`) : s'accroupir, se cacher dans les herbes, voler sans être vu.
 - **Météo, jour et nuit** (fait, voir `monde.md` et `traces.md`) : la nuit cache les joueurs et rend les loups plus dangereux ; la pluie efface les traces.
 - **Pistage** (fait, voir `traces.md`) : joueurs, chevaux et blessés laissent des traces.

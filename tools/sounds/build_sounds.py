@@ -322,11 +322,7 @@ def build():
                             pitch=1.0 if k < 2 else 1.2)])
         mix("trade", k, [S("coins", "*.ogg", ev=[0, 9, 13][k], dur=0.45),
                          S("tiny", "coins-shake-01.wav", at=0.08, gain=0.6, pitch=1.0 + 0.08 * k)])
-    mix("gates", 0, [S("metalwood", "wood_squeak_01.ogg", pitch=0.45, lp=2500),
-                     S("metalwood", "wood_squeak_02.ogg", at=0.9, pitch=0.5, lp=2500),
-                     S("metalwood", "metal_sheet_01.ogg", pitch=0.5, gain=0.3, lp=1500),
-                     S("metalwood", "wood_slam_01.ogg", at=2.25, pitch=0.6),
-                     thud(7, at=2.25, pitch=0.5, gain=0.8)])
+    keep_bell()
     more(mix)
     powers(mix)
     bosses(mix)
@@ -669,6 +665,52 @@ def drips(mix):
         mix("drip", k, [(int(at * RATE), x * gain) for at, gain in echoes])
 
 
+# Les partiels d'une grosse cloche d'église : (rapport à la fondamentale, force, extinction par s).
+BELL_PARTIALS = [(0.5, 0.75, 0.22), (1.0, 0.6, 0.42), (1.2, 0.85, 0.55), (1.5, 0.35, 0.85),
+                 (2.0, 1.0, 0.95), (2.51, 0.4, 1.4), (3.01, 0.3, 1.9), (4.1, 0.22, 2.8),
+                 (5.43, 0.14, 4.0), (6.8, 0.08, 5.5)]
+
+
+# Les cloches proposées : fondamentale (Hz), coups, secondes entre deux, extinction (1 = BELL_PARTIALS),
+# hauteur du choc pris au gong, durée totale (s).
+BELLS = {
+    "normale": {"f": 262.0, "strokes": 5, "every": 1.7, "damp": 1.3, "hit": 1.0, "len": 11.0},
+    "lourde": {"f": 131.0, "strokes": 4, "every": 2.8, "damp": 1.0, "hit": 0.55, "len": 14.0},
+    "bourdon": {"f": 82.0, "strokes": 3, "every": 4.0, "damp": 0.7, "hit": 0.38, "len": 15.0},
+    "alarme": {"f": 196.0, "strokes": 10, "every": 0.85, "damp": 1.2, "hit": 0.75, "len": 11.5},
+}
+CASTLE_BELL = "lourde"   # celle que le jeu fait sonner à l'ouverture des portes
+
+
+def bell(spec, peak):
+    """Une cloche : des partiels calculés (libres de tout droit), chacun doublé à un cheveu pour
+    le battement, le choc pris à un gong CC0, et un écho de pierre."""
+    n = int(spec["len"] * RATE)
+    t = np.arange(n) / RATE
+    ring = np.zeros(n)
+    rng = np.random.default_rng(7)
+    for ratio, gain, decay in BELL_PARTIALS:
+        for spread in (-0.32, 0.32):
+            f = spec["f"] * ratio + spread
+            ring += (0.5 * gain * np.sin(TAU * f * t + rng.uniform(0, TAU))
+                     * np.exp(-decay * spec["damp"] * t))
+    ring *= np.minimum(t / 0.006, 1.0)
+    ring /= np.abs(ring).max()
+    at, hit = S("sfx1", "gong_01.ogg", pitch=spec["hit"], dur=1.2, decay=3.5, gain=0.35)
+    ring[:len(hit)] += hit
+    out = np.zeros(n)
+    for stroke in range(spec["strokes"]):
+        for delay, gain in ((0.0, 1.0), (0.21, 0.24), (0.47, 0.14), (0.83, 0.07)):
+            a = int((stroke * spec["every"] + delay) * RATE)
+            out[a:] += ring[:n - a] * gain
+    out = fade(out, 0.002, 2.0)
+    return out / np.abs(out).max() * peak
+
+
+def keep_bell():
+    write("gates", 0, bell(BELLS[CASTLE_BELL], CATALOG["gates"]["peak"]))
+
+
 def read_catalog():
     text = open(os.path.join(ROOT, "src", "audio", "sound_catalog.gd"), encoding="utf-8").read()
     found = {}
@@ -688,7 +730,8 @@ def read_catalog():
 
 # Ce que --only peut refaire seul.
 PARTS = {"tout": lambda: build(), "pouvoirs": lambda: powers(mix), "gouttes": lambda: drips(mix),
-         "montee": lambda: climb(mix), "dragons": lambda: dragons(mix)}
+         "montee": lambda: climb(mix), "dragons": lambda: dragons(mix),
+         "chateau": lambda: keep_bell()}
 
 if __name__ == "__main__":
     args = argparse.ArgumentParser()
