@@ -23,9 +23,9 @@ const LINED := ["tour_1", "tour_2", "eglise_1"]
 ## La doublure : « from », rang de la forme dont elle vient ; « deep », de combien elle passe dessous (m) ; « slope », pente
 ## de ses faces (hauteur de leur normale), pour ne boucher que des toits ; « leak », fentes permises (%), vues au grain « grain » (m).
 const LINING := {"from": 1, "deep": 0.05, "slope": Vector2(0.15, 0.9), "leak": 0.05, "grain": 0.012}
-## Modèles qui ne gardent que leurs formes d'au plus ce grain (m) : ensuite, la corniche d'une porte de bourg perdait ses
-## dents d'un coup. Leurs formes de près sont assez légères.
-const FINEST_ONLY := {"arche_1": 0.02, "arche_2": 0.02}
+## Modèles qui ne gardent que leurs formes d'au plus ce grain (m) ; 0 : celle de près partout, ils sont assez légers. Les
+## formes simplifiées des portes de bourg mettaient des dents à leur corniche, lisse de près : elle changeait d'un coup.
+const FINEST_ONLY := {"arche_1": 0.0, "arche_2": 0.0}
 
 var _eye := Holes.new()
 var _look := false

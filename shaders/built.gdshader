@@ -17,6 +17,8 @@ uniform float stone_span;
 uniform float tile_span;
 uniform float plaster_span;
 uniform float straw_span;
+// Sous cette part de face, le relief s'efface : le soleil qui frôle un mur changeait chaque bosse peinte en tache sombre.
+uniform float grazed = 0.35;
 varying vec3 world;
 varying vec3 facing;
 void vertex() {
@@ -67,4 +69,19 @@ void fragment() {
 	ALBEDO = color;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+}
+
+float edge_of(float along) {
+	return pow(1.0 - along, 5.0);
+}
+
+// La lumière d'ordinaire (diffuse_burley), avec le relief effacé quand elle rase la face.
+void light() {
+	vec3 plain = normalize((VIEW_MATRIX * vec4(facing, 0.0)).xyz);
+	vec3 rough = normalize(mix(plain, NORMAL, smoothstep(0.0, grazed, abs(dot(plain, LIGHT)))));
+	float lit = clamp(dot(rough, LIGHT), 0.0, 1.0);
+	float seen = clamp(dot(rough, VIEW), 0.0, 1.0);
+	float half_way = clamp(dot(LIGHT, normalize(VIEW + LIGHT)), 0.0, 1.0);
+	float rim = 2.0 * half_way * half_way * ROUGHNESS - 0.5;
+	DIFFUSE_LIGHT += (1.0 + rim * edge_of(seen)) * (1.0 + rim * edge_of(lit)) * lit / PI * ATTENUATION * LIGHT_COLOR;
 }
