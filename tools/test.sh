@@ -93,6 +93,7 @@ declare -A CMD=(
 	[allure]="-s tests/move_test.gd"
 	[zones]="-s tests/zones_test.gd"
 	[objets]="-s tests/props_test.gd"
+	[lointain]="-s tests/far_forms_test.gd"
 )
 want=()
 late=()
@@ -122,6 +123,9 @@ elif [ "$MODE" = rapide ]; then
 			src/world/dragon_*|src/game/dragon_*|src/view/dragon_*|src/view/mist_puffs.gd|src/world/peak_ground.gd|src/view/site_part.gd|src/view/site_glows.gd|src/view/wind_*.gd|src/bots/dragon_hunt.gd|src/bots/nav_grid.gd) sel[dragon]=1; sel[montagne]=1; sel[vols]=1; sel[montee]=1 ;;
 			src/bots/lair_raid.gd|src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/world/massif.gd|src/world/cave_mesh.gd|src/view/boss_*) sel[lairs]=1 ;;
 			src/game/meteor*|src/creatures/boss_*|src/view/meteor_view.gd|src/bots/bot_brain.gd) sel[meteor]=1 ;;
+		esac
+		case $f in
+			src/view/packed_mesh.gd|assets/decor/objets/*|assets/decor/lieux/*|tests/far_forms_test.gd) sel[lointain]=1 ;;
 		esac
 		case $f in
 			*.gdshader|*.gdshaderinc|tests/shaders_test.gd) sel[shaders]=1 ;;
@@ -235,7 +239,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/overlap_test.gd) sel[emprises]=1 ;;
 			tests/convoy_test.gd) sel[convoy]=1 ;;
 			tests/move_test.gd|tests/zones_test.gd|tests/nature_test.gd) ;;
-			tests/shaders_test.gd) ;;
+			tests/shaders_test.gd|tests/far_forms_test.gd) ;;
 			tests/obstacles_test.gd) sel[obstacles]=1 ;;
 			tests/smooth_test.gd) sel[smooth]=1 ;;
 			tests/settings_test.gd) sel[settings]=1 ;;
