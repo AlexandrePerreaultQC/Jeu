@@ -162,6 +162,8 @@ func tick() -> void:
 		for e in sim.events:
 			if _concerns(e, f):
 				var sent := e.duplicate()
+				if e.t == "arrow" and e.by == f.id:
+					sent["at"] = sim.time # l'heure de l'instantané de ce tic (bow_guess.gd)
 				# Mes statistiques partent avec ma mort et avec la fin : envois fiables.
 				if e.t == "over" or (e.t == "died" and e.id == f.id):
 					sent["stats"] = Stats.report(sim, f)
@@ -392,6 +394,8 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 	if landing != null and landing.active(): # rien d'autre ne compte avant la partie
 		if kind == "beach":
 			landing.choose(fighter_id, msg.get("v"))
+		elif kind == "kit":
+			landing.equip(fighter_id, msg.get("v"))
 		elif kind == "skip":
 			landing.skip(fighter_id)
 		return

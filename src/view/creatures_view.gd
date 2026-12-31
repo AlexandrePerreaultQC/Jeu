@@ -141,6 +141,7 @@ func _process(delta: float) -> void:
 			_drop(id) # la monture du joueur est dessinée avec lui
 			continue
 		if _views.has(id):
+			_views[id].delay = _client.view_delay
 			if not is_same(info, _applied.get(id)): # le même instantané sert à plusieurs images
 				_views[id].apply(info)
 				_applied[id] = info

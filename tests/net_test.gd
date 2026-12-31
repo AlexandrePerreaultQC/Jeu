@@ -9,6 +9,10 @@ const MatchServer := preload("res://src/net/match_server.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const EnetHost := preload("res://src/net/enet_host.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
+const Wire := preload("res://src/net/wire.gd")
+const SnapshotPace := preload("res://src/net/snapshot_pace.gd")
+const BowGuess := preload("res://src/net/bow_guess.gd")
+const NetRules := preload("res://src/net/net_rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const LINE_Z := 35.0 ## bande dégagée de la cour du château
@@ -79,7 +83,104 @@ func _ticks(count: int) -> void:
 		OS.delay_msec(2)
 
 
+## Un gros instantané coupé se recolle dans le désordre ; un morceau perdu ne bloque pas le suivant.
+func _check_pieces() -> void:
+	var big := Crypto.new().generate_random_bytes(NetRules.PIECE_BYTES * 2 + 300)
+	var pieces := Wire.Pieces.new()
+	var cut := Wire.cut(big, 1)
+	_check(cut.size() == 3, "%d morceaux au lieu de 3" % cut.size())
+	_check(pieces.take(cut[2]).is_empty() and pieces.take(cut[0]).is_empty()
+			and pieces.take(cut[1]) == big, "morceaux mal recollés")
+	pieces.take(Wire.cut(big, 2)[0]) # la suite de celui-ci est perdue
+	var next := Wire.cut(big, 3)
+	_check(pieces.take(next[0]).is_empty() and pieces.take(Wire.cut(big, 2)[1]).is_empty()
+			and pieces.take(next[1]).is_empty() and pieces.take(next[2]) == big,
+			"une perte bloque l'instantané suivant")
+	var other := Wire.cut(big, 4)
+	pieces.take(other[0])
+	var liar := other[1].duplicate()
+	liar.encode_u16(10, 2) # le même instantané, annoncé en deux morceaux
+	_check(pieces.take(liar).is_empty() and pieces.take(other[1]).is_empty()
+			and pieces.take(other[2]) == big, "nombre de morceaux changé en route accepté")
+	var small := PackedByteArray([1, 2, 3])
+	_check(pieces.take(Wire.cut(small, 5)[0]) == small, "petit instantané abîmé")
+
+
+## Le retard d'affichage reste court sur une ligne calme et couvre la gigue d'une mauvaise.
+func _check_pace() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for jitter: float in [0.0, 0.03]:
+		var pace := SnapshotPace.new(0.15)
+		var worst := 0.0
+		for k in range(1, 400):
+			var arrival := rng.randf() * jitter
+			pace.advance(arrival)
+			pace.arrived(k * Rules.TICK)
+			if k > 40:
+				worst = maxf(worst, absf(pace.late - arrival))
+			pace.advance(Rules.TICK - arrival)
+		_check(worst < 0.01, "gigue mal mesurée : %.3f s d'écart" % worst)
+		_check(pace.delay >= Rules.TICK * 2.0 + jitter * 0.9 and pace.delay < 0.18,
+				"retard d'affichage de %.3f s" % pace.delay)
+
+
+## L'arc montré d'avance : tension au clic, tir au relâchement, et le serveur garde le dernier mot.
+func _check_bow() -> void:
+	var me := {"alive": true, "weapons": ["bow", "sword"], "slot": 0, "arrows": 3, "stamina": 100.0,
+			"cooldown": 0.0, "recover": 0.0, "windup": 0.0, "stagger": 0.0, "roll_left": 0.0, "draw": -1.0}
+	var bow := BowGuess.new()
+	bow.step(0.05, me, true, 1.0)
+	_check(bow.draw == 0.0, "la tension attend le serveur")
+	for k in 12:
+		me.draw = maxf(k * 0.05 - 0.2, -1.0) if k > 3 else -1.0
+		bow.step(0.05, me, true, 1.0)
+	var power := bow.step(0.05, me, false, 1.0)
+	_check(absf(power - Rules.draw_power(0.6)) < 0.01 and bow.draw < 0.0, "tir au relâchement : %.2f" % power)
+	bow.step(0.05, me, true, 1.0) # le serveur le dit encore bandé, et le délai court toujours
+	_check(bow.draw < 0.0, "un second arc bandé pendant le délai")
+	_check(bow.answered(false) and bow.answered(true) and not bow.answered(true), "tir annoncé mal reconnu")
+	bow = BowGuess.new() # l'annonce du tir devance l'instantané : l'arc y est encore bandé
+	me.draw = -1.0
+	bow.step(0.05, me, true, 1.0)
+	me.draw = 1.2
+	for k in 25:
+		bow.step(0.05, me, true, 2.0)
+	_check(bow.step(0.05, me, false, 2.0) >= 0.0 and bow.answered(true, 2.1), "tir non montré")
+	for k in 4:
+		_check(bow.step(0.05, me, false, 2.0) < 0.0 and bow.draw < 0.0, "second tir fantôme")
+	bow = BowGuess.new()
+	bow.answered(true, 2.1)
+	me.cooldown = 0.5
+	bow.step(0.05, me, true, 2.0)
+	_check(bow.draw < 0.0, "un état d'avant le tir rebande l'arc")
+	bow.step(0.05, me, true, 2.15)
+	_check(bow.draw >= 0.0, "un arc bandé après le tir n'est pas montré")
+	me.cooldown = 0.0
+	bow = BowGuess.new()
+	me.draw = -1.0
+	for k in int(NetRules.GUESS_SECONDS / 0.05) + 3: # jamais confirmé
+		bow.step(0.05, me, true, 1.0)
+	_check(bow.draw < 0.0 and bow.step(0.05, me, false, 1.0) < 0.0, "tension gardée sans l'accord du serveur")
+	bow = BowGuess.new()
+	bow.step(0.05, me, true, 1.0)
+	me.draw = 0.05
+	bow.step(0.05, me, true, 1.0)
+	me.draw = -1.0 # abaissé par le serveur : vacillement, souffle…
+	bow.step(0.05, me, true, 1.0)
+	_check(bow.draw < 0.0 and bow.step(0.05, me, false, 1.0) < 0.0, "un arc abaissé par le serveur tire quand même")
+	for key: String in ["arrows", "stamina"]:
+		var poor := me.duplicate()
+		poor[key] = 0
+		bow = BowGuess.new()
+		bow.step(0.05, poor, true, 1.0)
+		_check(bow.draw < 0.0, "tension montrée sans « %s »" % key)
+
+
 func _run() -> void:
+	_check_pieces()
+	_check_pace()
+	_check_bow()
 	OS.add_logger(_errors)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="):

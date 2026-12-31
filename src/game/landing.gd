@@ -6,6 +6,7 @@ const MatchSim := preload("res://src/game/match_sim.gd")
 const Fighter := preload("res://src/game/fighter.gd")
 const Data := preload("res://src/game/landing_rules.gd")
 const Beaches := preload("res://src/game/beaches.gd")
+const Departures := preload("res://src/game/departures.gd")
 
 enum Phase { CHOOSE, SAIL, DONE }
 const PHASE_NAMES: Array[String] = ["choose", "sail", "done"]
@@ -13,6 +14,7 @@ const PHASE_NAMES: Array[String] = ["choose", "sail", "done"]
 var phase := Phase.CHOOSE
 var left := Data.CHOICE_SECONDS
 var choices := {}  ## numéro de combattant -> plage visée
+var kits := {}     ## numéro d'un joueur -> départ choisi (departures.gd)
 var changed := true ## à annoncer sans attendre
 ## Vrai sur le serveur de recherche : rien ne doit distinguer un bot d'un joueur. Chaque bot
 ## se décide à son moment, suit son joueur avec un délai et une seule fois, et la barque
@@ -35,6 +37,7 @@ func start(sim: MatchSim) -> void:
 	left = Data.CHOICE_SECONDS
 	_elapsed = 0.0
 	choices.clear()
+	kits.clear()
 	_skipped.clear()
 	_bot_at.clear()
 	changed = true
@@ -66,6 +69,16 @@ func choose(id: int, beach: Variant) -> bool:
 	else:
 		_follow(team, beach)
 	changed = true
+	return true
+
+
+## Un joueur dit avec quoi il veut commencer. Le déblocage est gardé chez lui : on ne
+## vérifie ici que l'existence du départ.
+func equip(id: int, kit: Variant) -> bool:
+	if phase != Phase.CHOOSE or not Departures.valid(kit) \
+			or id < 1 or id > _sim.fighters.size() or not _sim.fighters[id - 1].human:
+		return false
+	kits[id] = kit
 	return true
 
 
@@ -217,4 +230,4 @@ func _land() -> void:
 			# « masked » : un choix déjà affiché ne saute pas au débarquement.
 			if not f.human and not (masked and choices.has(f.id)):
 				choices[f.id] = wanted[team]
-	_sim.land(Beaches.assign(_sim.data, wanted, _rng, _teams().filter(_has_human)))
+	_sim.land(Beaches.assign(_sim.data, wanted, _rng, _teams().filter(_has_human)), kits)

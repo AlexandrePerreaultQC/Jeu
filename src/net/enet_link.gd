@@ -22,6 +22,8 @@ var _pinned := false
 var _attempt_until := 0
 var _retry_at := 0 ## > 0 : liaison abandonnée, à recommencer à cet instant
 var retries := 0 ## liaisons recommencées avant d'aboutir
+var _pinged_at := 0
+var _pieces := Wire.Pieces.new()
 var _waiting: Array[Dictionary] = [] ## gestes faits avant d'être connecté
 
 
@@ -56,6 +58,7 @@ func connect_invite(invite: Dictionary, address := "", port := 0) -> Error:
 
 
 func _open() -> Error:
+	_pieces = Wire.Pieces.new() # un autre hôte recommence ses numéros
 	_peer = ENetMultiplayerPeer.new()
 	_attempt_until = Time.get_ticks_msec() + NetRules.ATTEMPT_MS
 	var err := _peer.create_client(_address, _port)
@@ -124,11 +127,17 @@ func poll() -> Array[Dictionary]:
 		_peer.poll()
 	while _peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED \
 			and _peer.get_available_packet_count() > 0:
-		var msg: Variant = Wire.unpack(_peer.get_packet())
+		var bytes := _pieces.take(_peer.get_packet())
+		if bytes.is_empty():
+			continue
+		var msg: Variant = Wire.unpack(bytes)
 		if typeof(msg) == TYPE_DICTIONARY:
 			out.append(msg)
 	var down := _peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED
 	if is_open():
+		if now - _pinged_at >= NetRules.PING_MS:
+			_pinged_at = now
+			_peer.get_peer(MultiplayerPeer.TARGET_PEER_SERVER).ping()
 		if not _opened:
 			_opened = true
 			Wire.tune(_peer.get_peer(MultiplayerPeer.TARGET_PEER_SERVER)) # une fois reliés

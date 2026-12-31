@@ -155,14 +155,15 @@ func apply(info: Dictionary) -> void:
 		return
 	_speed = info.speed
 	var last: Dictionary = _samples[-1]
+	var now := _clock - float(info.get("late", 0.0)) # l'heure où cette nouvelle aurait dû arriver
 	if info.pos == last.pos and info.heading == last.heading:
 		return
 	if (info.pos as Vector3).distance_to(last.pos) > FighterView.SNAP_DISTANCE:
 		position = info.pos
 		_samples.clear()
-	elif _clock - float(last.t) > delay:
-		_samples.append({"t": _clock - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
-	_samples.append({"t": Smooth.stamp(_clock), "pos": info.pos, "heading": info.heading})
+	elif now - float(last.t) > delay:
+		_samples.append({"t": now - minf(delay, 0.1), "pos": last.pos, "heading": last.heading})
+	_samples.append({"t": maxf(Smooth.stamp(now), last.t), "pos": info.pos, "heading": info.heading})
 
 
 ## La monture prend la robe de son cavalier ; « naturelle » la lui rend.

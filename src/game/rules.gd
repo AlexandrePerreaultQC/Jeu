@@ -556,6 +556,11 @@ static func draw_power(draw: float) -> float:
 	return clampf((draw - DRAW_MIN) / (DRAW_FULL - DRAW_MIN), 0.0, 1.0)
 
 
+## Corde tirée à l'écran (0 à 1) : elle recule dès le clic, avant que la puissance ne monte.
+static func draw_shown(draw: float) -> float:
+	return clampf(draw / DRAW_FULL, 0.0, 1.0)
+
+
 ## Cette arme se bande-t-elle avant de tirer ?
 static func can_draw(weapon: String) -> bool:
 	return WEAPONS.get(weapon, {}).has("draw")

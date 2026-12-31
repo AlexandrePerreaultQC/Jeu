@@ -84,7 +84,9 @@ func setup(sim: RefCounted) -> void:
 
 
 ## Un coffre posé sur la plage, à côté d'un départ, à l'intérieur des terres.
-func add_beach(sim: RefCounted, spawn: Vector3, item: Array) -> void:
+## owner : le seul à pouvoir l'ouvrir (0 : à tout le monde). Chacun le voit : un coffre
+## caché dirait qui est un joueur.
+func add_beach(sim: RefCounted, spawn: Vector3, items: Array, owner := 0) -> void:
 	var here := Vector2(spawn.x, spawn.z)
 	var inland := -here.normalized()
 	var at := here + inland * LandingRules.CHEST_AWAY
@@ -93,16 +95,17 @@ func add_beach(sim: RefCounted, spawn: Vector3, item: Array) -> void:
 		if sim.ground.is_free(p.x, p.y) and sim.data.height_at(p.x, p.y) > 0.2:
 			at = p
 			break
-	add_outdoor(sim, at, at.move_toward(here, STAND), [item.duplicate()])
+	add_outdoor(sim, at, at.move_toward(here, STAND), items.duplicate(true), owner)
 
 
 ## Un coffre hors des maisons (plage, fond d'une grotte), ouvert du côté de « stand ».
-func add_outdoor(sim: RefCounted, at: Vector2, stand: Vector2, items: Array) -> void:
+func add_outdoor(sim: RefCounted, at: Vector2, stand: Vector2, items: Array,
+		owner := 0) -> void:
 	var y: float = sim.ground.ground_y(at.x, at.y)
 	var chest := {"id": list.size(), "home": -1, "yaw": (stand - at).angle_to(Vector2(0, 1)),
 			"pos": Vector3(at.x, y + LandingRules.CHEST_HEIGHT, at.y),
 			"floor": sim.ground.ground_y(stand.x, stand.y), "upstairs": false, "stand": stand,
-			"village": -1, "open": false, "items": items}
+			"village": -1, "open": false, "items": items, "owner": owner}
 	list.append(chest)
 	_beach.append(chest)
 
@@ -159,7 +162,7 @@ func available(sim: RefCounted, f: Fighter) -> Dictionary:
 	for chest: Dictionary in (_beach if home.is_empty() else _by_home.get(home.id, []) + _beach):
 		var at: Vector3 = chest.pos
 		var gap := Vector2(at.x - f.pos.x, at.z - f.pos.z).length()
-		if not chest.open and gap <= best and absf(f.pos.y - chest.floor) <= SAME_FLOOR \
+		if not chest.open and chest.get("owner", 0) in [0, f.id] and gap <= best and absf(f.pos.y - chest.floor) <= SAME_FLOOR \
 				and sim.ground.line_clear(f.pos + Vector3.UP * EYE, at):
 			best = gap
 			found = chest
