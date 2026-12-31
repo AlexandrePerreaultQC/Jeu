@@ -17,9 +17,11 @@ var _refused := false   ## démenti : plus de supposition jusqu'au prochain clic
 var _rest := 0.0        ## délai de l'arme depuis ma dernière tension
 var _expected := 0.0    ## > 0 : un tir déjà montré, dont on attend l'annonce
 
+var _shot_at := 0.0     ## heure de partie de mon dernier tir annoncé
 
-## « me » : mon état selon le serveur. Rend la puissance (0 à 1) si la flèche part, -1 sinon.
-func step(delta: float, me: Dictionary, held: bool) -> float:
+
+## « me » : mon état selon le serveur, à l'heure de partie « time ». Rend la puissance (0 à 1) si la flèche part, -1 sinon.
+func step(delta: float, me: Dictionary, held: bool, time: float) -> float:
 	_rest = maxf(_rest - delta, 0.0)
 	_expected = maxf(_expected - delta, 0.0)
 	var pressed := held and not _held
@@ -33,12 +35,13 @@ func step(delta: float, me: Dictionary, held: bool) -> float:
 		_refused = _refused or draw >= 0.0
 		draw = -1.0
 		return -1.0
-	var told: float = me.get("draw", -1.0)
+	# L'annonce d'un tir peut devancer son instantané : bandé avant ce tir ne veut plus rien dire.
+	var told: float = me.get("draw", -1.0) if time >= _shot_at else -1.0
 	if draw >= 0.0:
 		return _hold(delta, told, held)
 	if _expected > 0.0:
 		return -1.0 # le serveur n'a pas encore appris le relâchement
-	if told >= 0.0: # bandé sans que je l'aie prévu
+	if told >= 0.0 and held: # bandé sans que je l'aie prévu
 		_start(weapon, told, true)
 	elif held and not _refused and _rest <= 0.0 and me.cooldown <= 0.0 and me.recover <= 0.0 \
 			and me.windup <= 0.0 and me.stamina >= float(Rules.WEAPONS[weapon].cost):
@@ -71,8 +74,9 @@ func _hold(delta: float, told: float, held: bool) -> float:
 	return power
 
 
-## Le serveur annonce mon tir. Vrai s'il est déjà montré ; « last » : plus rien ne suit.
-func answered(last: bool) -> bool:
+## Le serveur annonce mon tir, parti à l'heure « at ». Vrai s'il est déjà montré ; « last » : plus rien ne suit.
+func answered(last: bool, at := 0.0) -> bool:
+	_shot_at = maxf(_shot_at, at)
 	var known := _expected > 0.0
 	if last:
 		_expected = 0.0

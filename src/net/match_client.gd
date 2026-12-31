@@ -188,7 +188,7 @@ func update(delta: float) -> void:
 	for msg: Dictionary in _link.poll():
 		_read(msg)
 	var weapon: String = me.weapons[me.slot]
-	var power := _bow.step(delta, me, _held)
+	var power := _bow.step(delta, me, _held, time)
 	me["draw_seen"] = _bow.draw
 	if power >= 0.0:
 		bow_loosed.emit(weapon, power, _aim)
@@ -508,7 +508,7 @@ func _read_event(e: Dictionary) -> void:
 				me.rank = e.rank
 			fighter_died.emit(e.id, e.by, e.cause, e.rank)
 		"arrow":
-			foreseen = e.by == my_id and Rules.can_draw(e.weapon) and _bow.answered(true)
+			foreseen = e.by == my_id and Rules.can_draw(e.weapon) and _bow.answered(true, e.get("at", 0.0))
 			arrow_fired.emit(e.arrow, e.by, e.from, e.dir, e.speed, e.weapon)
 			foreseen = false
 		"arrow_end":

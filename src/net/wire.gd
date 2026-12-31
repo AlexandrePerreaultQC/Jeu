@@ -14,6 +14,7 @@ const PIECE_HEAD := 12
 ## le remplace.
 class Pieces:
 	var _number := 0
+	var _count := 0
 	var _parts := {}
 
 	## Le message entier : « bytes » si ce n'est pas un morceau, vide s'il en manque.
@@ -27,7 +28,10 @@ class Pieces:
 			return PackedByteArray()
 		if number > _number:
 			_number = number
+			_count = count
 			_parts.clear()
+		if count != _count: # le même instantané ne change pas de taille
+			return PackedByteArray()
 		_parts[rank] = bytes.slice(PIECE_HEAD)
 		var whole := PackedByteArray()
 		if _parts.size() == count:
