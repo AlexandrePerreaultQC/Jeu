@@ -20,3 +20,11 @@ L'emblème de la voile est une tresse à deux brins ; le corbeau aux ailes ouver
 
 Gestes des deux amis et leur horaire : `jeu.py`. Roulis, voile, cape, lanterne, caméra : `anim.py`. Vagues et vitesse du bateau (`VIT`) : `land.py`. Ouverture de la brume et goélands : `post34.py`.
 Les personnages bougent 12 fois par seconde même à 24 images par seconde, comme en dessin animé. `gros.py` et `dos.py` montrent les mains et la cape de près, sans le décor.
+
+### Version finale (à faire, brouillon approuvé par Alexandre le 30 déc. 2026)
+
+- `anim.py 2560 14 24 r/final` puis `finir.py r/final 2560 0 2 192` et `1 2 192` : environ 88 s de calcul 3D et 110 s de finition par image, soit autour de 8 h pour 192 images. Réduire ensuite à 1920x1080.
+- Les deux scripts sautent les images déjà faites (`.json` et `.png` présents) : copier les `.png` et `.json` au fur et à mesure dans les fichiers du projet, pour reprendre après un arrêt.
+- Son du plan et main sculptée : `battle-royale/intro/anime-freres-d-armes/reprise/` (`son.wav`, `main.npz`).
+- Assembler : `ffmpeg -framerate 24 -i r/final/%04d.png -i son.wav -vf scale=1920:1080:flags=lanczos -c:v libx264 -crf 15 -pix_fmt yuv420p -c:a aac -b:a 192k -t 8 plan-1.mp4`
+- `sculpt.py` demande aussi `scikit-image`, `meshoptimizer` et `pyfqmr`.
