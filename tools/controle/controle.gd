@@ -2,7 +2,8 @@ extends SceneTree
 ## Contrôle avant livraison, sans IA : essais du jeu, parties de bots, photos comparées à la version d'avant et
 ## fluidité, puis un rapport vert ou rouge (docs/controle.md). Sur le PC : double-clic sur Controle.bat.
 ##   godot --headless --path DÉPÔT -s tools/controle/controle.gd -- --dossier=D [--version=REF] [--reference=REF]
-##         [--sans=essais,parties,photos] [--approuver]
+##         [--court] [--sans=essais,parties,photos] [--approuver]
+## --court : bogues signalés, photos et fluidité seulement, pendant le travail. N'autorise pas à publier.
 ## Tout est écrit dans --dossier. La référence est la dernière version passée au vert.
 
 const Reglages := preload("res://tools/controle/reglages.gd")
@@ -55,17 +56,19 @@ func _control(args: Dictionary) -> void:
 		_stop("impossible de préparer la version %s" % commit)
 		return
 	var skipped: PackedStringArray = str(args.sans).split(",", false)
+	var short: bool = args.has("court")
 	var sections: Array = []
 	var older := ""
-	if not ("essais" in skipped and "parties" in skipped and "photos" in skipped):
+	if not "photos" in skipped or not short and not ("essais" in skipped and "parties" in skipped):
 		older = _prepare("reference", before)
 		if older == "":
 			_stop("impossible de préparer la version de référence %s" % before)
 			return
 	if not "essais" in skipped:
-		sections.append_array(_tests(candidate))
-		sections.append(_speed(candidate, older))
-	if not "parties" in skipped:
+		sections.append_array(_tests(candidate, short))
+		if not short:
+			sections.append(_speed(candidate, older))
+	if not short and not "parties" in skipped:
 		sections.append(_hunt(candidate, older))
 	if not "photos" in skipped:
 		sections.append_array(_photos(candidate, older))
@@ -75,9 +78,9 @@ func _control(args: Dictionary) -> void:
 		sections.append({"title": "Contrôle partiel", "status": Comparer.FAIL, "rows": [
 				{"label": "Parties sautées : %s" % ", ".join(skipped), "status": Comparer.FAIL}]})
 	var report := {"verdict": Comparer.verdict(statuses), "commit": commit, "reference": before,
-			"date": Time.get_datetime_string_from_system(false, true), "approved": false, "sections": sections}
+			"date": Time.get_datetime_string_from_system(false, true), "approved": false, "court": short, "sections": sections}
 	_publishable(report)
-	print("\n=== %s === %s" % [Rapport.NAMES[report.verdict], Rapport.ADVICE[report.verdict]])
+	print("\n=== %s === %s" % [Rapport.NAMES[report.verdict], Rapport.advice(report)])
 	OS.shell_open(_out + "/rapport.html")
 	quit(0 if report.verdict == Comparer.OK else 1)
 
@@ -85,9 +88,11 @@ func _control(args: Dictionary) -> void:
 ## Écrit le rapport et, au vert, fait de cette version la référence.
 func _publishable(report: Dictionary) -> void:
 	Rapport.write(_out, report)
-	_write(_home + "/dernier.txt", "%s %s %s\n%s\n" % [Rapport.NAMES[report.verdict], report.commit,
+	# Un contrôle court a son propre fichier : la publication ne lit que celui du contrôle complet.
+	var last := "/dernier-court.txt" if report.court else "/dernier.txt"
+	_write(_home + last, "%s %s %s\n%s\n" % [Rapport.NAMES[report.verdict], report.commit,
 			report.date, _out])
-	if report.verdict == Comparer.OK:
+	if report.verdict == Comparer.OK and not report.court:
 		_write(_home + "/reference.txt", report.commit)
 
 
@@ -110,14 +115,15 @@ func _approve() -> void:
 
 # --- Les vérifications ------------------------------------------------------
 
-func _tests(candidate: String) -> Array:
-	print("Essais du jeu (long, souvent 20 à 40 minutes)…")
+func _tests(candidate: String, short: bool) -> Array:
+	print("Essais des bogues signalés…" if short else "Essais du jeu (long, souvent 20 à 40 minutes)…")
+	var what := "liste " + " ".join(PackedStringArray(Reglages.REPORTED.values())) if short else "complet"
 	_isolate("essais")
 	var log_path := _out + "/essais.txt"
 	OS.set_environment("GODOT", OS.get_executable_path().replace("\\", "/"))
 	OS.set_environment("SANS_PARTIES", "1")
 	var output: Array = []
-	var code := OS.execute(_bash(), ["-c", "cd '%s' && tools/test.sh complet > '%s' 2>&1" % [candidate, log_path]], output)
+	var code := OS.execute(_bash(), ["-c", "cd '%s' && tools/test.sh %s > '%s' 2>&1" % [candidate, what, log_path]], output)
 	var results := Comparer.suite(_read(log_path))
 	var rows: Array = []
 	for name: String in results:
@@ -135,8 +141,8 @@ func _tests(candidate: String) -> Array:
 		var passed: bool = results.get(test, false)
 		reported.append({"label": label, "status": Comparer.OK if passed else Comparer.FAIL,
 				"detail": "essai « %s »%s" % [test, "" if results.has(test) else " : absent de cette version"]})
-	return [{"title": "Essais du jeu", "status": status, "rows": rows},
-			{"title": "Vos bogues signalés", "rows": reported,
+	var games := {"title": "Essais du jeu", "status": status, "rows": rows}
+	return ([] if short and status == Comparer.OK else [games]) + [{"title": "Vos bogues signalés", "rows": reported,
 			"status": Comparer.verdict(reported.map(func(r: Dictionary) -> String: return r.status))}]
 
 
