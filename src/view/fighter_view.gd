@@ -165,7 +165,7 @@ func apply(info: Dictionary) -> void:
 	anim.guard = info.get("guard", false)
 	anim.stagger = info.get("stagger", false)
 	var draw: float = info.get("draw", -1.0)
-	anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
+	anim.draw = Rules.draw_shown(draw) if draw >= 0.0 else -1.0
 	anim.stowed = info.get("stowed", "")
 	anim.charge = info.get("charge", -1.0)
 	anim.playing = info.has("air")
@@ -184,7 +184,8 @@ func apply(info: Dictionary) -> void:
 	var pos: Vector3 = info.get("pos", position)
 	var heading: float = info.get("heading", rotation.y)
 	var last: Dictionary = _samples[-1]
-	var next := {"t": Smooth.stamp(_clock), "pos": pos, "heading": heading, "leap": info.get("leap", false), "still": 0}
+	var now := _clock - float(info.get("late", 0.0)) # l'heure où cette nouvelle aurait dû arriver
+	var next := {"t": maxf(Smooth.stamp(now), last.t), "pos": pos, "heading": heading, "leap": info.get("leap", false), "still": 0}
 	var fresh := not is_same(info, _news)
 	_news = info
 	if pos == last.pos and heading == last.heading:
@@ -198,11 +199,11 @@ func apply(info: Dictionary) -> void:
 		position = pos
 		rotation.y = heading
 		_samples.clear()
-	elif _clock - float(last.t) > delay:
+	elif now - float(last.t) > delay:
 		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement ; en l'air,
 		# personne ne fait de pause : une nouvelle s'est perdue, il repart d'où on le voit.
 		var pause := last.duplicate()
-		pause.t = _clock - (delay if last.aloft else minf(delay, 0.1))
+		pause.t = now - (delay if last.aloft else minf(delay, 0.1))
 		_samples.append(pause)
 	_samples.append(next)
 

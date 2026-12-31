@@ -10,6 +10,8 @@ const Catalog := preload("res://src/creatures/creature_catalog.gd")
 const Tracks := preload("res://src/game/tracks.gd")
 const Language := preload("res://src/text/language.gd")
 const Names := preload("res://src/net/names.gd")
+const BowGuess := preload("res://src/net/bow_guess.gd")
+const SnapshotPace := preload("res://src/net/snapshot_pace.gd")
 
 const TRACKS_KEPT := 1500 ## au plus, les plus récentes
 
@@ -20,6 +22,8 @@ signal headshot(id: int, by: int) ## suit fighter_hurt quand le coup a touché l
 signal technique(id: int, by: int, key: String) ## coup de technique (techniques.gd)
 signal fighter_died(id: int, by: int, cause: String, rank: int)
 signal arrow_fired(arrow: int, by: int, from: Vector3, dir: Vector3, speed: float, weapon: String)
+## Ma flèche part, montrée avant la réponse du serveur ; son arrow_fired suivra, « foreseen ».
+signal bow_loosed(weapon: String, power: float, aim: Vector3)
 signal arrow_ended(arrow: int, pos: Vector3)
 signal item_picked(id: int, loot_id: int)
 signal chest_opened(id: int, chest: int)
@@ -142,6 +146,12 @@ var match_seed := 0
 var fix_pos: Variant = null
 ## Retard d'affichage des autres combattants, en secondes (réduit hors ligne).
 var view_delay := 0.15
+## Règle view_delay sur la ligne et date les instantanés (« late » de chaque combattant ou
+## créature) ; null hors ligne, où tout arrive à l'heure.
+var pace := SnapshotPace.new(view_delay)
+
+## Pendant fighter_attacked et arrow_fired : ce tir est déjà montré (bow_loosed).
+var foreseen := false
 
 const SEND_EVERY := 0.05
 
@@ -149,6 +159,11 @@ var _link: RefCounted
 var _hops := 0 ## grands sauts faits
 var _way := -1 ## direction du dernier (degrés, -1 : sur place)
 var _move := {}
+var _bow := BowGuess.new()
+var _held := false     ## attaque tenue selon le dernier send_move
+var _aim := Vector3.FORWARD
+var _told := false     ## attaque selon le dernier envoi
+var _again := false    ## clic ou relâchement tout juste envoyé : répété, au cas où il se perdrait
 var _attacked := false ## un clic plus court qu'un envoi ne doit pas se perdre
 var _since := SEND_EVERY
 var _kinds := {}       ## numéro -> sorte des créatures déjà rencontrées
@@ -164,20 +179,43 @@ func setup(link: RefCounted, island: IslandData) -> void:
 func update(delta: float) -> void:
 	if _link == null:
 		return
+	if pace != null:
+		pace.advance(delta)
+		view_delay = pace.delay
 	_since = minf(_since + delta, SEND_EVERY * 2.0)
-	if not _move.is_empty() and _since >= SEND_EVERY - 0.001:
-		_since -= SEND_EVERY
-		_move.attack = _move.attack or _attacked
-		_attacked = false
-		_link.send(_move)
-		_move = {}
+	if not _move.is_empty():
+		_send_move()
 	for msg: Dictionary in _link.poll():
 		_read(msg)
+	var weapon: String = me.weapons[me.slot]
+	var power := _bow.step(delta, me, _held)
+	me["draw_seen"] = _bow.draw
+	if power >= 0.0:
+		bow_loosed.emit(weapon, power, _aim)
+
+
+## À intervalles réguliers ; tout de suite quand l'attaque est pressée ou relâchée, pour que le
+## serveur mesure la même durée que le joueur.
+func _send_move() -> void:
+	_move.attack = _move.attack or (_attacked and not _told)
+	var turned: bool = _move.attack != _told
+	if turned:
+		_since = SEND_EVERY
+	elif _since < SEND_EVERY - 0.001 and not _again:
+		return
+	_since = maxf(_since - SEND_EVERY, 0.0)
+	_again = turned
+	_told = _move.attack
+	_attacked = false
+	_link.send(_move)
+	_move = {}
 
 
 func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3,
 		block := false, crouch := false) -> void:
 	_attacked = _attacked or attack
+	_held = attack
+	_aim = aim
 	_move = {"k": "move", "dir": dir, "run": run, "aim": aim, "attack": attack, "pos": pos,
 			"block": block, "crouch": crouch, "hop": _hops, "way": _way}
 
@@ -272,6 +310,10 @@ func _read_snapshot(msg: Dictionary) -> void:
 	if msg.time < time:
 		return # arrivé dans le désordre
 	time = msg.time
+	var late := 0.0
+	if pace != null and time > 0.0:
+		pace.arrived(time)
+		late = pace.late
 	alive = msg.alive
 	teams = msg.get("teams", msg.alive)
 	mist = msg.mist
@@ -280,6 +322,8 @@ func _read_snapshot(msg: Dictionary) -> void:
 	fighters.clear()
 	for info: Dictionary in msg.fighters:
 		if not _gone.has(info.id):
+			if late > 0.0:
+				info["late"] = late
 			fighters[info.id] = info
 	allies.clear()
 	for info: Dictionary in msg.get("allies", []):
@@ -288,6 +332,8 @@ func _read_snapshot(msg: Dictionary) -> void:
 	for info: Dictionary in msg.get("creatures", []):
 		_kinds[info.id] = info.kind
 		if not _gone.has(info.id):
+			if late > 0.0:
+				info["late"] = late
 			creatures[info.id] = info
 	# Le dragon se voit de toute l'île : il s'ajoute aux créatures proches.
 	dragon = msg.get("dragon", {})
@@ -374,7 +420,9 @@ func _read_event(e: Dictionary) -> void:
 	feats = e.get("feats", feats)
 	match e.t:
 		"attack":
+			foreseen = e.id == my_id and Rules.can_draw(e.weapon) and _bow.answered(false)
 			fighter_attacked.emit(e.id, e.weapon)
+			foreseen = false
 		"charge_cancel":
 			charge_cancelled.emit(e.id)
 		"blocked":
@@ -454,7 +502,9 @@ func _read_event(e: Dictionary) -> void:
 				me.rank = e.rank
 			fighter_died.emit(e.id, e.by, e.cause, e.rank)
 		"arrow":
+			foreseen = e.by == my_id and Rules.can_draw(e.weapon) and _bow.answered(true)
 			arrow_fired.emit(e.arrow, e.by, e.from, e.dir, e.speed, e.weapon)
+			foreseen = false
 		"arrow_end":
 			arrow_ended.emit(e.arrow, e.pos)
 		"picked":

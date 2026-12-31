@@ -1072,9 +1072,12 @@ func _online_process(delta: float) -> void:
 		return
 	if room != null and server != null:
 		_late = minf(_late + delta, Rules.TICK * MAX_TICKS)
-		while _late >= Rules.TICK and room.state != Room.State.LOBBY and not room.busy():
-			_late -= Rules.TICK
-			room.tick()
+		# Tous les tics dus d'un coup : à moins de 20 images par seconde chez l'hôte, un seul par
+		# image ralentirait la partie de tout le monde.
+		var due := floori(_late / Rules.TICK)
+		if due > 0 and room.state != Room.State.LOBBY and not room.busy():
+			_late -= due * Rules.TICK
+			room.tick(due)
 
 
 ## En réseau, le décor d'une île se bâtit dans un fil : sur place, il figerait la connexion, et l'hôte et ses invités
@@ -1630,6 +1633,7 @@ func _show_island(island: IslandData, map: Image) -> void:
 			server.declare_elo(1, elo)
 		server.snapshot_ticks = 1
 		client.view_delay = OFFLINE_DELAY
+		client.pace = null
 		if not training: # ni records, ni défis, ni couronne, ni partie préparée
 			_follow_result()
 	if client != null:

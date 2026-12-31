@@ -1,10 +1,40 @@
 extends RefCounted
 ## Messages de l'hôte vers les joueurs (comprimés au-delà d'une taille) et réglages d'une
-## liaison. Les messages des joueurs, eux, ne sont jamais comprimés (codec.gd).
+## liaison. Les messages des joueurs, eux, ne sont jamais comprimés (codec.gd). Un gros instantané
+## est coupé (« cut ») et voyage sans renvoi ; Pieces le recolle.
 
 const NetRules := preload("res://src/net/net_rules.gd")
 
 const PACKED := 0x315A4A4A ## en-tête d'un message comprimé (un Variant commence par 27)
+const PIECE := 0x324A4A4A  ## en-tête d'un morceau : numéro d'instantané, rang, nombre
+const PIECE_HEAD := 12
+
+
+## Recolle les morceaux d'un instantané. Il en manque un : cet instantané est perdu, le suivant
+## le remplace.
+class Pieces:
+	var _number := 0
+	var _parts := {}
+
+	## Le message entier : « bytes » si ce n'est pas un morceau, vide s'il en manque.
+	func take(bytes: PackedByteArray) -> PackedByteArray:
+		if bytes.size() < PIECE_HEAD or bytes.decode_u32(0) != PIECE:
+			return bytes
+		var number := bytes.decode_u32(4)
+		var rank := bytes.decode_u16(8)
+		var count := bytes.decode_u16(10)
+		if number < _number or rank >= count or count > NetRules.MAX_PIECES:
+			return PackedByteArray()
+		if number > _number:
+			_number = number
+			_parts.clear()
+		_parts[rank] = bytes.slice(PIECE_HEAD)
+		var whole := PackedByteArray()
+		if _parts.size() == count:
+			for k in count:
+				whole.append_array(_parts[k])
+			_parts.clear()
+		return whole
 
 
 static func pack(msg: Dictionary) -> PackedByteArray:
@@ -17,6 +47,24 @@ static func pack(msg: Dictionary) -> PackedByteArray:
 	small.encode_u32(4, bytes.size())
 	small.append_array(bytes.compress(FileAccess.COMPRESSION_ZSTD))
 	return small if small.size() < bytes.size() else bytes
+
+
+## En paquets d'au plus PIECE_BYTES ; « number » grandit d'un instantané à l'autre.
+static func cut(bytes: PackedByteArray, number: int) -> Array[PackedByteArray]:
+	if bytes.size() <= NetRules.PIECE_BYTES:
+		return [bytes]
+	var out: Array[PackedByteArray] = []
+	var count := ceili(float(bytes.size()) / NetRules.PIECE_BYTES)
+	for k in count:
+		var part := PackedByteArray()
+		part.resize(PIECE_HEAD)
+		part.encode_u32(0, PIECE)
+		part.encode_u32(4, number)
+		part.encode_u16(8, k)
+		part.encode_u16(10, count)
+		part.append_array(bytes.slice(k * NetRules.PIECE_BYTES, (k + 1) * NetRules.PIECE_BYTES))
+		out.append(part)
+	return out
 
 
 ## Le message, ou null s'il est annoncé trop gros ou abîmé.

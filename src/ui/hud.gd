@@ -660,7 +660,7 @@ func _draw_bow(centre: Vector2, aiming: bool) -> void:
 	var me: Dictionary = _client.me
 	var weapons: Array = me.weapons
 	var weapon: String = weapons[clampi(me.slot, 0, weapons.size() - 1)]
-	var draw: float = me.get("draw", -1.0)
+	var draw: float = me.get("draw_seen", me.get("draw", -1.0))
 	if weapon == "" or not Rules.can_aim(weapon) or (draw < 0.0 and not aiming):
 		return
 	var power := Rules.draw_power(draw) if draw >= 0.0 else 1.0
@@ -1298,7 +1298,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_update_pickup(me, p)
 	# Au repos, le réticule ne change pas : on ne le redessine qu'en visant ou en touchant.
 	_scope.visible = _player.get("scoping") == true
-	var alive: bool = _hit_marker > 0.0 or _player.get("aiming") == true or float(me.get("draw", -1.0)) >= 0.0
+	var alive: bool = _hit_marker > 0.0 or _player.get("aiming") == true or float(me.get("draw_seen", me.get("draw", -1.0))) >= 0.0
 	if alive or _crosshair_alive:
 		_crosshair.queue_redraw()
 	_crosshair_alive = alive

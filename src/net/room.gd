@@ -318,6 +318,10 @@ func begin(match_server: RefCounted, now := -1) -> void:
 	if state != State.STARTING:
 		return
 	server = match_server
+	for step: Array in NetRules.HOSTED_SNAPSHOTS:
+		if _count - 1 <= int(step[0]):
+			server.snapshot_ticks = step[1]
+			break
 	_noted = false
 	_end_left = NetRules.END_SECONDS
 	_begun_at = now if now >= 0 else Time.get_ticks_msec()
@@ -351,12 +355,17 @@ func ready_to_tick(now := -1) -> bool:
 	return state == State.PLAYING
 
 
-## Un tic de partie ; après la victoire, retour à la salle au bout d'un moment.
-func tick() -> void:
+## « count » tics de partie, à la suite ; après la victoire, retour à la salle au bout d'un moment.
+func tick(count := 1) -> void:
 	thread.settle() # le tic précédent a pu finir la partie
 	if not ready_to_tick():
 		return
-	thread.run(server.tick, _after_tick)
+	thread.run(_compute.bind(server, count), _after_tick.bind(count))
+
+
+func _compute(game: RefCounted, count: int) -> void:
+	for k in count:
+		game.tick()
 
 
 ## Le tic lancé est-il encore en calcul ?
@@ -364,13 +373,13 @@ func busy() -> bool:
 	return thread.busy()
 
 
-func _after_tick() -> void:
+func _after_tick(count: int) -> void:
 	flush()
 	if server.sim.winner_id != 0:
 		if not _noted:
 			_noted = true
 			_note_winners()
-		_end_left -= Rules.TICK
+		_end_left -= Rules.TICK * count
 		if _end_left <= 0.0:
 			finish()
 

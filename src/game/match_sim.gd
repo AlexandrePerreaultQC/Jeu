@@ -1381,7 +1381,8 @@ func _hold_bow(f: Fighter, dt: float) -> void:
 		f.draw = -1.0
 		return
 	if not f.intent.attack:
-		var power := Rules.draw_power(f.draw)
+		# Un joueur a tenu jusqu'à maintenant, ce tic compris ; un bot a jugé sur « draw ».
+		var power := Rules.draw_power(f.draw + (dt if f.human else 0.0))
 		f.draw = -1.0
 		f.recover_left = Rules.RECOVERY
 		f.engaged_until = time + Rules.ENGAGED_SECONDS

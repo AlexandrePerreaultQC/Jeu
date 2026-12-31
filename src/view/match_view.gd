@@ -26,11 +26,15 @@ const SpeechView := preload("res://src/view/speech_view.gd")
 const HitFeel := preload("res://src/view/hit_feel.gd")
 const HitBurst := preload("res://src/view/hit_burst.gd")
 const Rules := preload("res://src/game/rules.gd")
+const NetRules := preload("res://src/net/net_rules.gd")
 const PowerView := preload("res://src/view/power_view.gd")
 const PowerRules := preload("res://src/powers/power_rules.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 
+const FORESEEN := -1       ## numéro de ma flèche tant que le serveur ne l'a pas annoncée
+const ANSWER_SECONDS := 0.4 ## arrivée quelque part, ma flèche y attend la réponse du serveur
+const BODY_NEAR := 0.7     ## m : elle touche un corps
 const GRACE := 0.25        ## avant de retirer un disparu : le message de mort peut suivre
 const STUCK_SECONDS := 4.0 ## flèche plantée
 const MAX_FLIGHT := 2.5
@@ -149,6 +153,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	client.technique.connect(_on_technique)
 	client.fighter_died.connect(_on_died)
 	client.arrow_fired.connect(_on_arrow_fired)
+	client.bow_loosed.connect(_on_bow_loosed)
 	client.arrow_ended.connect(_on_arrow_ended)
 
 
@@ -179,6 +184,7 @@ func _sync_fighters(delta: float) -> void:
 		_missing.erase(id)
 		if _fighters.has(id):
 			_fighters[id].set_look(look, ally)
+			_fighters[id].delay = _client.view_delay
 			_fighters[id].apply(info)
 		else:
 			var view := FighterView.new()
@@ -481,16 +487,36 @@ func _fall_player() -> void:
 # --- Flèches ----------------------------------------------------------------
 
 func _on_arrow_fired(arrow: int, by: int, from: Vector3, dir: Vector3, speed: float, weapon: String) -> void:
-	_on_attacked(by, weapon)
+	var age := 0.0
+	if _client.foreseen: # elle vole déjà : la vraie prend sa place, là où elle en est
+		age = _arrows[FORESEEN].age if _arrows.has(FORESEEN) else 0.0
+	else:
+		_on_attacked(by, weapon)
+	if by == _client.my_id:
+		_free_arrow(FORESEEN)
+	_fly(arrow, from, dir, speed, weapon, age, by == _client.my_id)
+
+
+## Ma flèche, au relâchement : même départ que chez le serveur, sans son écart de tir.
+func _on_bow_loosed(weapon: String, power: float, aim: Vector3) -> void:
+	_on_attacked(_client.my_id, weapon)
+	var speed: float = Rules.shot(weapon, power).speed
+	var from := _player.global_position + Vector3.UP * (Rules.SHOT_HEIGHT + _saddle())
+	_fly(FORESEEN, from, Rules.zeroed(aim, speed), speed, weapon, 0.0, true)
+
+
+## « mine » : elle est en avance sur le serveur, et attend sa réponse là où elle touche.
+func _fly(arrow: int, from: Vector3, dir: Vector3, speed: float, weapon: String, age: float,
+		mine: bool) -> void:
 	_free_arrow(arrow)
 	var node := MeshInstance3D.new()
 	node.mesh = LootView.arrow_mesh(weapon)
 	node.visibility_range_end = 200.0
 	add_child(node)
 	var d := dir.normalized()
-	_arrows[arrow] = {"node": node, "from": from, "dir": d, "speed": speed, "age": 0.0, "end": null,
-			"end_at": INF, "stuck": -1.0}
-	_place_arrow(node, from, d, speed, 0.0)
+	_arrows[arrow] = {"node": node, "from": from, "dir": d, "speed": speed, "age": age, "end": null,
+			"end_at": INF, "stuck": -1.0, "wait": ANSWER_SECONDS if mine else 0.0}
+	_place_arrow(node, from, d, speed, age)
 
 
 ## Sur sa courbe, pointée dans le sens du vol.
@@ -521,13 +547,28 @@ func _move_arrows(delta: float) -> void:
 			if a.stuck >= STUCK_SECONDS:
 				_free_arrow(id)
 			continue
+		if a.end == null and float(a.wait) > 0.0 and _touches(a, delta):
+			a.wait -= delta
+			continue
 		a.age += delta
 		_place_arrow(node, a.from, a.dir, a.speed, minf(a.age, a.end_at))
 		if a.end != null and a.age >= float(a.end_at):
 			node.position = a.end
 			a.stuck = 0.0
-		elif a.age > MAX_FLIGHT:
+		elif a.age > (NetRules.GUESS_SECONDS if id == FORESEEN else MAX_FLIGHT):
 			_free_arrow(id)
+
+
+## Le décor ou un corps est-il sur son chemin pendant ce pas ?
+func _touches(a: Dictionary, delta: float) -> bool:
+	var from := Rules.arrow_point(a.from, a.dir, a.speed, a.age)
+	var to := Rules.arrow_point(a.from, a.dir, a.speed, float(a.age) + delta)
+	for feet in _client.bodies():
+		var chest := feet + Vector3.UP * Rules.SHOT_HEIGHT
+		if Geometry3D.get_closest_point_to_segment(chest, from, to).distance_to(chest) < BODY_NEAR:
+			return true
+	return is_inside_tree() and not get_world_3d().direct_space_state.intersect_ray(
+			PhysicsRayQueryParameters3D.create(from, to, 1)).is_empty()
 
 
 func _free_arrow(id: int) -> void:
@@ -576,8 +617,8 @@ func _update_player(delta: float) -> void:
 	_anim.guard = me.get("guard", false)
 	_anim.stagger = float(me.get("stagger", 0.0)) > 0.0
 	_anim.aiming = _player.get("aiming") == true
-	var draw: float = me.get("draw", -1.0)
-	_anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
+	var draw: float = me.get("draw_seen", me.get("draw", -1.0))
+	_anim.draw = Rules.draw_shown(draw) if draw >= 0.0 else -1.0
 	var stowed: String = weapons[1 - clampi(me.slot, 0, 1)] if weapons.size() > 1 else ""
 	_anim.stowed = stowed
 	_anim.charge = me.get("charge", -1.0)

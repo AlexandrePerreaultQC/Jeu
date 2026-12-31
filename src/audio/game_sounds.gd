@@ -57,6 +57,8 @@ func setup(client: MatchClient, player: Node3D, sounds: SoundPlayer, surface: Su
 	_hp = client.me.get("hp", 0.0)
 	client.fighter_attacked.connect(_on_attacked)
 	client.arrow_fired.connect(_on_arrow_fired)
+	client.bow_loosed.connect(func(weapon: String, _power: float, _aim: Vector3) -> void:
+		_shot(client.my_id, weapon))
 	client.arrow_ended.connect(_on_arrow_ended)
 	client.fighter_hurt.connect(_on_hurt)
 	client.fighter_blocked.connect(_on_blocked)
@@ -323,7 +325,7 @@ func _me(delta: float) -> void:
 ## Arc que je bande et soin que je prends.
 func _my_gestures(state: Dictionary, crouch: bool) -> void:
 	var me: Dictionary = _client.me
-	var draws: bool = me.get("draw", -1.0) >= 0.0
+	var draws: bool = me.get("draw_seen", me.get("draw", -1.0)) >= 0.0
 	if draws and not state.draw:
 		_mine(Catalog.EVENTS.draw, crouch)
 	state.draw = draws
@@ -441,12 +443,19 @@ func _on_attacked(id: int, weapon: String) -> void:
 
 
 func _on_arrow_fired(arrow: int, by: int, from: Vector3, _dir: Vector3, _speed: float, weapon: String) -> void:
+	if not _source(by).is_empty():
+		_arrows[arrow] = by
+	if not _client.foreseen: # le mien s'est entendu au relâchement
+		_shot(by, weapon, from)
+
+
+func _shot(by: int, weapon: String, from := Vector3.INF) -> void:
 	_weapons[by] = weapon
 	var source := _source(by)
 	if source.is_empty():
 		return
-	_arrows[arrow] = by
-	source.pos = from
+	if from.is_finite():
+		source.pos = from
 	_emit(Catalog.weapon_sound(weapon, "shot"), source)
 
 

@@ -116,6 +116,7 @@ Trêve : ni dégâts, ni perte de garde, ni parade.
 | nulle (simple clic) | 10 | 25 m/s | 35 m |
 | pleine | 30 | 45 m/s | 70 m |
 
+- À l'écran, la corde recule dès le clic (`Rules.draw_shown`) ; la jauge du réticule, elle, montre la puissance.
 - Coût payé au début ; délai de 1,2 s compté depuis ce début ; reprise de 0,2 s après le tir. Aucun retour d'endurance arc bandé ; au-delà de la pleine puissance il use 6/s et retombe sans tirer à bout d'endurance.
 - Roulade, échange, soin et vacillement abaissent l'arc sans perdre la flèche. Une roulade ou un échange reste permis arc bandé.
 - Arc bandé, 3 m/s au plus (2,6 en visant), facteur de recul compris en plus.
