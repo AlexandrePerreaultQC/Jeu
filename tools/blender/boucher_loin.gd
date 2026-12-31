@@ -23,6 +23,9 @@ const LINED := ["tour_1", "tour_2", "eglise_1"]
 ## La doublure : « from », rang de la forme dont elle vient ; « deep », de combien elle passe dessous (m) ; « slope », pente
 ## de ses faces (hauteur de leur normale), pour ne boucher que des toits ; « leak », fentes permises (%), vues au grain « grain » (m).
 const LINING := {"from": 1, "deep": 0.05, "slope": Vector2(0.15, 0.9), "leak": 0.05, "grain": 0.012}
+## Modèles qui ne gardent que leurs formes d'au plus ce grain (m) : ensuite, la corniche d'une porte de bourg perdait ses
+## dents d'un coup. Leurs formes de près sont assez légères.
+const FINEST_ONLY := {"arche_1": 0.02, "arche_2": 0.02}
 
 var _eye := Holes.new()
 var _look := false
@@ -131,6 +134,10 @@ func _cell(cells: Array, k: int, name: String) -> bool:
 	if changed:
 		line += " doublure %d" % lining
 	for size: float in sizes:
+		if size > FINEST_ONLY.get(name.get_slice(".", 0), INF) and not _look:
+			changed = true
+			line += " | %.3f ôtée" % size
+			continue
 		var shape: PackedInt32Array = parts.lods[size]
 		var lost: float = await _eye.holes(arrays, shape, size, both)
 		line += " | %.3f %d %.2f%%" % [size, shape.size() / 3, lost]
