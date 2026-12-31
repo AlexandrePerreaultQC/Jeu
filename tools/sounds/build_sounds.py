@@ -323,6 +323,11 @@ def build():
         mix("trade", k, [S("coins", "*.ogg", ev=[0, 9, 13][k], dur=0.45),
                          S("tiny", "coins-shake-01.wav", at=0.08, gain=0.6, pitch=1.0 + 0.08 * k)])
     keep_bell()
+    mix("gate_doors", 0, [S("metalwood", "wood_squeak_01.ogg", pitch=0.45, lp=2500),
+                          S("metalwood", "wood_squeak_02.ogg", at=0.9, pitch=0.5, lp=2500),
+                          S("metalwood", "metal_sheet_01.ogg", pitch=0.5, gain=0.3, lp=1500),
+                          S("metalwood", "wood_slam_01.ogg", at=2.25, pitch=0.6),
+                          thud(7, at=2.25, pitch=0.5, gain=0.8)])
     more(mix)
     powers(mix)
     bosses(mix)

@@ -323,6 +323,14 @@ const SOUNDS := {
 				{"src": "sine", "f": 157.0, "times": 4, "every": 2.8, "len": 4.5, "d": 1.0, "gain": 0.7},
 				{"src": "sine", "f": 262.0, "times": 4, "every": 2.8, "len": 3.5, "d": 1.3},
 				{"hp": 900.0, "times": 4, "every": 2.8, "len": 0.04, "d": 90.0, "gain": 0.5}]},
+	# Les vantaux qui grincent, entendus seulement près d'une porte du château.
+	"gate_doors": {"volume": -5.0, "range": 70.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+			"len": 2.8, "peak": 0.75, "layers": [
+				{"src": "saw", "f": [48.0, 78.0], "len": 2.3, "bp": [[320.0, 4.0], [760.0, 6.0, 0.7]],
+						"a": 0.3, "r": 0.4, "am": [9.0, 0.75]},
+				{"lp": 180.0, "len": 2.5, "a": 0.4, "r": 0.5, "gain": 1.2},
+				{"src": "sine", "f": [85.0, 40.0], "at": 2.3, "len": 0.5, "d": 9.0},
+				{"lp": 1200.0, "at": 2.3, "len": 0.3, "d": 20.0, "gain": 0.6}]},
 	"horn": {"volume": -7.0, "range": 0.0, "pitch": 0.02, "variants": 2, "priority": 3, "limit": 1,
 			"len": 1.2, "peak": 0.65, "color": 0.0,
 			"layers": [
@@ -801,7 +809,7 @@ const EVENTS := {
 	"roll": "roll", "draw": "bow_draw", "block": "block", "parry": "parry",
 	"guard_break": "guard_break", "headshot": "headshot", "confirm": "hit_confirm", "stuck": "arrow_stick",
 	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
-	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
+	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates", "gate_doors": "gate_doors",
 	"click": "click", "hover": "hover", "banner": "horn", "takeoff": "wings", "bell": "bell", "anvil": "anvil",
 	"land": "land", "low_health": "heartbeat", "ping": "ping",
 	"altar": "altar_hum", "prayer": "prayer", "power_gain": "power_gain", "dash": "dash",

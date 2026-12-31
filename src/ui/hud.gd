@@ -206,7 +206,7 @@ var _call_time := 0.0
 var _said_label: Label
 var _said_time := 0.0
 var _compass: Compass
-var _banner: Label         ## grandes annonces : ouverture du château
+var _banner: Label         ## grandes annonces
 var _banner_time := 0.0
 var _warned := false       ## ouverture prochaine déjà annoncée
 var _crown_told := false   ## l'état de la couronne au départ a été annoncé

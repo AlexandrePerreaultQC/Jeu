@@ -20,7 +20,7 @@ simulation n'en savent rien. La musique du luth a son propre fabricant : voir `m
 - La voix des habitants (`talk`) est faite de voyelles tirées de cris et de grognements,
   sans aucun mot, ramenées à une hauteur commune ; la hauteur et le débit de chacun
   s'ajoutent à la lecture (`paroles.md`).
-- La grosse cloche du château (`gates`) sonne quatre coups à l'ouverture des portes, depuis le donjon : plein volume jusqu'à environ 230 m, puis de plus en plus faible, encore audible de toute l'île. Ses partiels sont calculés (`keep_bell`, `--only=chateau`), le choc vient d'un gong CC0. Aucun message à l'écran ne l'accompagne.
+- La grosse cloche du château (`gates`) sonne quatre coups à l'ouverture des portes, depuis le donjon : plein volume jusqu'à environ 230 m, puis de plus en plus faible, encore audible de toute l'île. Ses partiels sont calculés (`keep_bell`, `--only=chateau`), le choc vient d'un gong CC0. Aucun message à l'écran ne l'accompagne. Près d'une porte du château (moins de 70 m), on entend en plus les vantaux grincer (`gate_doors`).
 - Substituts : le chevreuil est un aboiement, la cloche un gong et un tintement graves, le
   cor un effet de cor de cinéma.
 
