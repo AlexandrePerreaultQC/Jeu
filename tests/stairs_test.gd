@@ -205,6 +205,15 @@ func _test_cover() -> void:
 	var xm := _xf(m)
 	_check(not sim.ground.line_clear(xm * Vector3(0, 1.4, 1.0), xm * Vector3(0, 4.4, 1.0)),
 			"on voit à travers le plancher de l'étage")
+	# Les barreaux de la rampe : le corps n'y passe pas, une flèche si.
+	var bars: Array = DeckPlan.make(m).rails.filter(func(r: Dictionary) -> bool: return r.open)
+	_check(not bars.is_empty(), "manoir : aucune rampe d'escalier")
+	for bar: Dictionary in bars:
+		var middle: Vector3 = bar.box.get_center()
+		var at := xm * middle
+		_check(sim.ground.line_clear(xm * (middle + Vector3(0, 0, -0.3)), xm * (middle + Vector3(0, 0, 0.3))),
+				"une flèche s'arrête entre les barreaux en %s" % middle)
+		_check(not sim.ground.is_free(at.x, at.z, xm.origin.y + bar.box.position.y), "on traverse la rampe en %s" % middle)
 	_check(sim.ground.ground_y(xm.origin.x, xm.origin.z) < xm.origin.y + 0.5, "le rez-de-chaussée est perdu")
 	_check(not sim.loot.values().filter(func(i: Dictionary) -> bool:
 			return i.pos.y > sim.data.height_at(i.pos.x, i.pos.z) + 2.0).is_empty(), "rien à prendre à l'étage")
