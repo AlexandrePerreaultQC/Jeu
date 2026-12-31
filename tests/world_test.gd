@@ -5,6 +5,7 @@ extends SceneTree
 const IslandData := preload("res://src/world/island_data.gd")
 const BridgeApproach := preload("res://src/world/bridge_approach.gd")
 const IslandGenerator := preload("res://src/world/island_generator.gd")
+const Decks := preload("res://src/world/decks.gd")
 const IslandView := preload("res://src/world/island_view.gd")
 const Weather := preload("res://src/world/weather.gd")
 const Player := preload("res://src/player/player.gd")
@@ -56,6 +57,7 @@ func _run() -> void:
 	_test_paths()
 	_test_reach()
 	_test_hiding()
+	_test_planks()
 	var view := IslandView.new()
 	root.add_child(view)
 	view.build(_data)
@@ -63,6 +65,7 @@ func _run() -> void:
 		await physics_frame
 	_test_rays(view)
 	await _test_walk()
+	await _test_walk_planks()
 	await _test_ambience(view)
 	view.queue_free()
 	await process_frame
@@ -404,6 +407,67 @@ func _test_walk() -> void:
 				_check(absf(player.global_position.y - home.floor_y) < 0.15, "%s : pieds à %.2f m du plancher" % [
 						kind, player.global_position.y - home.floor_y])
 	_check(done.size() == HomeCatalog.HOMES.size(), "sortes de maisons essayées : %s" % [done])
+	player.queue_free()
+
+
+## Les passerelles des marais portent : même les pieds au fond de la mare, on est dessus.
+func _test_planks() -> void:
+	var planks := _data.details.filter(func(d: Dictionary) -> bool: return d.kind == "plank")
+	var sunk := 0
+	var lost := 0
+	for plank: Dictionary in planks:
+		var top: float = plank.pos.y + Decks.plank_box().end.y
+		var bed := _data.height_at(plank.pos.x, plank.pos.z)
+		var ground := _sim.ground.ground_y(plank.pos.x, plank.pos.z, bed)
+		if ground < top - 0.01:
+			sunk += 1
+		elif _data.water_depth(Vector3(plank.pos.x, ground, plank.pos.z)) > 0.0:
+			sunk += 1
+		# Un bot qui s'y trouve demande son chemin : la grille répond, pas les planchers.
+		var way: Variant = _sim.ground.decks.route(Vector3(plank.pos.x, top, plank.pos.z),
+				Vector3(plank.pos.x + 40.0, top, plank.pos.z))
+		if way == null or not (way as Dictionary).is_empty():
+			lost += 1
+	_check(lost == 0, "passerelle : %d chemins de bot faux" % lost)
+	_check(not planks.is_empty() and sunk == 0, "%d tronçons de passerelle sur %d traversés" % [sunk, planks.size()])
+
+
+## Le personnage monte depuis l'eau sur la passerelle et la suit sans passer au travers.
+func _test_walk_planks() -> void:
+	var planks := _data.details.filter(func(d: Dictionary) -> bool: return d.kind == "plank")
+	var first := -1
+	for k in planks.size() - 4:
+		if _data.water_depth(Vector3(planks[k].pos.x, _data.height_at(planks[k].pos.x, planks[k].pos.z),
+				planks[k].pos.z)) > 0.3:
+			first = k
+			break
+	if first < 0:
+		_check(false, "aucune passerelle au-dessus de l'eau")
+		return
+	var player := Player.new()
+	player.local_control = false
+	player.data = _data
+	root.add_child(player)
+	var at: Vector3 = planks[first].pos
+	# Depuis le côté du tronçon, au fond de la mare ou au sec.
+	var side := at + Basis(Vector3.UP, planks[first].rot) * Vector3(2.6, 0, 0)
+	player.place(Vector3(side.x, _data.height_at(side.x, side.z) + 0.1, side.z), at)
+	for i in 30:
+		await physics_frame
+	var low := 0.0
+	for k in range(first, first + 4):
+		var target: Vector3 = planks[k].pos
+		var frames := 0
+		while frames < 240:
+			var to := Vector2(target.x - player.global_position.x, target.z - player.global_position.z)
+			if to.length() < 0.3:
+				break
+			player.set_intent(Vector3(to.x, 0, to.y).normalized(), false, false)
+			await physics_frame
+			frames += 1
+		_check(frames < 240, "passerelle : le personnage n'atteint pas le tronçon %d" % k)
+		low = minf(low, player.global_position.y - (target.y + Decks.plank_box().end.y))
+	_check(low > -0.08, "passerelle : pieds %.2f m sous les planches" % low)
 	player.queue_free()
 
 

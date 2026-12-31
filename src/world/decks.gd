@@ -5,6 +5,7 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const RoofPlan := preload("res://src/world/roof_plan.gd")
+const CountrysideCatalog := preload("res://src/world/countryside_catalog.gd")
 
 const HASH := 32.0
 const BODY := 0.35    ## rayon d'un combattant
@@ -59,6 +60,35 @@ func setup(data: IslandData) -> void:
 		_mark(deck)
 		_register(deck)
 		_join(key, xf, plan)
+	_lay_planks()
+
+
+## Les passerelles des marais : chaque tronçon est un plancher où l'on marche.
+func _lay_planks() -> void:
+	var box := plank_box()
+	var plan := {"floors": [{"box": box, "draw": "boardwalk"}], "rails": [], "ramps": [], "roofs": [],
+			"nodes": [], "links": [], "entries": []}
+	for k in _data.details.size():
+		var item := _data.details[k]
+		if item.kind != "plank":
+			continue
+		var xf := Transform3D(Basis(Vector3.UP, item.rot), item.pos)
+		var rays: Array[AABB] = [box]
+		var hard: Array[AABB] = []
+		var deck := {"index": _data.buildings.size() + k, "key": "planks", "xf": xf,
+				"inv": xf.affine_inverse(), "plan": plan, "hard": hard, "rays": rays,
+				"bounds": box.grow(0.01)}
+		list.append(deck)
+		_mark(deck)
+		_register(deck)
+
+
+## Un tronçon de passerelle, autour de sa position.
+static func plank_box() -> AABB:
+	var planks: Dictionary = CountrysideCatalog.SWAMP.planks
+	var half: Vector2 = planks.half
+	return AABB(Vector3(-half.x, planks.bottom, -half.y),
+			Vector3(half.x * 2.0, planks.top - planks.bottom, half.y * 2.0))
 
 
 ## Boîte qui contient toutes les autres.
@@ -387,6 +417,8 @@ func route(from: Vector3, to: Vector3) -> Dictionary:
 		if mine == "" or (_data.blocked[_data.index_at(from.x, from.z)] != 1
 				and from.y - _data.height_at(from.x, from.z) < ON_STEPS):
 			return {}
+	if not clusters.has(key): # une passerelle : la grille suffit
+		return {}
 	var c: Dictionary = clusters[key]
 	if c.links.is_empty(): # un toit sans caisses : aucun chemin pour un bot
 		return {}
