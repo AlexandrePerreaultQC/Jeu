@@ -245,6 +245,12 @@ func send_beach(beach: int) -> void:
 		_link.send({"k": "beach", "v": beach})
 
 
+## Le départ que je veux dans mon coffre (departures.gd), pendant le choix de la plage.
+func send_kit(kit: String) -> void:
+	if _link != null:
+		_link.send({"k": "kit", "v": kit})
+
+
 func send_skip() -> void:
 	if _link != null:
 		_link.send({"k": "skip"})

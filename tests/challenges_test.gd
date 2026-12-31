@@ -10,7 +10,7 @@ const EndStats := preload("res://src/ui/end_stats.gd")
 const Hud := preload("res://src/ui/hud.gd")
 
 const TEST_PATH := "user://challenges_test.json" ## jamais le fichier du joueur
-const RESULT_KEYS := ["rank", "won", "crown_won"]
+const RESULT_KEYS := ["rank", "won", "crown_won", "games", "top_ten"]
 
 var _main: Node
 var _running := false
@@ -74,6 +74,9 @@ func _game(values := {}) -> Dictionary:
 
 
 func _test_rules() -> void:
+	var few := Challenges.result({}, {}, 7, false, false, 7)
+	_check(few.top_ten == 0 and Challenges.result({}, {}, 10, false, false, 50).top_ten == 1,
+			"les 10 premiers avec peu d'équipes")
 	var none := Challenges.update(Challenges.empty(), "solo", _game())
 	_check(none.done.is_empty(), "défi accompli sans rien faire : %s" % [none.done])
 	# En une partie : on garde la meilleure, sans additionner.
@@ -202,6 +205,12 @@ func _test_counters() -> void:
 	Stats.read(sim)
 	_check(_feat(f, "melee_kills") == 2.0, "mêlée : %.0f" % _feat(f, "melee_kills"))
 	_check(_feat(f, "crowns_taken") == 1.0, "couronne prise")
+	# Départs : l'arc pour l'arc, les bêtes sans les habitants ni les boss.
+	_check(_feat(f, "bow_kills") == 1.0, "arc : %.0f" % _feat(f, "bow_kills"))
+	sim.events.assign([{"t": "slain", "by": f.id, "kind": "boar"},
+			{"t": "slain", "by": f.id, "kind": "farmer"}, {"t": "slain", "by": f.id, "kind": "troll"}])
+	Stats.read(sim)
+	_check(_feat(f, "beasts") == 1.0, "bêtes : %.0f" % _feat(f, "beasts"))
 	# Coffres : chalet, scierie, et ni l'un ni l'autre dans un village.
 	var seen := {}
 	for chest: Dictionary in sim.chests.list:

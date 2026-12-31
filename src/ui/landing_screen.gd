@@ -7,6 +7,7 @@ const MatchClient := preload("res://src/net/match_client.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const MapMarks := preload("res://src/ui/map_marks.gd")
 const Beaches := preload("res://src/game/beaches.gd")
+const Departures := preload("res://src/game/departures.gd")
 const Rules := preload("res://src/game/rules.gd")
 const MenuTheme := preload("res://src/ui/menu_theme.gd")
 const Language := preload("res://src/text/language.gd")
@@ -19,6 +20,10 @@ const NAMES_SHOWN := 1 ## alliés nommés sur une plage, au-delà : « +3 »
 
 var buttons: Array[Button] = []
 var skip_button := Button.new()
+var kit_button := Button.new()
+var unlocked: Array[String] = [Departures.DEFAULT] ## départs permis (departures.gd)
+var kit := Departures.DEFAULT
+var keep_saves := false ## retenir le choix d'une partie à l'autre
 var blocked := false ## un autre écran est par-dessus : le clavier n'est pas pour nous
 
 var _client: MatchClient
@@ -32,6 +37,7 @@ var _hint := MenuTheme.label(20, MenuTheme.FADED)
 var _seen: Dictionary = {}
 var _left := 0.0
 var _was_shown := false
+var _kit_sent := false
 
 
 func _init() -> void:
@@ -79,6 +85,37 @@ func setup(data: IslandData, map: Image, client: MatchClient) -> void:
 	skip_button.custom_minimum_size = Vector2(300, 48)
 	skip_button.pressed.connect(func() -> void: _client.send_skip())
 	_root.add_child(skip_button)
+	kit_button.focus_mode = Control.FOCUS_NONE
+	kit_button.custom_minimum_size = Vector2(280, 56)
+	kit_button.position = Vector2(12, 12)
+	kit_button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	kit_button.pressed.connect(next_kit)
+	_root.add_child(kit_button)
+	_show_kit()
+
+
+## Les départs permis et celui d'avant, avant la première image.
+func offer(allowed: Array[String], wanted: String) -> void:
+	unlocked = allowed
+	kit = wanted if wanted in allowed else Departures.DEFAULT
+	_show_kit()
+
+
+## Passe au départ permis suivant.
+func next_kit() -> void:
+	if _client.landing.get("phase") != "choose":
+		return
+	kit = unlocked[posmod(unlocked.find(kit) + 1, unlocked.size())]
+	_client.send_kit(kit)
+	if keep_saves:
+		Departures.save_choice(kit)
+	_show_kit()
+
+
+func _show_kit() -> void:
+	var name: String = Language.t(Departures.LIST[kit].name)
+	kit_button.text = Language.t("Départ : %s") % name + "\n" + (Language.t("Clic ou T : changer")
+			if unlocked.size() > 1 else Language.t("Défis : d'autres à débloquer"))
 
 
 func choose(beach: int) -> void:
@@ -111,6 +148,10 @@ func _process(delta: float) -> void:
 	var choosing: bool = state.phase == "choose"
 	_back.visible = choosing
 	_title.visible = choosing
+	kit_button.visible = choosing
+	if choosing and not _kit_sent:
+		_kit_sent = true
+		_client.send_kit(kit)
 	var skippable: bool = not choosing and not state.get("fixed", false)
 	skip_button.visible = skippable
 	_hint.visible = choosing or skippable
@@ -187,6 +228,10 @@ func _input(event: InputEvent) -> void:
 		return
 	var mine: int = _client.landing.mine
 	var wanted := -1
+	if key == KEY_T:
+		next_kit()
+		get_viewport().set_input_as_handled()
+		return
 	if key >= KEY_1 and key < KEY_1 + buttons.size():
 		wanted = key - KEY_1
 	elif key in [KEY_RIGHT, KEY_DOWN]:

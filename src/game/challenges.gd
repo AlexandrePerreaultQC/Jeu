@@ -65,6 +65,28 @@ const LIST := {
 			"of": "crowns_taken", "goal": 1},
 	"reign": {"title": "Long règne", "text": "Gagner une partie la couronne sur la tête.",
 			"of": "crown_won", "goal": 1},
+	# Les départs à débloquer (departures.gd, « unlock ») : accomplir le défi ouvre le choix.
+	"start_spear": {"title": "Départ : lance", "text": "Abattre {goal} bêtes, toutes parties ensemble.",
+			"of": "beasts", "goal": 10, "total": true},
+	"start_axe": {"title": "Départ : hache",
+			"text": "Éliminer {goal} adversaires, toutes parties ensemble.",
+			"of": "kills", "goal": 5, "total": true},
+	"start_bow": {"title": "Départ : arc",
+			"text": "Éliminer {goal} adversaires à l'arc, toutes parties ensemble.",
+			"of": "bow_kills", "goal": 10, "total": true},
+	"start_bandages": {"title": "Départ : bandages",
+			"text": "Ouvrir {goal} coffres, toutes parties ensemble.",
+			"of": "chests", "goal": 15, "total": true},
+	"start_boots": {"title": "Départ : bottes",
+			"text": "Parcourir {goal} à pied, toutes parties ensemble.",
+			"of": "on_foot", "goal": 10000, "total": true},
+	"start_spyglass": {"title": "Départ : longue-vue",
+			"text": "Finir {goal} fois dans les 10 premiers.",
+			"of": "top_ten", "goal": 3, "total": true},
+	"start_lute": {"title": "Départ : luth", "text": "Terminer {goal} parties.",
+			"of": "games", "goal": 5, "total": true},
+	"start_random": {"title": "Départ : coffre au hasard", "text": "Terminer {goal} parties.",
+			"of": "games", "goal": 10, "total": true},
 	# Un succès par boss (« boss » : sa clé dans creature_catalog.gd), accompli dès qu'il
 	# tombe (beat_boss), puis celui qui les réunit, à garder après eux.
 	"boss_troll": {"title": "Troll des cavernes", "text": "Abattre le troll des cavernes.",
@@ -100,10 +122,12 @@ const LIST := {
 
 ## Ce qu'une partie finie apporte : ses statistiques, ses compteurs et son issue.
 static func result(stats: Dictionary, feats: Dictionary, rank: int, won: bool,
-		crowned: bool) -> Dictionary:
+		crowned: bool, teams := 50) -> Dictionary:
 	var out := stats.duplicate()
 	out.merge(feats, true)
-	out.merge({"rank": rank, "won": int(won), "crown_won": int(won and crowned)}, true)
+	out.merge({"rank": rank, "won": int(won), "crown_won": int(won and crowned), "games": 1,
+			# Peu d'équipes : les 10 premiers ne doivent pas être tout le monde.
+			"top_ten": int(rank >= 1 and rank <= 10 and rank * 2 <= teams)}, true)
 	return out
 
 

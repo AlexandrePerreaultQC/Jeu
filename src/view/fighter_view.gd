@@ -25,7 +25,9 @@ const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 const BreedLooks := preload("res://src/view/breed_looks.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
+const AIMED := "fighter"   ## sur le corps visé : le numéro du combattant
 const AIM_LAYER := 8      ## couche 4 : visée seulement
+const NAME_LAYER := 256   ## couche 9 : un allié, que les flèches traversent mais qu'on peut nommer (aimed_fighter)
 const DEATH_SECONDS := 5.0
 ## Mort : dans son élan, il glisse du chemin fait en « slide » secondes, au plus slide_most (m), et
 ## s'arrête (stop, par seconde) ; step : pas si le sol y est plus haut ou plus bas que ça (m) ;
@@ -290,10 +292,15 @@ func crowned() -> bool:
 	return _crown != null and _crown.visible
 
 
+## Le numéro que donne ce corps à qui le vise (player.gd, aimed_fighter).
+func answer_to(id: int) -> void:
+	_body.set_meta(AIMED, id)
+
+
 ## Coéquipier : un signe au-dessus de la tête, visible à travers le décor, et pas de
 ## corps pour la visée (les flèches le traversent).
 func mark_ally(color: Color) -> void:
-	_body.collision_layer = 0
+	_body.collision_layer = NAME_LAYER
 	_ally_mark = Label3D.new()
 	_ally_mark.text = "▼"
 	_ally_mark.modulate = color

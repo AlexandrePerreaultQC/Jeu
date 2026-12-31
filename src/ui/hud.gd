@@ -54,6 +54,8 @@ const Interaction := preload("res://src/player/interaction.gd")
 const Language := preload("res://src/text/language.gd")
 const DragonCatalog := preload("res://src/world/dragon_catalog.gd")
 const Sounds := preload("res://src/audio/sound_catalog.gd")
+const AimName := preload("res://src/ui/aim_name.gd")
+const SimGround := preload("res://src/game/sim_ground.gd")
 
 ## Repères de chute : distance en mètres -> demi-largeur du trait en pixels.
 const DROP_MARKS := {30: 7.0, 50: 5.0}
@@ -128,6 +130,7 @@ const DIN_REPEAT := 12.0  ## secondes entre deux indications
 const DIN_WAYS: Array[String] = ["au nord", "au nord-est", "à l'est", "au sud-est", "au sud",
 		"au sud-ouest", "à l'ouest", "au nord-ouest"]
 const FEED_SECONDS := 7.0
+const AIMED_DROP := 34.0    ## px sous le réticule : le nom de celui qu'on vise
 const FEED_LINES := 5
 const END_DELAY := 1.0 ## secondes avant de pouvoir changer de mode à l'écran de fin
 
@@ -204,6 +207,9 @@ var _trade_lines: Array[Label] = []
 var _call_label: Label
 var _call_time := 0.0
 var _said_label: Label
+var ground: SimGround    ## les cachettes, pour ne jamais nommer un combattant caché (aim_name.gd)
+var _aim_name := AimName.new()
+var _aimed_label: Label
 var _said_time := 0.0
 var _compass: Compass
 var _banner: Label         ## grandes annonces
@@ -417,6 +423,8 @@ func _build_game() -> void:
 	_pickup_label = _announcement(22, Vector2(0, 92))
 	_mount_label = _announcement(22, Vector2(0, 144))
 	_said_label = _announcement(24, Vector2(0, 258)) # sous le panneau de soin
+
+	_aimed_label = _announcement(20, Vector2(0, AIMED_DROP))
 
 	_trade_panel = _floating(Vector2(0, 205))
 	_trade_panel.add_theme_stylebox_override("panel",
@@ -1104,6 +1112,17 @@ func can_watch() -> bool:
 			or Time.get_ticks_msec() - _end_since >= END_DELAY * 1000.0)
 
 
+## Sous le réticule : le nom de celui qu'on vise, en rose pour un allié.
+func _update_aimed(delta: float) -> void:
+	var id := 0
+	if _player.has_method("aimed_fighter"):
+		id = _aim_name.follow(delta, _player.aimed_fighter(AimName.REACH), _client, ground, _player.eye())
+	_aimed_label.visible = id != 0
+	if id != 0:
+		_aimed_label.text = _client.title(id)
+		MenuTheme.tint(_aimed_label, Rules.ALLY_COLOR if _client.is_ally(id) else TEXT)
+
+
 ## Une petite barre par coéquipier : vie, distance, arme ; « à terre » s'il est mort.
 func _update_allies(p: Vector3) -> void:
 	var bearings := PackedFloat32Array()
@@ -1122,12 +1141,13 @@ func _update_allies(p: Vector3) -> void:
 		row.health.visible = not row.compact
 		row.health.text = Language.t("Vie : %d / %d") % [ceili(mate.hp), roundi(Rules.MAX_HP)] if mate.alive \
 				else Language.t("à terre")
-		var line := Language.t("Allié — à %d m — %s") % [roundi(Vector2(to.x, to.z).length()),
+		var who: String = _client.names.get(id, Language.t("Allié"))
+		var line := Language.t("%s — à %d m — %s") % [who, roundi(Vector2(to.x, to.z).length()),
 				Language.t(Rules.WEAPONS[held if held != "" else "fists"].name)]
 		if not mate.alive:
-			line = Language.t("Allié — à terre")
+			line = Language.t("%s — à terre") % who
 		elif not _client.me.alive:
-			line = Language.t("Allié — %s") % Language.t(Rules.WEAPONS[held if held != "" else "fists"].name)
+			line = "%s — %s" % [who, Language.t(Rules.WEAPONS[held if held != "" else "fists"].name)]
 		row.title.text = line
 		MenuTheme.tint(row.title, Rules.ALLY_COLOR if mate.alive else FADED)
 		row.icon.set_icon(held if held != "" else "fists", Rules.ALLY_COLOR if mate.alive else FADED)
@@ -1280,7 +1300,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	if spectating: # plus rien à moi à afficher
 		_wanted_label.visible = false
 		_spectate.show_watch(_client.watch, _who(_client.watch.id), can_choose)
-		for node: Control in [_heal_box, _call_label, _said_label, _banner, _pickup_label, _mount_label, _trade_panel]:
+		for node: Control in [_heal_box, _call_label, _said_label, _banner, _pickup_label, _mount_label, _trade_panel, _aimed_label]:
 			node.visible = false
 		return
 	_update_gear(me)
@@ -1293,6 +1313,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_call_label.modulate.a = clampf(_call_time * 3.0, 0.0, 1.0)
 	_said_label.visible = _said_time > 0.0
 	_said_label.modulate.a = clampf(_said_time * 3.0, 0.0, 1.0)
+	_update_aimed(delta)
 	_update_mount(me, p, delta)
 	_update_trade(me)
 	_update_pickup(me, p)

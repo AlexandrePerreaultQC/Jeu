@@ -198,6 +198,7 @@ func _sync_fighters(delta: float) -> void:
 			view.setup(info)
 			if ally:
 				view.mark_ally(Rules.ALLY_COLOR)
+			view.answer_to(id)
 			_fighters[id] = view
 			if _reborn.erase(id):
 				rituals.shine(view)
