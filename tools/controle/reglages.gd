@@ -9,6 +9,9 @@ const FIRST_REFERENCE := "4cf36667" ## 0.9.1, en ligne : sert tant qu'aucune ver
 const REPORTED := {
 	"Les textures bougent sur les murs ; végétation blanche": "shaders",
 	"Les objets se créent devant nous (trous vus de loin)": "lointain",
+	"La plage clignote à l'arrivée en bateau": "water",
+	"Les vitraux d'église tout rouges de loin": "lointain",
+	"Escalier sans rampe": "stairs",
 	"Vidéo d'intro abîmée ou qui clignote": "intro",
 	"Les grands boss s'accroupissent en partant": "gestes",
 	"Saut trop haut, déplacements": "allure",
