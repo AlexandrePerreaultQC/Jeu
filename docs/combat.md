@@ -261,7 +261,7 @@ Ordre du tour d'un combattant, `dt` étant sa durée :
 ### Réseau (développeur-jeu)
 
 - `move` gagne `block: bool`, **facultatif**, faux par défaut ; un autre type rend le message invalide.
-- `act` gagne `roll` (`v` : angle entier de 0 à 359 degrés, même convention que `heading` : 0 vers -Z) et `swap` (`v` ignoré). Le serveur calcule l'échange depuis l'ensemble actif ou déjà demandé, pour qu'un double clic revienne au point de départ.
+- `act` gagne `roll` (`n` : numéro de la roulade, répété avec les positions dans `rolls` et `roll_way`, pour qu'un message perdu ne fasse pas refuser le déplacement ; `v` : angle entier de 0 à 359 degrés, même convention que `heading` : 0 vers -Z) et `swap` (`v` ignoré). Le serveur calcule l'échange depuis l'ensemble actif ou déjà demandé, pour qu'un double clic revienne au point de départ.
 - `snap.me` gagne `shield`, `stamina`, `winded`, `windup` (restant), `recover`, `stagger`, `roll_left`, `guard`, `guard_lock` (bool), `stowed_cooldown`.
 - `snap.fighters[]` gagne `shield` (niveau porté), `guard: bool`, `stagger: bool`.
 - `match_client.gd` : mêmes champs, valeurs neutres au départ (`stamina` 100) ; signaux `fighter_blocked(id: int, by: int, parry: bool, broken: bool)`, `fighter_rolled(id: int, dir: Vector3)`, `too_tired`  ; `send_move(dir, run, aim, attack, pos, block := false)`.

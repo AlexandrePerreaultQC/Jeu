@@ -295,8 +295,9 @@ func _run() -> void:
 			{"k": "move", "dir": "nord", "run": true, "aim": Vector3.FORWARD, "attack": true, "pos": Vector3.ZERO},
 			{"k": "move", "dir": Vector3(NAN, 0, 0), "run": true, "aim": Vector3.FORWARD, "attack": true, "pos": fa.pos},
 			{"k": "move", "dir": Vector3.RIGHT, "run": true, "aim": Vector3.ZERO, "attack": true, "pos": fa.pos},
-			{"k": "welcome", "id": 2}, {"k": "act", "a": "roll", "v": 360},
-			{"k": "act", "a": "roll", "v": -1}, {"k": "act", "a": "roll", "v": 90.0},
+			{"k": "welcome", "id": 2}, {"k": "act", "a": "roll", "v": 360, "n": 99},
+			{"k": "act", "a": "roll", "v": -1, "n": 99},
+			{"k": "act", "a": "roll", "v": 90.0, "n": 99}, {"k": "act", "a": "roll", "v": 90}, {"k": "act", "a": "roll", "v": 90, "n": 0},
 			{"k": "move", "dir": Vector3.RIGHT, "run": true, "aim": Vector3.FORWARD, "attack": true,
 					"pos": fa.pos, "block": 1}]:
 		_links[0].send(msg)
@@ -372,6 +373,24 @@ func _test_combat(fa: RefCounted, fb: RefCounted) -> void:
 			and (rolls[0][1] as Vector3).is_equal_approx(Vector3.LEFT)
 			and fa.stamina < stamina, "roulade : %s" % [rolls])
 	_ticks(20)
+	# Son message se perd : les positions la portent, une seule fois.
+	rolls.clear()
+	fa.stamina = Rules.MAX_STAMINA
+	var link: RefCounted = a._link
+	a._link = null
+	a.send_action("roll", 180)
+	a._link = link
+	var still := func() -> bool:
+		a.send_move(Vector3.ZERO, false, Vector3.RIGHT, false, fa.pos)
+		return not rolls.is_empty()
+	_check(_wait(still, true), "roulade perdue avec son message")
+	for k in 30:
+		still.call()
+		_ticks(1)
+	_check(rolls.size() == 1 and (rolls[0][1] as Vector3).is_equal_approx(Vector3.BACK),
+			"roulade portée par les positions : %s" % [rolls])
+	fa.stamina = Rules.MAX_STAMINA
+	fa.stamina_wait = 0.0
 	a.send_action("swap", 0)
 	_check(_wait(func() -> bool: return fa.active_slot == 0 and a.me.slot == 0, true), "échange")
 	_ticks(20)

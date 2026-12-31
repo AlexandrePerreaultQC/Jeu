@@ -158,6 +158,8 @@ const SEND_EVERY := 0.05
 var _link: RefCounted
 var _hops := 0 ## grands sauts faits
 var _way := -1 ## direction du dernier (degrés, -1 : sur place)
+var _rolls := 0 ## roulades faites
+var _roll_way := 0 ## direction de la dernière (degrés)
 var _move := {}
 var _bow := BowGuess.new()
 var _held := false     ## attaque tenue selon le dernier send_move
@@ -217,17 +219,24 @@ func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3
 	_held = attack
 	_aim = aim
 	_move = {"k": "move", "dir": dir, "run": run, "aim": aim, "attack": attack, "pos": pos,
-			"block": block, "crouch": crouch, "hop": _hops, "way": _way}
+			"block": block, "crouch": crouch, "hop": _hops, "way": _way,
+			"rolls": _rolls, "roll_way": _roll_way}
 
 
-## « jump » part avec les positions (match_server.gd). Autres actions : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
+## « jump » part avec les positions (match_server.gd) ; « roll » aussi, et seule comme les
+## autres : la première arrivée compte. Autres actions : « pickup », « slot », « heal », « roll », « swap », « drop », « mount » ou « trade ».
 func send_action(action: String, value: int) -> void:
 	if action == "jump":
 		_hops += 1
 		_way = value
 		return
+	if action == "roll":
+		_rolls += 1
+		_roll_way = value
 	if _link != null:
 		var msg := {"k": "act", "a": action, "v": value}
+		if action == "roll":
+			msg["n"] = _rolls
 		if action == "trade": # l'échange lu à l'écran, pas celui d'un autre marchand
 			msg["to"] = me.trade.get("id", 0)
 		_link.send(msg)

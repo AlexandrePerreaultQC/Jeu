@@ -308,9 +308,9 @@ func _drive(server: MatchServer) -> void:
 		block = threatened and turn != 2 and Rules.can_guard(f.weapon(), f.shield)
 		if enemy.swing != "" and turn == 2 and not f.busy() and f.stamina >= Rules.ROLL_COST:
 			var side := Vector3(-aim.z, 0.0, aim.x)
-			server.receive(f.id, {"k": "act", "a": "roll",
-					"v": posmod(roundi(rad_to_deg(atan2(-side.x, -side.z))), 360)})
 			_human.roll += 1
+			server.receive(f.id, {"k": "act", "a": "roll", "n": _human.roll,
+					"v": posmod(roundi(rad_to_deg(atan2(-side.x, -side.z))), 360)})
 		attack = attack and not block
 	# Change d'ensemble de temps en temps, quand les deux sont remplis.
 	if sim.tick % 200 == 0 and not f.weapons.has(""):

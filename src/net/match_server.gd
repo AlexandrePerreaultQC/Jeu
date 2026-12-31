@@ -40,6 +40,7 @@ var snapshot_ticks := Rules.SNAPSHOT_TICKS ## 1 hors ligne, où rien n'est à é
 
 var _queues := {}  ## id -> Array[Dictionary]
 var _hops := {}  ## humain -> numéro de son dernier grand saut
+var _rolls := {} ## humain -> numéro de sa dernière roulade
 var _held := {}    ## id -> attaque maintenue selon le dernier message
 var _clicked := {} ## id -> attaque vue depuis le dernier tic (un clic bref compte)
 var _sent := {}    ## id -> traces déjà envoyées (Tracks.new_sent)
@@ -82,6 +83,7 @@ func start(data: IslandData, match_seed: int, humans: int,
 	_queues.clear()
 	_held.clear()
 	_hops.clear()
+	_rolls.clear()
 	_clicked.clear()
 	_spectate.clear()
 	looks.clear()
@@ -422,9 +424,8 @@ func receive(fighter_id: int, msg: Dictionary) -> void:
 			f.intent.heal_item = "" if v == 0 else Rules.CONSUMABLES.keys()[v - 1]
 		elif a == "drop" and v >= 0 and v < 2 + Rules.CONSUMABLES.size():
 			f.intent.drop = v
-		elif a == "roll" and v >= 0 and v < 360:
-			f.intent.roll = true
-			f.intent.roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(v))
+		elif a == "roll":
+			_receive_roll(f, msg.get("n"), v)
 		elif a == "power" and v >= 0 and v < 360:
 			f.intent.power = true
 			f.intent.power_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(v))
@@ -508,6 +509,18 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 		f.intent.jump = true
 		f.intent.jump_dir = Vector3.ZERO if way < 0 \
 				else Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(way % 360))
+	_receive_roll(f, msg.get("rolls", 0), msg.get("roll_way", 0))
+
+
+## La roulade arrive seule et avec les positions : si son message se perd, le serveur ne refuse
+## pas des positions plus rapides que la course. « number » grandit : elle ne compte qu'une fois.
+func _receive_roll(f: Fighter, number: Variant, way: Variant) -> void:
+	if typeof(number) != TYPE_INT or typeof(way) != TYPE_INT or way < 0 or way >= 360 \
+			or number <= int(_rolls.get(f.id, 0)):
+		return
+	_rolls[f.id] = number
+	f.intent.roll = true
+	f.intent.roll_dir = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(way))
 
 
 func take_messages(fighter_id: int) -> Array[Dictionary]:
