@@ -74,6 +74,7 @@ const WALL_CRUMBS: Array[float] = [0.3, 0.8]
 const FACADE_CHUNK := 48.0     ## morceaux du menu dessin des maisons
 const INNER_CHUNK := 24.0      ## morceaux des intérieurs : petits, leur portée est courte
 const FURNITURE_NEAR := 26.0   ## plus loin (m), les meubles d'un même carré ne font qu'une maille
+const FURNITURE_SHARE := 0.5   ## … ou à cette part de « interior_range », si c'est plus loin
 const CASTLE_NEAR := 160.0     ## de même pour le château
 const FLUSH := 0.03            ## une fondation s'arrête à ce peu sous le sol
 const BRAZIER_SEEN := 240.0    ## portée (m) des flammes du dehors : braseros du château, feux de camp
@@ -180,15 +181,16 @@ func build(island, stop := []) -> void:
 	PropModel.detail = display.model_detail
 	props = PropField.new()
 	props.name = "props"
+	props.merged = display.model_range
 	add_child(props)
 	_castle_props = PropField.new()
 	_castle_props.name = "castle"
-	_castle_props.merged = CASTLE_NEAR
+	_castle_props.merged = maxf(CASTLE_NEAR, display.model_range)
 	add_child(_castle_props)
 	_furniture = PropField.new()
 	_furniture.name = "furniture"
 	_furniture.side = INNER_CHUNK
-	_furniture.merged = FURNITURE_NEAR
+	_furniture.merged = maxf(FURNITURE_NEAR, display.interior_range * FURNITURE_SHARE)
 	_furniture.reach = display.interior_range
 	_furniture.shadows = false
 	add_child(_furniture)
