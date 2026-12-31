@@ -15,3 +15,22 @@ func _tour() -> void:
 	print("carte : ", RenderingServer.get_video_adapter_name())
 	_only = PackedStringArray(Reglages.SHOTS)
 	await super._tour()
+
+
+func _view(shot: String, spot: Vector3, ahead: Vector3, pitch := -0.14, sky := {},
+		indoors := false, move := true) -> void:
+	if _wanted(shot):
+		await _calm_wind()
+	await super._view(shot, spot, ahead, pitch, sky, indoors, move)
+
+
+## Remet à zéro l'horloge des shaders (TIME) : le vent, l'eau et le feu sont au même point dans les deux versions,
+## quel que soit le temps de chargement.
+func _calm_wind() -> void:
+	const ROLLOVER := "rendering/limits/time/time_rollover_secs"
+	var usual: Variant = ProjectSettings.get_setting(ROLLOVER, 3600.0)
+	ProjectSettings.set_setting(ROLLOVER, 0.0001)
+	RenderingServer.render_loop_enabled = true
+	await process_frame
+	await RenderingServer.frame_post_draw
+	ProjectSettings.set_setting(ROLLOVER, usual)

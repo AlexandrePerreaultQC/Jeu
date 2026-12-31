@@ -19,6 +19,8 @@ func _initialize() -> void:
 	_expect(Comparer.white(holed) - Comparer.white(grass) > Reglages.WHITE_MORE, "les points blancs se comptent")
 	_expect(Comparer.speed(8.0, 8.5) == Comparer.OK, "un petit écart de temps passe")
 	_expect(Comparer.speed(8.0, 14.0) == Comparer.FAIL, "une version bien plus lente est refusée")
+	_expect(Comparer.times("vue nuit : appels 9, image médiane 6.8 ms\nvue pluie : appels 9, image mÃ©diane 7.1 ms")
+			== {"nuit": 6.8, "pluie": 7.1}, "les temps d'image sont lus, même avec des accents abîmés")
 	var clean := JSON.stringify({"found": {}})
 	_expect(Comparer.hunt([clean, clean], 2).status == Comparer.OK, "des parties sans anomalie")
 	_expect(Comparer.hunt([clean], 2).status == Comparer.FAIL, "une partie manquante refuse")

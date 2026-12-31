@@ -169,11 +169,7 @@ func _photos(candidate: String, older: String) -> Array:
 		var text := _godot(who[1], ["--rendering-driver", "opengl3", "--resolution", Reglages.PHOTO_SIZE,
 				"--fixed-fps", "30", "-s", "tools/controle/photos.gd", "--", "--out=" + folder,
 				"--seed=%d" % Reglages.SEED, "--mesure=%d" % Reglages.TIMED_FRAMES], who[0] + ".txt") if who[1] != "" else ""
-		var times := {}
-		var line := RegEx.create_from_string("vue (\\S+) :.*image médiane ([0-9.]+) ms")
-		for found in line.search_all(text):
-			times[found.get_string(1)] = found.get_string(2).to_float()
-		runs[who[0]] = times
+		runs[who[0]] = Comparer.times(text)
 	for shot: String in Reglages.SHOTS:
 		var paths: Array = ["%s/avant/ile%d_%s.png" % [_out, Reglages.SEED, shot],
 				"%s/apres/ile%d_%s.png" % [_out, Reglages.SEED, shot]]

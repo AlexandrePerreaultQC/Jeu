@@ -46,6 +46,15 @@ static func _small(image: Image) -> Image:
 	return out
 
 
+## Lignes « vue … image médiane … ms » de capture_beauty : lieu -> ms. Windows rend les accents abîmés.
+static func times(log_text: String) -> Dictionary:
+	var out := {}
+	var line := RegEx.create_from_string("vue (\\S+) :.*image m\\S+ ([0-9.]+) ms")
+	for found in line.search_all(log_text):
+		out[found.get_string(1)] = found.get_string(2).to_float()
+	return out
+
+
 ## Temps d'image médian, avant et après (ms).
 static func speed(before: float, after: float) -> String:
 	if after > Reglages.FRAME_LIMIT and before <= Reglages.FRAME_LIMIT:
