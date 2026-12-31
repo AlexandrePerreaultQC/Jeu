@@ -1444,6 +1444,9 @@ func _bosses() -> void:
 			_boss_sets_off(kind, speed, Vector3.FORWARD)
 		_boss_sets_off(kind, 3.0, Vector3.BACK)
 		_boss_sets_off(kind, 3.0, Vector3.RIGHT)
+		for turn: float in [-1.2, 1.2]:
+			for speed: float in [2.0, 3.0]:
+				_boss_sets_off(kind, speed, Vector3.FORWARD, turn)
 		for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
 			view.play_warn(move, [], 0.5)
 			var low := _lowest(view, ceili((BossGestures.length(view._gesture, 0.5) + 0.1) * 60.0))
@@ -1608,7 +1611,7 @@ func _boss_walks(view: BossView, what: String, speed: float, turn: float) -> voi
 
 ## Parti d'un coup, il ne s'accroupit pas pour garder au sol le pied qu'il laisse derrière lui. Arrêté puis
 ## reparti à tout moment du pas, aucun pied ne saute ; à l'arrêt, son allure retombe en douceur.
-func _boss_sets_off(kind: String, speed: float, way: Vector3) -> void:
+func _boss_sets_off(kind: String, speed: float, way: Vector3, turn := 0.0) -> void:
 	for pause: int in [6, 18, 30, 60]: # images d'arrêt avant de repartir
 		var view := BossView.new()
 		root.add_child(view)
@@ -1616,19 +1619,21 @@ func _boss_sets_off(kind: String, speed: float, way: Vector3) -> void:
 		view.set_process(false)
 		var motion: BossMotion = view._motion
 		var leg := float(view._shape.hip[1]) * float(view._shape.size)
-		var what := "%s part à %.0f m/s vers %s" % [kind, speed, way]
+		var what := "%s part à %.0f m/s vers %s en tournant de %.1f" % [kind, speed, way, turn]
+		var heading := 0.0
+		var at := Vector3.ZERO
 		var low := INF
 		var settled := INF # le plus bas une fois lancé : de côté ou à reculons, il marche plus fléchi
 		var jump := 0.0
 		var drop := 0.0
-		var gone := 0.0
 		var last := motion.feet.duplicate()
 		var amount := 0.0
 		for frame in 270 + pause:
 			if frame >= 30 and frame < 90 or frame >= 90 + pause:
-				gone += speed / 60.0
+				heading += turn / 60.0
+				at += way.rotated(Vector3.UP, heading) * speed / 60.0
 			if frame % 6 == 0:
-				view.apply({"pos": way * gone, "heading": 0.0})
+				view.apply({"pos": at, "heading": heading})
 			view._process(1.0 / 60.0)
 			if frame < 150 + pause:
 				low = minf(low, view._posture.hips.y)

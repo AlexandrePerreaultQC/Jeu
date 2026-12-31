@@ -103,6 +103,8 @@ func _test_every_stair() -> void:
 				_check(reach[d.index_at(at.x, at.z)] >= 0,
 						"île %d : pied d'escalier inaccessible à pied en %s" % [s, at])
 		for deck in decks.list:
+			if deck.index >= d.buildings.size(): # une passerelle de marais : pas un bâtiment
+				continue
 			var b: Dictionary = d.buildings[deck.index]
 			if b.kind != "town_tower":
 				continue

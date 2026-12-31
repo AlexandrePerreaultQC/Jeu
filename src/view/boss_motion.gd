@@ -81,6 +81,7 @@ const SPRINT := 90.0         ## m/s² : … et tout de suite quand il charge
 ## Parti d'un coup, son corps laisse derrière lui le pied qui porte : le tour de jambes saute alors où ce pied en
 ## est vraiment (vivacité), sinon il s'accroupirait jusqu'à terre pour garder ce pied au sol.
 const CATCH_UP := 40.0
+const HURRY := 3.0            ## au plus tant de fois l'allure en plus, sinon le pied en l'air claque vers l'avant
 const SET_OFF := 0.2         ## au premier pas, un pied est déjà en l'air depuis cette part du tour : l'autre porte moins longtemps
 ## Le pied se pose sur le talon et quitte le sol par la pointe (rad) ; in : part de l'appui pour se mettre
 ## à plat ; from : part de l'appui où le talon se lève ; step : pointe basse d'un petit pas.
@@ -322,7 +323,7 @@ func _walk(delta: float) -> void:
 	var length := step(pace)
 	var turns := pace * DUTY / length
 	phase = fposmod(phase + delta * turns, 1.0)
-	phase = fposmod(phase + _late(turns) * _share(CATCH_UP, delta), 1.0)
+	phase = fposmod(phase + minf(_late(turns) * _share(CATCH_UP, delta), HURRY * turns * delta), 1.0)
 	var along := clampf(_flow.z / maxf(_speed, 0.1), 0.0, 1.0) * minf(amount * 1.6, 1.0) # à reculons, le pied reste à plat
 	var heel := float(ROLL_OVER.heel) * along
 	var toe := float(ROLL_OVER.toe) * along
