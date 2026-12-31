@@ -14,9 +14,7 @@ uniform int fine = 0;                 // la matière dont un rocher prend le gra
 uniform float fine_scale = 9.0;       // ce grain, tant de fois dans sa planche
 
 void fragment() {
-	if (gone(FRAGCOORD.xy)) {
-		discard;
-	}
+	bool lost = gone(FRAGCOORD.xy); // jeté seulement à la fin : voir nature_leaf.gdshader
 	vec4 m = matter[layer];
 	vec4 s = shine[layer];
 	vec2 uv = UV;
@@ -28,9 +26,7 @@ void fragment() {
 		color *= texture(leaves, vec3(UV, float(own[layer]))).rgb;
 	} else {
 		vec4 texel = texture(solids, vec3(uv, float(skin)));
-		if (texel.a < 0.42) {
-			discard;
-		}
+		lost = lost || texel.a < 0.42;
 		color *= texel.rgb;
 	}
 	if (m.w > 0.0) {
@@ -47,4 +43,7 @@ void fragment() {
 	ROUGHNESS = m.x;
 	METALLIC = m.y;
 	SPECULAR = m.z;
+	if (lost) {
+		discard;
+	}
 }

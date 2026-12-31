@@ -5,6 +5,7 @@ extends Node3D
 const Film := preload("res://src/intro/film.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandView := preload("res://src/world/island_view.gd")
+const SimGround := preload("res://src/game/sim_ground.gd")
 const Massif := preload("res://src/world/massif.gd")
 const Weather := preload("res://src/world/weather.gd")
 const Ambience := preload("res://src/view/ambience.gd")
@@ -65,12 +66,14 @@ var _t := 0.0
 var _said := 0                   ## bruits du plan (« noises ») déjà faits
 var _struck := 0                 ## coups déjà partis
 var _landing: Array = []         ## coups en route : [seconde du choc, entrée de « strikes »]
+var _floor := SimGround.new()    ## le sol où l'on marche, ponts compris
 var _shaken := 0                 ## secousses déjà passées
 var _shake := Vector2.ZERO       ## [mètres, secondes écoulées]
 
 
 func setup(island: IslandData, display: Dictionary) -> void:
 	data = island
+	_floor.setup(data)
 	_view = IslandView.new()
 	_view.display = display
 	add_child(_view)
@@ -356,7 +359,7 @@ func _info(role: Dictionary, t: float) -> Dictionary:
 
 func _ground(at: Vector2) -> Vector3:
 	var p := _frame * Vector3(at.x, 0, at.y)
-	return Vector3(p.x, data.height_at(p.x, p.z), p.z)
+	return Vector3(p.x, _floor.ground_y(p.x, p.z), p.z)
 
 
 func _heading(toward: Vector2) -> float:

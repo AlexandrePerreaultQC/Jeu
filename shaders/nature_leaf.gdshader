@@ -12,18 +12,16 @@ const float CUT = 0.42;               // sous cette opacité, rien ne se dessine
 const float VIVID = 0.80;             // des verts sobres, sous un ciel du Nord
 
 void fragment() {
-	if (gone(FRAGCOORD.xy)) {
-		discard;
-	}
+	// Un point ne se jette qu'à la fin : sinon ses voisins calculent la finesse de leur image sur du vide et sortent
+	// blancs sur une vraie carte graphique (le rendu sans carte ne le montre pas).
+	bool lost = gone(FRAGCOORD.xy);
 	vec3 color = dye;
 	if (layer < CARDS) {
 		vec4 c = texture(leaves, vec3(UV, float(layer)));
 		vec2 texel = max(abs(dFdx(UV)), abs(dFdy(UV))) * vec2(textureSize(leaves, 0).xy);
 		vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 		float seen = smoothstep(0.10, 0.45, abs(dot(face, VIEW))); // vue par la tranche, une carte s'efface au lieu de faire une arête
-		if (c.a * seen * (1.0 + 0.28 * max(0.0, log2(max(texel.x, texel.y)))) < CUT) { // plus pleine au loin, où l'image fond
-			discard;
-		}
+		lost = lost || c.a * seen * (1.0 + 0.28 * max(0.0, log2(max(texel.x, texel.y)))) < CUT; // plus pleine au loin, où l'image fond
 		if (!FRONT_FACING) {
 			NORMAL = -NORMAL;
 		}
@@ -39,4 +37,7 @@ void fragment() {
 	ALBEDO = color;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	if (lost) {
+		discard;
+	}
 }

@@ -33,6 +33,7 @@ const TEXTS := {
 	"Images/s : ": "FPS: ",
 	"illimité": "unlimited",
 	"Synchro : ": "V-sync: ",
+	"Plein écran : ": "Full screen: ",
 	"oui": "yes",
 	"non": "no",
 	"Génération de l'île…": "Generating the island…",

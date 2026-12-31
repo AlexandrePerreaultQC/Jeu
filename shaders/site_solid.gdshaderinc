@@ -19,16 +19,10 @@ void fragment() {
 	float light_up = 1.0;
 #ifdef PART
 	light_up = woken(place);
-	if (light_up < 0.0) {
-		discard;
-	}
+	bool lost = light_up < 0.0; // un point ne se jette qu'à la fin : voir nature_leaf.gdshader
 	float turn = atan(place.z, place.x) / TAU * SHARDS.x;
-	if (place.y > broken + SHARDS.y * (abs(fract(turn) * 2.0 - 1.0) + 0.6 * abs(fract(turn * 2.7) * 2.0 - 1.0) - 0.8)) {
-		discard;
-	}
-	if (!FRONT_FACING && broken > 100000.0) {
-		discard; // le dedans d'une pièce ne se voit que cassée
-	}
+	lost = lost || place.y > broken + SHARDS.y * (abs(fract(turn) * 2.0 - 1.0) + 0.6 * abs(fract(turn * 2.7) * 2.0 - 1.0) - 0.8);
+	lost = lost || !FRONT_FACING && broken > 100000.0; // le dedans d'une pièce ne se voit que cassée
 #endif
 	vec4 m = matter[layer];
 	vec4 s = shine[layer];
@@ -58,4 +52,9 @@ void fragment() {
 	ROUGHNESS = m.x;
 	METALLIC = m.y;
 	SPECULAR = m.z;
+#ifdef PART
+	if (lost) {
+		discard;
+	}
+#endif
 }
