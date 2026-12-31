@@ -55,6 +55,7 @@ const Challenges := preload("res://src/game/challenges.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Wardrobe := preload("res://src/ui/wardrobe.gd")
+const Fullscreen := preload("res://src/view/fullscreen.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
 const TrainingPanel := preload("res://src/ui/training_panel.gd")
@@ -140,6 +141,7 @@ var _next_seed := 0           ## son île
 var _next_settings := {}     ## les réglages avec lesquels elle l'a été
 var match_settings := MatchSettings.defaults() ## réglages de la prochaine partie
 var _settings_panel: SettingsPanel
+var _fullscreen := Fullscreen.new()
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
 var room: Room          ## en réseau, chez l'hôte seulement
@@ -241,6 +243,7 @@ func _ready() -> void:
 	_settings_panel = SettingsPanel.new()
 	add_child(_settings_panel)
 	_settings_panel.changed.connect(_on_settings_changed)
+	add_child(_fullscreen) # en dernier : F11 passe avant l'écran des contrôles
 	var seed_value := _random_seed()
 	var address := ""
 	var code := ""
@@ -292,6 +295,7 @@ func _ready() -> void:
 	prepare_ahead = prepare_ahead or _keep_saves
 	if _keep_saves:
 		DisplaySettings.apply_frames(frame_cap, vsync)
+		_fullscreen.restore()
 	_controls_panel.keep_saves = _keep_saves
 	upnp_enabled = upnp_enabled or _keep_saves
 	_keep_islands = _keep_saves and IslandStore.usable()
@@ -539,21 +543,28 @@ func _add_display_buttons(box: VBoxContainer) -> void:
 		keep.call())
 
 
-## « Images par seconde » et « Synchro verticale » : à effet immédiat.
+## « Images par seconde », « Synchro verticale » et « Plein écran » : à effet immédiat.
 func _add_frame_buttons(box: Container) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	box.add_child(row)
 	var cap := Button.new()
 	var sync := Button.new()
-	for button: Button in [cap, sync]:
+	var full := Button.new()
+	full.tooltip_text = Fullscreen.LABEL
+	for button: Button in [cap, sync, full]:
 		row.add_child(button)
 	var refresh := func() -> void:
 		cap.text = Language.t("Images/s : ") + (Language.t("illimité")
 				if frame_cap == DisplaySettings.UNLIMITED else str(frame_cap))
 		sync.text = Language.t("Synchro : ") + Language.t(DisplaySettings.ON
 				if vsync else DisplaySettings.OFF)
+		full.text = Language.t("Plein écran : ") + Language.t(DisplaySettings.ON
+				if _fullscreen.on else DisplaySettings.OFF)
 	refresh.call()
+	_fullscreen.changed.connect(refresh)
+	row.tree_exiting.connect(func() -> void: _fullscreen.changed.disconnect(refresh), CONNECT_ONE_SHOT)
+	full.pressed.connect(_fullscreen.toggle)
 	var keep := func() -> void:
 		refresh.call()
 		DisplaySettings.apply_frames(frame_cap, vsync)

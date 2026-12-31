@@ -41,20 +41,14 @@ void vertex() {
 }
 
 void fragment() {
-	if (world.y < 0.0) {
-		discard; // sous la mer, qui se dessine elle-même
-	}
+	bool lost = world.y < 0.0; // sous la mer, qui se dessine elle-même ; jeté seulement à la fin : voir nature_leaf.gdshader
 	float bed = ground_at(world.xz);
 	float ragged = noise(world.xz * 0.9) * 0.6 + noise(world.xz * 2.7 + 5.0) * 0.4;
 	// À l'embouchure, le ruban s'effiloche dans la mer au lieu de s'arrêter en rectangle.
-	if (world.y < mouth_height.y && ragged < smoothstep(0.0, mouth_fade, -bed)) {
-		discard;
-	}
+	lost = lost || world.y < mouth_height.y && ragged < smoothstep(0.0, mouth_fade, -bed);
 	// À la source, un mince filet qui s'élargit.
 	float grown = smoothstep(0.0, source_length, UV.y);
-	if (abs(UV.x) > mix(source_half, wide_half, grown * grown) + (ragged - 0.5) * 1.2) {
-		discard;
-	}
+	lost = lost || abs(UV.x) > mix(source_half, wide_half, grown * grown) + (ragged - 0.5) * 1.2;
 	float depth = world.y - bed;
 	float far = length(VERTEX);
 	float near = 1.0 - smoothstep(detail_near, detail_far, far);
@@ -98,4 +92,7 @@ void fragment() {
 	EMISSION = sky_part.xyz * (1.0 - foam);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	if (lost) {
+		discard;
+	}
 }

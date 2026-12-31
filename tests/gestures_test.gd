@@ -1440,6 +1440,10 @@ func _bosses() -> void:
 		for speed: float in [0.0, 1.5, float(BossMotion.STYLES[figure].full)]:
 			_boss_walks(view, "%s à %.1f m/s" % [kind, speed], speed, 0.0)
 		_boss_walks(view, kind + " qui tourne sur place", 0.0, 1.2)
+		for speed: float in [2.0, 3.0, 4.0, 5.0, 6.0, 7.0]:
+			_boss_sets_off(kind, speed, Vector3.FORWARD)
+		_boss_sets_off(kind, 3.0, Vector3.BACK)
+		_boss_sets_off(kind, 3.0, Vector3.RIGHT)
 		for move: String in Catalog.moves_of(Catalog.KINDS[kind]):
 			view.play_warn(move, [], 0.5)
 			var low := _lowest(view, ceili((BossGestures.length(view._gesture, 0.5) + 0.1) * 60.0))
@@ -1600,6 +1604,48 @@ func _boss_walks(view: BossView, what: String, speed: float, turn: float) -> voi
 	_check(worst < maxf(speed / 60.0 * 0.12, 0.004), "%s : un pied posé glisse de %.3f m par image" % [what, worst])
 	_check(gap < 0.03 * size, "%s : un pied posé est à %.3f m du sol" % [what, gap])
 	_check(speed == 0.0 and turn == 0.0 or landed > 3, "%s : aucun pied ne se pose" % what)
+
+
+## Parti d'un coup, il ne s'accroupit pas pour garder au sol le pied qu'il laisse derrière lui. Arrêté puis
+## reparti à tout moment du pas, aucun pied ne saute ; à l'arrêt, son allure retombe en douceur.
+func _boss_sets_off(kind: String, speed: float, way: Vector3) -> void:
+	for pause: int in [6, 18, 30, 60]: # images d'arrêt avant de repartir
+		var view := BossView.new()
+		root.add_child(view)
+		view.setup({"id": 5, "kind": kind, "pos": Vector3.ZERO, "heading": 0.0, "health": 1.0})
+		view.set_process(false)
+		var motion: BossMotion = view._motion
+		var leg := float(view._shape.hip[1]) * float(view._shape.size)
+		var what := "%s part à %.0f m/s vers %s" % [kind, speed, way]
+		var low := INF
+		var settled := INF # le plus bas une fois lancé : de côté ou à reculons, il marche plus fléchi
+		var jump := 0.0
+		var drop := 0.0
+		var gone := 0.0
+		var last := motion.feet.duplicate()
+		var amount := 0.0
+		for frame in 270 + pause:
+			if frame >= 30 and frame < 90 or frame >= 90 + pause:
+				gone += speed / 60.0
+			if frame % 6 == 0:
+				view.apply({"pos": way * gone, "heading": 0.0})
+			view._process(1.0 / 60.0)
+			if frame < 150 + pause:
+				low = minf(low, view._posture.hips.y)
+			else:
+				settled = minf(settled, view._posture.hips.y)
+			for k in 2:
+				var foot: Vector3 = view.global_transform * (motion.feet[k] + Vector3.UP * motion.lift[k])
+				if frame > 0:
+					jump = maxf(jump, foot.distance_to(last[k]))
+				last[k] = foot
+			drop = maxf(drop, amount - motion.amount)
+			amount = motion.amount
+		_check(low > settled - 0.06 * leg, "%s, %d images d'arrêt : son bassin descend à %.0f %% de ses jambes, %.0f %% une fois lancé" \
+				% [what, pause, 100.0 * low / leg, 100.0 * settled / leg])
+		_check(jump < 0.32 * leg + speed / 60.0 * 3.0, "%s, %d images d'arrêt : un pied saute de %.2f m" % [what, pause, jump])
+		_check(drop < 0.12, "%s : à l'arrêt, son allure tombe de %.2f en une image" % [what, drop])
+		view.free()
 
 
 ## Tué en plein bond, il s'écrase où il retombe et n'en bouge plus.

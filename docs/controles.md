@@ -6,4 +6,4 @@
 - E par défaut ramasse, ouvre, monte et descend (`src/player/interaction.gd`) : en selle, descendre ; sinon prendre ou ouvrir ; sinon monter. Après avoir eu quelque chose à prendre, on attend `MOUNT_HOLD` avant de pouvoir monter. Donner deux touches différentes aux deux actions les sépare.
 - X pose un repère d’équipe (équipes et duo, voir `duo.md`).
 - Échap (ou Start à la manette) en partie : menu (reprendre, carte, contrôles, son, image, quitter en deux appuis). La partie continue. F1 affiche la liste des touches.
-- Fixes : Échap, F2, la molette (caméra) et les raccourcis des menus (chiffres, H, N, P, J, O).
+- Fixes : Échap, F2, F11 ou Alt+Entrée (plein écran, `src/view/fullscreen.gd`), la molette (caméra) et les raccourcis des menus (chiffres, H, N, P, J, O).

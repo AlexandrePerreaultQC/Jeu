@@ -78,6 +78,10 @@ const STYLES := {
 const DUTY := 0.6            ## part du tour qu'un pied passe au sol
 const PICKUP := 9.0          ## m/s² : la vitesse montrée rejoint la vraie sans à-coup
 const SPRINT := 90.0         ## m/s² : … et tout de suite quand il charge
+## Parti d'un coup, son corps laisse derrière lui le pied qui porte : le tour de jambes saute alors où ce pied en
+## est vraiment (vivacité), sinon il s'accroupirait jusqu'à terre pour garder ce pied au sol.
+const CATCH_UP := 40.0
+const SET_OFF := 0.2         ## au premier pas, un pied est déjà en l'air depuis cette part du tour : l'autre porte moins longtemps
 ## Le pied se pose sur le talon et quitte le sol par la pointe (rad) ; in : part de l'appui pour se mettre
 ## à plat ; from : part de l'appui où le talon se lève ; step : pointe basse d'un petit pas.
 const ROLL_OVER := {"heel": 0.15, "toe": -0.52, "in": 0.16, "from": 0.60, "step": -0.32}
@@ -252,6 +256,9 @@ func _place_feet(delta: float, gone: Vector3, turn: float) -> void:
 	var going := _speed > float(GOING[1 if _going else 0]) and (_going or not busy)
 	if going != _going: # le pied en l'air repart d'où il est
 		_going = going
+		if going: # le pied déjà en l'air, sinon le plus en retard sur sa route, part aussitôt
+			var right := (feet[0] - feet[1]).dot(gone) < 0.0 if (_air[0] < 0.0) == (_air[1] < 0.0) else _air[0] >= 0.0
+			phase = DUTY + SET_OFF - (0.0 if right else 0.5)
 		for k in 2:
 			_from[k] = feet[k]
 			_aimed[k] = aims[k]
@@ -273,6 +280,20 @@ func _place_feet(delta: float, gone: Vector3, turn: float) -> void:
 		_stand(delta)
 	planted[0] = _air[0] < 0.0 and _raised <= 0.01
 	planted[1] = _air[1] < 0.0
+
+
+## De quelle part du tour le pied qui porte est en avance sur le tour de jambes, parce que le corps va plus vite.
+func _late(turns: float) -> float:
+	var most := 0.0
+	for k in 2:
+		var at := fposmod(phase + 0.5 * k, 1.0)
+		if _air[k] >= 0.0 or at >= DUTY:
+			continue
+		var home := _home(k)
+		var drift := _flow + Vector3(-_turn * home.z, 0, _turn * home.x)
+		var past := (feet[k] - home).dot(drift.normalized()) / maxf(drift.length(), 0.1) * turns + DUTY * 0.5 - at
+		most = maxf(most, minf(past, DUTY - at))
+	return most
 
 
 ## Ce pied porte, à plat ou presque.
@@ -297,9 +318,11 @@ func _float(delta: float) -> void:
 
 
 func _walk(delta: float) -> void:
-	var length := step(_speed)
-	var turns := _speed * DUTY / length
+	var pace := maxf(_speed, _flow.length()) # ce que le sol fait vraiment, s'il va plus vite que son allure montrée
+	var length := step(pace)
+	var turns := pace * DUTY / length
 	phase = fposmod(phase + delta * turns, 1.0)
+	phase = fposmod(phase + _late(turns) * _share(CATCH_UP, delta), 1.0)
 	var along := clampf(_flow.z / maxf(_speed, 0.1), 0.0, 1.0) * minf(amount * 1.6, 1.0) # à reculons, le pied reste à plat
 	var heel := float(ROLL_OVER.heel) * along
 	var toe := float(ROLL_OVER.toe) * along

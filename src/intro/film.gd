@@ -107,7 +107,7 @@ const SHOTS: Array[Dictionary] = [
 		"camera": [[0.0, Vector3(330, 210, -330), Vector3(0, 60, 0)], [3.33, Vector3(270, 180, -290), Vector3(0, 60, 0)]],
 		"mist": [[0.0, 340.0], [3.33, 170.0]], "caption": "La brume se referme. Un seul portera la couronne."},
 	{"name": "chateau", "air": "wind", "floor": "earth", "noises": [[0.0, "gates", 0.0, 0.0, 0.8]], "seconds": 5.0, "place": "castle", "hour": 19.1, "cloud": 0.4, "fov": 58.0,
-		"camera": [[0.0, Vector3(-7, 5, -26), Vector3(0, 6, 20)], [5.0, Vector3(-2.5, 2.4, -15), Vector3(0, 5, 20)]],
+		"camera": [[0.0, Vector3(0, 5, -27), Vector3(0, 6, 20)], [5.0, Vector3(0.4, 2.4, -14), Vector3(0, 5, 20)]],
 		"gates": 0.0,
 		"cast": [
 			{"as": "fighter", "look": "azur", "weapon": "sword", "shield": 2, "path": [[-0.5, 2.0, -15.5], [2.4, 1.6, -3], [5.2, 1.0, 9]]},

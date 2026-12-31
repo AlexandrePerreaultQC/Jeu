@@ -8,7 +8,9 @@ uniform float far = 70.0;
 uniform float threshold = 0.24;      // en dessous, la surface n'est pas un creux
 uniform float grain_kept = 3.0;      // relief plus petit que tant de points de l'image : ignoré
 uniform float threshold_far = 0.004; // de plus par mètre
-const int TAPS = 8;
+uniform vec3 close = vec3(2.0, 8.0, 0.35); // de près (m), elle s'efface jusqu'à cette part : son grain, collé à l'image, glisserait sur les murs
+const int TAPS = 16;
+const float SPIN = 0.6;              // chaque point tourne ses essais d'au plus autant : plus fait du grain, zéro des bandes
 void vertex() {
 	POSITION = vec4(VERTEX.xy * 2.0, 1.0, 1.0);
 }
@@ -38,7 +40,7 @@ void fragment() {
 		vec3 each = vec3(0.0);
 		float grain = away * px.y * 2.0 / zoom * grain_kept; // taille d'un point, en mètres
 		float wide = clamp(radius * zoom * 0.5 / away, 0.004, 0.16);
-		float spin = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) * 6.28318;
+		float spin = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) * SPIN;
 		for (int k = 0; k < TAPS; k++) {
 			float q = (float(k) + 0.5) / float(TAPS);
 			vec2 off = vec2(cos(spin + float(k) * 2.4), sin(spin + float(k) * 2.4)) * sqrt(q) * wide;
@@ -49,7 +51,8 @@ void fragment() {
 			float len = length(v);
 			each += max((vec3(dot(v, n), dot(v, m), dot(v, o)) - grain) / max(len, 0.001) - slack, vec3(0.0)) * smoothstep(radius * 1.8, radius * 0.5, len);
 		}
-		shade = min(each.x, min(each.y, each.z)) * strength * 2.0 / float(TAPS) * (1.0 - smoothstep(far * 0.5, far, away));
+		shade = min(each.x, min(each.y, each.z)) * strength * 2.0 / float(TAPS) * (1.0 - smoothstep(far * 0.5, far, away))
+				* mix(close.z, 1.0, smoothstep(close.x, close.y, away));
 	}
 	// Chaque point de l'image a tiré ses essais au hasard : la moyenne des quatre que la carte calcule ensemble efface la trame.
 	vec2 side = mod(floor(FRAGCOORD.xy), 2.0) - 0.5;
