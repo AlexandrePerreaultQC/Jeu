@@ -28,6 +28,7 @@ const GESTURES := {"guards": "coups gardés", "parries": "parades", "breaks": "g
 var _errors := ErrorCounter.new()
 var _started := false
 var _failures := 0
+var _free_clock := false      ## --chrono-libre : le contrôle avant livraison juge les temps contre la version d'avant
 var _seed := 0
 var _causes := {}
 var _ticks_ms := 0.0         ## coût de server.tick() avec un humain
@@ -63,6 +64,8 @@ func _run() -> void:
 			matches = arg.substr(10).to_int()
 		elif arg.begins_with("--first="):
 			first = arg.substr(8).to_int()
+		elif arg == "--chrono-libre":
+			_free_clock = true
 		elif arg.begins_with("--mode=") and Rules.MODES.has(arg.substr(7)):
 			_mode = arg.substr(7)
 	if matches < 1:
@@ -98,7 +101,7 @@ func _run() -> void:
 	print("Combat : %d impacts de mêlée, %.1f %% gardés ou parés, %s" % [melee, share * 100.0, _counts])
 	if share < GUARDED_LOW or share > GUARDED_HIGH:
 		_fail("%.1f %% des impacts de mêlée gardés ou parés" % (share * 100.0))
-	if _ticks > 0 and (_ticks_ms / _ticks > MAX_TICK_MEAN or _worst_ms > MAX_TICK_WORST):
+	if not _free_clock and _ticks > 0 and (_ticks_ms / _ticks > MAX_TICK_MEAN or _worst_ms > MAX_TICK_WORST):
 		_fail("server.tick() trop lent : %.2f ms en moyenne, %.1f ms au pire" % [
 				_ticks_ms / _ticks, _worst_ms])
 	print("Morts par cause : %s" % [_causes])
@@ -201,7 +204,7 @@ func _play(number: int, with_human: bool) -> Dictionary:
 		_fail("partie non finie après 28 min")
 	if bad_gates:
 		_fail("portes ouvertes au mauvais moment (%.1f s, %d vivants)" % [sim.gate_time, gate_alive])
-	if real > MAX_REAL:
+	if not _free_clock and real > MAX_REAL:
 		_fail("%.1f s réelles, plus de %.0f" % [real, MAX_REAL])
 	var mist_dead: int = causes.get("mist", 0)
 	var weapon_dead := 0

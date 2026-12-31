@@ -138,6 +138,10 @@ func _test_install() -> void:
 	root.add_child(panel)
 	panel.setup(updater)
 	updater.found.connect(panel.open)
+	# Les clés et les packs ont été faits dans une seule image, plus longue que FEED_TIMEOUT sous Windows :
+	# la minuterie d'une demande partie juste après la compterait et expirerait aussitôt (2 images ne suffisent pas).
+	for k in 5:
+		await process_frame
 	updater.look()
 	await _serve(func() -> bool: return not updater.update.is_empty())
 	_expect(panel.visible and panel._title.text.contains("0.2.0"), "mise à jour non proposée")
