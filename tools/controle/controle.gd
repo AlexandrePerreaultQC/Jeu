@@ -57,10 +57,15 @@ func _control(args: Dictionary) -> void:
 	var sections: Array = []
 	if not "essais" in skipped:
 		sections.append_array(_tests(candidate))
+	var older := ""
+	if not ("parties" in skipped and "photos" in skipped):
+		older = _prepare("reference", before)
+		if older == "":
+			_stop("impossible de préparer la version de référence %s" % before)
+			return
 	if not "parties" in skipped:
-		sections.append(_hunt(candidate))
+		sections.append(_hunt(candidate, older))
 	if not "photos" in skipped:
-		var older := _prepare("reference", before)
 		sections.append_array(_photos(candidate, older))
 	var statuses: Array = sections.map(func(s: Dictionary) -> String: return s.status)
 	if not skipped.is_empty(): # un contrôle partiel n'autorise jamais à publier
@@ -132,13 +137,16 @@ func _tests(candidate: String) -> Array:
 			"status": Comparer.verdict(reported.map(func(r: Dictionary) -> String: return r.status))}]
 
 
-func _hunt(candidate: String) -> Dictionary:
-	print("Parties de bots…")
-	_isolate("parties")
-	var lines := _out + "/parties.jsonl"
-	_godot(candidate, ["--headless", "-s", "tools/hunt.gd", "--", "--first=1", "--mode=all",
-			"--matches=%d" % Reglages.HUNT_MATCHES, "--out=" + lines], "parties.txt")
-	var found := Comparer.hunt(_read(lines).split("\n", false), Reglages.HUNT_MATCHES)
+func _hunt(candidate: String, older: String) -> Dictionary:
+	print("Parties de bots (dans les deux versions)…")
+	var lines := {}
+	for who: Array in [["parties_avant", older], ["parties", candidate]]:
+		_isolate(who[0])
+		var path: String = "%s/%s.jsonl" % [_out, who[0]]
+		_godot(who[1], ["--headless", "-s", "tools/hunt.gd", "--", "--first=1", "--mode=all",
+				"--matches=%d" % Reglages.HUNT_MATCHES, "--out=" + path], who[0] + ".txt")
+		lines[who[0]] = _read(path).split("\n", false)
+	var found := Comparer.hunt(lines.parties, Reglages.HUNT_MATCHES, lines.parties_avant)
 	var rows: Array = []
 	for reason: String in found.reasons:
 		rows.append({"label": reason, "status": Comparer.FAIL, "detail": "détails dans parties.jsonl"})

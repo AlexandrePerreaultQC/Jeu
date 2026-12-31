@@ -37,4 +37,6 @@ const HUNT_MATCHES := 10
 ## Anomalies de partie qui refusent la version dès la première.
 const HUNT_FATAL := ["erreur de script", "partie sans fin", "place impossible", "vie impossible",
 	"mort sans rang", "rangs en double", "sans rang à la fin", "compte des vivants"]
-const HUNT_PER_MATCH := 8.0       ## autres anomalies (coincés…) par partie au-delà : refus
+## Les autres (coincés…) se comptent dans les deux versions : refus si la nouvelle en a bien plus.
+const HUNT_MORE := 1.5            ## fois plus qu'avant
+const HUNT_MARGIN := 3.0          ## anomalies de plus tolérées par partie (le hasard des parties)

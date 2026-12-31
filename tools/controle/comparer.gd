@@ -54,7 +54,7 @@ static func speed(before: float, after: float) -> String:
 
 
 ## Lignes JSON de tools/hunt.gd.
-static func hunt(lines: PackedStringArray, expected: int) -> Dictionary:
+static func hunt(lines: PackedStringArray, expected: int, before := PackedStringArray()) -> Dictionary:
 	var counts := {}
 	var matches := 0
 	for line in lines:
@@ -64,19 +64,27 @@ static func hunt(lines: PackedStringArray, expected: int) -> Dictionary:
 		matches += 1
 		for kind: String in parsed.found:
 			counts[kind] = counts.get(kind, 0) + int(parsed.found[kind].count)
-	var other := 0
+	var other := _other(counts)
 	var reasons := PackedStringArray()
 	for kind: String in counts:
 		if kind in Reglages.HUNT_FATAL:
 			reasons.append("%s : %d" % [kind, counts[kind]])
-		else:
-			other += counts[kind]
 	if matches < expected:
 		reasons.append("%d partie(s) jouée(s) sur %d" % [matches, expected])
-	elif other > Reglages.HUNT_PER_MATCH * matches:
-		reasons.append("trop d'anomalies : %d en %d parties" % [other, matches])
+	elif not before.is_empty():
+		var old: int = _other(hunt(before, 0).counts)
+		if other > old * Reglages.HUNT_MORE + Reglages.HUNT_MARGIN * matches:
+			reasons.append("bien plus d'anomalies qu'avant : %d contre %d" % [other, old])
 	return {"status": OK if reasons.is_empty() else FAIL, "counts": counts, "reasons": reasons,
 			"matches": matches}
+
+
+static func _other(counts: Dictionary) -> int:
+	var sum := 0
+	for kind: String in counts:
+		if not kind in Reglages.HUNT_FATAL:
+			sum += counts[kind]
+	return sum
 
 
 ## Résultats de tools/test.sh : nom -> réussi.
