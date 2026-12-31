@@ -5,6 +5,7 @@ extends SceneTree
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const Room := preload("res://src/net/room.gd")
+const Peer := preload("res://tests/online_peer.gd")
 
 const LIMIT_MS := 180000
 
@@ -80,6 +81,7 @@ func _run() -> void:
 	if not _check(_main.room != null, "salle non ouverte"):
 		_finish()
 		return
+	DirAccess.remove_absolute(Peer.LEAVE)
 	_spawn("stayer")
 	await _wait(func() -> bool: return _main.session.players.size() == 2, "premier joueur")
 	_spawn("quitter")
@@ -93,6 +95,8 @@ func _run() -> void:
 	var spawn: Vector3 = sim.fighters[1].pos
 	await _wait(func() -> bool: return sim.tick > 0, "début des tics")
 	_check(_main.room.state == Room.State.PLAYING, "état de la salle")
+	await _wait(func() -> bool: return sim.fighters[1].pos.distance_to(spawn) > 0.5, "départ de celui qui reste")
+	FileAccess.open(Peer.LEAVE, FileAccess.WRITE).close()
 	await _ended("quitter")
 	await _wait(func() -> bool: return not sim.fighters[2].human, "remplacement par un bot")
 	await _wait(func() -> bool: return sim.fighters[1].pos.distance_to(spawn) > 2.5, "marche à distance")

@@ -5,6 +5,9 @@ extends SceneTree
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const LIMIT_MS := 150000
+## Écrit par online_test.gd quand celui qui reste marche : l'autre peut partir. Avant, sur une machine chargée, celui qui
+## reste finissait de charger après ce départ et comptait un joueur de moins.
+const LEAVE := "user://pair_partir"
 
 var _errors := ErrorCounter.new()
 var _role := "stayer"
@@ -54,6 +57,7 @@ func _run() -> void:
 		_end(false, "noms : %s" % _main.client.names)
 		return
 	if _role == "quitter":
+		await _wait(func() -> bool: return FileAccess.file_exists(LEAVE), "signal du départ")
 		_end(true)
 		return
 	var key := InputEventKey.new()
