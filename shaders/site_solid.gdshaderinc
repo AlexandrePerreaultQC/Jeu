@@ -1,5 +1,6 @@
 // Matière des pièces pleines d'un lieu : site.gdshader (le lieu) et site_part.gdshader (ses pièces à part : PART).
 #include "res://shaders/site_common.gdshaderinc"
+#include "res://shaders/image_step.gdshaderinc"
 #ifdef PART
 #include "res://shaders/site_wake.gdshaderinc"
 instance uniform float broken = 1000000.0; // plus haut (repère du modèle), la coquille a éclaté
@@ -37,9 +38,17 @@ void fragment() {
 	uv *= weave[layer].xy;
 	ux *= weave[layer].xy;
 	uy *= weave[layer].xy;
-	vec3 color = textureGrad(skins, vec3(uv, float(layer)), ux, uy).rgb * tint_of(COLOR.rgb);
+	vec3 spot = vec3(uv, float(layer));
+	vec3 color = texture(skins, spot).rgb;
+	vec3 bump = texture(reliefs, spot).xyz;
+	// Pas textureGrad : sur une vraie carte graphique, il étirait les murs en cercles qui suivaient la caméra.
+	if (laid[layer] == 1 && seam(uv, ux, uy)) {
+		color = textureLod(skins, spot, level_of(ux, uy, vec2(textureSize(skins, 0).xy))).rgb;
+		bump = textureLod(reliefs, spot, level_of(ux, uy, vec2(textureSize(reliefs, 0).xy))).xyz;
+	}
+	color *= tint_of(COLOR.rgb);
 	if (m.w > 0.0) {
-		NORMAL = relief(normalize(NORMAL), VERTEX, ux, uy, textureGrad(reliefs, vec3(uv, float(layer)), ux, uy).xyz, m.w);
+		NORMAL = relief(normalize(NORMAL), VERTEX, ux, uy, bump, m.w);
 	}
 	if (s.y > 0.0) {
 		float light = dot(color, vec3(0.3, 0.6, 0.1));

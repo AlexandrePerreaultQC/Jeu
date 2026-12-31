@@ -14,6 +14,9 @@ const FOLDER := "res://assets/decor/objets/%s.res"
 const FAMILY := "village"      ## les matières des objets du décor, seules à se fondre en une maille commune : assets/decor/lieux/matieres_village.res
 const CLEAR := "filet"         ## la sorte de pièce qu'on voit à travers : ni ombre ni forme lointaine
 
+## Finesse des modèles posés ensuite : 2, leurs formes de près restent deux fois plus loin (display_settings.gd, « model_detail »).
+static var detail := 1.0
+
 static var _models := {}       ## nom -> {pieces: [{mesh, sort, end, family}], far: tableaux d'une maille}
 static var _fires := {}        ## nom -> ses feux
 
@@ -87,6 +90,7 @@ static func loose(name: String) -> Array:
 static func _dress(parent: Node3D, node: GeometryInstance3D, piece: Dictionary) -> void:
 	node.material_override = SiteModel.paints(piece.family)[piece.sort]
 	node.visibility_range_end = piece.end
+	node.lod_bias = detail
 	if piece.sort == CLEAR:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)

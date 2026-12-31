@@ -177,6 +177,7 @@ func build(island, stop := []) -> void:
 		add_child(effects)
 	glow_material = _material()
 	glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	PropModel.detail = display.model_detail
 	props = PropField.new()
 	props.name = "props"
 	add_child(props)

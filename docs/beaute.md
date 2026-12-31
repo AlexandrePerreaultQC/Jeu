@@ -202,6 +202,8 @@ Gros plans des personnages : `tools/capture_body.gd`.
 | Eau | vagues et dentelle d'écume tirées d'un bruit doux (`water_common.gdshaderinc`, réglages dans `water_settings.gd`) ; la rivière prend la couleur de la mer à l'embouchure |
 | Ombre des creux | `crevices.gdshader` lit la profondeur au centre des points ; sinon elle laisse des points et des traits sur le sol ; elle s'efface de près (`close`), où son grain, collé à l'écran, glissait sur les murs |
 | Points jetés (`discard`) | toujours en toute fin de `fragment()` : jeté plus tôt, un point fausse les images de ses voisins sur une vraie carte graphique (végétation blanche en pointillés), ce que le rendu du nuage ne montre pas |
+| Images lues (`textureGrad`) | jamais : sur une vraie carte graphique, il étirait les murs en cercles autour de la caméra, ce que le rendu du nuage ne montre pas. `texture`, et `shaders/image_step.gdshaderinc` pour les coutures (`tests/shaders_test.gd`) |
+| Finesse des modèles (`model_detail`, `display_settings.gd`) | 2 en affichage normal : maisons, remparts et objets gardent leurs tuiles et leurs pierres deux fois plus loin ; 1 en léger |
 | Rien ne flotte | `tools/audit_sol.gd` écrit toute la géométrie posée, `tools/audit_sol.py` mesure l'écart avec le sol ; ni rocher ni buisson sur une paroi (`STEEPEST_SEAT`), ni herbe à travers un plancher |
 
 ## Chasse aux défauts (2026-12-26)
