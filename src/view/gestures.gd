@@ -16,7 +16,15 @@ extends RefCounted
 ## tourné en plus sur ses gardes (rad), pour qu'une arme longue pointe devant ; crouch : [main,
 ## direction, slide] accroupi, pour qu'une arme plantée n'entre pas dans le sol ; strike : son
 ## geste dans STRIKES, sinon celui de Rules.WEAPONS ; hold : « grip » et « slide » de ce geste,
-## quand son manche n'a pas la même longueur.
+## quand son manche n'a pas la même longueur ; ride : en selle, une arme à deux mains se tient
+## d'une seule, l'autre aux rênes : rest [main, direction], slide, et strike, son geste en selle.
+## En selle : la masse calée hors de l'épaule droite, la tête haute et loin de la sienne ; la
+## hampe droite au flanc du cheval. Les coups passent à droite de l'encolure.
+const RIDE_HEAVY := {"rest": [Vector3(0.44, 1.12, -0.24), Vector3(0.45, 0.89, 0.06)], "slide": -0.08,
+		"strike": "ride_blow"}
+const RIDE_LANCE := {"rest": [Vector3(0.50, 1.14, -0.26), Vector3(0.04, 0.96, -0.28)], "slide": -0.15,
+		"strike": "ride_lance"}
+const RIDE_HALBERD := {"rest": RIDE_LANCE.rest, "slide": RIDE_LANCE.slide, "strike": "ride_blow"}
 ## Toutes les armes à une main se tiennent pareil (demande d'Alexandre) : le poing près de la
 ## hanche, l'arme droit devant soi, la pointe à peine relevée ; plus haute en courant et en garde.
 const ONE_HAND := {"rest": [Vector3(0.31, 0.98, -0.22), Vector3(0.0, 0.12, -0.99)],
@@ -30,13 +38,13 @@ const LONG_HILT := {"rest": ONE_HAND.rest, "run": ONE_HAND.run, "ready": ONE_HAN
 const AXE := {"rest": [Vector3(0.31, 0.98, -0.22), Vector3(0.0, 0.12, -0.99)],
 		"run": [Vector3(0.33, 1.05, -0.16), Vector3(0.0, 0.42, -0.91)],
 		"ready": [Vector3(0.05, 1.19, -0.33), Vector3(0.14, 0.80, -0.58)], "swing": 0.5,
-		"grip": -0.115, "grip_when": "ready", "edge": Vector3.DOWN,
+		"grip": -0.115, "grip_when": "ready", "edge": Vector3.DOWN, "ride": RIDE_HEAVY,
 		"guard": [Vector3(0.24, 1.14, -0.36), Vector3(-0.84, 0.53, -0.10), 0.42]}
 ## Marteau : sur l'épaule comme la masse du troll, à deux mains pour frapper, au bout du manche.
 const HAMMER := {"rest": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.62, 0.77)],
 		"run": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.66, 0.74)],
 		"ready": [Vector3(0.02, 1.28, -0.34), Vector3(0.20, 0.88, -0.43)], "swing": 0.06,
-		"slide": [-0.10, -0.10, -0.06], "grip": -0.24, "grip_when": "ready", "edge": Vector3.DOWN, "strike": "maul",
+		"slide": [-0.10, -0.10, -0.06], "grip": -0.24, "grip_when": "ready", "edge": Vector3.DOWN, "strike": "maul", "ride": RIDE_HEAVY,
 		"guard": [Vector3(0.24, 1.14, -0.36), Vector3(-0.84, 0.53, -0.10), 0.30]}
 ## Arme d'hast, accroupi : couchée le long du corps, tenue par son milieu.
 const LOW := [Vector3(0.43, 1.00, -0.12), Vector3(0.04, 0.50, -0.86), 0.55]
@@ -44,17 +52,18 @@ const LOW := [Vector3(0.43, 1.00, -0.12), Vector3(0.04, 0.50, -0.86), 0.55]
 const SPEAR := {"rest": [Vector3(0.47, 1.13, -0.17), Vector3(0.02, 0.99, -0.06)],
 		"run": [Vector3(0.44, 0.93, -0.02), Vector3(0.05, 0.36, -0.93)],
 		"ready": [Vector3(0.25, 1.04, -0.02), Vector3(-0.60, 0.14, -0.79)], "swing": 0.25,
-		"slide": [0.30, 0.40, 0.0], "planted": true, "grip": 0.36, "grip_when": "ready", "side": -0.35, "strike": "spear",
+		"slide": [0.30, 0.40, 0.0], "planted": true, "grip": 0.36, "grip_when": "ready", "side": -0.35, "strike": "spear", "ride": RIDE_LANCE,
 		"crouch": LOW,
 		"guard": [Vector3(0.25, 1.14, -0.34), Vector3(-0.90, 0.42, -0.10), 0.42]}
 const TROLL_CLUB := {"rest": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.62, 0.77)],
 		"run": [Vector3(0.37, 1.30, -0.30), Vector3(0.12, 0.66, 0.74)],
 		"ready": [Vector3(0.02, 1.24, -0.34), Vector3(0.20, 0.88, -0.43)], "swing": 0.06,
-		"grip": -0.16, "grip_when": "ready", "strike": "maul", "hold": {"grip": [-0.16, -0.16], "slide": [0.0, 0.0]},
+		"grip": -0.16, "grip_when": "ready", "strike": "maul", "ride": RIDE_HEAVY, "hold": {"grip": [-0.16, -0.16], "slide": [0.0, 0.0]},
 		"guard": [Vector3(0.24, 1.14, -0.36), Vector3(-0.84, 0.53, -0.10), 0.30]}
 ## La massue de mousse, au manche plus long : tenue un peu plus près du talon, qui ne bute pas contre le ventre.
 const MOSS_CLUB := {"rest": TROLL_CLUB.rest, "run": TROLL_CLUB.run, "ready": TROLL_CLUB.ready, "swing": TROLL_CLUB.swing,
 		"grip": TROLL_CLUB.grip, "grip_when": TROLL_CLUB.grip_when, "strike": TROLL_CLUB.strike, "guard": TROLL_CLUB.guard,
+		"ride": RIDE_HEAVY,
 		"slide": [-0.03, -0.03, -0.03], "hold": {"grip": TROLL_CLUB.hold.grip, "slide": [-0.03, -0.03]}}
 const CARRY := {
 	"sword": ONE_HAND, "leech_blade": ONE_HAND, "frost_blade": LONG_HILT, "dagger": ONE_HAND, "mace": ONE_HAND,
@@ -65,7 +74,7 @@ const CARRY := {
 	"lordblade": {"rest": [Vector3(0.36, 1.24, -0.27), Vector3(0.10, 0.58, 0.81)],
 			"run": [Vector3(0.36, 1.24, -0.27), Vector3(0.10, 0.62, 0.78)],
 			"ready": [Vector3(0.02, 1.22, -0.35), Vector3(0.08, 0.74, -0.67)], "swing": 0.06,
-			"slide": [0.0, 0.0, -0.12], "grip": -0.18, "grip_when": "ready", "strike": "greatsword",
+			"slide": [0.0, 0.0, -0.12], "grip": -0.18, "grip_when": "ready", "strike": "greatsword", "ride": RIDE_HEAVY,
 			"guard": [Vector3(0.0, 1.24, -0.38), Vector3(0.35, 0.92, -0.18), -0.18]},
 	# Hallebarde : plantée comme la lance, portée par son milieu en courant. Pour frapper, la
 	# main droite au talon et la gauche loin devant : tout le manche est devant le corps.
@@ -73,6 +82,7 @@ const CARRY := {
 			"run": [Vector3(0.43, 0.92, -0.02), Vector3(0.05, 0.44, -0.90)],
 			"ready": [Vector3(0.14, 1.05, -0.20), Vector3(-0.63, 0.50, -0.60)], "swing": 0.2,
 			"slide": [0.30, 0.68, -0.30], "planted": true, "grip": 0.42, "grip_when": "ready", "side": -0.45, "edge": Vector3.DOWN,
+			"ride": RIDE_HALBERD,
 			"crouch": LOW,
 			"guard": [Vector3(0.25, 1.14, -0.34), Vector3(-0.90, 0.42, -0.10), 0.42]},
 	"cutlass": {"rest": [Vector3(0.42, 0.95, -0.15), Vector3(0.38, -0.34, -0.86)],
@@ -218,6 +228,22 @@ const STRIKES := {
 		"mid": [Vector3(0.06, 1.34, -0.45), Vector3(-0.72, 0.10, -0.69), Vector3(-0.10, 0.12, 0.0), 0.05, 0.07, Vector3(-0.40, 1.12, 0.0)],
 		"hit": [Vector3(0.20, 1.31, -0.50), Vector3(-0.20, 0.0, -0.98), Vector3(-0.18, -0.20, 0.03), -0.10, 0.16, Vector3(-0.42, 1.12, 0.06)],
 		"follow": [Vector3(0.48, 1.22, -0.26), Vector3(0.72, -0.05, -0.69), Vector3(-0.14, -0.42, 0.05), -0.20, 0.16, Vector3(-0.38, 1.14, -0.10)]
+	}],
+	# En selle : la masse part de derrière l'épaule droite et s'abat au flanc du cheval, à côté
+	# de l'encolure. La main gauche reste aux rênes.
+	"ride_blow": [{
+		"armed": [Vector3(0.48, 1.62, 0.02), Vector3(0.42, 0.70, 0.58), Vector3(0.08, -0.35, 0.05), 0.0, 0.0, Vector3(-0.11, 1.13, -0.36)],
+		"mid": [Vector3(0.54, 1.55, -0.28), Vector3(0.45, 0.62, -0.64), Vector3(-0.08, -0.20, -0.04), 0.0, 0.0, Vector3(-0.11, 1.13, -0.36)],
+		"hit": [Vector3(0.52, 1.24, -0.38), Vector3(0.40, -0.22, -0.89), Vector3(-0.22, -0.05, -0.14), 0.0, 0.0, Vector3(-0.11, 1.13, -0.36)],
+		"follow": [Vector3(0.54, 1.08, -0.26), Vector3(0.38, -0.72, -0.58), Vector3(-0.28, 0.08, -0.20), 0.0, 0.0, Vector3(-0.11, 1.13, -0.36)]
+	}],
+	# Et la hampe se couche sous le bras, puis pique droit devant, au flanc.
+	"ride_lance": [{
+		"armed": [Vector3(0.44, 1.18, 0.02), Vector3(0.10, 0.04, -0.99), Vector3(0.05, -0.35, 0.0), 0.0, 0.0, Vector3(-0.11, 1.13, -0.36)],
+		"mid": [Vector3(0.45, 1.20, -0.20), Vector3(0.10, 0.0, -0.99), Vector3(-0.08, -0.15, 0.0), 0.0, 0.0, Vector3(-0.11, 1.13, -0.36)],
+		"hit": [Vector3(0.43, 1.20, -0.50), Vector3(0.09, -0.08, -0.99), Vector3(-0.20, 0.12, -0.05), 0.0, 0.0, Vector3(-0.11, 1.13, -0.36)],
+		"follow": [Vector3(0.43, 1.18, -0.52), Vector3(0.09, -0.10, -0.99), Vector3(-0.22, 0.14, -0.05), 0.0, 0.0, Vector3(-0.11, 1.13, -0.36)],
+		"flat": true
 	}],
 	"punch": [{ # direct du droit, l'épaule derrière
 		"armed": [Vector3(0.34, 1.22, 0.08), Vector3(-0.1, 0.1, -0.99), Vector3(0.05, -0.55, 0.03), -0.25, -0.04, Vector3(-0.12, 1.36, -0.38)],
