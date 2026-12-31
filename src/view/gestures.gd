@@ -12,7 +12,7 @@ extends RefCounted
 ## grip : main gauche sur le manche, à cette distance de la droite vers la pointe ; grip_when :
 ## « ready » (en garde et pendant les coups) ou « always » ; edge : côté du tranchant dans la
 ## maille (Vector3.RIGHT : fil selon X) ; up : l'arme se tient droite (arc, arbalète), sa
-## maille debout ; guard : [main, direction, grip] pour parer sans bouclier ; side : buste
+## maille debout (crouch_up, ready_up : accroupi, en garde) ; guard : [main, direction, grip] pour parer sans bouclier ; side : buste
 ## tourné en plus sur ses gardes (rad), pour qu'une arme longue pointe devant ; crouch : [main,
 ## direction, slide] accroupi, pour qu'une arme plantée n'entre pas dans le sol ; strike : son
 ## geste dans STRIKES, sinon celui de Rules.WEAPONS ; hold : « grip » et « slide » de ce geste,
@@ -99,13 +99,14 @@ const CARRY := {
 			"run": [Vector3(0.42, 0.98, -0.10), Vector3(0.25, -0.40, -0.88)],
 			"ready": [Vector3(0.40, 1.02, -0.20), Vector3(0.20, 0.20, -0.95)], "swing": 0.5,
 			"guard": [Vector3(0.22, 1.26, -0.40), Vector3(-0.70, 0.66, -0.26), 0.0]},
-	# Arc au repos : le coude plié, le bois couché le long de l'avant-bras et la corde dessous,
-	# sous le bras. Direction : celle de la flèche ; up : la branche du haut, vers l'arrière.
-	# En garde, il se dresse.
-	"bow": {"rest": [Vector3(0.36, 1.08, -0.30), Vector3(0.12, 0.97, 0.10)],
-			"run": [Vector3(0.37, 1.12, -0.27), Vector3(0.12, 0.97, 0.16)],
-			"ready": [Vector3(0.36, 1.08, -0.26), Vector3(-0.25, -0.15, -0.95)], "swing": 0.15,
-			"up": Vector3(-0.10, 0.12, -0.98), "crouch_up": Vector3(-0.10, 0.16, -0.98)},
+	# Arc au repos : retenu sur l'avant-bras, comme au creux du coude. Le bois passe par-dessus le
+	# bras, sa branche arrière derrière l'épaule, et la corde file sous le bras. Direction : celle de
+	# la flèche ; up : la branche du haut, vers l'arrière. En garde, il se dresse.
+	"bow": {"rest": [Vector3(0.36, 1.16, -0.36), Vector3(0.12, 0.90, -0.42)],
+			"run": [Vector3(0.37, 1.18, -0.34), Vector3(0.12, 0.90, -0.42)],
+			"ready": [Vector3(0.36, 1.08, -0.26), Vector3(-0.25, -0.15, -0.95)], "swing": 0.08,
+			"up": Vector3(-0.08, -0.42, -0.90), "crouch_up": Vector3(-0.08, -0.34, -0.94),
+			"ready_up": Vector3(-0.10, 0.12, -0.98)},
 	# Arbalète : basse, en travers du corps, tenue à deux mains.
 	"crossbow": {"rest": [Vector3(0.15, 1.03, -0.21), Vector3(-0.76, -0.16, -0.63)],
 			"run": [Vector3(0.15, 1.07, -0.22), Vector3(-0.78, 0.10, -0.62)],

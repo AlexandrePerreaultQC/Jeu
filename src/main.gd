@@ -79,6 +79,8 @@ const LandingView := preload("res://src/view/landing_view.gd")
 const Isle := preload("res://src/net/isle.gd")
 const VoyageView := preload("res://src/view/voyage/voyage_view.gd")
 const PauseMenu := preload("res://src/ui/pause_menu.gd")
+const MouseSettings := preload("res://src/player/mouse_settings.gd")
+const MouseRow := preload("res://src/ui/mouse_row.gd")
 const Autoplay := preload("res://src/autoplay/autoplay.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
@@ -308,7 +310,8 @@ func _ready() -> void:
 		elo = Rank.load_elo()
 		_settings_panel.elo = elo
 		challenges = Challenges.load_state()
-		look = Cosmetics.load_look()
+		look = Cosmetics.first_look()
+		MouseSettings.load_saved()
 		first_time = not TrainingMemory.seen()
 	var crashed := _keep_saves and BugReport.begin()
 	_start_seed = seed_value
@@ -379,6 +382,7 @@ func _show_menu(seed_value: int) -> void:
 	_menu.add_option(_plain(SoundPanel.BUTTON_TEXT), "O", _show_sound)
 	_add_display_buttons(_menu.options)
 	_add_frame_buttons(_menu.options)
+	_add_mouse_row(_menu.options)
 	var speech := _menu.add_option(TalkSettings.label(talk), "", func() -> void:
 		talk = TalkSettings.next(talk)
 		if _keep_saves:
@@ -480,6 +484,7 @@ func _open_pause() -> void:
 	_add_display_buttons(_pause.options)
 	_add_frame_buttons(_pause.options)
 	(_pause.options.get_child(-1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_add_mouse_row(_pause.options).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_update_pause()
 	_pause.open()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -577,6 +582,13 @@ func _add_frame_buttons(box: Container) -> void:
 	sync.pressed.connect(func() -> void:
 		vsync = not vsync
 		keep.call())
+
+
+func _add_mouse_row(box: Container) -> MouseRow:
+	var row := MouseRow.new()
+	row.keeps = _keep_saves
+	box.add_child(row)
+	return row
 
 
 func _quality_text() -> String:
@@ -1714,6 +1726,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud.challenges_requested.connect(_show_challenges)
 	_hud.banner_called.connect(_sound.announce)
 	add_child(_hud)
+	if _match_view != null:
+		_hud.ground = _match_view.speech.director.ground
 	_hud.setup(data, player, map, client)
 	_island_warning = client != null and not client.island_matches()
 	if client != null:

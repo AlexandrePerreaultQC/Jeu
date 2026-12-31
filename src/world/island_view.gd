@@ -768,6 +768,10 @@ func _build_buildings() -> void:
 		var decks := DeckPlan.make(b)
 		if not decks.is_empty():
 			DeckMesh.build(mb, xf, decks, look.stone.lightened(0.04), PropLooks.house(b) != "" or TownWorks.has(b))
+			for ramp: Dictionary in decks.ramps:
+				if ramp.draw == "crate":
+					for crate: Array in HomeFittings.pile(ramp, Styles.at(data, b.pos.x, b.pos.z)):
+						props.add(crate[0], xf * (crate[1] as Transform3D))
 			for piece: Array in DeckMesh.solids(decks):
 				_collide(body, piece[0], xf * (piece[1] as Transform3D))
 

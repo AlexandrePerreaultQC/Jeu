@@ -11,7 +11,7 @@
 | Forme d'une ruine, d'une épave ou d'un camp (murs, tentes, meubles, sol) | `HOMES` avec `blocks` dans `src/world/home_catalog.gd` ; dessin par matière dans `home_mesh.gd` |
 | Objets de base et objets en bois | `BASIC_ITEMS`, `WOOD_ITEMS` dans `src/game/rules.gd` |
 | Escaliers, parapets, galerie des remparts, tours, étages | `WALL`, `STAIR`, `TOWER`, `UPSTAIRS` dans `src/world/deck_plan.gd` |
-| Caisses vers les toits : sortes de maisons, part par village, taille, écarts | `CRATES` dans `src/world/crate_plan.gd` ; dessin et couleurs dans `crate_mesh.gd` |
+| Caisses vers les toits : sortes de maisons, part par village, taille, écarts | `CRATES` dans `src/world/crate_plan.gd` ; dessin : `pile` (mêmes modèles que les caisses des maisons, `home_fittings.gd`) |
 | Forme des toits, cheminées | `src/world/roof_plan.gd` (`roof` et `overhang` dans `HOMES`) |
 | Coffres : portée, nombre d'objets par niveau, sortes tirées | constantes en tête de `src/game/chests.gd` |
 | Objets posés au sol dans les villages | `count` dans `LOOT`, `src/game/rules.gd` |

@@ -463,7 +463,7 @@ func _carry(p: BodyPose, motion: BodyMotion, held: Dictionary) -> void:
 	elif motion.mounted: # par-dessus l'encolure
 		hand += Vector3(0.08, 0.14, 0)
 	p.hands[1] = hand
-	p.weapon = weapon_basis(dir, _lead(hand), held, _up(held, motion))
+	p.weapon = weapon_basis(dir, _lead(hand), held, _up(held, motion, ready))
 	p.fist_axis = _haft(p.weapon, held)
 	if held.has("slide"):
 		p.slide = lerpf(lerpf(held.slide[0], held.slide[1], pace), held.slide[2], ready)
@@ -484,12 +484,13 @@ func _hold(held: Dictionary, ready: float, motion: BodyMotion) -> float:
 	return 1.0 if held.grip_when == "always" else smoothstep(0.4, 1.0, ready)
 
 
-func _up(held: Dictionary, motion: BodyMotion) -> Vector3:
+func _up(held: Dictionary, motion: BodyMotion, ready := 0.0) -> Vector3:
 	if not held.has("up"):
 		return Vector3.ZERO
 	if motion.mounted:
 		return held.get("ride_up", held.up)
-	return (held.up as Vector3).lerp(held.get("crouch_up", held.up), motion.crouch).normalized()
+	var up: Vector3 = (held.up as Vector3).lerp(held.get("crouch_up", held.up), motion.crouch)
+	return up.lerp(held.get("ready_up", up), ready).normalized()
 
 
 ## Du coude à la main, à peu près : le côté du fil quand rien d'autre ne le dit.
