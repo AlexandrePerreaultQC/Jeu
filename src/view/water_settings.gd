@@ -50,6 +50,9 @@ const SEA := {
 	"depth_step": 840000.0,
 }
 
+const SEA_CELL := 64.0       ## côté d'une case de la mer autour de l'île (water_view.gd, sea_mesh)…
+const SEA_GROWTH := 1.6      ## … et de combien chacune dépasse la précédente au large
+
 const RIVER := {
 	"shallow": Color(0.33, 0.52, 0.47),
 	"deep": Color(0.08, 0.29, 0.36),
