@@ -4,11 +4,12 @@ extends RefCounted
 ## modèle l'emplit, tourné vers la pièce, répété s'il y a la place de plusieurs. Rien ici ne pose de nœud : island_view.gd
 ## les dessine, light_plan.gd allume leurs feux.
 ##
-## Interface : drawn(kind) ; furniture(plan, item, style), outside(b, plan, style) et brazier(b) rendent des
+## Interface : drawn(kind) ; furniture(plan, item, style), outside(b, plan, style), pile(ramp, style) et brazier(b) rendent des
 ## [modèle, place], dans le repère du bâtiment ; hood(plan) dit jusqu'où monte la hotte de l'âtre.
 
 const Styles := preload("res://src/world/island_styles.gd")
 const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const CratePlan := preload("res://src/world/crate_plan.gd")
 const StableCatalog := preload("res://src/world/stable_catalog.gd")
 const PropLooks := preload("res://src/view/prop_looks.gd")
 const PropModel := preload("res://src/view/prop_model.gd")
@@ -112,6 +113,18 @@ static func outside(b: Dictionary, plan: Dictionary, style: int) -> Array[Array]
 	if spec.get("hitch", false):
 		for spot: Vector2 in StableCatalog.HITCH:
 			out.append([PropLooks.of("hitch", style), Transform3D(Basis.IDENTITY, Vector3(spot.x, 0, spot.y))])
+	return out
+
+
+## Les caisses empilées contre la maison, pour monter sur son toit (world/crate_plan.gd).
+static func pile(ramp: Dictionary, style: int) -> Array[Array]:
+	var out: Array[Array] = []
+	var size: Vector3 = MODELS.crate.size
+	for crate: Dictionary in CratePlan.pile(ramp):
+		var box: AABB = crate.box
+		var turn := Basis(Vector3.UP, crate.turn * PI * 0.5)
+		var wide := (turn.inverse() * box.size).abs()
+		out.append([PropLooks.of("crate", style), Transform3D(turn.scaled_local(wide / size), box.get_center() - Vector3.UP * box.size.y * 0.5)])
 	return out
 
 

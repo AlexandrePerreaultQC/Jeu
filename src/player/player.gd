@@ -15,6 +15,8 @@ const Footing := preload("res://src/view/footing.gd")
 const BodyRig := preload("res://src/view/body_rig.gd")
 const Controls := preload("res://src/player/controls.gd")
 const Pad := preload("res://src/player/pad_rules.gd")
+const MouseSettings := preload("res://src/player/mouse_settings.gd")
+const FighterView := preload("res://src/view/fighter_view.gd")
 const Interaction := preload("res://src/player/interaction.gd")
 const PingRules := preload("res://src/game/ping_rules.gd")
 const DragonWind := preload("res://src/world/dragon_wind.gd")
@@ -204,6 +206,23 @@ func aim_direction() -> Vector3:
 	return aim.normalized()
 
 
+## Le combattant sous le réticule : son numéro (fighter_view.gd, « AIMED »), 0 s'il n'y en a pas à moins de reach mètres de moi
+## ou si un mur, le relief ou une bête est devant.
+func aimed_fighter(reach: float) -> int:
+	if _camera == null or not is_inside_tree():
+		return 0
+	var dir := -_camera.global_basis.z
+	var from := _camera.global_position + dir * maxf((global_position - _camera.global_position).dot(dir), 0.0)
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * reach, 1 | FighterView.AIM_LAYER | FighterView.NAME_LAYER, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return 0 if hit.is_empty() else int(hit.collider.get_meta(FighterView.AIMED, 0))
+
+
+## D'où regarde la caméra.
+func eye() -> Vector3:
+	return _camera.global_position if _camera != null else global_position
+
+
 ## Ce que vise le centre de l'écran, pour y poser un repère.
 func ping_point() -> Vector3:
 	if _camera == null or not is_inside_tree():
@@ -335,7 +354,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and captured:
-		var motion: Vector2 = event.screen_relative * 0.0025
+		var motion: Vector2 = MouseSettings.turn(event.screen_relative)
 		motion *= _camera.fov / FOV # plus fin en visée
 		_yaw.rotation.y -= motion.x
 		_pitch.rotation.x = clampf(_pitch.rotation.x - motion.y, PITCH_RANGE.x, PITCH_RANGE.y)

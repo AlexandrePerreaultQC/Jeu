@@ -6,6 +6,8 @@ const Interaction := preload("res://src/player/interaction.gd")
 const Player := preload("res://src/player/player.gd")
 const ControlsPanel := preload("res://src/ui/controls_panel.gd")
 const Hud := preload("res://src/ui/hud.gd")
+const MouseSettings := preload("res://src/player/mouse_settings.gd")
+const MouseRow := preload("res://src/ui/mouse_row.gd")
 const Lessons := preload("res://src/training/lessons.gd")
 
 const PATH := "user://controls_test.json"
@@ -22,6 +24,7 @@ func _init() -> void:
 	_test_shared_key()
 	_test_rebound_player()
 	_test_help()
+	_test_mouse()
 	await _test_panel()
 	DirAccess.remove_absolute(PATH)
 	Controls.reset()
@@ -72,6 +75,25 @@ func _test_defaults() -> void:
 	# M : la lettre (AZERTY, à la place du point-virgule) ou la place QWERTY.
 	_check(Controls.hit(_key(KEY_SEMICOLON, KEY_M), "map") and Controls.hit(_key(KEY_M), "map"), "carte")
 	_check(not Controls.hit(_key(KEY_SEMICOLON, KEY_M), "forward"), "place confondue")
+
+
+func _test_mouse() -> void:
+	var base := MouseSettings.turn(Vector2(100, 0)).x
+	_check(is_equal_approx(base, 0.25), "souris à 100 %% : %s" % base)
+	var row := MouseRow.new()
+	root.add_child(row)
+	row.slider.value = 200
+	_check(is_equal_approx(MouseSettings.turn(Vector2(100, 0)).x, base * 2.0), "souris deux fois plus vive")
+	MouseSettings.save(PATH)
+	MouseSettings.percent = 50
+	MouseSettings.load_saved(PATH)
+	_check(MouseSettings.percent == 200, "sensibilité gardée : %d" % MouseSettings.percent)
+	for bad: Variant in ["vite", -5, null, INF, NAN, []]:
+		_check(MouseSettings.clean(bad) == MouseSettings.DEFAULT, "sensibilité abîmée : %s" % [bad])
+	_check(MouseSettings.clean(0) == MouseSettings.RANGE.x and MouseSettings.clean(9999) == MouseSettings.RANGE.y, "bornes de la souris")
+	MouseSettings.load_saved("user://absent.json")
+	_check(MouseSettings.percent == MouseSettings.DEFAULT, "sensibilité sans fichier")
+	row.free()
 
 
 func _test_conflicts() -> void:

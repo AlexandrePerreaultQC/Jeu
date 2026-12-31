@@ -3,7 +3,6 @@ extends RefCounted
 
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
-const CrateMesh := preload("res://src/world/crate_mesh.gd")
 
 const LOOKS := {
 	"stone": Color(0.60, 0.57, 0.52),
@@ -13,17 +12,15 @@ const LOOKS := {
 const TREAD := 0.06 ## dalle claire au bord de chaque marche, pour la voir
 
 
-## furnished : un modèle dessine déjà l'étage et son escalier (view/prop_looks.gd, HOUSES) ; il ne reste que les caisses.
+## furnished : un modèle dessine déjà l'étage et son escalier (view/prop_looks.gd, HOUSES) ; il ne reste rien à tracer.
+## Les caisses empilées sont des modèles (CratePlan.pile).
 static func build(mb: MeshBuilder, xf: Transform3D, plan: Dictionary, stone: Color = LOOKS.stone, furnished := false) -> void:
 	for part: Dictionary in plan.floors + plan.rails:
 		if part.draw != "" and part.draw != DeckPlan.MADE and not furnished:
 			var box: AABB = part.box
 			mb.box(xf, box.position, box.end, stone if part.draw == "stone" else LOOKS[part.draw])
 	for ramp: Dictionary in plan.ramps:
-		if ramp.draw == "" or ramp.draw == DeckPlan.MADE or (furnished and ramp.draw != "crate"):
-			continue
-		if ramp.draw == "crate":
-			CrateMesh.build(mb, xf, ramp)
+		if ramp.draw == "" or ramp.draw == DeckPlan.MADE or ramp.draw == "crate" or furnished:
 			continue
 		var color: Color = stone if ramp.draw == "stone" else LOOKS[ramp.draw]
 		for step in DeckPlan.steps(ramp):

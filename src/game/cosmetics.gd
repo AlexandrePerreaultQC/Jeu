@@ -330,5 +330,13 @@ static func load_look(path := PATH) -> Dictionary:
 	return allowed(LocalFile.read(path, MAX_BYTES))
 
 
+## Au lancement : le choix gardé ; au tout premier, un personnage tiré au hasard et gardé, pour que des amis qui débutent
+## ne soient pas tous pareils.
+static func first_look(path := PATH) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		save_look(allowed(random_look(roundi(Time.get_unix_time_from_system() * 1000.0), OS.get_process_id())), path)
+	return load_look(path)
+
+
 static func save_look(look: Dictionary, path := PATH) -> void:
 	LocalFile.write(path, clean(look))
