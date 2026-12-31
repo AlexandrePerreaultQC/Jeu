@@ -151,7 +151,7 @@ static func _place_items(rng: RandomNumberGenerator, loot: Dictionary) -> Array:
 ## Le coffre fermé que ce combattant peut ouvrir d'ici ({} s'il n'y en a pas) : dans la
 ## même pièce, à portée, à la même hauteur et sans mur entre les deux.
 func available(sim: RefCounted, f: Fighter) -> Dictionary:
-	if not f.alive or f.mount != null:
+	if not f.alive or f.seated():
 		return {}
 	var home: Dictionary = sim.ground.homes.at(f.pos.x, f.pos.z)
 	var found := {}

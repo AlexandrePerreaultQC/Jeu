@@ -2,12 +2,16 @@ extends RefCounted
 ## Monter à cheval : réglages communs, puis tout ce que la partie fait d'un cavalier.
 ## Les qualités de chaque monture sont dans `ride`, src/creatures/creature_catalog.gd.
 ##
+## Une charrette a aussi une place de passager (« seats » de sa ligne « drive ») : un coéquipier
+## du conducteur y monte (Fighter.aboard, Fighter.mate), ne marche plus et se laisse porter.
+##
 ## La monture reste une créature : elle a sa vie et sa place dans la population. Montée,
 ## elle ne décide plus rien et suit son cavalier (Fighter.mount, Fighter.rider).
 
 const ThroneHall := preload("res://src/world/throne_hall.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Fighter := preload("res://src/game/fighter.gd")
+const ConvoyData := preload("res://src/creatures/convoy_catalog.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
 
 const REACH := 3.0            ## distance où l'on peut se mettre en selle
@@ -73,16 +77,104 @@ static func nearest(pos: Vector3, horses: Array, human := true) -> Fighter:
 static func available(sim: RefCounted, f: Fighter) -> Fighter:
 	if f.mount != null or not _rideable(sim, f.pos):
 		return null
-	return nearest(f.pos, sim.population.near(f.pos, REACH), f.human)
+	var horse := nearest(f.pos, sim.population.near(f.pos, REACH), f.human)
+	# On ne prend pas les rênes avec le passager d'une autre équipe à bord.
+	if horse != null and horse.mate != 0 and not Fighter.allied(f, sim.being(horse.mate)):
+		return null
+	return horse
+
+
+# --- Passager ----------------------------------------------------------------
+
+## Où est assis le passager d'une charrette. Sa place (« pos ») est celle de son conducteur ;
+## sans conducteur, le milieu de la caisse.
+static func seat_place(cart: Fighter) -> Vector3:
+	var back := ConvoyData.PASSENGER_BACK - (0.0 if cart.rider != 0 else ConvoyData.DRIVER_AHEAD)
+	return cart.pos + Vector3(0, 0, back).rotated(Vector3.UP, cart.heading)
+
+
+## Sa place côté serveur : si un mur ou une porte close la sépare de la charrette (un conducteur dos à
+## une maison), le passager reste à la place de celle-ci, et ne passe donc jamais à travers.
+static func _seat(sim: RefCounted, cart: Fighter) -> Vector3:
+	var seat := seat_place(cart)
+	return seat if _open(sim, cart.pos, seat) else cart.pos
+
+
+## Peut-on passer d'un point à l'autre (ni mur, ni porte close, ni enceinte fermée) ?
+static func _open(sim: RefCounted, from: Vector3, to: Vector3) -> bool:
+	if sim.gate_time < 0.0 and sim._in_castle(from) != sim._in_castle(to):
+		return false
+	return not sim._through_wall(from, to)
+
+
+## La charrette où ce combattant peut s'asseoir derrière un coéquipier, ou null.
+static func ride_along(sim: RefCounted, f: Fighter) -> Fighter:
+	if f.mount != null or f.aboard != null or not _rideable(sim, f.pos):
+		return null
+	for cart: Fighter in sim.population.near(f.pos, REACH + ConvoyData.PASSENGER_BACK):
+		if int(stats(cart.kind).get("seats", 0)) < 1 or not cart.alive or cart.rider == 0 or cart.mate != 0 \
+				or not Fighter.allied(f, sim.being(cart.rider)):
+			continue
+		var seat := _seat(sim, cart)
+		if Vector2(seat.x - f.pos.x, seat.z - f.pos.z).length() <= REACH \
+				and absf(seat.y - f.pos.y) < Rules.MELEE_HEIGHT and _open(sim, f.pos, seat):
+			return cart
+	return null
+
+
+static func board(sim: RefCounted, f: Fighter, cart: Fighter) -> void:
+	f.aboard = cart
+	cart.mate = f.id
+	f.lift = stats(cart.kind).saddle
+	f.heal_left = 0.0
+	f.draw = -1.0
+	f.roll_wait = 0.0
+	f.roll_left = 0.0
+	f.leap_left = 0.0
+	carry_passenger(sim, f)
+
+
+## Descend de la charrette, à côté d'elle. « teleport » : faux pour un mort, qui reste là.
+static func leave(sim: RefCounted, f: Fighter, teleport := true) -> void:
+	var cart := f.aboard
+	f.aboard = null
+	f.lift = 0.0
+	cart.mate = 0
+	if not teleport:
+		return
+	var at := Vector2(cart.pos.x, cart.pos.z) # faute de place à côté : là où est la charrette
+	for side: float in [1.0, -1.0]:
+		var beside := Vector2(cart.pos.x, cart.pos.z) + Vector2.RIGHT.rotated(-cart.heading) * STEP_ASIDE * side
+		if sim.ground.is_free(beside.x, beside.y) \
+				and _open(sim, cart.pos, Vector3(beside.x, cart.pos.y, beside.y)):
+			at = beside
+			break
+	f.pos = Vector3(at.x, sim.ground.ground_y(at.x, at.y, f.pos.y), at.y)
+	if f.human: # sa position vient de lui : le serveur la lui impose ici
+		sim._stand(f, f.pos)
+		sim.refused.append(f.id)
+
+
+static func carry_passenger(sim: RefCounted, f: Fighter) -> void:
+	f.pos = _seat(sim, f.aboard)
+	f.speed = f.aboard.speed
 
 
 ## Se met en selle, ou descend.
 static func toggle(sim: RefCounted, f: Fighter) -> void:
+	if f.aboard != null:
+		leave(sim, f)
+		return
 	if f.mount != null:
 		dismount(sim, f)
 		return
 	var horse := available(sim, f)
-	if horse == null or f.busy():
+	if horse == null:
+		var cart := ride_along(sim, f)
+		if cart != null and not f.busy():
+			board(sim, f, cart)
+		return
+	if f.busy():
 		return
 	f.mount = horse
 	f.lift = stats(horse.kind).saddle

@@ -259,6 +259,7 @@ const TEXTS := {
 	"%s : descendre": "%s: dismount",
 	"%s : monter %s": "%s: ride %s",
 	"%s : conduire %s": "%s: drive %s",
+	"%s : embarquer dans %s": "%s: ride in %s",
 	"voler dans le coffre": "steal from the chest",
 	"ouvrir le coffre": "open the chest",
 	"voler": "steal",

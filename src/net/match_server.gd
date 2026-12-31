@@ -290,6 +290,7 @@ func _allies(f: Fighter) -> Array[Dictionary]:
 func _snapshot(f: Fighter) -> Dictionary:
 	var eye := _viewpoint(f)
 	var horse := Riding.available(sim, f)
+	var ride_along := Riding.ride_along(sim, f) if horse == null else null
 	var others: Array[Dictionary] = []
 	for o in sim.fighters_near(eye, Rules.SEE_FIGHTERS):
 		if o != f and _sees(f, o):
@@ -304,6 +305,9 @@ func _snapshot(f: Fighter) -> Dictionary:
 					"mount": o.mount.kind if o.mount != null else ""})
 			if o.mount != null: # le cavalier vise où il veut, ses jambes suivent la monture
 				others[-1]["mount_heading"] = o.mount.heading
+			if o.aboard != null:
+				others[-1]["aboard"] = o.aboard.kind
+				others[-1]["aboard_id"] = o.aboard.id
 			# Musique : présent seulement pendant qu'il joue (numéro de l'air et début).
 			if o.tune >= 0:
 				others[-1]["air"] = o.tune
@@ -325,11 +329,18 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"wanted_left": clampf(f.wanted_until - sim.time, 0.0, Catalog.WANTED_SECONDS) if f.wanted else 0.0,
 			"mount": f.mount.kind if f.mount != null else "",
 			"mount_hp": f.mount.hp if f.mount != null else 0.0,
-			"mount_near": horse.kind if horse != null else "",
+			"mount_near": horse.kind if horse != null else (ride_along.kind if ride_along != null else ""),
 			"chest_near": sim.chests.prompt(sim, f),
 			"trade": Trading.offer(sim, f), "crown": sim.crown.has(f.id),
 			"souls": sim.revival.souls(sim, f), "church": sim.revival.state(sim, f),
 			"ritual": sim.revival.left(f.id), "chill": maxf(f.chill_until - sim.time, 0.0)}
+	if horse == null and ride_along != null:
+		me["board"] = true # y monter en passager
+	if f.aboard != null:
+		me["aboard"] = f.aboard.kind
+		me["aboard_id"] = f.aboard.id
+		me["aboard_pos"] = f.pos
+		me["aboard_heading"] = f.aboard.heading
 	if f.mount != null and f.mount.breed > 0:
 		me["mount_breed"] = f.mount.breed
 	if f.tune >= 0:

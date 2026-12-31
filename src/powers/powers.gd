@@ -71,13 +71,13 @@ func act(sim: RefCounted, f: Fighter) -> void:
 	if not f.intent.power:
 		return
 	f.intent.power = false
-	if f.power == "" or f.kind != "":
+	if f.power == "" or f.kind != "" or f.seated(): # ni en selle ni sur une charrette
 		return
 	if f.power == "dash": # la touche du pouvoir fait la même chose que celle de la roulade
 		f.intent.roll = true
 		f.intent.roll_dir = f.intent.power_dir
 		return
-	if f.power_cd > 0.001 or f.busy() or f.mount != null:
+	if f.power_cd > 0.001 or f.busy():
 		return
 	var stats: Dictionary = PowerRules.POWERS[f.power]
 	if not sim.spend(f, stats.cost):

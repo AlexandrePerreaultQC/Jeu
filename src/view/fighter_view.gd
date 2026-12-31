@@ -64,6 +64,8 @@ var crouched := false
 
 var seat_of := Callable() ## donne ce que fait sa selle (creatures_view.gd, seat_of)
 var _saddle := 0.0        ## hauteur de la selle, 0 à pied
+var _sit_as := ""         ## assis sur une charrette : "driver", "passenger" ou ""
+var carried := Callable() ## sa place de passager telle qu'on la voit : {pos, heading}, {} sinon
 var _mount_heading := 0.0 ## où regarde la monture : les jambes du cavalier la suivent
 var _tunic := Color.WHITE
 var _trim := Color.WHITE  ## parements ; la couleur de la tunique : aucun
@@ -174,7 +176,10 @@ func apply(info: Dictionary) -> void:
 	anim.powers.casting = info.get("cast", false)
 	anim.powers.praying = info.get("channel", false)
 	_set_shield(info.get("shield", 0))
-	_sit(Riding.stats(info.get("mount", "")).get("saddle", 0.0))
+	var seat_kind: String = info.get("aboard", "")
+	var stats := Riding.stats(seat_kind if seat_kind != "" else info.get("mount", ""))
+	_sit_as = "passenger" if seat_kind != "" else stats.get("sit", "")
+	_sit(stats.get("saddle", 0.0))
 	_mount_heading = info.get("mount_heading", info.get("heading", 0.0))
 	set_crowned(info.get("crown", false))
 	_set_weapon(anim.shown)
@@ -482,7 +487,14 @@ func _interpolate(delta: float) -> void:
 	position = (a.pos as Vector3).lerp(b.pos, k)
 	_leaping = b.aloft or (a.aloft and t < float(b.t)) # il quitte et retrouve le sol entre deux nouvelles
 	# Volte-face rapide mais continue, à la même allure que la mienne.
-	rotation.y = Smooth.turn(rotation.y, lerp_angle(a.heading, b.heading, k), delta)
+	var facing := lerp_angle(a.heading, b.heading, k)
+	# Passager : posé sur la charrette telle qu'on la dessine. Assis au repos, on fait face à la route.
+	var seat: Dictionary = carried.call() if _sit_as == "passenger" and carried.is_valid() else {}
+	if not seat.is_empty():
+		position = seat.pos
+	if _sit_as != "" and not anim.on_guard() and anim.draw < 0.0:
+		facing = seat.get("heading", _mount_heading + (PI if _sit_as == "passenger" else 0.0))
+	rotation.y = Smooth.turn(rotation.y, facing, delta)
 
 
 ## Comment il se déplace, d'après ce qu'on voit de lui : direction, virage, chute.
@@ -502,7 +514,7 @@ func _read_motion(delta: float) -> Dictionary:
 			"airborne": absf(_climb) > float(BodyMotion.AIR.speed), "fall": -_climb,
 			"crouched": crouched, "mounted": _saddle > 0.0,
 			"leaping": _leaping, "depth": Footing.depth(position) / size, "slope": _slope_here() / Vector3(1, 1, size),
-			"saddle_twist": wrapf(_mount_heading - rotation.y, -PI, PI)}
+			"saddle_twist": wrapf(_mount_heading - rotation.y, -PI, PI), "seated": _sit_as}
 
 
 ## Son cap tel qu'on le voit (resident_view.gd y ajoute le regard).
@@ -525,6 +537,7 @@ func _animate(delta: float) -> void:
 		_motion.want_ready = anim.on_guard()
 		_motion.advance(delta, _read_motion(delta))
 	anim.advance(0.0 if _freeze > 0.0 else delta)
+	anim.rest_seated(_sit_as)
 	_freeze = maxf(_freeze - delta, 0.0)
 	_set_weapon(anim.shown)
 	if _kick != "":
@@ -540,7 +553,7 @@ func _animate(delta: float) -> void:
 	_settle(delta)
 	_rig.pose(_pose)
 	var playing := anim.playing_now()
-	_weapon_node.visible = not playing
+	_weapon_node.visible = not playing and not anim.put_away
 	if anim.shown == "bow": # la corde suit la main qui bande
 		_weapon_node.mesh = _weapon_mesh("bow", anim.string_pull())
 	_lute.visible = playing

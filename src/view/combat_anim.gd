@@ -61,6 +61,7 @@ var _fade := 0.0
 var _fade_length := FADE
 var stowed := ""             ## arme de l'ensemble rangé, portée au dos
 var playing := false         ## il joue de l'instrument qu'il tient
+var put_away := false        ## assis sur une charrette : arme rangée, les bras restent à leur posture
 var powers := PowerGestures.new() ## Dash, incantation, prière
 var _aim_k := 0.0
 var _draw_k := 0.0           ## corde montrée : elle revient d'un coup, l'archer se détend après
@@ -255,6 +256,11 @@ func advance(delta: float) -> void:
 
 
 ## En garde, il se tient prêt : à dire à la marche (BodyMotion.want_ready).
+## Assis sur une charrette (« sit », body_motion.gd SEATS), on range son arme tant qu'on ne s'en sert pas.
+func rest_seated(sit: String) -> void:
+	put_away = sit != "" and not on_guard() and draw < 0.0 and charge < 0.0 and not aiming
+
+
 func on_guard() -> bool:
 	return guard or attack >= 0.0 or _alert > 0.0
 
@@ -382,6 +388,8 @@ func apply(p: BodyPose, motion: BodyMotion) -> void:
 	advanced = 0.0
 	_shield_guard = 0.0
 	_riding = motion.mounted
+	if put_away:
+		return
 	var held: Dictionary = Gestures.CARRY.get(shown, {})
 	_carry(p, motion, held)
 	if _roll >= 0.0:
@@ -729,7 +737,7 @@ func _on_arm() -> bool:
 ## Place du bouclier dans le repère du buste, une fois « rig » posé : sanglé à l'avant-bras
 ## gauche, ou au dos avec une arme à deux mains.
 func shield_transform(rig: BodyRig) -> Transform3D:
-	if not _on_arm() or playing_now():
+	if put_away or not _on_arm() or playing_now():
 		return _on_back()
 	var elbow := rig.arms[0].transform * rig.elbows[0].transform
 	var face := (SHIELD.rest as Vector3).lerp(SHIELD.guard, _shield_guard).normalized()
@@ -747,7 +755,9 @@ func _on_back() -> Transform3D:
 ## arme est encore en main : c'est la nouvelle qu'on voit au dos.
 func back_weapon() -> String:
 	var out := stowed
-	if _swap >= 0.0 and _swap < Rules.SWAP_SECONDS * 0.5:
+	if put_away: # celle qu'on tenait passe dans le dos
+		out = equipped
+	elif _swap >= 0.0 and _swap < Rules.SWAP_SECONDS * 0.5:
 		out = equipped
 	return "" if out == "fists" else out
 

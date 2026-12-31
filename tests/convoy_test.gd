@@ -202,8 +202,97 @@ func _init() -> void:
 	_check(views[0].animals.size() > 10 and views[1].get_child_count() == 0, "profils")
 	_looks(a.sim.data)
 	_driven(a.sim.data)
+	_passenger()
 	print("RÉSUMÉ convoi : %d échec(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
+
+
+## Un coéquipier embarque derrière le conducteur, et lui seul ; il se laisse porter et peut descendre.
+func _passenger() -> void:
+	var s := _server(1)
+	_run(s, 95.0)
+	var convoy: RefCounted = s.sim.population.convoy
+	for g in convoy.escort:
+		s.sim.population.kill(g, 1)
+	_run(s, 0.1)
+	var driver: RefCounted = s.sim.fighters[0]
+	var mate: RefCounted = s.sim.fighters[1]
+	var other: RefCounted = s.sim.fighters[2]
+	s.sim.team_size = 2
+	driver.team = 7
+	mate.team = 7
+	mate.human = true # un ami : sa position vient de son jeu
+	other.team = 8
+	var cart: RefCounted = convoy.cart
+	driver.pos = cart.pos + Vector3(1.0, 0, 0)
+	mate.pos = Riding.seat_place(cart) + Vector3(1.0, 0, 0)
+	_check(Riding.ride_along(s.sim, mate) == null, "on n'embarque pas sans conducteur")
+	Riding.toggle(s.sim, driver)
+	_check(driver.mount == cart, "le conducteur prend les rênes")
+	var seat := Riding.seat_place(cart)
+	other.pos = seat + Vector3(1.0, 0, 0)
+	_check(Riding.ride_along(s.sim, other) == null, "pas un adversaire")
+	mate.pos = seat + Vector3(20.0, 0, 0)
+	_check(Riding.ride_along(s.sim, mate) == null, "pas de loin")
+	mate.pos = seat + Vector3(1.0, 0, 0)
+	var me: Dictionary = s._snapshot(mate).me
+	_check(me.get("board", false) and me.mount_near == "cart", "le jeu propose d'embarquer")
+	Riding.toggle(s.sim, mate)
+	_check(mate.aboard == cart and cart.mate == mate.id and mate.mount == null and mate.lift > 0.0, "il embarque")
+	me = s._snapshot(mate).me
+	_check(me.aboard == "cart" and me.aboard_id == cart.id and me.mount == "", "le joueur sait qu'il est passager")
+	var seen: Array = s._snapshot(driver).fighters.filter(func(o: Dictionary) -> bool: return o.id == mate.id)
+	_check(seen.size() == 1 and seen[0].aboard == "cart", "les autres le voient assis")
+	# Ni ses pas ni la position qu'il annonce ne comptent : la charrette le porte.
+	driver.pos += Vector3(0.6, 0, 0)
+	mate.intent.has_claim = true
+	mate.intent.claim = mate.pos + Vector3(0, 0, 4.0)
+	mate.intent.move_dir = Vector3.RIGHT
+	mate.intent.roll = true
+	s.sim.step()
+	_check(mate.pos.distance_to(Riding.seat_place(cart)) < 0.01 and mate.roll_left <= 0.0, "porté à sa place")
+	# Il descend à côté, et le serveur le replace.
+	mate.intent.mount = true
+	s.sim.step()
+	_check(mate.aboard == null and cart.mate == 0 and mate.lift == 0.0 and mate.id in s.sim.refused,
+			"il descend")
+	# Le conducteur descend : le passager reste assis, et aucun adversaire ne prend les rênes.
+	mate.pos = Riding.seat_place(cart)
+	Riding.toggle(s.sim, mate)
+	Riding.toggle(s.sim, driver)
+	_check(mate.aboard == cart and driver.mount == null, "il reste à bord")
+	driver.pos = cart.pos + Vector3(12.0, 0, 0)
+	var parked: Vector3 = cart.pos
+	for k in int(3.0 / Rules.TICK):
+		s.sim.step()
+	_check(cart.pos.distance_to(parked) < 0.1, "la charrette arrêtée ne part pas avec son passager")
+	other.pos = cart.pos + Vector3(1.0, 0, 0)
+	_check(Riding.available(s.sim, other) == null, "pas avec le passager d'une autre équipe")
+	for wall: Dictionary in s.sim.data.buildings:
+		if wall.kind != "house":
+			continue
+		var home: Dictionary = s.sim.ground.homes.at(wall.pos.x, wall.pos.z)
+		if home.is_empty():
+			continue
+		var xf: Transform3D = home.xf
+		var inside: Vector3 = xf * Vector3(0.0, 0.0, 0.0)
+		var outside: Vector3 = xf * Vector3(home.half.x + 0.6, 0.0, 0.0)
+		inside.y = s.sim.ground.ground_y(inside.x, inside.z)
+		outside.y = s.sim.ground.ground_y(outside.x, outside.z)
+		if not s.sim._through_wall(outside, inside):
+			continue
+		var out := outside - inside
+		cart.pos = outside
+		cart.heading = atan2(-out.x, -out.z) # l'arrière de la charrette vers la maison
+		cart.rider = driver.id
+		_check(s.sim._through_wall(cart.pos, Riding.seat_place(cart)) == false or Riding._seat(s.sim, cart) == cart.pos,
+				"le siège ne traverse pas un mur")
+		cart.rider = 0
+		break
+
+	# Brisée, ou emportée par la brume, le passager en descend.
+	s.sim.population.kill(cart, other.id)
+	_check(mate.aboard == null and mate.lift == 0.0, "brisée, le passager en tombe")
 
 
 ## Quand c'est moi qui conduis, le chariot garde le modèle de son lieu de départ.

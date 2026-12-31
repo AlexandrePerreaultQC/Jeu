@@ -184,6 +184,7 @@ func _sync_fighters(delta: float) -> void:
 			var view := FighterView.new()
 			view.delay = _client.view_delay
 			view.seat_of = _creatures.seat_of.bind(id)
+			view.carried = _carried_place.bind(id)
 			add_child(view)
 			info = info.duplicate()
 			info["look"] = look
@@ -595,7 +596,7 @@ func _update_player(delta: float) -> void:
 		_held.mesh = LootView.weapon_mesh(_held_weapon)
 	if _held_weapon == "bow": # la corde suit la main qui bande
 		_held.mesh = LootView.weapon_mesh("bow", _anim.string_pull())
-	_held.visible = true
+	_held.visible = not _anim.put_away
 	_fist.visible = true
 	var worn := Vector2i(me.armor, me.get("boots", 0))
 	if worn != _worn:
@@ -609,6 +610,14 @@ func _update_player(delta: float) -> void:
 		motion = BodyMotion.new()
 	motion.want_ready = _anim.on_guard()
 	_update_kick(delta)
+	var sit: String = _player.get("sit") if _player.get("sit") != null else ""
+	_anim.rest_seated(sit)
+	if me.has("aboard"):
+		var place := _creatures.passenger_place(int(me.aboard_id))
+		_player.seat_at = place.get("pos", me.aboard_pos)
+		_player.ride_heading = place.get("heading", me.aboard_heading + PI)
+	elif _player.get("seat_at") != null:
+		_player.seat_at = Vector3.INF
 	motion.fill(_pose)
 	_anim.apply(_pose, motion)
 	if FighterView.stands(_held_weapon):
@@ -636,6 +645,11 @@ func _player_yaw() -> float:
 
 func _saddle() -> float:
 	return _player.saddle() if _player.has_method("saddle") else 0.0
+
+
+## La place de passager du combattant « id », d'après la charrette affichée.
+func _carried_place(id: int) -> Dictionary:
+	return _creatures.passenger_place(int(_client.fighters.get(id, {}).get("aboard_id", 0)))
 
 
 ## La monture du joueur le suit sans retard : elle est accrochée à lui. breed : sa race (breeds.gd).
@@ -717,7 +731,7 @@ func _update_lute() -> void:
 		_lute = _carried(body)
 	var playing := _anim.playing_now()
 	_lute.visible = playing
-	_held.visible = not playing
+	_held.visible = not playing and not _anim.put_away
 	if playing:
 		_lute.mesh = LootView.weapon_mesh(_anim.shown)
 		_lute.transform = _anim.lute_transform()

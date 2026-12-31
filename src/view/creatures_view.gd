@@ -92,6 +92,12 @@ func look_toward(id: int, point: Vector3) -> void:
 
 
 ## La vue d'une sorte de créature, encore vide (setup).
+## Où est assis le passager de la charrette « id » (cart_view.gd), vide si elle n'est pas en vue.
+func passenger_place(id: int) -> Dictionary:
+	var view: Variant = _views.get(id)
+	return view.passenger_place() if view is CartView else {}
+
+
 static func make(kind: String) -> Node3D:
 	var entry: Dictionary = Catalog.KINDS[kind]
 	return CartView.new() if entry.has("cart") \

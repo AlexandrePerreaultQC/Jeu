@@ -145,6 +145,8 @@ func _end(sim: RefCounted, why: String) -> void:
 	state = "gone"
 	if cart.rider != 0: # la brume l'emporte : le conducteur descend d'abord
 		Riding.dismount(sim, sim.being(cart.rider))
+	if cart.mate != 0:
+		Riding.leave(sim, sim.being(cart.mate))
 	for c: Creature in [cart] + escort:
 		if c.alive:
 			sim.population.remove(c)

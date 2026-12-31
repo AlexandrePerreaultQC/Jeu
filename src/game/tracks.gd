@@ -60,7 +60,7 @@ func step(sim: RefCounted, moved: Array[Fighter]) -> void:
 	clock += Rules.TICK * (1.0 + float(sim.sky.rain) * (RAIN_FADE - 1.0))
 	for f in moved:
 		# Ni les bêtes ni les habitants : des centaines, et ils noieraient les pistes.
-		if f.kind != "" or not f.alive or f.speed < 0.5:
+		if f.kind != "" or not f.alive or f.speed < 0.5 or f.aboard != null:
 			continue
 		var spacing := SLEEP_GAP if not f.awake and not f.human else 1.0
 		if f.mount != null:

@@ -1405,7 +1405,7 @@ func _update_mount(me: Dictionary, p: Vector3, delta: float) -> void:
 	_vitals.show_mount(me)
 	var key := Controls.label("mount")
 	_mount_label.modulate.a = 1.0
-	if kind != "":
+	if kind != "" or me.has("aboard"):
 		_saddle_time += delta
 		_mount_label.visible = _saddle_time < DISMOUNT_SECONDS
 		_mount_label.modulate.a = clampf(DISMOUNT_SECONDS - _saddle_time, 0.0, 1.0)
@@ -1418,13 +1418,15 @@ func _update_mount(me: Dictionary, p: Vector3, delta: float) -> void:
 	_mount_label.visible = near != "" and not taking
 	if _mount_label.visible:
 		var verb := "%s : conduire %s" if Catalog.KINDS[near].has("drive") else "%s : monter %s"
+		if me.get("board", false):
+			verb = "%s : embarquer dans %s"
 		_mount_label.text = Language.t(verb) % [key, Language.t(Catalog.KINDS[near].name)]
 
 
 ## L'objet que « ramasser » prendra ; à défaut, le plus proche à portée et pourquoi
 ## il reste au sol.
 func _update_pickup(me: Dictionary, p: Vector3) -> void:
-	if me.get("mount", "") != "" or _trade_panel.visible: # en selle, on ne ramasse rien
+	if me.get("mount", "") != "" or me.has("aboard") or _trade_panel.visible: # en selle, on ne ramasse rien
 		_pickup_label.visible = false
 		return
 	var chest: Dictionary = me.get("chest_near", {})

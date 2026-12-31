@@ -666,6 +666,8 @@ func _gave_up(sim: MatchSim, other: Fighter) -> bool:
 
 func think(sim: MatchSim, nav: NavGrid) -> void:
 	_decide(sim, nav)
+	if f.aboard != null and (team.leader == null or team.leader.mount != f.aboard):
+		f.intent.mount = true
 	if f.mount != null and not f.intent.mount and (_wants_down() or _move == Move.CLIMB):
 		f.intent.mount = true
 

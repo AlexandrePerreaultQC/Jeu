@@ -88,6 +88,9 @@ var targets := PackedVector3Array()  ## pieds des combattants vus, pour la visé
 ## Qualités de ma monture (`ride` du catalogue), {} à pied.
 var ride := {}
 var ride_heading := 0.0     ## la monture regarde où elle va, le cavalier où il vise
+var sit := ""               ## assis sur une charrette (body_motion.gd SEATS) : "driver", "passenger" ou ""
+var aboard := ""            ## sorte de la charrette dont je suis passager
+var seat_at := Vector3.INF  ## sa place passager telle qu'on la voit (match_view.gd)
 
 var trading := false        ## le panneau d'échange est ouvert : les chiffres choisissent
 var input_blocked := false  ## un écran est ouvert par-dessus la partie : on ne bouge plus
@@ -246,7 +249,9 @@ func saddle() -> float:
 func _read_state() -> void:
 	var before := ride.is_empty()
 	trading = trading and controls_enabled and not combat.get("trade", {}).is_empty()
-	ride = Riding.stats(combat.get("mount", ""))
+	aboard = combat.get("aboard", "")
+	ride = Riding.stats(aboard if aboard != "" else combat.get("mount", ""))
+	sit = "passenger" if aboard != "" else ride.get("sit", "")
 	if before and not ride.is_empty():
 		ride_heading = heading
 
@@ -702,6 +707,9 @@ func _physics_process(delta: float) -> void:
 		_roll_left = 0.0
 		_leap_left = 0.0
 		_fly(delta)
+	elif aboard != "":
+		_note_attack(delta)
+		_be_carried(delta)
 	else:
 		_note_attack(delta)
 		_start_roll(delta)
@@ -709,6 +717,20 @@ func _physics_process(delta: float) -> void:
 		_walk_or_swim(delta)
 		_keep_apart(delta)
 	_keep_in_world()
+
+
+## Passager d'une charrette : porté à sa place, sans marcher ni sauter.
+func _be_carried(delta: float) -> void:
+	_roll_wait = 0.0
+	_roll_left = 0.0
+	_leap_left = 0.0
+	swimming = false
+	var at: Vector3 = seat_at if seat_at.is_finite() else combat.get("aboard_pos", global_position)
+	var before := global_position
+	global_position = before.lerp(at, minf(delta * 15.0, 1.0)) if before.distance_to(at) < 6.0 else at
+	# Sa vitesse fait rouler la pose au pas de la charrette.
+	velocity = (global_position - before) / maxf(delta, 0.001)
+	velocity.y = 0.0
 
 
 func _fly(delta: float) -> void:
@@ -840,6 +862,11 @@ func _animate(delta: float) -> void:
 	var backing: bool = _yaw != null and speed > 0.3 and Vector2(velocity.x, velocity.z).normalized().dot(
 			Vector2.UP.rotated(-_yaw.rotation.y)) < -0.1
 	var drawing: bool = not combat.is_empty() and combat.get("draw", -1.0) >= 0.0
+	# Assis, on fait face à la route tant qu'on ne se sert pas de son arme.
+	if sit != "" and not (wants_attack or wants_block or swinging or drawing):
+		heading = rotate_toward(heading, heading + angle_difference(heading, ride_heading), delta * BodyMotion.TURN_SPEED)
+		_model.rotation.y = heading
+		backing = false
 	if (wants_attack or wants_block or swinging or drawing or backing) and _yaw != null \
 			and _roll_left <= 0.0:
 		# Demi-tour rapide mais continu, sans saut de pose.
@@ -868,7 +895,7 @@ func _move_body(delta: float) -> void:
 			"swimming": swimming, "mounted": not ride.is_empty(), "leaping": leaping and not is_on_floor(),
 			"depth": data.water_depth(global_position) if data != null and afoot else 0.0,
 			"slope": Footing.under(_model, Footing.PERSON.long, Footing.PERSON.wide) if afoot and is_on_floor() else Vector3.ZERO,
-			"saddle_twist": wrapf(ride_heading - _model.rotation.y, -PI, PI)})
+			"saddle_twist": wrapf(ride_heading - _model.rotation.y, -PI, PI), "seated": sit})
 	motion.fill(_pose)
 	motion.stand(_pose)
 	_model.pose(_pose)

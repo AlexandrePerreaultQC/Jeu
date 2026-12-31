@@ -386,6 +386,9 @@ func step() -> void:
 	for f in turns:
 		if f.mount != null:
 			Riding.carry(self, f)
+	for f in turns:
+		if f.aboard != null: # après les conducteurs : la charrette est à sa place
+			Riding.carry_passenger(self, f)
 	tracks.step(self, turns)
 	# D'abord les impacts des coups déjà lancés, puis les nouveaux départs : la
 	# garde jugée à l'impact ne dépend pas de l'ordre des numéros.
@@ -493,7 +496,7 @@ func _act(f: Fighter, dt: float) -> void:
 	if i.mount:
 		i.mount = false
 		Riding.toggle(self, f)
-	if f.mount != null:
+	if f.seated():
 		Riding.restrain(f)
 	f.crouched = _crouches(f) # avant le ramassage : un témoin juge la posture
 	_read_block(f, dt)
@@ -601,7 +604,7 @@ func _heal_refusal(f: Fighter, kind: String) -> String:
 func _crouches(f: Fighter) -> bool:
 	var i := f.intent
 	if not i.crouch or f.tune >= 0 or i.attack or i.block or f.swing != "" or f.draw >= 0.0 \
-			or f.roll_left > 0.0 or f.stagger_left > 0.0 or f.mount != null \
+			or f.roll_left > 0.0 or f.stagger_left > 0.0 or f.seated() \
 			or (i.run and i.move_dir != Vector3.ZERO):
 		return false
 	return data.height_at(f.pos.x, f.pos.z) >= SWIM_Y or f.pos.y > SWIM_Y + 0.15
@@ -725,7 +728,7 @@ func _start_jump(f: Fighter) -> void:
 	# Un humain peut se poser tôt (sur un toit) et ressauter : seul un court délai lui est imposé.
 	var again := Rules.jump_seconds() + float(Rules.JUMP.lag) - float(Rules.JUMP.again) \
 			if f.human else float(Rules.JUMP.lag)
-	if f.kind != "" or f.mount != null or f.leap_left > again \
+	if f.kind != "" or f.seated() or f.leap_left > again \
 			or (_swims(f) if f.human else not _has_footing(f)):
 		return
 	# L'endurance que lit un humain retarde d'un aller-retour : une petite avance lui est faite
@@ -805,6 +808,13 @@ func _move(f: Fighter, dt: float) -> void:
 	var fighter := f.kind == ""
 	var sprint := i.run and not (fighter and f.winded and not Powers.sprinting(f)) and f.tune < 0 # on ne court pas en jouant
 	var hp := f.hp if fighter else Rules.MAX_HP
+	if f.aboard != null: # porté par la charrette : ni pas ni position annoncée
+		f.running = false
+		i.has_claim = false
+		i.trail.clear()
+		if i.aim.x != 0.0 or i.aim.z != 0.0:
+			f.heading = atan2(-i.aim.x, -i.aim.z)
+		return
 	if f.human:
 		_claimed = 0.0
 		_turn[f.id] = minf(_turn.get(f.id, CLAIM_TURN) + CLAIM_TURN_REGEN * dt, CLAIM_TURN)
@@ -985,7 +995,7 @@ func _claim_wade(f: Fighter) -> float:
 ## (sa position serait ensuite refusée) : c'est le bot qui cède, et deux humains
 ## s'écartent chacun chez soi (player.gd).
 func _separate() -> void:
-	var living: Array[Fighter] = fighters.filter(func(f: Fighter) -> bool: return f.alive)
+	var living: Array[Fighter] = fighters.filter(func(f: Fighter) -> bool: return f.alive and f.aboard == null)
 	# Presque toutes les paires sont loin : les places sont tenues à part, pour les écarter
 	# sans relire les combattants.
 	var at := PackedVector2Array()
@@ -1038,7 +1048,7 @@ func _separate_creatures(turns: Array[Fighter]) -> void:
 	var living: Array[Fighter] = []
 	var spots := PackedVector2Array()
 	for f in fighters:
-		if f.alive:
+		if f.alive and f.aboard == null: # un passager ne pousse pas sa propre charrette
 			living.append(f)
 			spots.append(Vector2(f.pos.x, f.pos.z))
 	for c in turns:
@@ -1827,6 +1837,8 @@ func _resolve(hp_before: Dictionary) -> void:
 
 
 func _die(f: Fighter, by: int, cause: String) -> void:
+	if f.aboard != null:
+		Riding.leave(self, f, false)
 	if f.mount != null:
 		Riding.dismount(self, f)
 	f.alive = false
@@ -1947,7 +1959,7 @@ func _gather(f: Fighter) -> void:
 		if item.kind == "soul":
 			if team_size > 1 and Vector2(item.pos.x - f.pos.x, item.pos.z - f.pos.z).length() <= ReviveRules.SOUL_PULL:
 				take(f, item.id)
-		elif f.mount == null and Rules.CONSUMABLES.has(item.kind) and int(item.owner) < 0 and f.heal_left <= 0.0 \
+		elif not f.seated() and Rules.CONSUMABLES.has(item.kind) and int(item.owner) < 0 and f.heal_left <= 0.0 \
 				and not f.left_behind.has(item.id) and not _left_to_mate(f, item.pos):
 			take(f, item.id)
 
@@ -2041,7 +2053,7 @@ func _take(item: Dictionary, taken: int) -> void:
 func is_hidden(f: Fighter) -> bool:
 	if f.tune >= 0: # on ne se cache pas en faisant de la musique
 		return false
-	return (f.crouched or f.speed <= Rules.HIDE_SPEED) and f.roll_left <= 0.0 and f.mount == null \
+	return (f.crouched or f.speed <= Rules.HIDE_SPEED) and f.roll_left <= 0.0 and not f.seated() \
 			and time - f.last_hurt_time >= Rules.HIDE_AGAIN \
 			and time - _struck_at.get(f.id, -1000.0) >= Rules.HIDE_AGAIN \
 			and ground.in_cover(f.pos, f.crouched)
