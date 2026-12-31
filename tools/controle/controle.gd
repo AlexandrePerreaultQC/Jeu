@@ -14,6 +14,7 @@ const TOOLS := ["tools/capture_beauty.gd", "tools/controle/photos.gd", "tools/co
 var _repo: String
 var _home := ""
 var _out := ""
+var _code := 0 ## code de sortie du dernier Godot lancé
 
 
 func _initialize() -> void:
@@ -55,14 +56,15 @@ func _control(args: Dictionary) -> void:
 		return
 	var skipped: PackedStringArray = str(args.sans).split(",", false)
 	var sections: Array = []
-	if not "essais" in skipped:
-		sections.append_array(_tests(candidate))
 	var older := ""
-	if not ("parties" in skipped and "photos" in skipped):
+	if not ("essais" in skipped and "parties" in skipped and "photos" in skipped):
 		older = _prepare("reference", before)
 		if older == "":
 			_stop("impossible de préparer la version de référence %s" % before)
 			return
+	if not "essais" in skipped:
+		sections.append_array(_tests(candidate))
+		sections.append(_speed(candidate, older))
 	if not "parties" in skipped:
 		sections.append(_hunt(candidate, older))
 	if not "photos" in skipped:
@@ -113,6 +115,7 @@ func _tests(candidate: String) -> Array:
 	_isolate("essais")
 	var log_path := _out + "/essais.txt"
 	OS.set_environment("GODOT", OS.get_executable_path().replace("\\", "/"))
+	OS.set_environment("SANS_PARTIES", "1")
 	var output: Array = []
 	var code := OS.execute(_bash(), ["-c", "cd '%s' && tools/test.sh complet > '%s' 2>&1" % [candidate, log_path]], output)
 	var results := Comparer.suite(_read(log_path))
@@ -135,6 +138,22 @@ func _tests(candidate: String) -> Array:
 	return [{"title": "Essais du jeu", "status": status, "rows": rows},
 			{"title": "Vos bogues signalés", "rows": reported,
 			"status": Comparer.verdict(reported.map(func(r: Dictionary) -> String: return r.status))}]
+
+
+## Les 20 parties, l'une version après l'autre : leurs règles sur la nouvelle, leur vitesse comparée.
+func _speed(candidate: String, older: String) -> Dictionary:
+	print("Vingt parties chronométrées, dans les deux versions…")
+	var texts := {}
+	for who: Array in [["lot_avant", older], ["lot", candidate]]:
+		_isolate(who[0])
+		texts[who[0]] = _godot(who[1], ["--headless", "-s", "tests/match_batch.gd", "--", "--first=1",
+				"--matches=%d" % Reglages.BATCH_MATCHES, "--chrono-libre"], who[0] + ".txt")
+	var rows := Comparer.batch(texts.lot_avant, texts.lot)
+	# Le code de sortie est celui de la nouvelle version, lancée en dernier.
+	rows.append({"label": "règles des parties chronométrées", "status": Comparer.OK if _code == 0 else Comparer.FAIL,
+			"detail": "détails dans lot.txt"})
+	return {"title": "Vitesse des parties de bots", "rows": rows,
+			"status": Comparer.verdict(rows.map(func(r: Dictionary) -> String: return r.status))}
 
 
 func _hunt(candidate: String, older: String) -> Dictionary:
@@ -237,7 +256,7 @@ func _isolate(name: String) -> void:
 
 func _godot(folder: String, args: Array, log_name: String) -> String:
 	var output: Array = []
-	OS.execute(OS.get_executable_path(), ["--path", folder] + args, output, true)
+	_code = OS.execute(OS.get_executable_path(), ["--path", folder] + args, output, true)
 	var text: String = "" if output.is_empty() else output[0]
 	_write(_out + "/" + log_name if _out != "" else _home + "/" + log_name, text)
 	return text

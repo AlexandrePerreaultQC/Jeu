@@ -29,6 +29,13 @@ func _initialize() -> void:
 	var stuck := JSON.stringify({"found": {"bot coincé": {"count": 20}}})
 	_expect(Comparer.hunt([stuck], 1, [stuck]).status == Comparer.OK, "pas plus d'anomalies qu'avant : passe")
 	_expect(Comparer.hunt([stuck], 1, [clean]).status == Comparer.FAIL, "bien plus d'anomalies qu'avant : refus")
+	var batch := "Mesures solo : tic 2.00 ms (1 ms)\nx 12.0 ms au pire\nplus lente 25.0 s"
+	var status := func(rows: Array) -> String: return Comparer.verdict(rows.map(func(r: Dictionary) -> String: return r.status))
+	_expect(status.call(Comparer.batch(batch, batch.replace("12.0 ms", "14.0 ms"))) == Comparer.OK,
+			"un pic de calcul dans le hasard passe")
+	_expect(status.call(Comparer.batch(batch, batch.replace("2.00 ms", "3.00 ms"))) == Comparer.FAIL,
+			"un serveur bien plus lent est refusé")
+	_expect(status.call(Comparer.batch(batch, "")) == Comparer.FAIL, "sans mesure, refus")
 	var suite := Comparer.suite("sol        OK      12s  RÉSUMÉ\nintro      ÉCHEC   3s  \nTotal : 15 s.")
 	_expect(suite == {"sol": true, "intro": false}, "les résultats des essais sont lus")
 	_expect(Comparer.verdict([Comparer.OK, Comparer.LOOK]) == Comparer.LOOK, "une image changée est à regarder")

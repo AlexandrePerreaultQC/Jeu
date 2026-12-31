@@ -33,6 +33,15 @@ const SLOWER := 1.20              ## image médiane plus lente de 20 % : refus
 const SLOWER_MARGIN := 1.0        ## ms tolérées en plus (bruit de la machine)
 const FRAME_LIMIT := 16.7         ## ms : sous 60 images par seconde, refus
 
+## Vitesse des 20 parties de l'essai « parties » : jugée contre la version d'avant, mesurée juste après.
+## Pour chaque mesure : [ce qu'on lit dans la sortie, fois plus qu'avant tolérées, marge en plus, unité].
+const BATCH_MATCHES := 20
+const BATCH_SPEED := {
+	"calcul moyen du serveur": ["tic ([0-9.]+) ms \\(", 1.20, 0.3, "ms"],
+	"pire calcul du serveur": ["([0-9.]+) ms au pire", 1.50, 3.0, "ms"],
+	"partie la plus longue à calculer": ["plus lente ([0-9.]+) s", 1.30, 3.0, "s"],
+}
+
 const HUNT_MATCHES := 10
 ## Anomalies de partie qui refusent la version dès la première.
 const HUNT_FATAL := ["erreur de script", "partie sans fin", "place impossible", "vie impossible",

@@ -8,6 +8,8 @@ commit exact** (`controle/dernier.txt`).
 à la dernière version passée au vert et ouvre le rapport. Ne pas jouer pendant ce temps : la fluidité est mesurée.
 
 1. Les essais du jeu (`tools/test.sh complet`, avec le bash de Git) ; les bogues signalés ont leur propre section.
+   La vitesse des 20 parties chronométrées est jugée contre la version d'avant, mesurée juste après
+   (choix d'Alexandre, 31 déc. 2026) ; leurs règles de jeu restent vérifiées. `test.sh` garde ses limites fixes.
 2. Des parties de bots (`tools/hunt.gd`).
 3. Des photos aux mêmes endroits dans les deux versions (`tools/capture_beauty.gd`), avec les points blancs.
 4. Le temps de chaque image, les deux versions l'une après l'autre sur la même carte graphique.

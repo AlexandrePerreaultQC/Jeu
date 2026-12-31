@@ -62,6 +62,24 @@ static func speed(before: float, after: float) -> String:
 	return FAIL if after > before * Reglages.SLOWER + Reglages.SLOWER_MARGIN else OK
 
 
+## Sorties de tests/match_batch.gd des deux versions : une ligne par mesure de reglages.gd.
+static func batch(before: String, after: String) -> Array:
+	var rows: Array = []
+	for label: String in Reglages.BATCH_SPEED:
+		var rule: Array = Reglages.BATCH_SPEED[label]
+		var line := RegEx.create_from_string(rule[0])
+		var old := line.search(before)
+		var new := line.search(after)
+		if old == null or new == null:
+			rows.append({"label": label, "status": FAIL, "detail": "temps non mesuré"})
+			continue
+		var was := old.get_string(1).to_float()
+		var is_now := new.get_string(1).to_float()
+		rows.append({"label": label, "status": FAIL if is_now > was * rule[1] + rule[2] else OK,
+				"detail": "%.2f %s (avant %.2f %s)" % [is_now, rule[3], was, rule[3]]})
+	return rows
+
+
 ## Lignes JSON de tools/hunt.gd.
 static func hunt(lines: PackedStringArray, expected: int, before := PackedStringArray()) -> Dictionary:
 	var counts := {}

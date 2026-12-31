@@ -113,6 +113,8 @@ if [ "$MODE" = complet ]; then
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
+	# Le contrôle avant livraison (docs/controle.md) le lance lui-même, contre la version d'avant.
+	[ -z "${SANS_PARTIES:-}" ] || late=()
 elif [ "$MODE" = rapide ]; then
 	CMD[iles]="-s tests/run_tests.gd -- --count=10"
 	CMD[walk]="--fixed-fps 60 -s tests/walk_test.gd -- --seeds=1"
