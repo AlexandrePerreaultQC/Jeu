@@ -3,6 +3,7 @@ extends "res://tools/capture_beauty.gd"
 ## Lancé par controle.gd, avec la même copie de ce fichier pour la version jugée et celle d'avant.
 
 const Reglages := preload("res://tools/controle/reglages.gd")
+const Controls := preload("res://src/player/controls.gd")
 
 
 func _tour() -> void:
@@ -22,6 +23,7 @@ func _view(shot: String, spot: Vector3, ahead: Vector3, pitch := -0.14, sky := {
 	if _wanted(shot):
 		for f in _sim.fighters: # rangés hors de la zone, ils mourraient de la brume pendant les mesures
 			f.hp = 100.0
+		_quiet_hud()
 		await _calm_wind()
 	await super._view(shot, spot, ahead, pitch, sky, indoors, move)
 
@@ -36,3 +38,10 @@ func _calm_wind() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	ProjectSettings.set_setting(ROLLOVER, usual)
+
+
+## Les annonces passent selon le moment, et les touches affichées selon la manette branchée : pas sur les photos.
+func _quiet_hud() -> void:
+	Controls.use_pad(false)
+	_main._hud._banner.self_modulate.a = 0.0
+	_main._hud._feed.modulate.a = 0.0
