@@ -12,6 +12,14 @@ const ADVICE := {
 }
 
 
+static func advice(report: Dictionary) -> String:
+	if not report.get("court", false):
+		return ADVICE[report.verdict]
+	var seen: String = {"vert": "Rien à signaler.", "a_regarder": "Des images ont changé : regardez-les.",
+			"rouge": "Quelque chose est brisé."}[report.verdict]
+	return seen + " Contrôle court : il n'autorise pas à publier."
+
+
 ## report : {verdict, commit, reference, date, approved, sections: [{title, status, rows: [{label, status,
 ## detail, images: [chemins]}]}]}
 static func write(folder: String, report: Dictionary) -> void:
@@ -19,7 +27,7 @@ static func write(folder: String, report: Dictionary) -> void:
 	html += "<style>body{font-family:sans-serif;margin:2em;max-width:1100px}b.s{color:#fff;padding:2px 8px;border-radius:4px}" \
 			+ "img{width:340px;margin:2px}td{padding:4px 10px;vertical-align:top}</style>"
 	html += "<h1>%s</h1><p>%s</p><p>Version %s, comparée à %s, le %s.%s</p>" % [_badge(report.verdict),
-			ADVICE[report.verdict], _safe(report.commit), _safe(report.reference), _safe(report.date),
+			advice(report), _safe(report.commit), _safe(report.reference), _safe(report.date),
 			" Changements d'images approuvés." if report.get("approved", false) else ""]
 	for section: Dictionary in report.sections:
 		html += "<h2>%s %s</h2><table>" % [_badge(section.status), _safe(section.title)]

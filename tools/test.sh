@@ -3,6 +3,7 @@
 #   tools/test.sh            rapide : seulement ce que touchent les changements non commités
 #   tools/test.sh rapide REF rapide : changements depuis le commit REF
 #   tools/test.sh complet    tout, avant une livraison
+#   tools/test.sh liste A B  seulement les essais nommés
 set -u
 cd "$(dirname "$0")/.."
 GODOT=${GODOT:-godot}
@@ -115,6 +116,8 @@ if [ "$MODE" = complet ]; then
 	late=(parties)
 	# Le contrôle avant livraison (docs/controle.md) le lance lui-même, contre la version d'avant.
 	[ -z "${SANS_PARTIES:-}" ] || late=()
+elif [ "$MODE" = liste ]; then
+	want=("${@:2}") # ces essais-là seulement (contrôle court)
 elif [ "$MODE" = rapide ]; then
 	CMD[iles]="-s tests/run_tests.gd -- --count=10"
 	CMD[walk]="--fixed-fps 60 -s tests/walk_test.gd -- --seeds=1"
@@ -314,7 +317,7 @@ elif [ "$MODE" = rapide ]; then
 	[ -z "${sel[parties]:-}" ] || { unset 'sel[parties]'; late=(parties); }
 	want=("${!sel[@]}")
 else
-	echo "Usage : tools/test.sh [rapide [REF] | complet]"; exit 2
+	echo "Usage : tools/test.sh [rapide [REF] | complet | liste ESSAI…]"; exit 2
 fi
 
 if [ $(( ${#want[@]} + ${#late[@]} )) -eq 0 ]; then echo "Rien à tester."; exit 0; fi

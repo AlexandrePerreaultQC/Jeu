@@ -7,6 +7,11 @@ commit exact** (`controle/dernier.txt`).
 `C:\Dev\jeu\Controle.bat` juge la dernière version de la branche de livraison (ou `Controle.bat <commit>`), la compare
 à la dernière version passée au vert et ouvre le rapport. Ne pas jouer pendant ce temps : la fluidité est mesurée.
 
+**Deux formes** (choix d'Alexandre, 31 déc. 2026) :
+- **Court**, pendant le travail : `ControleCourt.bat [commit]` — les essais des bogues signalés, les photos et la
+  fluidité. Verdict dans `controle/dernier-court.txt` ; il n'autorise jamais à publier et ne change pas la référence.
+- **Complet**, seulement juste avant de publier : `Controle.bat <commit>`, les quatre étapes ci-dessous.
+
 1. Les essais du jeu (`tools/test.sh complet`, avec le bash de Git) ; les bogues signalés ont leur propre section.
    La vitesse des 20 parties chronométrées est jugée contre la version d'avant, mesurée juste après
    (choix d'Alexandre, 31 déc. 2026) ; leurs règles de jeu restent vérifiées. `test.sh` garde ses limites fixes.
