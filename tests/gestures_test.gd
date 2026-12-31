@@ -120,6 +120,7 @@ func _run() -> void:
 	_dragons()
 	_things()
 	_riders()
+	_mounted_hafts()
 	var failed := _failures > 0 or _errors.count > 0
 	print("RÉSUMÉ gestes : %s (%d échec(s), %d erreur(s))" % ["ÉCHEC" if failed else "OK", _failures, _errors.count])
 	OS.remove_logger(_errors)
@@ -1069,6 +1070,44 @@ func _trails() -> void:
 			var gap := tip.distance_to(view._swoosh.global_transform * (trail[-1][0] as Vector3))
 			_check(gap < 0.15, "%s%s : la traînée finit à %.2f m de la pointe" % [weapon, " en selle" if mount != "" else "", gap])
 			view.free()
+
+
+## En selle, une arme à deux mains se tient à côté du cavalier : son manche ne traverse ni sa
+## tête ni son buste, au repos, au galop et pendant les coups en selle.
+func _mounted_hafts() -> void:
+	for weapon: String in Gestures.CARRY:
+		var held: Dictionary = Gestures.CARRY[weapon]
+		if not held.has("grip") or CombatAnim.is_ranged(weapon):
+			continue
+		_check(held.has("ride") and Gestures.STRIKES.has(CombatAnim.style(weapon, true)), "%s : pas de tenue en selle" % weapon)
+		var view := _fighter({"weapon": weapon, "mount": "horse"})
+		var box := LootView.weapon_mesh(weapon).get_aabb()
+		for speed: float in [0.0, 11.0]:
+			view._speed = speed
+			for frame in 40:
+				view._process(1.0 / 60.0)
+			_check(_haft_clear(view, box), "%s en selle à %.0f m/s : le manche traverse le cavalier" % [weapon, speed])
+		view._speed = 0.0
+		for swing in 2:
+			view.play_attack(weapon)
+			var clear := true
+			while view.anim.attack >= 0.0:
+				view._process(1.0 / 60.0)
+				clear = clear and _haft_clear(view, box)
+			_check(clear, "%s en selle, coup %d : le manche traverse le cavalier" % [weapon, swing + 1])
+		view.free()
+
+
+## La ligne de l'arme (repère du buste) reste loin de la tête et du milieu de la poitrine.
+func _haft_clear(view: FighterView, box: AABB) -> bool:
+	var pose: BodyPose = view.anim._last
+	var along := -pose.weapon.z
+	var from := pose.hands[1] - along * (pose.slide + box.end.z)
+	var to := pose.hands[1] + along * (-box.position.z - pose.slide)
+	for spot: Array in [[Vector3(0, 1.64, 0), 0.20], [Vector3(0, 1.25, 0), 0.20]]:
+		if Geometry3D.get_closest_point_to_segment(spot[0], from, to).distance_to(spot[0]) < float(spot[1]):
+			return false
+	return true
 
 
 ## Une arme prise juste après un coup de hallebarde arrive dans la main, pas à côté.

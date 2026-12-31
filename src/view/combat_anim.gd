@@ -67,6 +67,7 @@ var _draw_k := 0.0           ## corde montrée : elle revient d'un coup, l'arche
 var attack := -1.0          ## secondes depuis le départ du coup, -1 sinon
 var attack_weapon := "fists"
 var variant := 0             ## lequel des gestes de STRIKES
+var _riding := false         ## en selle, à la dernière pose : certaines armes ont d'autres gestes
 var step := 0.0              ## pas de plus vers la cible à l'impact (m), voir close_in
 var bend := 0.0              ## et pivot (rad) pour amener la pointe dessus
 var advanced := 0.0          ## part du pas faite dans la dernière pose rendue
@@ -118,7 +119,7 @@ func cancel() -> void:
 
 func play_attack(weapon: String) -> void:
 	_blend()
-	var moves: Array = Gestures.STRIKES.get(style(weapon), [{}])
+	var moves: Array = Gestures.STRIKES.get(style(weapon, _riding), [{}])
 	variant = (variant + 1) % moves.size() if weapon == attack_weapon and _since < COMBO else 0
 	_charge_k = 0.0
 	step = 0.0
@@ -264,16 +265,21 @@ static func is_ranged(weapon: String) -> bool:
 	return float(Rules.WEAPONS.get(weapon, {}).get("speed", 0.0)) > 0.0
 
 
-## Le geste d'une arme : le sien, celui que nomme sa tenue, ou celui des règles.
-static func style(weapon: String) -> String:
+## Le geste d'une arme : le sien, celui que nomme sa tenue, ou celui des règles ; en selle,
+## celui que nomme « ride », s'il y en a un.
+static func style(weapon: String, riding := false) -> String:
+	if riding and Gestures.CARRY.get(weapon, {}).has("ride"):
+		return Gestures.CARRY[weapon].ride.strike
 	if Gestures.STRIKES.has(weapon):
 		return weapon
 	return Gestures.CARRY.get(weapon, {}).get("strike", Rules.WEAPONS.get(weapon, {}).get("strike", "slash"))
 
 
-static func move_of(weapon: String, turn_of := 0) -> Dictionary:
-	var moves: Array = Gestures.STRIKES[style(weapon)]
+static func move_of(weapon: String, turn_of := 0, riding := false) -> Dictionary:
+	var moves: Array = Gestures.STRIKES[style(weapon, riding)]
 	var move: Dictionary = moves[turn_of % moves.size()]
+	if riding and Gestures.CARRY.get(weapon, {}).has("ride"):
+		return move # « hold » règle les deux mains à pied
 	var hold: Dictionary = Gestures.CARRY.get(weapon, {}).get("hold", {})
 	return move if hold.is_empty() else move.merged(hold, true)
 
@@ -349,7 +355,7 @@ func trail_place(saddle: float) -> Transform3D:
 ## Points de la traînée d'une arme longue de « length » pour une image : paires
 ## [pointe, bord intérieur], suivant le même mouvement que le bras.
 static func trail_points(weapon: String, length: float, frame: int, turn_of := 0, riding := false) -> Array:
-	var move := move_of(weapon, turn_of)
+	var move := move_of(weapon, turn_of, riding)
 	var head := 1.0 if frame == TRAIL_FRAMES - 1 else (frame + 0.3) / TRAIL_FRAMES # jamais devant la pointe
 	var tail := maxf(head - 0.6, 0.0)
 	if frame >= TRAIL_FRAMES:
@@ -375,6 +381,7 @@ static func trail_points(weapon: String, length: float, frame: int, turn_of := 0
 func apply(p: BodyPose, motion: BodyMotion) -> void:
 	advanced = 0.0
 	_shield_guard = 0.0
+	_riding = motion.mounted
 	var held: Dictionary = Gestures.CARRY.get(shown, {})
 	_carry(p, motion, held)
 	if _roll >= 0.0:
@@ -449,7 +456,11 @@ func _carry(p: BodyPose, motion: BodyMotion, held: Dictionary) -> void:
 		dir = dir.slerp(low[1], bent)
 	hand += (p.hands[1] - (BodyMotion.HAND.rest as Vector3)) * float(held.swing) * (1.0 - ready)
 	hand.y += float(BodyMotion.WADE.carry) * motion.wade
-	if motion.mounted: # par-dessus l'encolure
+	var saddle: Dictionary = held.get("ride", {}) if motion.mounted else {}
+	if not saddle.is_empty():
+		hand = saddle.rest[0]
+		dir = (saddle.rest[1] as Vector3).normalized()
+	elif motion.mounted: # par-dessus l'encolure
 		hand += Vector3(0.08, 0.14, 0)
 	p.hands[1] = hand
 	p.weapon = weapon_basis(dir, _lead(hand), held, _up(held, motion))
@@ -458,6 +469,8 @@ func _carry(p: BodyPose, motion: BodyMotion, held: Dictionary) -> void:
 		p.slide = lerpf(lerpf(held.slide[0], held.slide[1], pace), held.slide[2], ready)
 		if bent > 0.0:
 			p.slide = lerpf(p.slide, low[2], bent)
+	if not saddle.is_empty():
+		p.slide = saddle.slide
 	p.chest.y += float(held.get("side", 0.0)) * ready * (1.0 - pace) * (1.0 - _guard_k)
 	if held.has("grip"):
 		p.grip = held.grip
@@ -548,7 +561,7 @@ func _guard(p: BodyPose, held: Dictionary) -> void:
 
 func _strike(p: BodyPose, motion: BodyMotion) -> void:
 	var wind := windup()
-	var move := move_of(attack_weapon, variant)
+	var move := move_of(attack_weapon, variant, motion.mounted)
 	var held: Dictionary = Gestures.CARRY.get(attack_weapon, {})
 	var u := (attack / wind - RAISE) / (1.0 - RAISE) if attack < wind else 1.0 + (attack - wind) / FOLLOW
 	var now := strike_at(move, clampf(u, 0.0, 2.0), WIND_EXTRA * _charge_k)
