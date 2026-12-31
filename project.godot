@@ -3,7 +3,7 @@ config_version=5
 [application]
 
 config/name="Battle royale sur l'île"
-config/version="0.9.0"
+config/version="0.9.1"
 config/program=2
 run/main_scene="res://src/boot/boot.tscn"
 run/main_scene.serveur="res://src/boot/server_boot.tscn"
