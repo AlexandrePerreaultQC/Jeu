@@ -4,6 +4,7 @@ extends RefCounted
 
 const IslandData := preload("res://src/world/island_data.gd")
 const Countryside := preload("res://src/world/countryside_catalog.gd")
+const Decks := preload("res://src/world/decks.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const Styles := preload("res://src/world/island_styles.gd")
 const PropField := preload("res://src/view/prop_field.gd")
@@ -38,20 +39,56 @@ static func build(parent: Node3D, data: IslandData, solid: Material, props: Prop
 			_water(root, data, grove)
 			_fireflies(root, data, grove)
 	_stacks(props, data)
+	var walk := StaticBody3D.new()
+	walk.collision_layer = 1
+	walk.collision_mask = 0
+	var shape := _plank_shape()
 	for item in data.details:
 		if item.kind == "plank":
-			var mb := MeshBuilder.new()
-			mb.box(Transform3D(Basis(Vector3.UP, item.rot), Vector3.ZERO), Vector3(-1.05, -0.05, -0.55),
-					Vector3(1.05, 0.08, 0.55), PLANK)
-			_node(root, mb.mesh(solid), item.pos, SEE)
+			_node(root, _plank_mesh(item.rot, solid), item.pos, SEE)
+			var solid_part := CollisionShape3D.new()
+			solid_part.shape = shape
+			solid_part.transform = Transform3D(Basis(Vector3.UP, item.rot), item.pos)
+			walk.add_child(solid_part)
 		else:
 			_fence(props, data, item.points)
+	root.add_child(walk)
 	for farm: Dictionary in data.places.filter(func(p: Dictionary) -> bool: return p.kind == "farm"):
 		for gate: Array in Countryside.GATES:
 			var hinge: Vector2 = farm.pos + (gate[0] as Vector2).rotated(-farm.rot)
 			var way := (gate[1] as Vector2).rotated(-farm.rot)
 			props.add(PropLooks.of("gate", Styles.at(data, hinge.x, hinge.y)),
 					Transform3D(Basis(Vector3.UP, -way.angle()), _ground(data, hinge)))
+
+
+## Un tronçon de passerelle : quelques planches jointes en travers du passage.
+static func _plank_mesh(rot: float, solid: Material) -> Mesh:
+	var planks: Dictionary = Countryside.SWAMP.planks
+	var box := Decks.plank_box()
+	var pitch := box.size.z / int(planks.boards)
+	var mb := MeshBuilder.new()
+	for k in int(planks.boards):
+		var z := box.position.z + k * pitch
+		mb.box(Transform3D(Basis(Vector3.UP, rot), Vector3.ZERO),
+				Vector3(box.position.x, box.position.y, z),
+				Vector3(box.end.x, box.end.y, z + pitch - float(planks.gap)), PLANK)
+	return mb.mesh(solid)
+
+
+## La collision d'un tronçon : le dessus des planches, avec des bords en pente pour y monter
+## depuis l'eau sans sauter.
+static func _plank_shape() -> ConvexPolygonShape3D:
+	var box := Decks.plank_box()
+	var top := box.end.y
+	var edge: float = Countryside.SWAMP.planks.edge
+	var points := PackedVector3Array()
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			points.append(Vector3(sx * box.end.x, top, sz * box.end.z))
+			points.append(Vector3(sx * (box.end.x + edge), top - edge, sz * (box.end.z + edge)))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	return shape
 
 
 ## Les meules de foin.

@@ -18,7 +18,7 @@ const SNOW_HEIGHT := 104.0 ## la neige crisse comme le sable
 const SAND_INLAND := 0.075
 const SAND_HEIGHT := 4.5
 ## Pas sur ce qu'on escalade (matière du plan, deck_plan.gd) -> clé de STEP_SURFACES.
-const CLIMBED := {"roof": RoofPlan.SURFACE, "crate": CratePlan.CRATES.floor, DeckPlan.MADE: "wood"}
+const CLIMBED := {"roof": RoofPlan.SURFACE, "crate": CratePlan.CRATES.floor, DeckPlan.MADE: "wood", "boardwalk": "wood"}
 
 var ground := SimGround.new() ## la même géométrie que le serveur, sur ma propre île
 var homes := ground.homes
