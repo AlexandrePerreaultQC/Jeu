@@ -181,7 +181,7 @@ func _input(event: InputEvent) -> void:
 		return
 	var key: int = event.physical_keycode
 	if _client.landing.phase == "sail":
-		if key in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+		if key in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and not event.alt_pressed: # Alt+Entrée : plein écran
 			_client.send_skip()
 			get_viewport().set_input_as_handled()
 		return
