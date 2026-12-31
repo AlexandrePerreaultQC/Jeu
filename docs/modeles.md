@@ -307,7 +307,7 @@ Dans le jeu :
 - **Cratère** (`src/view/meteor_view.gd`) : chaque sommet est posé à la hauteur du relief sous lui, sur un autre cœur, pendant la chute ; la suie et la
   lave sont des morceaux du terrain lui-même (`ground_patch.gd`). L'herbe rase et les petites choses du sol y disparaissent (`shaders/scorched.gdshaderinc`),
   pas les hautes herbes ni les buissons, qui cachent un joueur.
-- **Rituel** (`src/view/ritual_view.gd`) : `RINGS`, `FLAMES` et `SOULS` règlent les anneaux, les douze flammes et les âmes ; le cercle suit la pente du parvis.
+- **Rituel** (`src/view/ritual_view.gd`) : lumière seule depuis le 30 décembre, à la demande d'Alexandre (`HEIGHT`, `HEIGHT_AT_START`, `FADE_AT_START` : elle monte et s'avive). Les modèles 139.1 (`rituel_*`) restent dans le dépôt, sans être affichés.
 
 ## Les bâtiments
 
