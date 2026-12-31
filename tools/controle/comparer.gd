@@ -1,0 +1,94 @@
+extends RefCounted
+## Comparaisons du contrôle : photos, temps d'image, points blancs, parties de bots, verdict.
+
+const Reglages := preload("res://tools/controle/reglages.gd")
+
+const OK := "vert"
+const LOOK := "a_regarder"
+const FAIL := "rouge"
+const SMALL := Vector2i(480, 270)
+
+
+## Part (%) des points changés, et l'image d'après avec ces points en rouge.
+static func photos(before: Image, after: Image) -> Dictionary:
+	var a := _small(before)
+	var b := _small(after)
+	var marked: Image = b.duplicate()
+	var changed := 0
+	for y in SMALL.y:
+		for x in SMALL.x:
+			var p := a.get_pixel(x, y)
+			var q := b.get_pixel(x, y)
+			if maxf(maxf(absf(p.r - q.r), absf(p.g - q.g)), absf(p.b - q.b)) > Reglages.PIXEL_CHANGED:
+				changed += 1
+				marked.set_pixel(x, y, Color(1, 0, 0))
+	return {"share": 100.0 * changed / (SMALL.x * SMALL.y), "marked": marked}
+
+
+## Part (%) de points presque blancs sous l'horizon (la végétation malade la fait grimper).
+static func white(image: Image) -> float:
+	var small := _small(image)
+	var count := 0
+	var total := 0
+	for y in range(SMALL.y / 3, SMALL.y * 4 / 5):
+		for x in SMALL.x * 3 / 4:
+			var c := small.get_pixel(x, y)
+			total += 1
+			if c.r > 0.85 and c.g > 0.85 and c.b > 0.8:
+				count += 1
+	return 100.0 * count / total
+
+
+static func _small(image: Image) -> Image:
+	var out: Image = image.duplicate()
+	out.convert(Image.FORMAT_RGB8)
+	out.resize(SMALL.x, SMALL.y, Image.INTERPOLATE_BILINEAR)
+	return out
+
+
+## Temps d'image médian, avant et après (ms).
+static func speed(before: float, after: float) -> String:
+	if after > Reglages.FRAME_LIMIT and before <= Reglages.FRAME_LIMIT:
+		return FAIL
+	return FAIL if after > before * Reglages.SLOWER + Reglages.SLOWER_MARGIN else OK
+
+
+## Lignes JSON de tools/hunt.gd.
+static func hunt(lines: PackedStringArray, expected: int) -> Dictionary:
+	var counts := {}
+	var matches := 0
+	for line in lines:
+		var parsed: Variant = JSON.parse_string(line) if line.begins_with("{") else null
+		if parsed == null:
+			continue
+		matches += 1
+		for kind: String in parsed.found:
+			counts[kind] = counts.get(kind, 0) + int(parsed.found[kind].count)
+	var other := 0
+	var reasons := PackedStringArray()
+	for kind: String in counts:
+		if kind in Reglages.HUNT_FATAL:
+			reasons.append("%s : %d" % [kind, counts[kind]])
+		else:
+			other += counts[kind]
+	if matches < expected:
+		reasons.append("%d partie(s) jouée(s) sur %d" % [matches, expected])
+	elif other > Reglages.HUNT_PER_MATCH * matches:
+		reasons.append("trop d'anomalies : %d en %d parties" % [other, matches])
+	return {"status": OK if reasons.is_empty() else FAIL, "counts": counts, "reasons": reasons,
+			"matches": matches}
+
+
+## Résultats de tools/test.sh : nom -> réussi.
+static func suite(log_text: String) -> Dictionary:
+	var out := {}
+	var line := RegEx.create_from_string("(?m)^(\\S+)\\s+(OK|ÉCHEC)\\s+\\d+s")
+	for found in line.search_all(log_text):
+		out[found.get_string(1)] = found.get_string(2) == "OK"
+	return out
+
+
+static func verdict(statuses: Array) -> String:
+	if FAIL in statuses:
+		return FAIL
+	return LOOK if LOOK in statuses else OK

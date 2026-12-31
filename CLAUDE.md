@@ -17,6 +17,7 @@ Règles du jeu et étapes : `docs/feuille-de-route.md`.
 ## Commandes
 
 - Pendant le travail : `tools/test.sh` (rapide, seulement ce que touchent les changements non commités ; `tools/test.sh rapide <commit>` pour comparer à un commit).
+- Avant une publication : le rapport de `Controle.bat` sur le PC doit être VERT pour le commit exact (`docs/controle.md`).
 - Avant une livraison seulement : `tools/test.sh complet` (tout, en parallèle, environ 7 minutes). Ne pas lancer d'autres travaux lourds en même temps.
 - Images : `xvfb-run -a godot --rendering-driver opengl3 --path . -s tools/capture.gd -- --seed=1 --out=captures`
 - Godot 4.8 Linux : https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip

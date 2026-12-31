@@ -94,6 +94,7 @@ declare -A CMD=(
 	[zones]="-s tests/zones_test.gd"
 	[objets]="-s tests/props_test.gd"
 	[lointain]="-s tests/far_forms_test.gd"
+	[controle]="-s tests/controle_test.gd"
 )
 want=()
 late=()
@@ -105,7 +106,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol nature shaders emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire avance lobby salle lobbyfil finder serveurs autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets lointain)
+	want=(arrivee fluide chemins sol nature shaders emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire avance lobby salle lobbyfil finder serveurs autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets lointain controle)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -239,6 +240,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/overlap_test.gd) sel[emprises]=1 ;;
 			tests/convoy_test.gd) sel[convoy]=1 ;;
 			tests/move_test.gd|tests/zones_test.gd|tests/nature_test.gd) ;;
+			tools/controle/*|tests/controle_test.gd) sel[controle]=1 ;;
 			tests/shaders_test.gd|tests/far_forms_test.gd) ;;
 			tests/obstacles_test.gd) sel[obstacles]=1 ;;
 			tests/smooth_test.gd) sel[smooth]=1 ;;
@@ -312,13 +314,18 @@ fi
 
 if [ $(( ${#want[@]} + ${#late[@]} )) -eq 0 ]; then echo "Rien à tester."; exit 0; fi
 
+# Sous Windows (Git Bash), Godot range user:// sous APPDATA : jamais dans les fichiers du joueur.
+user_folder() {
+	if command -v cygpath >/dev/null; then cygpath -w "$LOGS/$1.user"; else echo "${APPDATA:-}"; fi
+}
+
 fail=0
 run_group() {
 	local -A pid=()
 	for name in "$@"; do
 		# shellcheck disable=SC2086
 		( s=$(date +%s); mkdir -p "$LOGS/$name.user" # chacun son user:// : ils se gêneraient
-		  XDG_DATA_HOME="$LOGS/$name.user" timeout 1500 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1
+		  XDG_DATA_HOME="$LOGS/$name.user" APPDATA="$(user_folder "$name")" timeout 1500 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1
 		  code=$?; echo "$(( $(date +%s) - s ))" >"$LOGS/$name.time"; exit $code ) &
 		pid[$name]=$!
 		while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n 2>/dev/null || break; done
