@@ -98,6 +98,9 @@ declare -A CMD=(
 )
 want=()
 late=()
+# Ces essais mesurent des secondes : ils partent en dernier, quand la machine est surtout libre.
+declare -A CALM=([bots]=1 [finder]=1)
+calm_jobs=$(( $(nproc) / 4 > 2 ? $(nproc) / 4 : 2 ))
 
 if [ "$MODE" = complet ]; then
 	CMD[iles]="-s tests/run_tests.gd -- --count=100"
@@ -106,7 +109,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol nature shaders emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire avance lobby salle lobbyfil finder serveurs autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets lointain controle)
+	want=(arrivee fluide chemins sol nature shaders emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 monde monde2 rules navire avance lobby salle lobbyfil serveurs autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets lointain controle bots finder)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -323,6 +326,7 @@ fail=0
 run_group() {
 	local -A pid=()
 	for name in "$@"; do
+		while [ -n "${CALM[$name]:-}" ] && [ "$(jobs -rp | wc -l)" -ge "$calm_jobs" ]; do wait -n 2>/dev/null || break; done
 		# shellcheck disable=SC2086
 		( s=$(date +%s); mkdir -p "$LOGS/$name.user" # chacun son user:// : ils se gêneraient
 		  XDG_DATA_HOME="$LOGS/$name.user" APPDATA="$(user_folder "$name")" timeout 1500 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1

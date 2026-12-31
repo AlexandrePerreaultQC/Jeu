@@ -20,6 +20,8 @@ func _tour() -> void:
 func _view(shot: String, spot: Vector3, ahead: Vector3, pitch := -0.14, sky := {},
 		indoors := false, move := true) -> void:
 	if _wanted(shot):
+		for f in _sim.fighters: # rangés hors de la zone, ils mourraient de la brume pendant les mesures
+			f.hp = 100.0
 		await _calm_wind()
 	await super._view(shot, spot, ahead, pitch, sky, indoors, move)
 
