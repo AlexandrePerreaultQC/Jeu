@@ -655,7 +655,20 @@ func _test_signals() -> void:
 	_client.too_tired.emit()
 	_expect(["tired"], "à bout de souffle")
 	_client.gates_opened.emit()
+	var keep: Vector3 = _heard[0].pos if _heard.size() == 1 else Vector3.INF
+	_check(not keep.is_equal_approx(Vector3.INF) and not _heard[0].own and Vector2(keep.x, keep.z).is_zero_approx()
+			and is_equal_approx(keep.y, _data.height_at(0.0, 0.0) + Catalog.KEEP_BELL), "la cloche du château vient du donjon")
 	_expect(["gates"], "portes")
+	var bell: Dictionary = Catalog.SOUNDS.gates
+	_check(bell.range >= 2000.0 and bell.open and bell.len >= 10.0, "la cloche du château porte loin")
+	var ears := _sounds.listener
+	for b in _data.buildings:
+		if b.kind == "castle_gate":
+			_sounds.listener = b.pos + Vector3(3.0, 1.6, 0.0)
+			break
+	_client.gates_opened.emit()
+	_expect(["gates", "gate_doors"], "près d'une porte : la cloche et les vantaux")
+	_sounds.listener = ears
 	_client.fighter_attacked.emit(1, "sword")
 	_check(_heard.size() == 1 and _heard[0].own, "mon coup est à moi")
 	_names()

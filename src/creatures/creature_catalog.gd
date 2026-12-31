@@ -372,7 +372,6 @@ const KINDS := {
 const CASTLE := {
 	"crew": [["lord", Vector2(0, -12)], ["castle_guard", Vector2(-10, -7)],
 			["castle_guard", Vector2(10, -7)]],
-	"announce": "Le seigneur attend dans la salle du trône. Y entrer n'est pas obligé.",
 	"press_radius": 40.0,
 	"yield_radius": 0.0,
 	"yield_announce": "La brume gagne le trône : le seigneur et sa garde se retirent.",

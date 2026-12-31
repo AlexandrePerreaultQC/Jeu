@@ -206,7 +206,7 @@ var _call_time := 0.0
 var _said_label: Label
 var _said_time := 0.0
 var _compass: Compass
-var _banner: Label         ## grandes annonces : ouverture du château
+var _banner: Label         ## grandes annonces
 var _banner_time := 0.0
 var _warned := false       ## ouverture prochaine déjà annoncée
 var _crown_told := false   ## l'état de la couronne au départ a été annoncé
@@ -876,12 +876,9 @@ func _call(text: String, color: Color) -> void:
 	_call_time = CALL_SECONDS
 
 
+## Aucune annonce : c'est la grosse cloche du château qui le dit (game_sounds.gd).
 func _on_gates() -> void:
-	_announce("Les portes du château s'ouvrent !", GOLD)
 	_warned = true
-	# Sans appel de cor : l'ouverture des portes a son propre son (game_sounds.gd).
-	_show_banner(Language.t("Les portes du château s'ouvrent !\n%s")
-			% Language.t(Catalog.CASTLE.announce), false)
 
 
 func _on_creature_slain(_id: int, _by: int, kind: String) -> void:
