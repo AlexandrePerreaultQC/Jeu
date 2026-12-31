@@ -532,13 +532,14 @@ func _horse(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2) -> boo
 		brain.halt()
 		return true
 	# Le meneur tient les rênes d'une charrette : on monte derrière lui.
-	if leader.mount != null and int(Riding.stats(leader.mount.kind).get("seats", 0)) > 0:
-		if f.mount == null and leader.mount.mate == 0 \
-				and pos.distance_to(_flat(Riding.seat_place(leader.mount))) < Riding.REACH - 0.5:
+	if leader.mount != null and int(Riding.stats(leader.mount.kind).get("seats", 0)) > 0 and leader.mount.mate == 0:
+		var seat := _flat(Riding.seat(sim, leader.mount))
+		if f.mount == null \
+				and pos.distance_to(seat) < Riding.REACH - 0.5:
 			brain.halt()
 			f.intent.mount = true
 			return true
-		return brain.walk_to(nav, pos, _flat(Riding.seat_place(leader.mount)), true)
+		return brain.walk_to(nav, pos, seat, true)
 	if leader.mount == null:
 		if f.mount != null and pos.distance_to(_flat(leader.pos)) < DISMOUNT_NEAR:
 			f.intent.mount = true

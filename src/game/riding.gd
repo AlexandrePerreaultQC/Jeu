@@ -95,9 +95,9 @@ static func seat_place(cart: Fighter) -> Vector3:
 
 ## Sa place côté serveur : si un mur ou une porte close la sépare de la charrette (un conducteur dos à
 ## une maison), le passager reste à la place de celle-ci, et ne passe donc jamais à travers.
-static func _seat(sim: RefCounted, cart: Fighter) -> Vector3:
-	var seat := seat_place(cart)
-	return seat if _open(sim, cart.pos, seat) else cart.pos
+static func seat(sim: RefCounted, cart: Fighter) -> Vector3:
+	var at := seat_place(cart)
+	return at if _open(sim, cart.pos, at) else cart.pos
 
 
 ## Peut-on passer d'un point à l'autre (ni mur, ni porte close, ni enceinte fermée) ?
@@ -115,9 +115,9 @@ static func ride_along(sim: RefCounted, f: Fighter) -> Fighter:
 		if int(stats(cart.kind).get("seats", 0)) < 1 or not cart.alive or cart.rider == 0 or cart.mate != 0 \
 				or not Fighter.allied(f, sim.being(cart.rider)):
 			continue
-		var seat := _seat(sim, cart)
-		if Vector2(seat.x - f.pos.x, seat.z - f.pos.z).length() <= REACH \
-				and absf(seat.y - f.pos.y) < Rules.MELEE_HEIGHT and _open(sim, f.pos, seat):
+		var at := seat(sim, cart)
+		if Vector2(at.x - f.pos.x, at.z - f.pos.z).length() <= REACH \
+				and absf(at.y - f.pos.y) < Rules.MELEE_HEIGHT and _open(sim, f.pos, at):
 			return cart
 	return null
 
@@ -156,7 +156,7 @@ static func leave(sim: RefCounted, f: Fighter, teleport := true) -> void:
 
 
 static func carry_passenger(sim: RefCounted, f: Fighter) -> void:
-	f.pos = _seat(sim, f.aboard)
+	f.pos = seat(sim, f.aboard)
 	f.speed = f.aboard.speed
 
 

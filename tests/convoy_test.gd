@@ -285,7 +285,7 @@ func _passenger() -> void:
 		cart.pos = outside
 		cart.heading = atan2(-out.x, -out.z) # l'arrière de la charrette vers la maison
 		cart.rider = driver.id
-		_check(s.sim._through_wall(cart.pos, Riding.seat_place(cart)) == false or Riding._seat(s.sim, cart) == cart.pos,
+		_check(s.sim._through_wall(cart.pos, Riding.seat_place(cart)) == false or Riding.seat(s.sim, cart) == cart.pos,
 				"le siège ne traverse pas un mur")
 		cart.rider = 0
 		break
