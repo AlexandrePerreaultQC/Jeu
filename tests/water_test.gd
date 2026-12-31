@@ -8,6 +8,10 @@ const Generator := preload("res://src/world/island_generator.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const WaterView := preload("res://src/view/water_view.gd")
 
+const LandingView := preload("res://src/view/landing_view.gd")
+
+const SHORE_CELL := 100.0 ## côté d'une case de mer au plus, près de l'île
+const NEAR := 0.3         ## plan proche de la caméra d'arrivée, au moins
 const MAX_GAP := 0.1 ## mètres entre l'écume et la surface de l'eau
 
 var _errors := ErrorCounter.new()
@@ -16,6 +20,7 @@ var _failures := 0
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
+	_test_shore()
 	var triangles := 0
 	var worst := 0.0
 	for island in range(1, 6):
@@ -53,6 +58,23 @@ func _initialize() -> void:
 			"ÉCHEC" if failed else "OK", triangles, worst, _failures, _errors.count])
 	OS.remove_logger(_errors)
 	quit(1 if failed else 0)
+
+
+## La plage clignotait à l'arrivée en barque : la mer, d'un seul carré de 40 km vu de très près, passait devant puis
+## derrière le sable à chaque image.
+func _test_shore() -> void:
+	_check(LandingView.CAMERA_NEAR >= NEAR, "caméra d'arrivée : plan proche à %.2f m" % LandingView.CAMERA_NEAR)
+	var arrays := WaterView.sea_mesh().surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var far := 0.0
+	for k in range(0, index.size(), 3):
+		var a := points[index[k]]
+		far = maxf(far, a.x)
+		if maxf(absf(a.x), absf(a.z)) < IslandData.HALF:
+			var side := maxf(absf(points[index[k + 2]].x - a.x), absf(points[index[k + 1]].x - a.x))
+			_check(side <= SHORE_CELL, "mer : case de %.0f m en %s" % [side, a])
+	_check(far > IslandData.HALF * 10.0, "la mer s'arrête à %.0f m" % far)
 
 
 func _check(ok: bool, what: String) -> void:

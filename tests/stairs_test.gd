@@ -6,6 +6,8 @@ extends "res://tests/creatures_test.gd"
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const Decks := preload("res://src/world/decks.gd")
 const IslandView := preload("res://src/world/island_view.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const PropLooks := preload("res://src/view/prop_looks.gd")
 const Player := preload("res://src/player/player.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 
@@ -59,6 +61,12 @@ func _courses() -> Array:
 
 func _test_plans() -> void:
 	var sim := _arena_sim()
+	# Le modèle de chaque maison à étage a sa rampe (tools/blender/poser_rampe.gd).
+	for kind: String in PropLooks.HOUSES:
+		if HomeCatalog.HOMES.get(kind, {}).has("upstairs"):
+			for family: int in PropLooks.HOUSES[kind]:
+				var name := "maison_%s_%d" % [kind, family]
+				_check(load("res://assets/decor/objets/%s.res" % name).has_meta("rampe"), "%s : escalier sans rampe" % name)
 	_check(_data.buildings.any(func(b: Dictionary) -> bool:
 			return b.kind == "town_wall" and b.stair), "aucun escalier")
 	for b in _data.buildings:

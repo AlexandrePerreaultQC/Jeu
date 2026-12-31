@@ -46,6 +46,14 @@ const STAIR := {
 	"entry": Vector2(-5.5, -7.5), ## point d'approche (x, z), hors des cases pleines
 }
 
+## Main courante du côté ouvert de l'escalier d'une maison (tools/blender/poser_rampe.gd la met dans les modèles).
+const BANISTER := {
+	"height": 0.92,     ## au-dessus de la pente
+	"thick": 0.06,      ## barrière : épaisseur…
+	"parts": 6,         ## … et boîtes qui la suivent en montant,
+	"free": 1,          ## sauf les premières : au pied, les bots tournent court
+}
+
 ## Tour de rempart : galerie ouverte au niveau du chemin de ronde, plateforme au sommet.
 const TOWER := {
 	"side": 5.5,        ## largeur (carrée)
@@ -290,6 +298,7 @@ static func _house(b: Dictionary, home: Dictionary) -> Dictionary:
 	_floor(plan, _box(x1, low, back, inner.end.x, up, edge), "plank")
 	_floor(plan, _box(inner.position.x, low, back, x0, up, edge), "plank")
 	_ramp(plan, x0, x1, back, edge, BuildingPlan.FLOOR, up, 0.0, "wood")
+	_banister(plan, plan.ramps[-1], low)
 	_rail(plan, _box(x0, up, edge, x1, up + float(spec.rail), edge + 0.1), "wood")
 	_rail(plan, _box(x0 - 0.1, up, back, x0, up + float(spec.rail), edge), "wood")
 	for item: Dictionary in home.above: # dessinés avec la maison
@@ -320,6 +329,22 @@ static func _house(b: Dictionary, home: Dictionary) -> Dictionary:
 		plan.links.append_array([Vector2i(first + 3, door), Vector2i(first + 4, door)])
 		plan.spots.append(Vector3(centre.x, up, centre.y))
 	return plan
+
+
+## La main courante d'une volée, du poteau du bas au plafond (low) : son départ et sa fin, au bord ouvert.
+static func banister(ramp: Dictionary, low: float) -> PackedVector3Array:
+	var slope: float = (ramp.y1 - ramp.y0) / (ramp.x1 - ramp.x0)
+	var from := Vector3(ramp.x0, ramp.y0 + BANISTER.height, ramp.z1)
+	return PackedVector3Array([from, Vector3(from.x + (low - from.y) / slope, low, from.z)])
+
+
+## On ne passe pas à travers.
+static func _banister(plan: Dictionary, ramp: Dictionary, low: float) -> void:
+	var run: float = (ramp.x1 - ramp.x0) / BANISTER.parts
+	for k: int in range(BANISTER.free, BANISTER.parts):
+		var foot: float = lerpf(ramp.y0, ramp.y1, float(k) / BANISTER.parts)
+		_rail(plan, _box(ramp.x0 + k * run, foot, ramp.z1, ramp.x0 + (k + 1) * run, minf(foot + BANISTER.height, low),
+				ramp.z1 + BANISTER.thick), "")
 
 
 ## Marches d'une volée, en boîtes, pour les flèches et l'affichage.

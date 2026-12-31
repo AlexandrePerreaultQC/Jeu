@@ -232,7 +232,6 @@ const TEXTS := {
 	"La brume a tout recouvert": "The mist has covered everything",
 	"DANS LA BRUME — zone sûre à %d m (%d PV/s)": "IN THE MIST — safe zone %d m away (%d HP/s)",
 	"Bord de la brume à %d m": "Edge of the mist in %d m",
-	"Portes du château : OUVERTES": "Castle gates: OPEN",
 	"Portes fermées — ouverture à %s de jeu": "Gates closed — they open after %s",
 	"Portes fermées — ouverture à %d survivants ou à %s de jeu": "Gates closed — open at %d survivors or after %s",
 	"Vie : %d / %d": "Health: %d / %d",

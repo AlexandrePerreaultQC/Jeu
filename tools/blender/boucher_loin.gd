@@ -12,6 +12,7 @@ const Holes := preload("res://tools/blender/trous_loin.gd")
 const FineMesh := preload("res://tools/blender/maille_fine.gd")
 const Graver := preload("res://tools/blender/graver_lieu.gd")
 const PackedMesh := preload("res://src/view/packed_mesh.gd")
+const SiteModel := preload("res://src/view/site_model.gd")
 const FOLDERS := ["res://assets/decor/objets/", "res://assets/decor/lieux/"]
 const SOUND := 0.15     ## part perdue permise (%)
 const RUINED := 15.0    ## au-delà, la forme est refaite tout entière
@@ -26,8 +27,12 @@ const LINING := {"from": 1, "deep": 0.05, "slope": Vector2(0.15, 0.9), "leak": 0
 ## Modèles qui ne gardent que leurs formes d'au plus ce grain (m) ; 0 : celle de près partout, ils sont assez légers. Les
 ## formes simplifiées des portes de bourg mettaient des dents à leur corniche, lisse de près : elle changeait d'un coup.
 const FINEST_ONLY := {"arche_1": 0.0, "arche_2": 0.0}
+## Matières qui gardent toutes leurs faces dans toutes les formes : les verres d'un vitrail, fondus de loin en quelques
+## faces, prenaient la couleur d'un seul ; les fenêtres d'une église devenaient toutes rouges (essai : far_forms_test.gd).
+const WHOLE: Array[String] = ["vitrail"]
 
 var _eye := Holes.new()
+var _whole: Array[int] = [] ## leurs couches, dans la famille du modèle en cours
 var _look := false
 
 
@@ -65,6 +70,10 @@ func _file(path: String) -> void:
 	var file: Resource = load(path)
 	var name := path.get_file().get_basename()
 	var changed := false
+	_whole.clear()
+	if file.has_meta("famille"):
+		_whole.assign(WHOLE.map(func(paint: String) -> int: return SiteModel.layer(file.get_meta("famille"), paint)))
+		_whole.erase(-1)
 	var cells: Array = file.get_meta("cases", []).duplicate()
 	for k in cells.size():
 		changed = await _cell(cells, k, "%s.%d" % [name, k]) or changed
@@ -116,6 +125,15 @@ func _line(parts: Dictionary) -> int:
 	return added.size() / 3
 
 
+## Les faces de ces couches (ours), ou toutes les autres.
+static func kept(colors: PackedColorArray, shape: PackedInt32Array, layers: Array[int], ours: bool) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for t in range(0, shape.size(), 3):
+		if (colors[shape[t]].a8 in layers) == ours:
+			out.append_array(shape.slice(t, t + 3))
+	return out
+
+
 func _cell(cells: Array, k: int, name: String) -> bool:
 	var parts := PackedMesh.spread(cells[k])
 	var arrays: Array = parts.arrays
@@ -128,6 +146,7 @@ func _cell(cells: Array, k: int, name: String) -> bool:
 	var sizes: Array = parts.lods.keys()
 	sizes.sort()
 	var lods := {}
+	var glass := kept(arrays[Mesh.ARRAY_COLOR], whole, _whole, true)
 	var line := "%s %s (%d)" % [name, cells[k].get_meta("sorte"), whole.size() / 3]
 	var before := whole.size()
 	var changed := lining > 0
@@ -139,6 +158,10 @@ func _cell(cells: Array, k: int, name: String) -> bool:
 			line += " | %.3f ôtée" % size
 			continue
 		var shape: PackedInt32Array = parts.lods[size]
+		if not glass.is_empty() and not _look and kept(arrays[Mesh.ARRAY_COLOR], shape, _whole, true).size() != glass.size():
+			shape = kept(arrays[Mesh.ARRAY_COLOR], shape, _whole, false) + glass
+			changed = true
+			line += " vitraux"
 		var lost: float = await _eye.holes(arrays, shape, size, both)
 		line += " | %.3f %d %.2f%%" % [size, shape.size() / 3, lost]
 		if lost > SOUND and not _look:

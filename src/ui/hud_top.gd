@@ -117,9 +117,8 @@ func show_match(client: RefCounted, from_centre: float, training: bool, clock: C
 		MenuTheme.tint(_edge_label, MenuTheme.TEXT)
 		_mist_label.visible = true
 		_mist_icon.set_icon("mist", MenuTheme.MIST)
-	if client.gates_open:
-		_gates_label.text = Language.t("Portes du château : OUVERTES")
-		MenuTheme.tint(_gates_label, MenuTheme.GOLD)
+	if client.gates_open: # la cloche l'annonce, et la boussole le rappelle
+		_gates_label.visible = false
 	else:
 		var survivors := Rules.gate_survivors(client.settings)
 		var at: String = clock.call(Rules.gate_after(client.settings))

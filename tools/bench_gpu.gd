@@ -4,7 +4,7 @@ extends SceneTree
 ## chaque famille de décor ou réglage y prend (on l'enlève et on compare).
 ## godot --rendering-driver opengl3 --disable-vsync --path . \
 ##     -s tools/bench_gpu.gd -- [--seed=1] [--affichage=normal] [--frames=40] [--bref]
-## --bref : seulement les totaux.
+## --bref : seulement les totaux. --regle=model_detail:4,tree_near:60 : d'autres valeurs que celles du profil.
 
 const IslandGenerator := preload("res://src/world/island_generator.gd")
 const IslandView := preload("res://src/world/island_view.gd")
@@ -32,6 +32,7 @@ func _run() -> void:
 	var seed_value := 1
 	var quality := DisplaySettings.DEFAULT
 	var brief := false
+	var other := {}
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="):
 			seed_value = arg.get_slice("=", 1).to_int()
@@ -39,11 +40,14 @@ func _run() -> void:
 			quality = DisplaySettings.clean(arg.get_slice("=", 1))
 		elif arg.begins_with("--frames="):
 			_frames = arg.get_slice("=", 1).to_int()
+		elif arg.begins_with("--regle="):
+			for pair in arg.get_slice("=", 1).split(","):
+				other[pair.get_slice(":", 0)] = pair.get_slice(":", 1).to_float()
 		elif arg == "--bref":
 			brief = true
 	var data := IslandGenerator.generate(seed_value)
 	_view = IslandView.new()
-	_view.display = DisplaySettings.resolve(quality)
+	_view.display = DisplaySettings.resolve(quality).merged(other, true)
 	root.scaling_3d_scale = _view.display.scale
 	root.msaa_3d = _view.display.msaa
 	root.add_child(_view)
