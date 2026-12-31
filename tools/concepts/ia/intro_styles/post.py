@@ -1,19 +1,20 @@
 import sys,json,numpy as np,OpenEXR,cv2
 from sky import *
 G=cv2.GaussianBlur
+TPS=None; SRC=None; CAMF='r/cam.json'      # animation : instant, image source, camera
 def lire(st,w):
     P={}
-    for q in OpenEXR.File(f'r/{st}_{w}.exr').parts:
+    for q in OpenEXR.File(SRC or f'r/{st}_{w}.exr').parts:
         for k,c in q.channels.items(): P[k.replace('ViewLayer.','')]=c.pixels
     import os
-    if os.path.exists(f'r/{st}_{w}_v.exr'):   # voile refaite a part
+    if not SRC and os.path.exists(f'r/{st}_{w}_v.exr'):   # voile refaite a part
         for q in OpenEXR.File(f'r/{st}_{w}_v.exr').parts:
             for k,c in q.channels.items():
                 k=k.replace('ViewLayer.',''); z=P[k].copy(); H,W=z.shape[:2]; y1,x0,x1=int(.20*H)-3,int(.22*W)+3,int(.42*W)-3; z[:y1,x0:x1]=c.pixels[:y1,x0:x1]; P[k]=z
     R={'rgb':P['Combined'][...,:3].astype('f8'),'a':P['Combined'][...,3].astype('f8'),'pos':np.dstack([P['Position.'+x] for x in 'XYZ']).astype('f8'),'n':np.dstack([P['Normal.'+x] for x in 'XYZ']),'ob':P['Object Index.X'].round().astype(int),'ma':P['Material Index.X'].round().astype(int),'alb':P['Diffuse Color'][...,:3].astype('f8'),'ao':P['Ambient Occlusion'][...,0]}
     return R
 def rayons(h,w):
-    c=json.load(open('r/cam.json')); M=np.array(c['R']); x=(np.arange(w)+.5-w/2)/w*36/c['lens']; y=-(np.arange(h)+.5-h/2)/w*36/c['lens']; X,Y=np.meshgrid(x,y); d=np.stack([X,Y,-np.ones_like(X)],-1); d/=np.linalg.norm(d,axis=-1,keepdims=True); return d@M.T,np.array(c['cam']),M,c['lens']
+    c=json.load(open(CAMF)); M=np.array(c['R']); x=(np.arange(w)+.5-w/2)/w*36/c['lens']; y=-(np.arange(h)+.5-h/2)/w*36/c['lens']; X,Y=np.meshgrid(x,y); d=np.stack([X,Y,-np.ones_like(X)],-1); d/=np.linalg.norm(d,axis=-1,keepdims=True); return d@M.T,np.array(c['cam']),M,c['lens']
 def ecran(v,M,lens,w,h):
     p=np.array(v)@M; return (-p[0]/p[2]*lens/36+.5)*w,(p[1]/p[2]*lens/36)*w+h/2
 def brume(c,dist,dr,cam,st,dens,H,col,wisp,ncol,base=.0):
@@ -22,7 +23,7 @@ def brume(c,dist,dr,cam,st,dens,H,col,wisp,ncol,base=.0):
     T=np.exp(-np.clip(I,0,50)-base*t)[...,None]; c=c*T+col*(1-T)
     for d,hh,am,sc in wisp:   # du plus loin au plus pres
         p=cam+dr*d; az=np.arctan2(dr[...,1],dr[...,0])*d
-        n=fbm2(az/sc+d*.37,p[...,2]/(sc*.32)+d*.11,6,int(d)%97); n2=fbm2(az/(sc*3)+d,p[...,2]*0+d*.7,3,5)
+        tt=(TPS or 0.)*5/sc; n=fbm2(az/sc+d*.37+tt,p[...,2]/(sc*.32)+d*.11,6,int(d)%97); n2=fbm2(az/(sc*3)+d+tt*.4,p[...,2]*0+d*.7,3,5)
         z=np.maximum(p[...,2],0); a=am*np.exp(-(z/hh)**1.6)*ss(.30,.72,n*.7+n2*.5)*ss(d*.96,d*1.10,dist); a=np.where(p[...,2]<-1.2,0,a)[...,None]; c=c*(1-a)+ncol*a
     return c
 def bloom(c,th,am,w,col=(1,1,1)):

@@ -1,3 +1,4 @@
+import post,math
 from post import *
 from numba import njit
 def lum(c): return (c*[.2126,.7152,.0722]).sum(-1)
@@ -41,13 +42,15 @@ def st3(w0):
     ink=np.where(near|np.roll(near,1,0)|np.roll(near,1,1),np.maximum.reduce([E,En,Em,Eo]),0); ink2=np.where(loin&(np.arange(h)[:,None]>4),np.maximum(E*.55,ss(.9,1.3,ne)*.25),0)
     ink=np.clip(cv2.dilate(ink.astype('f4'),np.ones((2,2)))*1. if u>1.2 else ink,0,1); ink[:4]=0; ink[-4:]=0; ink[:,:4]=0; ink[:,-4:]=0; ink=np.clip(G(ink,(0,0),.75*u)*1.45,0,1)
     fc=C(.70,.79,.82)*np.ones(3); W=[(1500,110,.62,420),(760,48,.66,220),(560,34,.72,150),(330,16,.66,90),(190,8,.6,55),(95,4,.45,30),(45,1.7,.30,16)]
-    c=c*(1-ink2[...,None]*.7); c=brume(c,dist,dr,cam,3,.0014,70,fc,W,C(.80,.87,.88),.00008); c=c*(1-ink[...,None])+C(.030,.022,.026)*ink[...,None]
-    
-    v=np.zeros((h,w)); r=np.random.default_rng(5)
-    for x,y,s_ in[(.52,.20,1.5),(.565,.15,1.1),(.60,.235,.8),(.49,.30,.7),(.655,.12,.9),(.47,.36,.5)]:
-        x,y,s_=x*w,y*h,s_*17*u; an=r.uniform(-.25,.25); P=np.array([(-1.5,-.35),(-.75,-.62),(0,0),(.8,-.72),(1.6,-.30),(.85,-.42),(.12,.20),(-.05,.22),(-.75,-.36)])*s_; P=P@np.array([[np.cos(an),np.sin(an)],[-np.sin(an),np.cos(an)]])+[x,y]; cv2.fillPoly(v,[np.round(P*16).astype(int)],1,cv2.LINE_AA,4)
-    v=v*(~near); c=c*(1-v[...,None])+C(.97,.97,.95)*.92*v[...,None]
-    lx,ly=ecran(np.array([0,5.23,2.5])-cam,M,lens,w,h); X,Y=np.meshgrid(np.arange(w),np.arange(h)); rr=np.hypot(X-lx,Y-ly)/w; c=c+(np.exp(-(rr/.03)**2)*.10)[...,None]*C(1,.75,.4)
+    t=post.TPS; rev=1. if t is None else float(ss(.5,3.7,t)); base_=.00008+.0034*(1-rev)**1.5
+    if rev<1: W=[(d,hh*(1+1.1*(1-rev)),1-(1-am)**(1+2.2*(1-rev)),s_) for d,hh,am,s_ in W]
+    c=c*(1-ink2[...,None]*.7); c=brume(c,dist,dr,cam,3,.0014,70,fc,W,C(.80,.87,.88),base_); c=c*(1-ink[...,None])+C(.030,.022,.026)*ink[...,None]
+    v=np.zeros((h,w)); r=np.random.default_rng(5); tt=0 if t is None else t-5
+    for k,(x,y,s_) in enumerate([(.52,.20,1.5),(.565,.15,1.1),(.60,.235,.8),(.49,.30,.7),(.655,.12,.9),(.47,.36,.5)]):   # goelands
+        an=r.uniform(-.25,.25); x+=.012*tt*s_+.004*math.sin(tt*.9+k); y+=-.004*tt*s_+.006*math.sin(tt*.7+k*2); x,y,s_=x*w,y*h,s_*17*u; b=math.sin(tt*(5.2+.5*k)+k*1.9)*min(1,max(0,.25+math.sin(tt*.8+k)))
+        P=np.array([(-1.5,-.35-.5*b),(-.75,-.62-.12*b),(0,.12*b),(.8,-.72-.12*b),(1.6,-.30-.5*b),(.85,-.42-.12*b),(.12,.20+.12*b),(-.05,.22+.12*b),(-.75,-.36-.12*b)])*s_; P=P@np.array([[np.cos(an),np.sin(an)],[-np.sin(an),np.cos(an)]])+[x,y]; cv2.fillPoly(v,[np.round(P*16).astype(int)],1,cv2.LINE_AA,4)
+    v=v*(~near)*(.25+.75*rev); c=c*(1-v[...,None])+C(.97,.97,.95)*.92*v[...,None]
+    lx,ly=ecran(np.array(json.load(open(post.CAMF)).get('lan',[0,5.23,2.5]))-cam,M,lens,w,h); X,Y=np.meshgrid(np.arange(w),np.arange(h)); rr=np.hypot(X-lx,Y-ly)/w; c=c+(np.exp(-(rr/.03)**2)*.10)[...,None]*C(1,.75,.4)
     c=bloom(c,.92,.25,w); c=c*C(1.01,1.0,.97); c=sat(c,.95); g=fbm2(X/2.2,Y/2.2,3,2)-.5; return np.clip(srgb(np.clip(c,0,1))+g[...,None]*.022,0,1)
 @njit(cache=True,fastmath=True)
 def coups(can,hau,ref,ang,imp,X,Y,Ln,Wd,br,jit,seuil,op,u0):

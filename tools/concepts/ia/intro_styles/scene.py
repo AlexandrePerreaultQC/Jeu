@@ -1,4 +1,4 @@
-from figs import *
+from jeu import *
 import sys,json
 exec(open('land.py').read())
 K=1.45; SEA=-.38
@@ -8,50 +8,24 @@ SKYF={}
 def hull_d(x,y):
     """distance signee approchee a la flottaison de la coque."""
     t=np.clip((y+4.35)/9.3,0,1); hw=1.72*np.clip(4*t*(1-t),0,1)**.62; dy=np.maximum(np.maximum(-4.35-y,y-4.95),0); return np.hypot(np.maximum(np.abs(x)-hw,0),dy)-np.where((np.abs(x)<hw)&(dy==0),np.minimum(hw-np.abs(x),1),0)
-def person_a():
-    R=[('laine_tunique',(.09,.15,.23)),('laine_galon',(.45,.36,.18)),('laine_braie',(.12,.11,.10)),('poil',(.05,.035,.025)),('meche',(.05,.035,.025)),('derme',(1,.76,.62)),('cuir',(.75,.62,.5))]
-    A=person('m/73-1h.glb','m/74-1_h_longs.glb','m/67-1.glb',('casque','sac'),R)
-    root=Matrix.Translation((.42,3.62,.60))@rot('Z',-14)
-    f=Fig(root); f.loc['chest']=rot('Z',-10)@rot('X',-6); f.loc['head']=rot('Z',-26)@rot('X',5); f.fk()
-    f.ik('thigh_d','shin_d','foot_d',root@Vector((.17,.44,.42)),root@Vector((.35,1.5,.7)),(root.to_3x3()@Matrix.Rotation(.12,3,'X')))
-    f.ik('thigh_g','shin_g','foot_g',root@Vector((-.15,-.12,.077)),root@Vector((-.3,1.5,.4)),root.to_3x3())
-    hr=(root.to_3x3()@Matrix.Rotation(math.radians(-62),3,'X')@Matrix.Rotation(math.radians(12),3,'Z'))
-    f.ik('arm_d','fore_d','hand_d',root@Vector((.40,.20,1.02)),root@Vector((.9,-.6,1.0)),hr)
-    f.ik('arm_g','fore_g','hand_g',root@Vector((-.22,.62,1.35)),root@Vector((-.9,-.1,.7)),root.to_3x3()@Matrix.Rotation(math.radians(80),3,'X'))
-    f.apply(A)
-    ax=load('m/54-1.glb')['hache']; ax.data.transform(f.G['hand_d']@Matrix.Translation((.305,.03,.845))@rot('Y',90)); A['hache']=ax
-    return A,f
-def person_b(f0):
-    R=[('laine_tunique',(.27,.085,.045)),('laine_galon',(.5,.4,.22)),('lin',(.46,.42,.34)),('poil',(.40,.12,.03)),('meche',(.40,.12,.03)),('derme',(1,.78,.66))]
-    B=person('m/73-3h.glb','m/74-3_h_longs.glb','m/67-3.glb',('casque',),R)
-    root=Matrix.Translation((-.02,2.98,.60))@rot('Z',-22)
-    g=Fig(root); g.loc['chest']=rot('Z',-6)@rot('X',-3); g.loc['head']=rot('Z',-34)@rot('X',-3); g.fk()
-    sh=f0.G['chest']@Vector((.215,-.13,1.555))
-    g.ik('thigh_d','shin_d','foot_d',root@Vector((.15,.10,.077)),root@Vector((.3,1.5,.4)),root.to_3x3()); g.ik('thigh_g','shin_g','foot_g',root@Vector((-.16,-.10,.077)),root@Vector((-.3,1.5,.4)),root.to_3x3()@Matrix.Rotation(.35,3,'Z'))
-    g.ik('arm_d','fore_d','hand_d',sh,root@Vector((1.2,-.3,.9)),root.to_3x3()@Matrix.Rotation(math.radians(56),3,'X')@Matrix.Rotation(math.radians(-80),3,'Y'))
-    g.ik('arm_g','fore_g','hand_g',root@Vector((-.42,.18,.98)),root@Vector((-.9,-.6,1.0)))
-    g.apply(B)
-    # bouclier rond au dos
-    s=load('m/64-1.glb'); k=list(s.values()); P=np.array([v.co for o in k for v in o.data.vertices]); lo,hi=P.min(0),P.max(0); c=(lo+hi)/2; th=int(np.argmin(hi-lo)); print('BOUCLIER',lo,hi)
-    T=g.G['chest']@Matrix.Translation((.0,-.285,1.17))@rot('X',-7)@rot('Z',180)@({1:Matrix.Identity(4),0:rot('Z',90),2:rot('X',90)}[th])@Matrix.Scale(.98,4)@Matrix.Translation(-Vector(c))
-    for i,o in enumerate(k): o.data.transform(T); B[f'ecu{i}']=o
-    return B,g
+def person_a(t=6.):
+    A=heros(); moignon(A); rep={}; f=pose_heros(t,rep); f.apply(A)
+    ax=load('m/54-1.glb')['hache']; ax.matrix_world=f.G['hand_d']@AXE; A['hache']=ax; return A,f,rep
+AXE=MG@Matrix.Translation((.325,.035,.838))@rot('Z',0)@rot('Y',90)@rot('X',0)
+def person_b(f0,t=6.):
+    B=ami(); moignon(B); rep={}; g=pose_ami(t,rep,f0); g.apply(B)
+    s=load('m/64-1.glb'); k=list(s.values()); P=np.array([v.co for o in k for v in o.data.vertices]); lo,hi=P.min(0),P.max(0); c=(lo+hi)/2; th=int(np.argmin(hi-lo))
+    T=Matrix.Translation((.0,-.285,1.17))@rot('X',-7)@rot('Z',180)@({1:Matrix.Identity(4),0:rot('Z',90),2:rot('X',90)}[th])@Matrix.Scale(.98,4)@Matrix.Translation(-Vector(c))
+    for i,o in enumerate(k): o.data.transform(T); o.matrix_world=g.G['chest']; B[f'ecu{i}']=o
+    return B,g,rep
 def cape(f,A,col):
-    """etoffe simulee, epinglee aux epaules, poussee par le vent de la voile."""
+    """etoffe dessinee par calcul : tombe des epaules au mollet, avec des plis (anim.py la fait battre)."""
     nu,nv=64,60; u=np.linspace(-1,1,nu); v=np.linspace(0,1,nv); U,V=np.meshgrid(u,v,indexing='ij')
-    a=U*1.95; rx=.25+.36*V; ry=.18+.46*V
-    X=rx*np.sin(a)*(1+.10*np.cos(9*a)*V); Y=-ry*np.cos(a)*(1+.16*np.cos(11*a)*V)-.03-.02*V; Z=1.475-.055*np.abs(np.sin(a))**2-V*1.24
+    a=U*1.95; rx=.235+.09*V; ry=.128+.20*V
+    X=rx*np.sin(a)*(1+.10*np.cos(9*a)*V); Y=-ry*np.cos(a)*(1+.16*np.cos(11*a)*V)-.012-.03*V; Z=1.475-.055*np.abs(np.sin(a))**2-V*1.16
     P=np.stack([X,Y,Z],-1).reshape(-1,3); M=np.array(f.G['chest']); P=(np.c_[P,np.ones(len(P))]@M.T)[:,:3]
     m=mat('cape_laine',col,.95); o=mesh('cape',P,grid(nu,nv),m)
     vg=o.vertex_groups.new(name='pin'); idx=[int(i*nv+j) for i in range(nu) for j in range(3)]; vg.add(idx,1,'REPLACE')
-    for q in A.values():
-        if q.name.startswith(('hache','cheveux','barbe','poing','tete','pied')): continue
-        c=q.modifiers.new('c','COLLISION'); q.collision.thickness_outer=.012
-    bpy.ops.object.effector_add(type='WIND'); w=bpy.context.object
-    w.field.strength=16; w.field.noise=3; w.rotation_euler=Vector((.75,-.25,.1)).to_track_quat('Z','Y').to_euler()
-    cl=o.modifiers.new('cl','CLOTH'); s=cl.settings; s.quality=6; s.mass=.35; s.vertex_group_mass='pin'; s.tension_stiffness=20; s.bending_stiffness=.6; s.air_damping=1.2; cl.collision_settings.distance_min=.012; cl.collision_settings.use_self_collision=False
-    sc=bpy.context.scene; sc.frame_start=1; sc.frame_end=46; cl.point_cache.frame_end=46
-    for fr in range(1,47): sc.frame_set(fr)
     dg=bpy.context.evaluated_depsgraph_get(); me=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o.modifiers.clear(); o.data=me
     # jamais sous l'armure : rayon du corps par angle et par hauteur, la cape passe au large, avec des plis
     from scipy.ndimage import maximum_filter,gaussian_filter
@@ -59,11 +33,9 @@ def cape(f,A,col):
     na,nz=48,60; R_=np.zeros((na,nz)); ia=((np.arctan2(B[:,0],-B[:,1])/(2*np.pi)+.5)*na).astype(int)%na; iz=np.clip(((B[:,2]-.3)/1.3*nz).astype(int),0,nz-1); np.maximum.at(R_,(ia,iz),np.hypot(B[:,0],B[:,1])); R_=gaussian_filter(maximum_filter(R_,(5,5),mode=('wrap','nearest')),1.2,mode=('wrap','nearest'))
     Q=np.array([v.co for v in me.vertices]); Q=(np.c_[Q,np.ones(len(Q))]@Mi.T)[:,:3]; an=np.arctan2(Q[:,0],-Q[:,1]); r=np.hypot(Q[:,0],Q[:,1]); vv=np.tile(v,nu); aa=np.repeat(u,nv)*1.95
     need=R_[((an/(2*np.pi)+.5)*na).astype(int)%na,np.clip(((Q[:,2]-.3)/1.3*nz).astype(int),0,nz-1)]+.022
-    pl=(.030*vv**.7)*(1+np.cos(aa*8.5+1.2*np.sin(vv*3)))+.018*vv*(1+np.cos(aa*17+2)); r2=np.maximum(r,need*ss(.02,.12,vv))+pl+.10*vv**2
-    k=(r2/np.maximum(r,.05))[:,None]; Q[:,:2]=Q[:,:2]*k; Q[:,0]-=.13*vv**2.2; Q[:,1]-=.05*vv**2; Mr=np.array(f.root); Q=(np.c_[Q,np.ones(len(Q))]@Mr.T)[:,:3]
+    pl=(.030*vv**.7)*(1+np.cos(aa*8.5+1.2*np.sin(vv*3)))+.018*vv*(1+np.cos(aa*17+2)); r2=np.maximum(r,need*ss(.02,.12,vv))+pl+.03*vv**2
+    k=(r2/np.maximum(r,.05))[:,None]; Q[:,:2]=Q[:,:2]*k; Q[:,0]+=.05*vv**1.5; Q[:,1]-=.03*vv**2; Mr=np.array(f.root); Q=(np.c_[Q,np.ones(len(Q))]@Mr.T)[:,:3]
     G_=Q.reshape(nu,nv,3); G2=gaussian_filter(G_,(1.0,1.0,0),mode='nearest'); G2[:,:2]=G_[:,:2]; me.vertices.foreach_set('co',G2.reshape(-1,3).astype('f').ravel()); me.update()
-    for q in A.values(): q.modifiers.clear()
-    bpy.data.objects.remove(w)
     so=o.modifiers.new('s','SOLIDIFY'); so.thickness=.014; su=o.modifiers.new('ss','SUBSURF'); su.levels=su.render_levels=1
     return o
 def build():
@@ -104,7 +76,13 @@ def build():
         for l in uv: l.uv=(l.uv[0]*.12+i*.13,l.uv[1]*1.6)
         b.data.materials.append(ch); L.append(b); q=b.data.color_attributes.new('Color','FLOAT_COLOR','CORNER'); q.data.foreach_set('color',[.62+.07*(i%3)]*len(q.data)*4)
     S['bateau']+=L
-    A,f=person_a(); B,g=person_b(f); c=cape(f,A,(.055,.058,.070)); S['heros']=list(A.values())+[c]; S['ami']=list(B.values())
+    A,f,ra=person_a(); B,g,rb=person_b(f); c=cape(f,A,(.055,.058,.070)); S['heros']=list(A.values())+[c]; S['ami']=list(B.values())
+    for q,D,rp in(('a',A,ra),('b',B,rb)):   # de quoi reposer chaque piece a chaque image
+        for k,o in D.items():
+            o['piece']=k; o['qui']=q
+            if k in rp: at=o.data.attributes.new('repos','FLOAT_VECTOR','POINT'); at.data.foreach_set('vector',rp[k][0].astype('f').ravel())
+    P=np.empty(len(c.data.vertices)*3,'f'); c.data.vertices.foreach_get('co',P); P=P.reshape(-1,3); P=(np.c_[P,np.ones(len(P))]@np.array(f.G['chest'].inverted()).T)[:,:3]
+    c['piece']='cape'; c['qui']='a'; at=c.data.attributes.new('repos','FLOAT_VECTOR','POINT'); at.data.foreach_set('vector',P.astype('f').ravel())
     return S,f,g
 def surroundings(S,trees=True,castle=True,amp=1.,far=1.):
     rk=mat('roc',(.12,.118,.115),.95); nt=rk.node_tree; b=[n for n in nt.nodes if n.type=='BSDF_PRINCIPLED'][0]

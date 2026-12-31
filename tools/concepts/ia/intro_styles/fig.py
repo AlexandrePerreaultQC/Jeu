@@ -19,7 +19,7 @@ def weights(name,P,mats=None):
         a=ss(0,1,(ax-.222)/.09+np.maximum(0,1.27-z)/.10)
         if base=='epaule': a=np.full(n,.75)
         f=ss(1.17,1.05,z); h=ss(.91,.86,z)
-        if base=='poing': h=ss(.90,.875,z)
+        if base=='poing': h=ss(.905,.875,z)
         W['chest']=1-a; W['arm_'+side]=a*(1-f); W['fore_'+side]=a*f*(1-h); W['hand_'+side]=a*f*h
     elif base in('cuisse','tibia','pied','botte','tige'):
         a=ss(.88,.76,z); k=ss(.47,.35,z); t=ss(.12,.06,z)
@@ -43,7 +43,7 @@ def weights(name,P,mats=None):
 def rot(axis,deg): return Matrix.Rotation(math.radians(deg),4,axis)
 class Fig:
     """pose : os -> matrice de rotation locale ; bras et jambes par cible (ik)."""
-    def __init__(s,root): s.root=root; s.loc={}; s.G={}
+    def __init__(s,root,repos=None): s.root=root; s.loc={}; s.G={}; s.repos=repos if repos is not None else {}
     def fk(s):
         for b in ORD:
             T=Matrix.Translation(J[b]); R=s.loc.get(b,Matrix.Identity(4)); L=T@R@T.inverted()
@@ -69,8 +69,9 @@ class Fig:
         s.fk()
     def apply(s,obs):
         for n,o in obs.items():
-            me=o.data; P=np.empty(len(me.vertices)*3,'f'); me.vertices.foreach_get('co',P); P=P.reshape(-1,3)
-            W=weights(n,P); Q=np.zeros_like(P); H=np.c_[P,np.ones(len(P))]
+            me=o.data
+            if n not in s.repos: P=np.empty(len(me.vertices)*3,'f'); me.vertices.foreach_get('co',P); P=P.reshape(-1,3); s.repos[n]=(P,{b:w for b,w in weights(n,P).items() if np.any(w)})
+            P,W=s.repos[n]; Q=np.zeros_like(P); H=np.c_[P,np.ones(len(P))]
             for b,w in W.items():
                 if np.any(w): Q+=w[:,None]*(H@np.array(s.G[b]).T)[:,:3]
             me.vertices.foreach_set('co',Q.ravel().astype('f')); me.update()
