@@ -32,7 +32,11 @@ const ZoneThings := preload("res://src/view/zone_things.gd")
 
 signal finished
 
-const FRAMES := 3      ## images dessinées avant de tout retirer
+const FRAMES := 3      ## images dessinées avant de tout retirer, sans lampe puis avec
+## La lampe de la 2e série : la carte prépare à part les couleurs d'une matière éclairée par une lampe (torches,
+## lueurs des boss) ; sans elle, la première lampe d'un combat figeait l'image jusqu'à une seconde.
+const LAMP_RANGE := 60.0 ## m
+const LAMP_ENERGY := 0.5
 const AWAY := 9.0      ## de la caméra au devant de chacun (m)
 const PER_ROW := 12
 ## Ce que l'image montre à cette distance, même sur un écran presque carré (m).
@@ -46,7 +50,8 @@ const HOLE := 0.4      ## … et l'abri qu'y laisse une marée
 ## Gardés pour toute la séance : une silhouette partie, ses modèles ne sont pas relus.
 static var _kept: Array[Resource] = []
 
-var _left := FRAMES
+var _left := FRAMES * 2
+var _lamp: OmniLight3D
 var _line: Array[Node3D] = [] ## où se tient chacun
 
 
@@ -115,6 +120,12 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 	var powers := PowerSamples.new()
 	add_child(powers)
 	powers.setup(spot)
+	_lamp = OmniLight3D.new()
+	_lamp.omni_range = LAMP_RANGE
+	_lamp.light_energy = LAMP_ENERGY
+	_lamp.visible = false
+	add_child(_lamp)
+	_lamp.global_position = spot + Vector3.UP * 3.0
 	_kept.clear()
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		if node.mesh != null and not node.mesh in _kept:
@@ -148,6 +159,8 @@ func _line_up() -> void:
 
 func _process(_delta: float) -> void:
 	_left -= 1
+	if _left < FRAMES and _lamp != null:
+		_lamp.visible = true
 	if _left < 0:
 		finished.emit()
 		queue_free()
