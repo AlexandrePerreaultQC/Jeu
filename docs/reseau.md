@@ -68,6 +68,7 @@ Ces contrôles de position valent aussi hors ligne : `tests/claims_test.gd` vér
 - ENet ne jette plus de paquets quand le délai varie ; les positions ont leur propre canal (un geste à renvoyer ne les retient pas) ; un chiffrement qui échoue (paquets perdus) est recommencé.
 - Débit montant de l'hôte mesuré avec 7 invités : 0,5 Mbit/s dispersés, 0,7 Mbit/s regroupés, soit environ 100 kbit/s par invité (compter 1,5 Mbit/s à 15 invités, non mesuré).
 - Le temps de réponse est mesuré quatre fois par seconde (`PING_MS`) : ENet cesse de le faire quand la ligne sert, et gardait celui d'un gel ; un événement perdu était alors renvoyé après des secondes.
+- Un invité figé (il bâtit son île) ne lit plus : au bout de `QUIET_MS` sans signe de lui, l'hôte ne lui envoie plus d'instantanés, sinon sa réception déborde et les messages importants se perdent. L'invité qui n'a rien à dire envoie `here` (`SIGN_MS`) ; un jeu plus ancien ne fait jamais signe, et rien n'est alors retenu (`tests/stall_test.gd`).
 - L'arc : tension, son et départ de la flèche se montrent au clic et au relâchement, sans attendre l'hôte (`bow_guess.gd`, apparence seule). L'hôte mesure toujours la charge et juge le coup ; clic et relâchement partent tout de suite, et deux fois.
 - Il n'y a **pas de compensation de latence** : le serveur juge les coups sur les positions qu'il a. Sur une cible qui bouge, il faut viser un peu devant, d'autant plus que la liaison est lente.
 

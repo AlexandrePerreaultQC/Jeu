@@ -23,6 +23,7 @@ var _attempt_until := 0
 var _retry_at := 0 ## > 0 : liaison abandonnée, à recommencer à cet instant
 var retries := 0 ## liaisons recommencées avant d'aboutir
 var _pinged_at := 0
+var _sent_at := 0 ## dernier envoi ; 0 : rien encore, l'hôte n'attend pas de signe
 var _pieces := Wire.Pieces.new()
 var _waiting: Array[Dictionary] = [] ## gestes faits avant d'être connecté
 
@@ -84,7 +85,8 @@ func send(msg: Dictionary) -> void:
 		if str(msg.get("k")) == "act" and (_peer != null or _fetch != null or _retry_at > 0):
 			_waiting.append(msg)
 		return
-	var move := str(msg.get("k")) == "move"
+	_sent_at = Time.get_ticks_msec()
+	var move := str(msg.get("k")) in ["move", "here"]
 	_peer.set_target_peer(MultiplayerPeer.TARGET_PEER_SERVER)
 	# Les positions ont leur canal : un geste à renvoyer ne les retient pas.
 	_peer.transfer_channel = 1 if move else 0
@@ -144,6 +146,8 @@ func poll() -> Array[Dictionary]:
 		for msg in _waiting:
 			send(msg)
 		_waiting.clear()
+		if _sent_at > 0 and now - _sent_at >= NetRules.SIGN_MS:
+			send({"k": "here"})
 	elif _opened:
 		if down:
 			_fail("")

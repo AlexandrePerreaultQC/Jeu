@@ -55,6 +55,12 @@ const HOSTED_SNAPSHOTS := [[4, 1], [MAX_PLAYERS, 2]]
 ## celui de l'entrée ou d'un gel, et renvoie un événement perdu des secondes trop tard.
 const PING_MS := 250
 
+## Un invité figé (il bâtit l'île, son ordinateur est chargé) ne lit plus : des instantanés sans
+## renvoi rempliraient sa réception, et les messages importants se perdraient avec. Sans signe
+## de lui depuis « QUIET_MS », il n'en part plus ; le premier signe les fait reprendre.
+const SIGN_MS := 100           ## l'invité qui n'a rien à envoyer fait signe aussi souvent
+const QUIET_MS := 400
+
 ## Lissage chez l'invité (snapshot_pace.gd), en secondes.
 const PACE_WINDOW := 2.0       ## durée sur laquelle on cherche l'instantané le moins en retard
 const PACE_LOST := 1           ## instantanés perdus de suite que le retard d'affichage absorbe

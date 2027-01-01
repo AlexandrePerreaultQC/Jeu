@@ -19,7 +19,7 @@ var _peer: ENetMultiplayerPeer
 var _max := 0
 var _order: Array[int] = [] ## pairs en attente, dans l'ordre d'arrivée
 var _fighters := {}         ## pair -> numéro de combattant
-var _gates := {}            ## pair -> {tokens, strikes, at, since, address}
+var _gates := {}            ## pair -> {tokens, strikes, at, since, address, heard, signs}
 var _now := 0
 var _pinged_at := 0
 var _number := 0            ## dernier instantané envoyé (Wire.cut)
@@ -81,7 +81,7 @@ func _on_connected(id: int) -> void:
 		kick(id)
 		return
 	_gates[id] = {"tokens": NetRules.BURST, "strikes": 0.0, "at": _now, "since": _now,
-			"address": address}
+			"address": address, "heard": _now, "signs": false}
 	_accept(id)
 
 
@@ -142,11 +142,14 @@ func poll(now := -1) -> void:
 			kicked += 1
 			kick(from)
 			continue
+		_gates[from].heard = _now
 		if not _allow(from):
 			continue
 		var msg := Codec.read(bytes)
 		if msg.is_empty():
 			_strike(from)
+		elif typeof(msg.get("k")) == TYPE_STRING and msg.k == "here": # un simple signe de vie
+			_gates[from].signs = true
 		else:
 			_message(from, msg)
 
@@ -196,9 +199,11 @@ func _put(id: int, msg: Dictionary) -> void:
 	# les événements ni les instantanés suivants. Le premier et le dernier, que rien ne
 	# remplacerait, sont fiables.
 	if msg.k == "snap":
+		var replaced: bool = msg.time > 0.0 and msg.teams > 1
+		if replaced and _holds_back(id):
+			return
 		var small := Wire.pack(msg)
-		if msg.time > 0.0 and msg.teams > 1 \
-				and small.size() <= NetRules.PIECE_BYTES * NetRules.MAX_PIECES:
+		if replaced and small.size() <= NetRules.PIECE_BYTES * NetRules.MAX_PIECES:
 			_number += 1
 			_peer.transfer_channel = 1
 			_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
@@ -208,6 +213,13 @@ func _put(id: int, msg: Dictionary) -> void:
 		_send_sure(small, 1)
 	else:
 		_send_sure(Wire.pack(msg), 0)
+
+
+## Cet invité ne lit plus : lui laisser de la place. Un jeu plus ancien ne fait jamais signe, même
+## quand tout va bien (un mort n'envoie rien) : rien n'est alors retenu.
+func _holds_back(id: int) -> bool:
+	var gate: Dictionary = _gates.get(id, {})
+	return gate.get("signs", false) and _now - gate.heard > NetRules.QUIET_MS
 
 
 func _send_sure(bytes: PackedByteArray, channel: int) -> void:
