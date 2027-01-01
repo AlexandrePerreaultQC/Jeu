@@ -31,15 +31,21 @@ grandissent d'autant. **Avec le pare-feu de [serveur.md](serveur.md)**, sa règl
 bloque avant 50 : mettre `--connlimit-above 128` (les liaisons fermées comptent encore un moment)
 et, pour la règle de débit, `--hashlimit-above 4000/second --hashlimit-burst 8000`.
 
-Un seul processus du jeu suffit : essayé avec 50 sur une machine Linux (serveur à côté),
-environ un tiers d'un cœur et 300 Mo, aucune position refusée, aucune coupure, en 5 minutes.
-Essai à vous de refaire sur un vrai PC ; en cas de manque, lancer le fichier dans deux dossiers.
+Un processus porte tous ses joueurs sur un cœur : une seule île par partie en mémoire, générée à
+côté sans couper le réseau. Essayé avec 64 (deux parties) sur une machine Linux, serveur à côté :
+en 10 minutes, environ un tiers d'un cœur et 420 Mo, aucune coupure ni position refusée. Au-delà
+de 50, `Jouer-bots.bat` lance plusieurs processus (`PAR_PROCESSUS`).
+
+Limites du serveur, quel que soit l'outil : 64 connexions par adresse, 100 joueurs en tout, et
+`--salles=2` n'ouvre qu'une salle à une même adresse (`--salles=3` pour deux parties depuis un PC).
 
 ## Options
 
 `BattleRoyale --headless -- --joueurs-auto=8` puis au besoin : `--adresse=hôte:port`,
 `--parties=N`, `--groupe`, `--code=ABC123` (rejoindre le groupe d'une personne, qui lance),
-`--mode=duo`, `--secondes=N`, `--bilan=fichier`. 
+`--mode=duo`, `--secondes=N`, `--bilan=fichier`, `--fluidite` (pour le premier joueur du processus : part
+des images où un combattant en mouvement paraît à l'arrêt ou fait un bond à l'écran, écart entre
+états reçus, tampon d'interpolation).
 
 Le jeu et le serveur doivent venir de la même version. Réglages : `src/autoplay/auto_rules.gd`.
 

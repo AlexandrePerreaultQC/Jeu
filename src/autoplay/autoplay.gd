@@ -2,10 +2,14 @@ extends Node
 ## Joueurs automatiques pour essayer le réseau (docs/essai-reseau.md) : chacun est un
 ## joueur ordinaire (finder_client.gd, match_client.gd), sans affichage ni message spécial.
 ## <jeu> --headless -- --joueurs-auto=8 [--adresse=hôte:port] [--parties=N] [--groupe]
-## [--code=ABC123] [--mode=solo] [--secondes=N] [--bilan=fichier] [--veille=fichier]
+## [--code=ABC123] [--mode=solo] [--secondes=N] [--bilan=fichier] [--veille=fichier] [--fluidite]
 
 const AutoRules := preload("res://src/autoplay/auto_rules.gd")
 const AutoBrain := preload("res://src/autoplay/auto_brain.gd")
+const AutoFluidity := preload("res://src/autoplay/auto_fluidity.gd")
+const AutoClient := preload("res://src/autoplay/auto_client.gd")
+const AutoIslands := preload("res://src/autoplay/auto_islands.gd")
+const Isle := preload("res://src/net/isle.gd")
 const FinderClient := preload("res://src/net/finder_client.gd")
 const FinderScreen := preload("res://src/ui/finder_screen.gd")
 const ServerSearch := preload("res://src/net/server_search.gd")
@@ -13,9 +17,6 @@ const ServerList := preload("res://src/net/server_list.gd")
 const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const Rules := preload("res://src/game/rules.gd")
-const IslandGenerator := preload("res://src/world/island_generator.gd")
-const SimGround := preload("res://src/game/sim_ground.gd")
-const IslandData := preload("res://src/world/island_data.gd")
 const Boot := preload("res://src/boot/boot.gd")
 
 signal finished ## le bilan final est écrit
@@ -81,10 +82,10 @@ var _rtt_max := 0.0
 var _down := 0.0 ## octets reçus
 var _up := 0.0
 var _online_s := 0.0 ## secondes-joueur connectées
-var _island_key := ""
-var _ground: SimGround
-var _island: IslandData
+var _islands := AutoIslands.new()
+var _clean_at := 0.0
 var _done := false
+var _fluidity: AutoFluidity ## « --fluidite » : mesurée chez le premier joueur
 
 
 static func wanted() -> bool:
@@ -102,7 +103,6 @@ static func _command_line() -> Dictionary:
 
 
 func _ready() -> void:
-	Engine.max_fps = AutoRules.MAX_FPS
 	OS.add_logger(errors)
 	if options.is_empty():
 		options = _command_line()
@@ -125,6 +125,9 @@ func _ready() -> void:
 		var folder := "user://" if OS.has_feature("editor") \
 				else OS.get_executable_path().get_base_dir()
 		_report = folder.path_join("bilan-bots.txt")
+	if options.has("fluidite"):
+		_fluidity = AutoFluidity.new()
+	Engine.max_fps = AutoRules.MAX_FPS if _fluidity == null else AutoRules.FLUID_FPS
 	var tag := randi_range(10, 99)
 	for k in count:
 		var seat := Seat.new()
@@ -154,8 +157,14 @@ func _process(delta: float) -> void:
 	_frames += 1
 	if _frames == 10 and quit_at_end:
 		Boot.confirm() # le pack de mise à jour monté démarre bien
+	_islands.update()
 	for seat in seats:
 		_step(seat, delta)
+	if _clock >= _clean_at:
+		_clean_at = _clock + AutoRules.ISLAND_CLEAN_S
+		_clean()
+	if _fluidity != null:
+		_fluidity.frame(seats[0].client, delta)
 	_search()
 	_measure(delta)
 	if _clock >= _report_at:
@@ -225,6 +234,8 @@ func _step(seat: Seat, delta: float) -> void:
 		_enter(seat)
 	elif not session.in_match:
 		seat.client = null
+		if not session.isle.is_empty(): # annoncée dans la salle : prête avant le départ
+			_islands.fetch(session.isle.seed, Isle.settings(session.isle))
 	if seat.client != null:
 		_play(seat, delta)
 
@@ -234,8 +245,10 @@ func _enter(seat: Seat) -> void:
 	seat.game = seat.session.game
 	seat.ready = false
 	seat.brain = AutoBrain.new()
-	seat.client = MatchClient.new()
+	seat.client = AutoClient.new()
 	seat.client.setup(seat.session.match_link(), null)
+	if _fluidity == null or seat != seats[0]:
+		seat.client.pace = null # retard d'affichage : rien n'est affiché
 	var brain := seat.brain
 	var client := seat.client
 	client.position_fixed.connect(func(at: Vector3) -> void:
@@ -249,18 +262,26 @@ func _play(seat: Seat, delta: float) -> void:
 	var client := seat.client
 	if client.island_seed == 0:
 		return
-	var key := "%d/%s" % [client.island_seed, client.settings]
-	if key != _island_key: # une île pour tous les joueurs de cet ordinateur
-		var data := IslandGenerator.generate(client.island_seed, client.settings)
-		_ground = SimGround.new()
-		_ground.setup(data)
-		_island = data
-		_island_key = key
+	var made := _islands.fetch(client.island_seed, client.settings)
+	if made.is_empty():
+		return
 	if not seat.ready:
 		seat.ready = true
 		seat.session.send({"k": "ready"})
-	seat.brain.island = _island
-	seat.brain.act(client, _ground, delta)
+	seat.brain.island = made[0]
+	seat.brain.act(client, made[1], delta)
+
+
+## Oublie les îles que plus personne ne joue ni n'attend.
+func _clean() -> void:
+	var used := {}
+	for seat in seats:
+		if seat.client != null and seat.client.island_seed != 0:
+			used[AutoIslands.key(seat.client.island_seed, seat.client.settings)] = true
+		if seat.session != null and not seat.session.isle.is_empty():
+			var isle: Dictionary = seat.session.isle
+			used[AutoIslands.key(isle.seed, Isle.settings(isle))] = true
+	_islands.keep_only(used)
 
 
 ## Relance les recherches : chacun pour soi, ou le chef quand tout le groupe est revenu.
@@ -345,6 +366,8 @@ func _write(last: bool) -> void:
 			"Positions refusées : %d" % s.refused,
 			"Coupures : %d ; connexions échouées : %d" % [s.cuts, s.failures],
 			"Erreurs : %d" % s.errors]
+	if _fluidity != null:
+		lines.append_array(_fluidity.lines())
 	if why != "":
 		lines.append("Dernier problème : " + why)
 	lines.append_array(errors.first)
@@ -363,6 +386,9 @@ func _finish() -> void:
 		return
 	_done = true
 	_write(true)
+	_islands.close()
+	if _fluidity != null:
+		_fluidity.close()
 	for seat in seats:
 		if seat.session != null:
 			seat.session.close()
