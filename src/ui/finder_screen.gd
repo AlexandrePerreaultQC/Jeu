@@ -190,7 +190,9 @@ func show_custom() -> void:
 	_line("Votre nom", 20, FADED)
 	_name_field = _field(load_prefs().name, NetRules.NAME_DEFAULT, NetRules.NAME_MAX)
 	_line("Adresse du serveur", 20, FADED)
-	_server_field = _field(server_address(), "exemple : 203.0.113.5", 110)
+	var known := server_address()
+	_server_field = _field("" if ServerList.is_private(known) else known,
+			"exemple : 203.0.113.5", 110)
 	_button("Se connecter").pressed.connect(connect_to_server)
 	for field: LineEdit in [_name_field, _server_field]:
 		field.text_submitted.connect(func(_text: String) -> void: connect_to_server())

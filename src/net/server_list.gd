@@ -11,6 +11,8 @@ const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
 
 ## Port du serveur cherché sur ce PC (les tests en choisissent un autre).
 static var local_port := NetRules.DEFAULT_PORT
+## Liste privée (serveur_prive.json) ; "" (éditeur, tests) : aucune, comme url().
+static var private_path := "" if OS.has_feature("editor") else FinderRules.LIST_PRIVATE
 
 
 ## Où elle est publiée ; "" (éditeur, tests) : ne rien lire sur Internet.
@@ -62,10 +64,25 @@ static func _file(path: String) -> PackedByteArray:
 	return file.get_buffer(file.get_length())
 
 
-## Sans réseau : le cache, sinon la copie livrée.
+## Les serveurs de la liste privée, [] sans elle. Leur adresse ne doit apparaître à aucun
+## écran, journal ni message.
+static func private_entries() -> Array:
+	return parse(_file(private_path)).entries.filter(
+			func(e: Dictionary) -> bool: return e.address != "")
+
+
+## Vrai si cette saisie (« hôte » ou « hôte:port ») désigne un serveur privé.
+static func is_private(text: String) -> bool:
+	var typed := LobbyScreen.parse_address(text)
+	return not typed.is_empty() and private_entries().any(func(e: Dictionary) -> bool:
+		return (e.address as String).nocasecmp_to(typed[0]) == 0)
+
+
+## Sans réseau : les serveurs privés, puis le cache, sinon la copie livrée.
 static func stored(cache := FinderRules.LIST_CACHE) -> Array:
 	var read := parse(_file(cache))
-	return read.entries if read.ok else parse(_file(FinderRules.LIST_EMBEDDED)).entries
+	return private_entries() + (read.entries if read.ok
+			else parse(_file(FinderRules.LIST_EMBEDDED)).entries)
 
 
 ## Lecture HTTPS, sans redirection ; « from » vide ou autre que https : sans réseau.
@@ -94,8 +111,8 @@ static func keep(raw: PackedByteArray, cache := FinderRules.LIST_CACHE) -> Array
 		return stored(cache)
 	var file := FileAccess.open(cache, FileAccess.WRITE)
 	if file != null:
-		file.store_buffer(raw)
-	return read.entries
+		file.store_buffer(raw) # le reçu seulement : rien de privé dans le cache
+	return private_entries() + read.entries
 
 
 ## L'entrée de cette adresse dans la liste gardée ({} : aucune).
