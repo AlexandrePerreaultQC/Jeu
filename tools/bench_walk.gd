@@ -21,6 +21,9 @@ const HEADER := "passe;t;x;z;ms;avant_ms;dessin_ms;apres_ms;carte_ms;rendu_cpu_m
 var _main: Node
 var _pre := 0         ## µs : début et fin du dessin de la dernière image
 var _post := 0
+var _last := 0        ## µs : fin de l'image précédente
+var _tick := -1      ## dernier tic de serveur vu
+var _physics := 0
 var _added := {}      ## ce qui est entré dans la scène pendant l'image en cours : sorte -> nombre
 var _rows: Array[Dictionary] = []
 var _fixes: Array[Vector3] = [] ## replacements imposés par le serveur pendant la passe
@@ -44,24 +47,7 @@ func _run() -> void:
 			out = arg.get_slice("=", 1)
 		elif arg.begins_with("--affichage="):
 			quality = DisplaySettings.clean(arg.get_slice("=", 1))
-	root.mode = Window.MODE_WINDOWED
-	root.size = SIZE
-	_main = load("res://src/main.tscn").instantiate()
-	_main.match_mode = "solo"
-	_main.threaded_match = true
-	_main.warm_views = true
-	_main.quality = quality
-	root.add_child(_main)
-	await _loaded()
-	# « --synchro » : comme en jeu ; sinon coupée, pour voir le coût réel des images.
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if "--synchro" in OS.get_cmdline_user_args()
-			else DisplayServer.VSYNC_DISABLED)
-	Engine.max_fps = 0
-	var before := Time.get_ticks_msec()
-	_main.new_island(seed_value)
-	await _loaded()
-	print("BANC carte graphique : %s, affichage %s, fenêtre %s, écran %.0f Hz, synchro %d" % [RenderingServer.get_video_adapter_name(), quality, root.size, DisplayServer.screen_get_refresh_rate(), DisplayServer.window_get_vsync_mode()])
-	print("BANC chargement : %.1f s" % ((Time.get_ticks_msec() - before) / 1000.0))
+	await _start_game(seed_value, quality)
 
 	var nav := NavGrid.new()
 	nav.setup(_main.data)
@@ -96,6 +82,36 @@ func _run() -> void:
 	quit()
 
 
+## Une partie solo à 50, chargée et prête, dans une vraie fenêtre.
+func _start_game(seed_value: int, quality: String) -> void:
+	root.mode = Window.MODE_WINDOWED
+	root.size = SIZE
+	_main = load("res://src/main.tscn").instantiate()
+	_main.match_mode = "solo"
+	_main.threaded_match = true
+	_main.warm_views = true
+	_main.quality = quality
+	root.add_child(_main)
+	await _loaded()
+	# « --synchro » : comme en jeu ; sinon coupée, pour voir le coût réel des images.
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if "--synchro" in OS.get_cmdline_user_args()
+			else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var before := Time.get_ticks_msec()
+	_main.new_island(seed_value)
+	await _loaded()
+	print("BANC carte graphique : %s, affichage %s, fenêtre %s, écran %.0f Hz, synchro %d" % [RenderingServer.get_video_adapter_name(), quality, root.size, DisplayServer.screen_get_refresh_rate(), DisplayServer.window_get_vsync_mode()])
+	print("BANC chargement : %.1f s" % ((Time.get_ticks_msec() - before) / 1000.0))
+
+
+func _instrument() -> void:
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+	node_added.connect(_on_node_added)
+	_main.client.position_fixed.connect(func(pos: Vector3) -> void: _fixes.append(pos))
+	RenderingServer.frame_pre_draw.connect(func() -> void: _pre = Time.get_ticks_usec())
+	RenderingServer.frame_post_draw.connect(func() -> void: _post = Time.get_ticks_usec())
+
+
 func _walk(number: int, nav: RefCounted, field: PackedInt32Array, target: Vector2) -> void:
 	var player: Node3D = _main.player
 	player.local_control = false # la marche remplace le clavier
@@ -104,10 +120,7 @@ func _walk(number: int, nav: RefCounted, field: PackedInt32Array, target: Vector
 	var lost := 0
 	var skip := 0
 	var anchor := player.global_position
-	var tick := -1
-	var physics := Engine.get_physics_frames()
-	_added.clear()
-	var last := Time.get_ticks_usec()
+	_begin()
 	while clock < PASS_MAX_S:
 		var at := Vector2(player.global_position.x, player.global_position.z)
 		if at.distance_to(target) < ARRIVED:
@@ -116,40 +129,9 @@ func _walk(number: int, nav: RefCounted, field: PackedInt32Array, target: Vector
 		var way := (next - at).normalized()
 		player._yaw.rotation.y = lerp_angle(player._yaw.rotation.y, atan2(-way.x, -way.y), 0.15)
 		player.set_intent(Vector3(way.x, 0.0, way.y), still > STUCK_S, true)
-		await process_frame
-		var now := Time.get_ticks_usec()
-		var ms := (now - last) / 1000.0
-		# L'image coupée en trois : scripts de l'image, dessin, puis physique et attente.
-		var before_draw := (_pre - last) / 1000.0
-		var drawing := (_post - _pre) / 1000.0
-		var after_draw := (now - _post) / 1000.0
-		last = now
+		var ms := await _frame(number, clock, at, skip == 0)
 		clock += ms / 1000.0
-		var server_tick := tick
-		if not (_main._runner != null and _main._runner.busy()): # au fil de calcul : on n'y touche pas
-			var sim: RefCounted = _main.server.sim
-			sim.fighters[0].hp = 100.0 # les bots ne doivent pas arrêter la marche
-			server_tick = sim.tick
-		var rid := root.get_viewport_rid()
-		var steps := Engine.get_physics_frames()
-		if skip > 0:
-			skip -= 1
-		else:
-			_rows.append({"passe": number, "t": clock, "x": at.x, "z": at.y, "ms": ms,
-					"avant": before_draw, "dessin": drawing, "apres": after_draw,
-					"gpu": RenderingServer.viewport_get_measured_render_time_gpu(rid),
-					"cpu": RenderingServer.viewport_get_measured_render_time_cpu(rid),
-					"tics": steps - physics, "tic": int(server_tick != tick),
-					"appels": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
-					"triangles": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
-					"noeuds": Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
-					"objets": Performance.get_monitor(Performance.OBJECT_COUNT),
-					"textures": Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0,
-					"tampons": Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0,
-					"nettete": root.scaling_3d_scale, "ajouts": _summary()})
-		tick = server_tick
-		physics = steps
-		_added.clear()
+		skip = maxi(skip - 1, 0)
 		still += ms / 1000.0
 		if player.global_position.distance_to(anchor) > 2.0:
 			anchor = player.global_position
@@ -163,6 +145,50 @@ func _walk(number: int, nav: RefCounted, field: PackedInt32Array, target: Vector
 	var left := Vector2(player.global_position.x, player.global_position.z).distance_to(target)
 	print("BANC passe %d : %s en %.0f s, bloqué et replacé %d fois" % [number,
 			"arrivé au château" if left < ARRIVED else "PAS arrivé (%.0f m restants)" % left, clock, lost])
+
+
+## À appeler juste avant la première image mesurée d'une passe.
+func _begin() -> void:
+	_tick = -1
+	_physics = Engine.get_physics_frames()
+	_added.clear()
+	_last = Time.get_ticks_usec()
+
+
+## Attend une image, la mesure (si « keep ») et rend sa durée en ms.
+func _frame(number: int, clock: float, at: Vector2, keep := true) -> float:
+	await process_frame
+	var now := Time.get_ticks_usec()
+	var ms := (now - _last) / 1000.0
+	# L'image coupée en trois : scripts de l'image, dessin, puis physique et attente.
+	var before_draw := (_pre - _last) / 1000.0
+	var drawing := (_post - _pre) / 1000.0
+	var after_draw := (now - _post) / 1000.0
+	_last = now
+	var server_tick := _tick
+	if not (_main._runner != null and _main._runner.busy()): # au fil de calcul : on n'y touche pas
+		var sim: RefCounted = _main.server.sim
+		sim.fighters[0].hp = 100.0 # les bots ne doivent pas arrêter la mesure
+		server_tick = sim.tick
+	var rid := root.get_viewport_rid()
+	var steps := Engine.get_physics_frames()
+	if keep:
+		_rows.append({"passe": number, "t": clock + ms / 1000.0, "x": at.x, "z": at.y, "ms": ms,
+				"avant": before_draw, "dessin": drawing, "apres": after_draw,
+				"gpu": RenderingServer.viewport_get_measured_render_time_gpu(rid),
+				"cpu": RenderingServer.viewport_get_measured_render_time_cpu(rid),
+				"tics": steps - _physics, "tic": int(server_tick != _tick),
+				"appels": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				"triangles": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+				"noeuds": Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+				"objets": Performance.get_monitor(Performance.OBJECT_COUNT),
+				"textures": Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0,
+				"tampons": Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0,
+				"nettete": root.scaling_3d_scale, "ajouts": _summary()})
+	_tick = server_tick
+	_physics = steps
+	_added.clear()
+	return ms
 
 
 func _on_node_added(node: Node) -> void:
