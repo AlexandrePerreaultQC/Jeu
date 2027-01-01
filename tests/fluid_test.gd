@@ -246,6 +246,7 @@ func _test_scenery() -> void:
 	warmup.setup(home)
 	var shown := {}
 	var lit := {}
+	var seen := {} # éclairages sous lesquels passe la matière de chaque boîte du décor
 	for k in warmup._turns.size() + Warmup.FRAMES + 2:
 		if k == Warmup.FRAMES + 2:
 			boat.make_current()
@@ -255,12 +256,18 @@ func _test_scenery() -> void:
 		for node in warmup._shown:
 			if node.visible and warmup._lamps[0].visible:
 				shown[node] = true
-		lit[[warmup._lamps[0].visible, warmup._lamps[1].visible]] = true
+		var lighting := [warmup._lamps[0].visible, warmup._lamps[1].visible]
+		lit[lighting] = true
+		for thing in things:
+			for node in warmup._shown:
+				if node.visible and node is MeshInstance3D and node.material_override == thing.material_override:
+					seen[[thing.material_override, lighting]] = true
 		if k > Warmup.FRAMES + 3:
 			_check(warmup.global_position.is_equal_approx(boat.global_position), "les échantillons suivent la barque")
 	_check(not is_instance_valid(warmup), "préparation du décor sans fin")
 	_check(boat.current, "la barque garde la vue")
 	_check(lit.size() == Warmup.LIGHTINGS.size(), "chaque éclairage passe : %s" % [lit.keys()])
+	_check(seen.size() == 2 * Warmup.LIGHTINGS.size(), "les matières du décor passent sous chaque éclairage : %d" % seen.size())
 	_check(shown.size() > Catalog.KINDS.size(), "tout repasse sous la lampe : %d" % shown.size())
 	screen.queue_free()
 

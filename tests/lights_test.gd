@@ -8,6 +8,7 @@ const Generator := preload("res://src/world/island_generator.gd")
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandView := preload("res://src/world/island_view.gd")
 const Weather := preload("res://src/world/weather.gd")
+const Sky3D := preload("res://src/view/sky_settings.gd")
 const Ambience := preload("res://src/view/ambience.gd")
 const Settings := preload("res://src/view/light_settings.gd")
 const LightPlan := preload("res://src/view/light_plan.gd")
@@ -90,6 +91,24 @@ func _lamps_lit(node: Node) -> int:
 			func(l: OmniLight3D) -> bool: return l.visible).size()
 
 
+## Ombres et soleil dans la brume ne s'éteignent jamais tout à fait, même entre soleil et lune : sinon le moteur
+## prépare tout le décor une seconde fois, et l'image se fige.
+func _same_shaders(ambience: Ambience, view: IslandView, key: String) -> void:
+	var darkest := INF
+	for step in 21: # du jour à la nuit, par beau temps puis sous l'averse
+		for rain: float in [0.0, 1.0]:
+			var state := _sky(20.0)
+			state.night = step / 20.0
+			state.rain = rain
+			state.cloud = rain
+			ambience.freeze(state)
+			ambience.update(0.0, 1.0, Vector3.UP * 50.0, Vector3.UP * 50.0)
+			darkest = minf(darkest, view.sun.light_energy)
+			_check(view.sun.shadow_enabled == bool(view.display.shadows), "%s : ombres coupées, nuit %.2f" % [key, state.night])
+			_check(view.environment.fog_sun_scatter >= Sky3D.LEAST_SCATTER, "%s : brume sans soleil, nuit %.2f" % [key, state.night])
+	_check(darkest < 0.01, "%s : le soleil s'éteint bien pendant l'essai (%.3f)" % [key, darkest])
+
+
 func _scene(data: IslandData, key: String) -> void:
 	var display: Dictionary = DisplaySettings.PRESETS[key]
 	var view := IslandView.new()
@@ -130,6 +149,7 @@ func _scene(data: IslandData, key: String) -> void:
 			else:
 				outdoor = maxi(outdoor, _lamps_lit(lights))
 	_check(outdoor == int(display.outdoor_lights), "%s : lumières de nuit près des torches" % key)
+	_same_shaders(ambience, view, key)
 	for node: Node in [lights, ambience, view]:
 		node.free()
 	await process_frame
