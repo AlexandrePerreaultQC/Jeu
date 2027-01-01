@@ -14,6 +14,7 @@ const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const Sharpness := preload("res://src/view/sharpness.gd")
 const Warmup := preload("res://src/view/warmup.gd")
+const ScenerySamples := preload("res://src/view/scenery_samples.gd")
 const Player := preload("res://src/player/player.gd")
 const BossVersions := preload("res://src/world/boss_versions.gd")
 
@@ -67,7 +68,7 @@ func _run() -> void:
 	_test_puffs()
 	_test_pictures()
 	await _test_warmup()
-	await _test_visits()
+	await _test_scenery()
 	await _test_ahead()
 	print("RÉSUMÉ : fluidité, %d vérification(s), %d échec(s), %d erreur(s)" % [_checks, _failures, _errors.count])
 	quit(1 if _failures > 0 or _errors.count > 0 else 0)
@@ -210,40 +211,58 @@ func _test_warmup() -> void:
 	root.add_child(other)
 	other.setup(camera, island)
 	_check(other.get_child_count() <= all - absent.size(), "et leurs modèles ne sont pas préparés")
-	for k in Warmup.FRAMES + 2:
+	for k in warmup._turns.size() + Warmup.FRAMES + 2:
 		await process_frame
 	_check(done[0] and not is_instance_valid(warmup), "retiré après quelques images")
 	screen.queue_free()
 
 
-## La caméra visite les repaires, puis revient au joueur ; si la barque prend la vue entre-temps
-## (landing_view.gd, une seule fois), elle la garde.
-func _test_visits() -> void:
-	var data := Generator.generate(1)
-	for taken: int in [0, 1, Warmup.FRAMES + 3, -1]: # image où la barque prend la vue ; -1 : jamais
-		var home := Camera3D.new()
-		var boat := Camera3D.new()
-		root.add_child(home)
-		root.add_child(boat)
-		home.make_current()
-		var warmup := Warmup.new()
-		root.add_child(warmup)
-		warmup.setup(home, data)
-		var planned := warmup._stops.size()
-		_check(planned >= Warmup.STOPS.size(), "repaires à visiter : %d points de vue" % planned)
-		var away := false
-		for k in Warmup.FRAMES * (planned + 3) + planned:
-			if k == taken:
-				boat.make_current()
-			await process_frame
-			away = away or not (home.current or boat.current)
-			if not is_instance_valid(warmup):
-				break
-		_check(not is_instance_valid(warmup), "visite des repaires sans fin")
-		_check(home.current if taken < 0 else boat.current, "vue après la visite, barque à l'image %d" % taken)
-		_check(away == (taken < 0 or taken > Warmup.FRAMES), "repaires visités, barque à l'image %d" % taken)
-		home.free()
-		boat.free()
+## Le décor passe aussi, sous chaque lampe ; si la barque prend la vue entre-temps (landing_view.gd), elle la garde
+## et les échantillons la suivent.
+func _test_scenery() -> void:
+	var screen := SubViewport.new()
+	screen.size = Vector2i(1024, 768)
+	screen.own_world_3d = true
+	root.add_child(screen)
+	var home := Camera3D.new()
+	var boat := Camera3D.new()
+	boat.position = Vector3(300, 20, -100)
+	var things: Array[MeshInstance3D] = []
+	for k in 3: # deux à la même matière, un à une autre
+		var thing := MeshInstance3D.new()
+		thing.mesh = BoxMesh.new()
+		thing.material_override = things[0].material_override if k == 1 else StandardMaterial3D.new()
+		things.append(thing)
+		screen.add_child(thing)
+	screen.add_child(home)
+	screen.add_child(boat)
+	home.make_current()
+	var samples := ScenerySamples.new()
+	screen.add_child(samples)
+	samples.setup(screen, Vector3.ZERO, Basis())
+	_check(samples.get_child_count() == 2, "un échantillon par matière : %d" % samples.get_child_count())
+	var warmup := Warmup.new()
+	screen.add_child(warmup)
+	warmup.setup(home)
+	var shown := {}
+	var lit := {}
+	for k in warmup._turns.size() + Warmup.FRAMES + 2:
+		if k == Warmup.FRAMES + 2:
+			boat.make_current()
+		await process_frame
+		if not is_instance_valid(warmup):
+			break
+		for node in warmup._shown:
+			if node.visible and warmup._lamps[0].visible:
+				shown[node] = true
+		lit[[warmup._lamps[0].visible, warmup._lamps[1].visible]] = true
+		if k > Warmup.FRAMES + 3:
+			_check(warmup.global_position.is_equal_approx(boat.global_position), "les échantillons suivent la barque")
+	_check(not is_instance_valid(warmup), "préparation du décor sans fin")
+	_check(boat.current, "la barque garde la vue")
+	_check(lit.size() == Warmup.LIGHTINGS.size(), "chaque éclairage passe : %s" % [lit.keys()])
+	_check(shown.size() > Catalog.KINDS.size(), "tout repasse sous la lampe : %d" % shown.size())
+	screen.queue_free()
 
 
 ## Le moteur ne dessine pas ce qui sort de l'image, et ne prépare donc rien pour lui.

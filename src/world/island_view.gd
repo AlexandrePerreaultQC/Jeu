@@ -326,6 +326,7 @@ func _build_sky() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.73, 0.83, 0.91)
 	env.fog_density = 0.0001
+	env.fog_sun_scatter = Sky3D.LEAST_SCATTER
 	env.fog_sky_affect = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC # dans tous les profils : même image
 	if display.screen_effects:

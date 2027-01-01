@@ -1762,8 +1762,6 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_view.add_child(warmup)
 		warmup.setup(get_viewport().get_camera_3d(), data)
 		warmup.finished.connect(_hide_loading)
-		if _ambience != null:
-			warmup.moved.connect(_ambience.snap)
 	else:
 		_hide_loading()
 	if lobby != null:

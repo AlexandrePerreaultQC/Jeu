@@ -3,6 +3,7 @@ extends SceneTree
 ## qui s'est passé pendant les images lentes (nœuds ajoutés, mémoire de la carte, temps de la carte et du
 ## processeur). À lancer avec une vraie fenêtre, rien d'autre ne tournant.
 ## godot --path . -s tools/bench_walk.gd -- [--seed=1] [--passes=2] [--affichage=normal] [--sortie=marche.csv]
+##   [--depart=x,z]   sinon le départ tiré par la partie, jamais le même
 ## La 2e passe refait le même trajet dans la même séance : ce qui ne saccade qu'à la 1re vient d'un premier
 ## chargement, ce qui revient aux deux vient d'un calcul répété.
 
@@ -53,6 +54,10 @@ func _run() -> void:
 	nav.setup(_main.data)
 	var player: Node3D = _main.player
 	var start := player.global_position
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--depart="):
+			var spot := arg.get_slice("=", 1).split_floats(",")
+			start = Vector3(spot[0], _main.data.surface_at(spot[0], spot[1]), spot[1])
 	var from := Vector2(start.x, start.z)
 	var target := Vector2.ZERO
 	var best := INF
@@ -248,6 +253,8 @@ func _write(path: String) -> void:
 func _loaded() -> void:
 	await process_frame
 	while _main._thread != null or _main.player == null:
+		await process_frame
+	while _main._loading.visible: # ce qui se prépare derrière l'écran de chargement n'est pas du jeu
 		await process_frame
 	for k in 5:
 		await process_frame
