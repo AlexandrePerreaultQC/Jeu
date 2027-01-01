@@ -222,12 +222,31 @@ static func _soot() -> ShaderMaterial:
 	return material
 
 
-## Ses deux matières à elle, montrées une fois derrière l'écran de chargement (warmup.gd).
+## Ses matières à elle, montrées une fois derrière l'écran de chargement (warmup.gd) : sinon la roche, dès
+## qu'elle entre dans l'image, puis la fumée du cratère figent la première partie.
 static func sample(parent: Node3D, at: Vector3) -> void:
-	for material in [_mantle(), _soot()]:
+	var nodes: Array[GeometryInstance3D] = []
+	for material: Material in [_mantle(), _soot(), SiteModel.paints(LAVA.family).ciel, _glowing(AIM)]:
 		var node := MeshInstance3D.new()
 		node.mesh = QuadMesh.new()
 		node.material_override = material
+		nodes.append(node)
+	var flame := MeshInstance3D.new()
+	flame.mesh = FlameCard.mesh(FlameCard.paint(HOT, EMBER, {}))
+	nodes.append(flame)
+	var grains := MultiMesh.new() # ce que CPUParticles3D dessine
+	grains.transform_format = MultiMesh.TRANSFORM_3D
+	grains.use_colors = true
+	grains.use_custom_data = true
+	grains.mesh = _smoke_mesh()
+	grains.instance_count = 1
+	grains.set_instance_transform(0, Transform3D.IDENTITY)
+	grains.set_instance_color(0, Color.WHITE)
+	var smoke := MultiMeshInstance3D.new()
+	smoke.multimesh = grains
+	nodes.append(smoke)
+	for node in nodes:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(node)
 		node.global_position = at
 
@@ -409,11 +428,15 @@ func _smoke(off: Vector3) -> CPUParticles3D:
 	smoke.scale_amount_curve = grow
 	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	smoke.emission_sphere_radius = 0.9
-	var mb := MeshBuilder.new()
-	mb.blob(Vector3.ZERO, Vector3.ONE * 0.5, Color.WHITE)
-	smoke.mesh = mb.mesh(_glowing(Color(0.14, 0.12, 0.12, 0.17)))
+	smoke.mesh = _smoke_mesh()
 	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return smoke
+
+
+static func _smoke_mesh() -> Mesh:
+	var mb := MeshBuilder.new()
+	mb.blob(Vector3.ZERO, Vector3.ONE * 0.5, Color.WHITE)
+	return mb.mesh(_glowing(Color(0.14, 0.12, 0.12, 0.17)))
 
 
 func _build_burst() -> void:
