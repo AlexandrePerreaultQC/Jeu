@@ -34,6 +34,10 @@ Toutes les 2 minutes, le serveur lit la même annonce signée que le jeu ([mise-
 
 Un serveur d'avant cette fonction doit être remplacé à la main une fois.
 
+## Journal
+
+Chaque ligne est datée (heure de la machine) : arrivées (`#n « pseudo »`), refus (motif, versions), départs (où en était le joueur, coupé par le serveur ou liaison fermée), groupes, salles, parties. Jamais l'adresse d'un joueur ni un code de groupe ; seul le démarrage affiche l'adresse du serveur. Débit borné (`LOG_RATE`, `LOG_BURST`, `finder_rules.gd`). Garder la sortie : `… >> journal.txt 2>&1`. Un joueur bloqué avant la liaison chiffrée (pare-feu, port fermé) n'y laisse rien : voir son rapport (« Signaler le problème »), lignes « Réseau ».
+
 ## Publier la liste des serveurs
 
 Le jeu lit `serveurs.json` à côté de l'annonce de mise à jour (`FEED_URL`, `src/update/update_rules.gd` : aujourd'hui `https://brume-nordique.github.io/serveurs.json`). Modèle : [serveurs.exemple.json](serveurs.exemple.json). Le remplir, le nommer `serveurs.json`, le déposer à la racine du site ; aucune nouvelle version du jeu n'est nécessaire.

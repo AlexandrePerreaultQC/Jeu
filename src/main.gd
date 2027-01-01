@@ -621,6 +621,7 @@ func find_game() -> void:
 	screen.look = func() -> String: return Cosmetics.encode(look)
 	screen.left.connect(leave_network)
 	screen.wardrobe_requested.connect(_show_wardrobe)
+	screen.report_requested.connect(_bug_panel.open.bind(false))
 	screen.opened.connect(func(client_link: RoomClient) -> void:
 		mode = Mode.ONLINE
 		training = false

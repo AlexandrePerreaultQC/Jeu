@@ -5,6 +5,7 @@ extends Node
 ## puis dit « drained ». Jamais plus d'un serveur en trop : rien n'est cherché tant que
 ## l'autre paire est prise. Une version qui ne démarre pas est abandonnée.
 
+const FinderServer := preload("res://src/net/finder_server.gd")
 const Updater := preload("res://src/update/updater.gd")
 const Boot := preload("res://src/boot/boot.gd")
 const ServerBoot := preload("res://src/boot/server_boot.gd")
@@ -67,7 +68,7 @@ func check() -> void:
 			await updater.install()
 		elif not updater.update.is_empty() and _warned != updater.update.version:
 			_warned = updater.update.version
-			print("Version %s publiée : ce serveur doit être remplacé à la main." % _warned)
+			print(FinderServer.stamped("Version %s publiée : ce serveur doit être remplacé à la main." % _warned))
 	if updater.ready_data:
 		_launch()
 	_busy = false
@@ -113,7 +114,7 @@ func _launch() -> void:
 		if not arg.begins_with("--paire=") and arg != "--successeur":
 			args.append(arg)
 	args.append_array(["--paire=%d" % (1 - pair), "--successeur"])
-	print("Version %s reçue : démarrage à côté de celle-ci…" % updater.update.version)
+	print(FinderServer.stamped("Version %s reçue : démarrage à côté de celle-ci…" % updater.update.version))
 	_child = maxi(OS.create_process(OS.get_executable_path(), args, OS.has_feature("windows")), 0)
 	_deadline = Time.get_ticks_msec() + int(FinderRules.SUCCESSOR_TIMEOUT_S * 1000.0)
 
@@ -127,7 +128,7 @@ func _process(_delta: float) -> void:
 				if FileAccess.file_exists(_ready_file()) else PackedStringArray()
 		if running and said.size() == 2 and said[0] == updater.update.version:
 			server.retire(said[1].to_int())
-			print("La version %s prend la relève ; les parties en cours finissent ici." % said[0])
+			print(FinderServer.stamped("La version %s prend la relève ; les parties en cours finissent ici." % said[0]))
 		elif not running or (said.size() == 2) or Time.get_ticks_msec() > _deadline:
 			_give_up(running)
 	elif not running:
@@ -148,10 +149,10 @@ func _give_up(running: bool) -> void:
 	_child = 0
 	Boot.confirm(updater.store)
 	if code == EXIT_BUSY:
-		print("Autre paire de ports occupée : nouvel essai plus tard.")
+		print(FinderServer.stamped("Autre paire de ports occupée : nouvel essai plus tard."))
 		return
 	var version: String = updater.update.version
-	print("La version %s ne démarre pas : celle-ci continue." % version)
+	print(FinderServer.stamped("La version %s ne démarre pas : celle-ci continue." % version))
 	Boot._write(updater.store.path_join(Boot.BAD), version)
 	for suffix: String in [".json", ".sig", ".pck"]:
 		DirAccess.remove_absolute(updater.store.path_join(version + suffix))

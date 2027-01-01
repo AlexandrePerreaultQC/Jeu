@@ -78,13 +78,13 @@ func _ready() -> void:
 		_fail("Impossible d'écouter sur les ports UDP %d et %d (serveur déjà lancé ?)"
 				% [port, port + NetRules.CERT_PORT_OFFSET], ServerUpdate.EXIT_BUSY)
 		return
-	print("Serveur %s prêt : ports UDP %d et %d" % [Version.VERSION, port,
+	_print("Serveur %s prêt : ports UDP %d et %d" % [Version.VERSION, port,
 			port + NetRules.CERT_PORT_OFFSET])
-	print("Empreinte : %s" % identity.print.hex_encode())
+	_print("Empreinte : %s" % identity.print.hex_encode())
 	if server.per_address != NetRules.PER_ADDRESS:
-		print("Connexions par adresse : %d" % server.per_address)
+		_print("Connexions par adresse : %d" % server.per_address)
 	if _upnp:
-		print("Ouverture du port sur la box (UPnP)…")
+		_print("Ouverture du port sur la box (UPnP)…")
 		_open_ports()
 	else:
 		_announce()
@@ -97,9 +97,14 @@ func _ready() -> void:
 		update.base_port = _port
 		update.pair = _pair
 		update.drained.connect(func() -> void:
-			print("Dernière partie finie : la nouvelle version continue seule.")
+			_print("Dernière partie finie : la nouvelle version continue seule.")
 			get_tree().quit())
 		add_child(update)
+
+
+## Les lignes du programme lui-même, horodatées ; celles des joueurs passent par server.say().
+func _print(text: String) -> void:
+	print(FinderServer.stamped(text))
 
 
 ## Le port de la paire écoutée ; « _port » reste celui qu'on donne aux joueurs.
@@ -108,7 +113,7 @@ func _listened() -> int:
 
 
 func _fail(why: String, code := 1) -> void:
-	printerr("ÉCHEC : " + why)
+	printerr(FinderServer.stamped("ÉCHEC : " + why))
 	set_process(false)
 	# Laisse le temps de lire la fenêtre avant qu'elle se ferme.
 	if OS.get_name() == "Windows":
@@ -137,7 +142,8 @@ func _announce() -> void:
 		lines.append(PortMapper.FAILURES[_mapper.why])
 		lines.append("Pour Internet : ouvrez les ports UDP %d à %d vers cet ordinateur." % [
 				_port, _port + NetRules.PAIR_OFFSET + NetRules.CERT_PORT_OFFSET])
-	print("\n".join(lines))
+	for line in lines:
+		_print(line)
 	var file := FileAccess.open(_folder.path_join("serveur.txt"), FileAccess.WRITE)
 	if file != null:
 		file.store_string("\n".join(lines) + "\n")
@@ -157,7 +163,7 @@ func _process(delta: float) -> void:
 	_status_age += delta
 	if _status_age >= FinderRules.STATUS_S:
 		_status_age = 0.0
-		print("État : %d joueur(s), %d salle(s), %d partie(s) terminée(s)" % [server.clients.size(),
+		_print("État : %d joueur(s), %d salle(s), %d partie(s) terminée(s)" % [server.clients.size(),
 				server.rooms.size(), server.played])
 
 

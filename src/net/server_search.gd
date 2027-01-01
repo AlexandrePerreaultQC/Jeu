@@ -6,6 +6,7 @@ const FinderClient := preload("res://src/net/finder_client.gd")
 const FinderRules := preload("res://src/net/finder_rules.gd")
 const ServerList := preload("res://src/net/server_list.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
+const NetLog := preload("res://src/net/net_log.gd")
 
 const NONE := "Aucun serveur ouvert"
 const WRONG_PRINT := "Ce serveur ne correspond pas à l'identité annoncée"
@@ -39,6 +40,7 @@ func start(player_name: String, look: String, keep: bool, url: String,
 
 func try(list: Array[Dictionary]) -> void:
 	candidates = list
+	NetLog.step(NetLog.SEARCH % list.size())
 	for c in candidates:
 		clients.append(FinderClient.open(c.address, c.port, _name, _look,
 				_keep and not c.local, c.print))
@@ -127,6 +129,7 @@ func _process(_delta: float) -> void:
 				_why = NetRules.REFUSALS[client.refused]
 			_drop(k)
 		elif late and client.state == "":
+			NetLog.failure(NetLog.SILENT % client.log_id)
 			_drop(k)
 	var open := available()
 	if _first == 0 and not open.is_empty():
@@ -134,6 +137,8 @@ func _process(_delta: float) -> void:
 	var now := "%s %s %d" % [open, done(), winner()]
 	if now != _seen:
 		_seen = now
+		if done() and open.is_empty():
+			NetLog.failure(NetLog.NO_SERVER % reason())
 		changed.emit()
 
 

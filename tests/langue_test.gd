@@ -14,7 +14,8 @@ const SKIPPED_FOLDERS: Array[String] = ["res://src/text"]
 ## Fichiers sans aucun texte pour le joueur (journal du serveur, noms d'os ou de nœuds).
 const SKIPPED_FILES: Array[String] = ["res://src/net/server_main.gd",
 		"res://src/net/finder_main.gd", "res://src/net/finder_server.gd", "res://src/net/server_update.gd",
-		"res://src/report/bug_report.gd"]
+		"res://src/report/bug_report.gd", "res://src/net/net_log.gd",
+		"res://src/autoplay/auto_fluidity.gd"]  # bilan d'outil d'essai, jamais à l'écran du joueur
 ## Chaînes qui ressemblent à du texte mais que le joueur ne lit jamais.
 const NOT_SHOWN: Array[String] = [
 		"Langue / Language : ", "island_view.gd absent ou invalide : l'île n'est pas affichée.",

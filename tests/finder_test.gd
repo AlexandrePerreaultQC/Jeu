@@ -144,7 +144,8 @@ func _run() -> void:
 	_identity = FinderServer.identity(FOLDER)
 	_check(not _identity.is_empty() and FinderServer.identity(FOLDER).print == _identity.print,
 			"identité non gardée d'un lancement à l'autre")
-	_server.log_line = func(_text: String) -> void: pass
+	var journal := PackedStringArray()
+	_server.log_line = func(text: String) -> void: journal.append(text)
 	_server.bots_after = 4.0
 	_server.start_after = 16.0
 	_server.settings.players = 8
@@ -204,6 +205,10 @@ func _run() -> void:
 		_drop(client)
 	await _wait(func() -> bool: return _server.rooms.is_empty(), "salle vide retirée")
 
+	_journal(journal)
+	_check_closed_screen()
+	_check_log_bounds()
+	_server.log_line = func(_text: String) -> void: pass
 	_seating()
 	await _rules()
 	await _teams()
@@ -470,6 +475,75 @@ func _teams() -> void:
 		_drop(client)
 	await _wait(func() -> bool: return _server.clients.is_empty() and _server.rooms.is_empty(),
 			"ménage", 30000)
+
+
+## Le journal du serveur raconte la soirée, horodaté, sans adresse, et à débit borné.
+func _journal(lines: PackedStringArray) -> void:
+	var all := "\n".join(lines)
+	for wanted in ["Arrivée #1 ", "Départ #", "Groupe créé", "rejoint le groupe",
+			"Partie lancée", "Partie terminée", "en partie"]:
+		_check(all.contains(wanted), "journal sans « %s »" % wanted)
+	var stamp := RegEx.create_from_string("^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d ")
+	_check(Array(lines).all(func(l: String) -> bool: return stamp.search(l) != null), "ligne non datée")
+	_check(not all.contains("127.0.0.1"), "adresse dans le journal")
+	var flooded := FinderServer.new()
+	var count := [0]
+	flooded.log_line = func(_text: String) -> void: count[0] += 1
+	for k in int(FinderRules.LOG_BURST) * 2:
+		flooded.say("x")
+	_check(count[0] <= FinderRules.LOG_BURST + 10, "journal non borné : %d lignes" % count[0])
+
+
+class Capture extends Logger:
+	var lines := PackedStringArray()
+
+	func _log_message(message: String, _error: bool) -> void:
+		if message.begins_with("Réseau "):
+			lines.append(message.strip_edges())
+
+
+## Ni un joueur (côté serveur) ni un serveur (côté jeu) ne peut noyer ou forger le journal.
+func _check_log_bounds() -> void:
+	var server := FinderServer.new()
+	var said := PackedStringArray()
+	server.log_line = func(text: String) -> void: said.append(text)
+	for k in 5000:
+		server.say_for("a", "Avis")
+	_check(said.size() <= int(FinderRules.LOG_ADDRESS_BURST) + 1,
+			"avis non bornés par adresse : %d" % said.size())
+	server.say_for("b", "Refus d'un autre")
+	server.say("Départ")
+	var all := "\n".join(said)
+	_check(all.contains("Refus d'un autre") and all.contains("Départ"), "journal épuisé par un seul")
+	var capture := Capture.new()
+	OS.add_logger(capture)
+	var client := FinderClient.new(null, "x", "")
+	client.remember = false
+	for k in 500:
+		client._read({"k": "lobby", "state": "a%d\nFORGÉ" % k, "names": [], "looks": [], "ids": [],
+				"you": 0, "mode": Rules.DEFAULT_MODE, "code": "", "friends": [], "fighters": 8, "left": 0})
+		client._read({"k": "moved", "v": "b\nFORGÉ"})
+	OS.remove_logger(capture)
+	_check(capture.lines.size() > 0 and capture.lines.size() <= FinderRules.LINK_LOG_LINES
+			+ FinderRules.LINK_LOG_FAILURES, "lignes du jeu non bornées : %d" % capture.lines.size())
+	_check(not "\n".join(capture.lines).contains("FORGÉ"), "texte du serveur recopié au journal")
+
+
+## L'écran d'échec tient à l'écran, même complet, et son bouton demande le rapport.
+func _check_closed_screen() -> void:
+	var screen := FinderScreen.new()
+	root.add_child(screen)
+	screen._show_closed("Serveur injoignable : éteint, port non ouvert ou pare-feu", "x:1")
+	var asked := [0]
+	screen.report_requested.connect(func() -> void: asked[0] += 1)
+	for button: Button in screen.find_children("*", "Button", true, false):
+		if button.text == "Signaler le problème":
+			button.pressed.emit()
+	_check(asked[0] == 1, "pas de bouton pour signaler le problème")
+	var needed: float = screen._box.get_combined_minimum_size().y \
+			+ screen._foot.get_combined_minimum_size().y + FinderScreen.GAP
+	_check(needed <= 720.0, "écran d'échec trop grand : %.0f" % needed)
+	screen.free()
 
 
 ## L'écran de recherche tient dans 1280×720 (avec la place du bas).
@@ -770,8 +844,13 @@ func _hostile() -> void:
 	var old := _connect("Vieux")
 	old._greeted = true
 	await _wait(func() -> bool: return old._link.is_open(), "liaison")
+	var said := PackedStringArray()
+	_server.log_line = func(text: String) -> void: said.append(text)
 	old._link.send({"k": "hello", "v": NetRules.PROTOCOL - 1, "name": "x", "look": ""})
 	await _wait(func() -> bool: return old.refused == "version", "version refusée", 5000)
+	_check("\n".join(said).contains("version reçue %d, attendue %d" % [NetRules.PROTOCOL - 1,
+			NetRules.PROTOCOL]), "refus absent du journal")
+	_server.log_line = func(_text: String) -> void: pass
 	_drop(old)
 	# Codes devinés au hasard : bloqué, même avec le bon code ensuite.
 	var host := _connect("Hote")

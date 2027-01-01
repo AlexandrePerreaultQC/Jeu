@@ -6,6 +6,9 @@ const FinderRules := preload("res://src/net/finder_rules.gd")
 const EnetLink := preload("res://src/net/enet_link.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
 const UpdateRules := preload("res://src/update/update_rules.gd")
+const NetLog := preload("res://src/net/net_log.gd")
+
+static var _opened_links := 0
 
 var state := ""        ## "" (pas encore reçu), "home", "queued", "room", "starting"
 var code := ""         ## code de mon groupe, "" seul
@@ -28,6 +31,9 @@ var _attempt := 0
 var _give_up_at := 0 ## sans réponse à cet instant : essayer l'autre paire
 var _move := false
 var _search_again := ""
+var log_id := 0     ## numéro de cette liaison dans le journal
+var _logged := {}   ## ce qui est déjà écrit pour la liaison en cours
+var _lines := 0     ## lignes déjà écrites au journal
 
 
 static func pins(path := FinderRules.PINS) -> Dictionary:
@@ -49,9 +55,14 @@ static func open(address: String, port: int, name: String, look: String,
 		print = expected
 	var link := _dial(address, port, print)
 	if link == null:
+		NetLog.failure(NetLog.BAD_ADDRESS)
 		return null
 	var client: RefCounted = load("res://src/net/finder_client.gd").new(link, name, look)
 	client.server_key = key
+	_opened_links += 1
+	client.log_id = _opened_links
+	NetLog.step(NetLog.DIAL % [client.log_id, port,
+			NetLog.FIRST if print.is_empty() else NetLog.KNOWN])
 	client.remember = keep
 	client._expected = expected
 	client._address = address
@@ -90,6 +101,9 @@ func _switch() -> bool:
 	var link := _dial(_address, _ports[next], print)
 	if link == null:
 		return false
+	var why: Variant = _link.get("why")
+	_step(NetLog.OTHER_PAIR % [log_id, why, _ports[next]])
+	_logged.clear()
 	_link.close()
 	_link = link
 	_port_index = next
@@ -130,14 +144,71 @@ func update() -> void:
 		_follow_pair()
 	_try_search()
 	_try_rejoin()
+	_log_progress()
 	if not lost or _link == null:
 		return
 	changed_print = _link.changed_print
+	_log_loss()
 	if changed_print:
 		lost_why = "Refusé : ce serveur n'a plus la même identité qu'à votre dernière visite. " \
 				+ "Vérifiez auprès de la personne qui l'héberge."
 	elif lost_why != "":
 		lost_why = "Serveur injoignable : éteint, port non ouvert ou pare-feu"
+
+
+## Le serveur peut répéter n'importe quel message : lignes bornées par liaison.
+func _step(text: String) -> void:
+	if _lines < FinderRules.LINK_LOG_LINES:
+		_lines += 1
+		NetLog.step(text)
+
+
+func _failure(text: String) -> void:
+	if _lines < FinderRules.LINK_LOG_LINES + FinderRules.LINK_LOG_FAILURES:
+		_lines += 1
+		NetLog.failure(text)
+
+
+func _known_state() -> String:
+	return state if state in FinderRules.LINK_STATES else "?" if state != "" else ""
+
+
+func _once(key: String) -> bool:
+	if _logged.has(key):
+		return false
+	_logged[key] = true
+	return true
+
+
+func _log_progress() -> void:
+	if _link == null:
+		return
+	var seen: Variant = _link.get("seen_print")
+	if typeof(seen) == TYPE_PACKED_BYTE_ARRAY and not seen.is_empty() and _once("certificate"):
+		_step(NetLog.CERTIFICATE % log_id)
+	var tries: Variant = _link.get("retries")
+	if typeof(tries) == TYPE_INT and tries > 0 and _once("retry %d" % tries):
+		_step(NetLog.RETRY % [log_id, tries])
+	if _greeted and _once("hello"):
+		_step(NetLog.HELLO % [log_id, NetRules.PROTOCOL])
+
+
+## Avant que « lost_why » ne devienne la phrase de l'écran : la raison exacte du lien.
+func _log_loss() -> void:
+	if not _once("lost"):
+		return
+	if changed_print:
+		_failure(NetLog.CHANGED % log_id)
+	elif lost_why == "":
+		_failure(NetLog.CUT % [log_id, _known_state()])
+	else:
+		_failure(NetLog.NEVER % [log_id, lost_why])
+
+
+func close() -> void:
+	if _link != null:
+		_step(NetLog.CLOSED % [log_id, _known_state()])
+	super.close()
 
 
 func _read(msg: Dictionary) -> void:
@@ -147,6 +218,7 @@ func _read(msg: Dictionary) -> void:
 	match kind:
 		"moved":
 			var version: Variant = msg.get("v")
+			_step(NetLog.MOVED % [log_id, version if typeof(version) == TYPE_INT else -1])
 			if typeof(version) != TYPE_INT or version != NetRules.PROTOCOL:
 				refused = "version" # la nouvelle version du serveur : mettre le jeu à jour
 				return
@@ -158,6 +230,7 @@ func _read(msg: Dictionary) -> void:
 		"note":
 			var why: Variant = msg.get("why")
 			if typeof(why) == TYPE_STRING and FinderRules.NOTES.has(why):
+				_step(NetLog.NOTE % [log_id, why])
 				note = FinderRules.NOTES[why]
 				if rejoin != "" and why in ["no_group", "blocked", "group_full"]:
 					if why == "no_group": # serveur plus ancien : au moins un groupe
@@ -165,8 +238,16 @@ func _read(msg: Dictionary) -> void:
 					rejoin = ""
 				lobby_changed.emit()
 		"closed":
+			_failure(NetLog.SHUTDOWN % log_id)
+			_once("lost")
 			lost = true
 			lost_why = "Le serveur s'est arrêté"
+		"refused":
+			super._read(msg)
+			_failure(NetLog.REFUSED % [log_id, refused, NetRules.PROTOCOL])
+		"welcome":
+			_step(NetLog.GAME % log_id)
+			super._read(msg)
 		_:
 			super._read(msg)
 
@@ -205,6 +286,7 @@ func _read_lobby(msg: Dictionary) -> void:
 	me = you
 	mode = wanted
 	if state != seen:
+		_step(NetLog.STATE % [log_id, seen if seen in FinderRules.LINK_STATES else "?"])
 		note = ""
 	state = seen
 	code = group.left(FinderRules.CODE_LENGTH)
