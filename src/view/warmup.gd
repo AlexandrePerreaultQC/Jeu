@@ -163,14 +163,22 @@ func _process(_delta: float) -> void:
 	if _left >= 0:
 		return
 	if not _stops.is_empty():
-		_visit(_stops.pop_back())
-		return
+		if _has_view():
+			_visit(_stops.pop_back())
+			return
+		_stops.clear() # la barque a pris la vue (landing_view.gd) : on la lui laisse
 	# Un autre a pu prendre la vue entre-temps : on ne la lui reprend pas.
 	if _visitor != null and _visitor.current and is_instance_valid(_home):
 		_home.make_current()
 		moved.emit()
 	finished.emit()
 	queue_free()
+
+
+## La vue est-elle encore à nous, ou à celui qui nous l'a prêtée ?
+func _has_view() -> bool:
+	var mine: Camera3D = _visitor if _visitor != null else _home
+	return is_instance_valid(mine) and mine.current
 
 
 func _plan_visits(data: IslandData) -> void:
