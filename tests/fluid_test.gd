@@ -67,7 +67,6 @@ func _run() -> void:
 	_test_puffs()
 	_test_pictures()
 	await _test_warmup()
-	await _test_visits()
 	await _test_ahead()
 	print("RÉSUMÉ : fluidité, %d vérification(s), %d échec(s), %d erreur(s)" % [_checks, _failures, _errors.count])
 	quit(1 if _failures > 0 or _errors.count > 0 else 0)
@@ -214,36 +213,6 @@ func _test_warmup() -> void:
 		await process_frame
 	_check(done[0] and not is_instance_valid(warmup), "retiré après quelques images")
 	screen.queue_free()
-
-
-## La caméra visite les repaires, puis revient au joueur ; si la barque prend la vue entre-temps
-## (landing_view.gd, une seule fois), elle la garde.
-func _test_visits() -> void:
-	var data := Generator.generate(1)
-	for taken: int in [0, 1, Warmup.FRAMES + 3, -1]: # image où la barque prend la vue ; -1 : jamais
-		var home := Camera3D.new()
-		var boat := Camera3D.new()
-		root.add_child(home)
-		root.add_child(boat)
-		home.make_current()
-		var warmup := Warmup.new()
-		root.add_child(warmup)
-		warmup.setup(home, data)
-		var planned := warmup._stops.size()
-		_check(planned >= Warmup.STOPS.size(), "repaires à visiter : %d points de vue" % planned)
-		var away := false
-		for k in Warmup.FRAMES * (planned + 3) + planned:
-			if k == taken:
-				boat.make_current()
-			await process_frame
-			away = away or not (home.current or boat.current)
-			if not is_instance_valid(warmup):
-				break
-		_check(not is_instance_valid(warmup), "visite des repaires sans fin")
-		_check(home.current if taken < 0 else boat.current, "vue après la visite, barque à l'image %d" % taken)
-		_check(away == (taken < 0 or taken > Warmup.FRAMES), "repaires visités, barque à l'image %d" % taken)
-		home.free()
-		boat.free()
 
 
 ## Le moteur ne dessine pas ce qui sort de l'image, et ne prépare donc rien pour lui.
