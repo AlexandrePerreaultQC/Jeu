@@ -69,6 +69,8 @@ const LIST_ADDRESS := "^[A-Za-z0-9]([A-Za-z0-9.\\-]{0,98}[A-Za-z0-9])?\\z"
 const LIST_TIMEOUT := 5.0     ## secondes
 const LIST_CACHE := "user://liste_serveurs.json"
 const LIST_EMBEDDED := "res://src/net/serveurs_defaut.json"
+## Facultatif, jamais commité (.gitignore) : l'adresse n'est montrée ni affichée (elle reste dans des fichiers internes du jeu).
+const LIST_PRIVATE := "res://src/net/serveur_prive.json"
 const LOCAL_ADDRESS := "127.0.0.1" ## essayé d'abord : une box peut refuser sa propre adresse
 const PROBE_MS := 10000       ## sans réponse passé ce délai : fermé
 const PROBE_GRACE_MS := 1500  ## après la première réponse, attente des mieux classés

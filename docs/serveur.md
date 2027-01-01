@@ -51,6 +51,8 @@ Un champ mauvais fait refuser tout le fichier. Le jeu garde la dernière bonne l
 
 Ordre d'essai : un serveur sur le même PC (127.0.0.1, car une box peut refuser sa propre adresse publique), l'adresse saisie à la main, le dernier serveur choisi, puis la liste. **Changer de serveur** montre les serveurs ouverts et, en dernier, **Adresse personnalisée**.
 
+**Serveur privé** : `src/net/serveur_prive.json` (format de la liste, jamais commité) est mis en tête de liste et embarqué dans les exports du jeu, pas des serveurs ; seul son nom est montré. Il doit être présent sur le PC qui exporte, et quiconque a le jeu publié peut quand même retrouver l'adresse (paquet, trafic réseau).
+
 Pour proposer une adresse sans liste : un fichier `adresse_serveur.txt` (une ligne) à côté du jeu, ou `DEFAULT_SERVER` dans `src/net/finder_rules.gd`.
 
 ## Salles, groupes

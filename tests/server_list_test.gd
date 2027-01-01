@@ -8,14 +8,37 @@ const FinderClient := preload("res://src/net/finder_client.gd")
 const FinderRules := preload("res://src/net/finder_rules.gd")
 const FinderScreen := preload("res://src/ui/finder_screen.gd")
 const ServerList := preload("res://src/net/server_list.gd")
+const LocalFile := preload("res://src/game/local_file.gd")
+const BugReport := preload("res://src/report/bug_report.gd")
 
 const CACHE := "user://liste_essai.json"
 const LIMIT_MS := 120000
+const PRIVATE := "user://prive_essai.json"
+const SECRET := "203.0.113.77" ## adresse d'exemple
+const SECRET_NAME := "Serveur des amis"
 
 var _errors := ErrorCounter.new()
 var _server := FinderServer.new()
 var _failures := 0
 var _checks := 0
+var _journal := Journal.new()
+
+
+class Journal extends Logger:
+	var lines: Array = []
+	var _lock := Mutex.new()
+
+	func _log_message(message: String, _error: bool) -> void:
+		_add(message)
+
+	func _log_error(function: String, file: String, _line: int, code: String, rationale: String,
+			_notify: bool, _type: int, _traces: Array[ScriptBacktrace]) -> void:
+		_add("%s %s %s %s" % [function, file, code, rationale])
+
+	func _add(text: String) -> void:
+		_lock.lock()
+		lines.append(text)
+		_lock.unlock()
 
 
 func _initialize() -> void:
@@ -96,8 +119,82 @@ func _texts(node: Node) -> Array:
 	return out
 
 
+## Tout ce qu'un écran peut montrer, champs de saisie compris.
+func _visible_words(node: Node) -> String:
+	var out := _texts(node)
+	for child in node.find_children("*", "Control", true, false):
+		if not child.is_queued_for_deletion():
+			out.append(child.tooltip_text)
+			if child is LineEdit:
+				out.append_array([child.text, child.placeholder_text])
+	return " ".join(out)
+
+
+## Le serveur privé : en tête de liste, essayé, et son adresse jamais montrée ni écrite.
+func _private() -> void:
+	var file := FileAccess.open(PRIVATE, FileAccess.WRITE)
+	file.store_buffer(_list({"nom": SECRET_NAME, "adresse": SECRET}))
+	file.close()
+	ServerList.private_path = PRIVATE
+	DirAccess.remove_absolute(CACHE)
+	_check(ServerList.stored(CACHE)[0].address == SECRET, "privé avant la copie livrée")
+	var kept := ServerList.keep(_list(), CACHE)
+	_check(kept.size() == 2 and kept[0].address == SECRET and kept[1].address == "exemple.test",
+			"privé avant la liste publiée")
+	_check(not FileAccess.get_file_as_string(CACHE).contains(SECRET), "privé écrit au cache")
+	_check(ServerList.is_private(SECRET + ":7779") and not ServerList.is_private("203.0.113.5"),
+			"reconnaissance de l'adresse privée")
+
+	var screen := FinderScreen.new()
+	screen.save_prefs = true
+	var got: Array = []
+	screen.opened.connect(func(c: RefCounted) -> void: got.append(c))
+	root.add_child(screen)
+	screen.show_form(false)
+	var seen := [""]
+	var look := func() -> void: seen[0] += " " + _visible_words(screen)
+	look.call()
+	_check(screen.search != null, "recherche")
+	await _wait(func() -> bool:
+		look.call()
+		return "Aucun serveur ouvert" in _texts(screen), "serveur privé muet")
+	screen.show_choices()
+	await _wait(func() -> bool:
+		look.call()
+		return screen.search.done(), "choix, serveur privé muet")
+	# Une adresse déjà retenue (saisie un jour à la main) ne revient pas dans le champ.
+	LocalFile.write(FinderScreen.SERVER_PREFS, {"server": SECRET + ":7777"})
+	screen.show_custom()
+	look.call()
+	_check(screen._server_field.text == "", "champ prérempli avec l'adresse privée")
+	# La reprise après une mise à jour : liaison directe.
+	screen.connect_to(SECRET + ":7777")
+	_check(got.size() == 1 and got[0].server_name == SECRET_NAME, "reprise : nom du serveur")
+	look.call()
+	if not got.is_empty():
+		await _wait(func() -> bool:
+			got[0].update()
+			return got[0].over(), "reprise, serveur privé muet", 60000)
+		screen.client = got[0]
+		screen.show_form(false, got[0].lost_why)
+		look.call()
+		got[0].close()
+	_check(not (seen[0] as String).contains(SECRET), "adresse privée à l'écran")
+	var log := "\n".join(_journal.lines)
+	_check(log.contains("serveur(s) à essayer") and log.contains("écran d'échec"), "journal lu")
+	_check(not log.contains(SECRET), "adresse privée au journal")
+	var report := BugReport.compose("", BugReport.machine_facts(), [log])
+	_check(not report.contains(SECRET), "adresse privée au rapport")
+	screen.free()
+	ServerList.private_path = ""
+	DirAccess.remove_absolute(PRIVATE)
+	DirAccess.remove_absolute(FinderScreen.SERVER_PREFS)
+
+
 func _run() -> void:
 	OS.add_logger(_errors)
+	OS.add_logger(_journal)
+	_check(ServerList.private_path == "", "un test lirait la liste privée")
 	var port := 7880
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--port="):
@@ -115,6 +212,12 @@ func _run() -> void:
 	screen.show_form(false)
 	await _wait(func() -> bool: return "Aucun serveur ouvert" in _texts(screen), "aucun serveur")
 	_check("Réessayer" in _texts(screen) and got.is_empty(), "écran sans serveur")
+
+	screen.free()
+	await _private()
+	screen = FinderScreen.new()
+	screen.opened.connect(func(c: RefCounted) -> void: got.append(c))
+	root.add_child(screen)
 
 	# Un serveur sur ce PC : rejoint sans rien saisir, son nom montré, jamais l'adresse.
 	_server.log_line = func(_text: String) -> void: pass
