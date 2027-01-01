@@ -398,7 +398,7 @@ func _test_instances(folder: String, key: String) -> void:
 func _test_rejoin() -> void:
 	var server := Quiet.new()
 	for id: int in [1, 2, 3]:
-		server.clients[id] = {"address": "a%d" % id, "group": "", "room": null, "searching": false,
+		server.clients[id] = {"nr": id, "name": "Joueur %d" % id, "address": "a%d" % id, "group": "", "room": null, "searching": false,
 				"dirty": false}
 	server._message(1, {"k": "join", "code": "ABCDEF", "back": true})
 	server._message(2, {"k": "join", "code": "ABCDEF", "back": true})
