@@ -5,6 +5,7 @@ extends Node3D
 ## Tout sort des catalogues : une arme ou une bête ajoutée y passe sans rien changer ici.
 
 const IslandData := preload("res://src/world/island_data.gd")
+const Massif := preload("res://src/world/massif.gd")
 const BossVersions := preload("res://src/world/boss_versions.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Catalog := preload("res://src/creatures/creature_catalog.gd")
@@ -31,10 +32,15 @@ const ZoneMarks := preload("res://src/view/zone_marks.gd")
 const ZoneThings := preload("res://src/view/zone_things.gd")
 
 signal finished
+signal moved ## la caméra a sauté ailleurs : l'ambiance doit suivre sans fondu
 
 const FRAMES := 3      ## images dessinées avant de tout retirer
 const AWAY := 9.0      ## de la caméra au devant de chacun (m)
 const PER_ROW := 12
+## Puis chaque repaire de boss, vu du chemin qui y mène, de dehors jusqu'au fond (part du trajet entre son
+## milieu et son entrée), avec ses lumières et son obscurité : le découvrir figeait l'image plus d'une seconde.
+const STOPS := [1.15, 0.8, 0.5, 0.2]
+const EYE := 3.5 ## m au-dessus du sol du repaire
 ## Ce que l'image montre à cette distance, même sur un écran presque carré (m).
 const VIEW := Vector2(15.5, 12.0)
 const LEVELS := 4      ## niveaux d'armure et de bottes, de 0 à 3
@@ -47,6 +53,9 @@ const HOLE := 0.4      ## … et l'abri qu'y laisse une marée
 static var _kept: Array[Resource] = []
 
 var _left := FRAMES
+var _stops: Array[Transform3D] = [] ## points de vue restant à montrer
+var _home: Camera3D ## à qui rendre la vue ; peut disparaître en route
+var _visitor: Camera3D
 var _line: Array[Node3D] = [] ## où se tient chacun
 
 
@@ -98,6 +107,9 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 		thing.run(0.0, 0.0)
 		count += 1
 	_line_up()
+	_home = camera
+	if data != null and camera != null:
+		_plan_visits(data)
 	var marks := ZoneMarks.new() # ces zones elles-mêmes, au sol, et la lumière des abris
 	add_child(marks)
 	var spot := global_transform * Vector3(0, 0, -AWAY)
@@ -148,6 +160,47 @@ func _line_up() -> void:
 
 func _process(_delta: float) -> void:
 	_left -= 1
-	if _left < 0:
-		finished.emit()
-		queue_free()
+	if _left >= 0:
+		return
+	if not _stops.is_empty():
+		if _has_view():
+			_visit(_stops.pop_back())
+			return
+		_stops.clear() # la barque a pris la vue (landing_view.gd) : on la lui laisse
+	# Un autre a pu prendre la vue entre-temps : on ne la lui reprend pas.
+	if _visitor != null and _visitor.current and is_instance_valid(_home):
+		_home.make_current()
+		moved.emit()
+	finished.emit()
+	queue_free()
+
+
+## La vue est-elle encore à nous, ou à celui qui nous l'a prêtée ?
+func _has_view() -> bool:
+	var mine: Camera3D = _visitor if _visitor != null else _home
+	return is_instance_valid(mine) and mine.current
+
+
+func _plan_visits(data: IslandData) -> void:
+	for lair: Dictionary in data.mountains:
+		var ways := Massif.mouths(lair)
+		if ways.is_empty():
+			continue
+		var height := float(lair.y) + EYE
+		var middle := Vector3(lair.pos.x, float(lair.y) + 1.5, lair.pos.y)
+		for part: float in STOPS:
+			var at: Vector2 = lair.pos.lerp(ways[0], part)
+			_stops.append(Transform3D(Basis(), Vector3(at.x, height, at.y)).looking_at(middle))
+
+
+func _visit(from: Transform3D) -> void:
+	if _visitor == null:
+		_visitor = Camera3D.new()
+		if is_instance_valid(_home):
+			_visitor.fov = _home.fov
+			_visitor.far = _home.far
+		add_child(_visitor)
+	_visitor.global_transform = from
+	_visitor.make_current()
+	moved.emit()
+	_left = FRAMES
