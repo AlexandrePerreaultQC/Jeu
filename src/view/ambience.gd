@@ -112,6 +112,11 @@ func freeze(state: Dictionary) -> void:
 	_sky_wait = 0.0
 
 
+## La caméra a sauté ailleurs : la pénombre de la roche s'applique tout de suite.
+func snap() -> void:
+	_inside = -1.0
+
+
 ## À chaque image. viewer : pieds du joueur ; eye : caméra.
 func update(time: float, delta: float, viewer: Vector3, eye: Vector3) -> void:
 	_sky_wait -= delta
