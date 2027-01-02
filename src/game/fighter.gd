@@ -31,6 +31,7 @@ class Intent extends RefCounted:
 	var drop := -1                 ## 0, 1 : arme à jeter ; 2 et plus : objet du sac
 	var open := -1                 ## numéro du coffre à ouvrir
 	# Humains seulement : position proposée par le client.
+	var glide := false             ## ailes ouvertes, selon le jeu du joueur
 	var has_claim := false
 	var claim := Vector3.ZERO
 	var trail: Array = []          ## [position, visée] reçues avant « claim » depuis le dernier tic

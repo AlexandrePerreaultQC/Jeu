@@ -214,13 +214,13 @@ func _send_move() -> void:
 
 
 func send_move(dir: Vector3, run: bool, aim: Vector3, attack: bool, pos: Vector3,
-		block := false, crouch := false) -> void:
+		block := false, crouch := false, glide := false) -> void:
 	_attacked = _attacked or attack
 	_held = attack
 	_aim = aim
 	_move = {"k": "move", "dir": dir, "run": run, "aim": aim, "attack": attack, "pos": pos,
 			"block": block, "crouch": crouch, "hop": _hops, "way": _way,
-			"rolls": _rolls, "roll_way": _roll_way}
+			"rolls": _rolls, "roll_way": _roll_way, "glide": glide}
 
 
 ## « jump » part avec les positions (match_server.gd) ; « roll » aussi, et seule comme les

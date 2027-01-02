@@ -43,6 +43,7 @@ func _test_drop_and_claims() -> void:
 	var floor_y := maxf(sim.ground.ground_y(at.x, at.y), 0.0)
 	var start := Vector3(at.x, floor_y + 60.0, at.y)
 	_put_high(sim, f, start)
+	f.intent.glide = true
 	var p := start
 	var taken := 0
 	for k in 40:
@@ -58,6 +59,24 @@ func _test_drop_and_claims() -> void:
 		sim._budget[f.id] = 5.0
 		hung += int(not sim._apply_claim(f, Vector3(p.x, p.y, p.z + (0.5 if k % 2 == 0 else 0.0))))
 	_check(hung > 0, "on peut rester suspendu avec les ailes")
+	# Près du sol non plus : sans descendre, on perd la vitesse du vol.
+	var low := Vector3(at.x, floor_y + 8.0, at.y)
+	_put_high(sim, f, low)
+	for k in 30:
+		sim.time += 0.1
+		sim._budget[f.id] = 5.0
+		sim._apply_claim(f, low + Vector3(0, 0, 0.5 if k % 2 == 0 else 0.0))
+	_check(not sim.gliding(f), "vol sans descendre près du sol")
+	# Tomber d'en haut vers le château sans ouvrir les ailes reste permis.
+	var rim := IslandData.CASTLE_HALF + float(GlideRules.GLIDE.keep_out) - 5.0
+	var drop := Vector3(rim, 75.0, 0.0)
+	_put_high(sim, f, drop)
+	sim.gate_time = sim.time
+	f.intent.glide = false
+	sim._budget[f.id] = 5.0
+	sim.time += 0.1
+	_check(sim._apply_claim(f, drop + Vector3(-0.3, -1.0, 0)), "une simple chute est refusée au porteur d'ailes")
+	f.intent.glide = true
 	# Vers le château : refusé à la limite.
 	var edge := IslandData.CASTLE_HALF + float(GlideRules.GLIDE.keep_out)
 	var near := Vector3(edge + 0.5, 70.0, 0.0)

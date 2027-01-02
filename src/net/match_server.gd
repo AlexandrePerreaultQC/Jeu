@@ -485,6 +485,7 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 	f.intent.run = msg.run
 	f.intent.block = msg.get("block", false)
 	f.intent.crouch = msg.get("crouch", false)
+	f.intent.glide = typeof(msg.get("glide")) == TYPE_BOOL and msg.glide
 	var previous_aim := f.intent.aim
 	f.intent.aim = aim.normalized()
 	_held[f.id] = msg.attack
