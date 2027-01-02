@@ -64,6 +64,8 @@ const WAY_LOST := 10.0       ## plus loin, on en a été écarté : on le recalc
 const SAFE_GAP := 15.0      ## aucun ennemi à moins : on peut se soigner
 const LOOT_REACH := 40.0
 const HUNT_REACH := 180.0
+## Se dégager : « length » m vérifiés par pas de « step », suivis « seconds » s.
+const ESCAPE := {"length": 2.5, "step": 0.3, "seconds": 2.0}
 const STUCK_TIME := 5.0
 const STUCK_DIST := 3.0
 const VILLAGE_STAY := 40.0  ## temps passé au plus dans un village
@@ -1758,17 +1760,52 @@ func _check_stuck(sim: MatchSim, nav: NavGrid, pos: Vector2) -> void:
 	for attempt in 3:
 		var target := pos + Vector2.from_angle(sim.rng.randf() * TAU) * sim.rng.randf_range(8.0, 20.0)
 		var found := nav.path(pos, target)
-		if found.size() > 1:
+		# La grille ignore les obstacles minces d'un plancher : un détour qui repart dans celui
+		# qui nous retient n'en est pas un.
+		if found.size() > 1 and _leg_clear(sim, pos, _first_away(found, pos)):
 			_path = found
 			_path_at = 0
 			_move = Move.PATH
 			_detour_until = sim.time + 3.0
+			return
+	# Pris contre un obstacle : quelques pas du premier côté vraiment libre.
+	var turn := sim.rng.randi_range(0, 7)
+	for k in 8:
+		var out := pos + Vector2.from_angle(TAU * (turn + k) / 8.0) * ESCAPE.length
+		if _leg_clear(sim, pos, out):
+			_path = PackedVector2Array([out])
+			_path_at = 0
+			_move = Move.PATH
+			_detour_until = sim.time + float(ESCAPE.seconds)
 			return
 	# Aucune case praticable autour : droit sur la plus proche.
 	var near := nav.nearest_walkable(pos)
 	if near >= 0:
 		_direct(sim.data.cell_pos(near))
 		_detour_until = sim.time + 2.0
+
+
+## Le premier point d'un chemin qui demande vraiment un pas.
+static func _first_away(points: PackedVector2Array, pos: Vector2) -> Vector2:
+	for p in points:
+		if p.distance_to(pos) > ESCAPE.step:
+			return p
+	return points[-1]
+
+
+## Les premiers mètres vers « to » se marchent-ils, au sol tel qu'il est ?
+func _leg_clear(sim: MatchSim, from: Vector2, to: Vector2) -> bool:
+	var reach := minf(from.distance_to(to), float(ESCAPE.length))
+	var way := from.direction_to(to)
+	var at := f.pos
+	for k in range(1, ceili(reach / float(ESCAPE.step)) + 1):
+		var flat := from + way * minf(k * float(ESCAPE.step), reach)
+		var next := Vector3(flat.x, at.y, flat.y)
+		next.y = sim.ground.walk_y(at, next)
+		if not sim.ground.can_move(at, next):
+			return false
+		at = next
+	return true
 
 
 # --- Conduite ---------------------------------------------------------------
