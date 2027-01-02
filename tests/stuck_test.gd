@@ -28,6 +28,25 @@ func _tests() -> void:
 		brain._check_stuck(sim, server.nav, TRAP)
 		_check(brain._move != brain.Move.NONE and _walks(ground, at, brain._path),
 				"le détour %d repart dans l'obstacle : %s" % [attempt, brain._path])
+	_test_altar(server, f, brain)
+
+
+## Île 9 : le chemin vers l'autel s'en éloigne d'abord, au-delà des 70 m où on le choisit.
+func _test_altar(server: MatchServer, f: RefCounted, brain: RefCounted) -> void:
+	var sim: MatchSim = server.sim
+	var altar: Vector3 = sim.powers.altars[0].pos
+	var spot := Vector2(altar.x, altar.z)
+	sim.powers.rest_until.fill(INF)
+	sim.powers.rest_until[0] = 0.0
+	f.power = ""
+	brain.team.leader = null
+	var near := spot + Vector2(69.5, 0.0)
+	f.pos = Vector3(near.x, altar.y, near.y)
+	_check(brain.powers.seek(sim, brain, server.nav, near, INF), "l'autel à 69,5 m n'est pas visé")
+	var far := spot + Vector2(72.0, 0.0)
+	f.pos = Vector3(far.x, altar.y, far.y)
+	_check(brain.powers.seek(sim, brain, server.nav, far, INF),
+			"l'autel est abandonné dès que le chemin s'en éloigne")
 
 
 ## Le premier vrai pas de ce chemin est-il faisable, sur 2 m au plus ?

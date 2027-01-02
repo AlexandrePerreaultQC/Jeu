@@ -6,6 +6,9 @@ const Rules := preload("res://src/game/rules.gd")
 const PowerRules := preload("res://src/powers/power_rules.gd")
 
 const SEEK := 70.0              ## il ne fait pas un plus grand détour pour un autel
+## Une fois parti vers un autel, il le garde jusque-là : le chemin peut d'abord l'en éloigner,
+## et l'abandonner à 70 m le ferait aller et venir sur place.
+const KEEP := 140.0
 const CHANCE := 0.04            ## par tic, quand l'occasion est là
 const FIRE_NEAR := 7.0
 const FIRE_FAR := 28.0
@@ -25,13 +28,18 @@ func seek(sim: RefCounted, brain: RefCounted, nav: RefCounted, pos: Vector2, saf
 	var f: RefCounted = brain.f
 	if f.power != "" or f.mount != null or brain.team.leader != null:
 		return false
+	var chosen := _altar
 	_altar = -1
 	var best := SEEK
 	for k in sim.powers.altars.size():
 		var at: Vector3 = sim.powers.altars[k].pos
 		var spot := Vector2(at.x, at.z)
-		if sim.time >= sim.powers.rest_until[k] and pos.distance_to(spot) < best \
-				and spot.length() < safe:
+		if sim.time < sim.powers.rest_until[k] or spot.length() >= safe:
+			continue
+		if k == chosen and pos.distance_to(spot) < KEEP:
+			_altar = k
+			break
+		if pos.distance_to(spot) < best:
 			best = pos.distance_to(spot)
 			_altar = k
 	if _altar < 0:
