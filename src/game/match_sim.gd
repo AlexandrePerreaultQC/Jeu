@@ -769,13 +769,15 @@ func _start_jump(f: Fighter) -> void:
 
 
 ## À la nage, même d'après les positions reçues avec ce saut ? Il est jugé avant elles : qui sort de l'eau et saute
-## aussitôt a déjà pied.
+## aussitôt a déjà pied. Ne comptent que les positions à sa portée : elles ne sont pas encore jugées.
 func _still_swims(f: Fighter) -> bool:
 	if not _swims(f):
 		return false
 	if not f.intent.has_claim:
 		return true
-	var ashore := func(at: Vector3) -> bool: return data.height_at(at.x, at.z) >= SWIM_Y
+	var reach: float = _budget.get(f.id, CLAIM_MARGIN) + (_grace.get(f.id, 0.0) if tick <= _grace_until else 0.0)
+	var ashore := func(at: Vector3) -> bool:
+		return Vector2(at.x - f.pos.x, at.z - f.pos.z).length() <= reach and data.height_at(at.x, at.z) >= SWIM_Y
 	return not ashore.call(f.intent.claim) \
 			and not f.intent.trail.any(func(past: Array) -> bool: return ashore.call(past[0]))
 

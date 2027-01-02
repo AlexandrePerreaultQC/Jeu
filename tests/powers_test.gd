@@ -368,6 +368,12 @@ func _test_shore_jump() -> void:
 		_check((data.height_at(to.x, to.z) >= MatchSim.SWIM_Y) == dry, "place d'essai : %.2f" % data.height_at(to.x, to.z))
 		sim._start_jump(f)
 		_check((f.leap_left > 0.0) == dry, "saut au bord de l'eau, pied retrouvé %s : accordé %s" % [dry, f.leap_left > 0.0])
+		if not dry: # en pleine mer, une position annoncée au loin sur la terre ne donne pas pied
+			_check(data.height_at(0.0, 0.0) >= MatchSim.SWIM_Y, "centre de l'île sous l'eau")
+			_jump(f, out)
+			f.intent.claim = Vector3(0, 0, 0)
+			sim._start_jump(f)
+			_check(f.leap_left == 0.0, "saut en pleine mer accordé sur une fausse position")
 
 
 func _jump(f: Fighter, dir: Vector3) -> void:
