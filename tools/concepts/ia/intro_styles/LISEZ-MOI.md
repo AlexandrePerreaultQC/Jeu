@@ -42,3 +42,5 @@ La première ressemblait trop à l'intro : Alexandre veut une image différente,
 Barre choisie par Alexandre : le bateau qui vogue jusqu'à l'île (`barres/barre.html`, fonctions `traversee`, `bateau`, `ile`).
 
 Demandes d'Alexandre (1er janv., 20 h 26 et 20 h 28) : les voiles portent les blasons que les joueurs choisissent, et la flotte avance vers la droite. `blasons.py` lit `CRESTS` et `ESCUTCHEON` dans une copie de `src/game/cosmetics.gd` (à poser à côté), retire le château doré de la voile et du fanion, puis pose l'écu ; la liste `BLASONS` de `large.py` donne un blason par navire (pas la croix). `post5.py` retourne l'image à la fin (d'où les blasons dessinés à l'envers et les caps positifs). Mise en page : `bash barres/finale.sh <dossier>`.
+
+Approuvée le 1er janv. 2027, 20 h 59 (« C'est parfait vous pouvez l'ajouter »). Dans le jeu : `assets/loading/fond.jpg` est l'image, `bateau.png` et `ile.png` viennent de `barres/sprites.js` ; la mer se dessine dans `src/ui/loading_sea.gd`.

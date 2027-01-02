@@ -9,6 +9,7 @@ extends Node3D
 
 const IslandData := preload("res://src/world/island_data.gd")
 const IslandStore := preload("res://src/game/island_store.gd")
+const LoadSteps := preload("res://src/game/load_steps.gd")
 const Player := preload("res://src/player/player.gd")
 const Controls := preload("res://src/player/controls.gd")
 const Gamepad := preload("res://src/player/gamepad.gd")
@@ -25,6 +26,7 @@ const EnetLink := preload("res://src/net/enet_link.gd")
 const Room := preload("res://src/net/room.gd")
 const RoomClient := preload("res://src/net/room_client.gd")
 const NetRules := preload("res://src/net/net_rules.gd")
+const LoadingPage := preload("res://src/ui/loading_page.gd")
 const LobbyScreen := preload("res://src/ui/lobby_screen.gd")
 const FinderScreen := preload("res://src/ui/finder_screen.gd")
 const Invite := preload("res://src/net/invite.gd")
@@ -186,10 +188,13 @@ const CLOCK_JUMP := 0.5 ## s d'écart au serveur : au-delà, l'heure saute ; en 
 const CLOCK_PULL := 1.0 ## part de l'écart rattrapée par seconde
 var _clock := 0.0 ## temps affiché : celui du serveur, lissé ; en promenade, le temps écoulé
 var _late := 0.0
-var _loading_label: Label
 var _view: Node3D
 var _hud: CanvasLayer
-var _loading: CanvasLayer
+var _loading: LoadingPage
+var _steps := LoadSteps.new() ## où en est la partie qu'on attend
+var _warmup: Warmup ## la dernière étape, tant qu'elle dure
+var _made := {} ## hors ligne : l'île et sa partie, prêtes avant leur décor
+var _awaited: IslandData ## hors ligne : l'île qu'on attend, si elle était prête d'avance
 var _thread: Thread
 var _view_script: GDScript
 var _rng := RandomNumberGenerator.new()
@@ -217,7 +222,8 @@ func _ready() -> void:
 		var script: GDScript = load(VIEW_PATH)
 		if script.can_instantiate():
 			_view_script = script
-	_build_loading_screen()
+	_loading = LoadingPage.new()
+	add_child(_loading)
 	_build_notice()
 	_challenge_panel = ChallengePanel.new()
 	add_child(_challenge_panel)
@@ -863,8 +869,8 @@ func _update_voyage() -> void:
 		return
 	# L'écran de chargement d'abord.
 	if _boarding == 0:
-		_loading.visible = true
-		_loading_label.text = "Le navire prend la mer…" if _voyage == null else "Cap sur l'île de la prochaine partie…"
+		_steps = LoadSteps.new()
+		_loading.open("Le navire prend la mer…" if _voyage == null else "Cap sur l'île de la prochaine partie…")
 	_boarding += 1
 	if _boarding <= COVERED_FRAMES:
 		return
@@ -890,7 +896,8 @@ func _dig_island() -> void:
 	_sea_isle = wanted
 	var isle := wanted if not wanted.is_empty() else Isle.of(_random_seed(), MatchSettings.defaults())
 	var stop := []
-	_sea.prepare([], _generate.bind(isle.seed, 0, "", "", 1, Isle.settings(isle), 0, stop), stop)
+	var steps := LoadSteps.new()
+	_sea.prepare([], _generate.bind(isle.seed, 0, "", "", 1, Isle.settings(isle), 0, stop, "", steps), stop, steps)
 
 
 ## Cette île, si elle est déjà là : {data, map, view (peut-être)}, sinon {}.
@@ -1094,9 +1101,9 @@ func _online_process(delta: float) -> void:
 			room.tick(due)
 
 
-## En réseau, le décor d'une île se bâtit dans un fil : sur place, il figerait la connexion, et l'hôte et ses invités
-## se croiraient partis (NetRules.TIMEOUT_MIN_MS). À demander à chaque image : le lance s'il le faut, puis dit quand il
-## est prêt et que plus rien n'est en construction. built : ce décor, s'il est déjà bâti, ou null.
+## Le décor d'une île se bâtit dans un fil : sur place, il figerait l'écran de chargement et, en réseau, la connexion ;
+## l'hôte et ses invités se croiraient partis (NetRules.TIMEOUT_MIN_MS). À demander à chaque image : le lance s'il le
+## faut, puis dit quand il est prêt et que plus rien n'est en construction. built : ce décor, s'il est déjà bâti, ou null.
 func _view_ready(island: IslandData, built: Node3D) -> bool:
 	var needed := built == null and _view_script != null
 	if needed and _ahead.holds(island, DisplaySettings.resolve(quality, shadows)):
@@ -1149,16 +1156,18 @@ func _prepare_online(seed_value: int, match_seed: int, rules_mode: String, human
 	_settings_panel.close()
 	_controls_panel.close()
 	_wardrobe.close()
-	_loading.visible = true
-	_loading_label.text = "Génération de l'île…"
+	_loading.open("Génération de l'île…")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_steps = _sea.steps
 	_thread = coming
 	if _thread == null:
+		_steps = LoadSteps.new()
 		_thread = Thread.new()
 		if ready.is_empty():
 			_thread.start(_generate.bind(seed_value, match_seed, rules_mode, "", maxi(humans, 1),
-					settings, public_seed))
+					settings, public_seed, [], "", _steps))
 		else:
+			_steps.tell(1.0, "island")
 			_thread.start(func() -> Dictionary: return finish.call(ready))
 
 
@@ -1357,10 +1366,12 @@ func new_island(seed_value: int) -> void:
 	_ahead.cancel()
 	_leave_island()
 	var match_seed := _random_seed() if mode == Mode.OFFLINE else 0
+	_steps = LoadSteps.new()
+	_awaited = null
 	_thread = Thread.new()
 	_thread.start(_generate.bind(seed_value, match_seed,
 			_wanted_mode(), crown_memory, 1,
-			{} if training else match_settings.duplicate()))
+			{} if training else match_settings.duplicate(), 0, [], "", _steps))
 
 
 func _leave_island() -> void:
@@ -1370,8 +1381,7 @@ func _leave_island() -> void:
 	_sound_panel.close()
 	_settings_panel.close()
 	_free_island()
-	_loading.visible = true
-	_loading_label.text = "Génération de l'île…"
+	_loading.open("Génération de l'île…")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -1400,6 +1410,8 @@ func _take_next() -> void:
 		_ahead.cancel() # l'affichage a changé : ne pas attendre l'ancien décor
 	_leave_island()
 	var wanted := _wanted_mode()
+	_steps = _next.steps
+	_awaited = _next.peek().get("data")
 	_thread = _next.take([wanted, crown_memory],
 			_rehost.bind(_random_seed(), wanted, crown_memory))
 
@@ -1424,10 +1436,11 @@ func _host(island: IslandData, match_seed: int, rules_mode: String, crowned: Str
 ## Exécuté dans le fil : aucune manipulation de la scène ici.
 ## kept : le fichier où cette île est peut-être déjà rangée (island_store.gd).
 func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: String,
-		humans := 1, settings := {}, public_seed := 0, stop := [], kept := "") -> Dictionary:
-	var island := IslandStore.fetch(kept, seed_value, settings, stop)
+		humans := 1, settings := {}, public_seed := 0, stop := [], kept := "", steps := LoadSteps.new()) -> Dictionary:
+	var island := IslandStore.fetch(kept, seed_value, settings, stop, steps.tell.bind("island"))
 	if island == null: # abandonnée en route
 		return {}
+	steps.tell(1.0, "island") # relue du disque, elle n'a rien dit
 	# La carte se peint à côté pendant que le serveur se prépare : les deux ne font que lire l'île.
 	var painter: Thread = null
 	if _view_script != null:
@@ -1437,6 +1450,7 @@ func _generate(seed_value: int, match_seed: int, rules_mode: String, crowned: St
 	if match_seed != 0:
 		host = _host(island, match_seed, rules_mode, crowned, humans, public_seed)
 	var map: Image = null if painter == null else painter.wait_to_finish()
+	steps.tell(1.0, "match")
 	return {"data": island, "map": map, "server": host}
 
 
@@ -1471,6 +1485,7 @@ func _process(delta: float) -> void:
 	_update_ambience(delta)
 	_work_ahead()
 	_pace(_thread != null or not _arrived.is_empty() or _boarding > 0)
+	_tell_loading()
 	if _notice.visible and Time.get_ticks_msec() > _confirm_until:
 		_notice.visible = false
 	if mode == Mode.ONLINE:
@@ -1478,14 +1493,44 @@ func _process(delta: float) -> void:
 			_online_process(delta)
 		return
 	if _thread != null:
-		if not _thread.is_alive() and not ViewMaker.working(): # le décor, commencé dans le menu, s'achève
-			var result: Dictionary = _thread.wait_to_finish()
+		if _made.is_empty() and not _thread.is_alive():
+			_made = _thread.wait_to_finish()
+		# Le décor aussi se bâtit dans un fil, ou s'y achève : sur place, il figerait l'écran de chargement.
+		if not _made.is_empty() and _view_ready(_made.data, null):
+			var result := _made
+			_made = {}
+			_awaited = null
 			_thread = null
 			server = result.server
 			_show_island(result.data, result.map)
 		return
 	if _runner != null:
 		_runner.advance(delta)
+
+
+## Dit à l'écran de chargement où en est vraiment la partie.
+func _tell_loading() -> void:
+	if not _loading.visible:
+		return
+	var isle: IslandData = _awaited
+	var built := _built
+	if _boarding > 0:
+		isle = _moored.data
+		built = _moored.get("view")
+	elif not _made.is_empty():
+		isle = _made.data
+	elif mode == Mode.ONLINE:
+		isle = _arrived.get("data")
+	_steps.tell(1.0 if built != null else _ahead.share(isle), "view")
+	if _boarding > 0 or not _made.is_empty() or not _arrived.is_empty(): # l'île est là, reste son décor
+		_steps.tell(1.0, "island")
+		_steps.tell(1.0, "match")
+	if _boarding > 0: # sur le navire, rien d'autre à préparer
+		_steps.tell(1.0, "warm")
+	if is_instance_valid(_warmup):
+		for step: String in LoadSteps.SHARES:
+			_steps.tell(_warmup.share() if step == "warm" else 1.0, step)
+	_loading.tell(_steps.total())
 
 
 ## Pendant qu'une île se prépare, l'écran est presque fixe : le dessiner moins souvent laisse le processeur à ce travail.
@@ -1758,10 +1803,10 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_landing_view.setup(data, client, player)
 	_late = 0.0
 	if warm_views and client != null:
-		var warmup := Warmup.new()
-		_view.add_child(warmup)
-		warmup.setup(get_viewport().get_camera_3d(), data)
-		warmup.finished.connect(_hide_loading)
+		_warmup = Warmup.new()
+		_view.add_child(_warmup)
+		_warmup.setup(get_viewport().get_camera_3d(), data)
+		_warmup.finished.connect(_hide_loading)
 	else:
 		_hide_loading()
 	if lobby != null:
@@ -1864,8 +1909,9 @@ func _prepare_next(seed_value: int) -> void:
 	_next_seed = seed_value
 	_next_settings = match_settings.duplicate()
 	var stop := []
+	var steps := LoadSteps.new()
 	_next.prepare([match_mode, crown_memory], _generate.bind(seed_value, _random_seed(), match_mode,
-			crown_memory, 1, _next_settings, 0, stop, IslandStore.SPARE if _keep_islands else ""), stop)
+			crown_memory, 1, _next_settings, 0, stop, IslandStore.SPARE if _keep_islands else "", steps), stop, steps)
 
 
 ## Les défis suivent le même sort que les records : une fois par partie finie.
@@ -1948,6 +1994,7 @@ func _free_island() -> void:
 			node.queue_free()
 	_hud = null
 	_training_panel = null
+	_warmup = null
 	_spectator = null
 	_landing_screen = null
 	_landing_view = null
@@ -1966,24 +2013,6 @@ func _free_island() -> void:
 	player = null
 	_view = null
 	data = null
-
-
-func _build_loading_screen() -> void:
-	_loading = CanvasLayer.new()
-	_loading.layer = 10
-	add_child(_loading)
-	var back := ColorRect.new()
-	back.color = Color(0.07, 0.11, 0.16)
-	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_loading.add_child(back)
-	var label := Label.new()
-	_loading_label = label
-	label.text = "Génération de l'île…"
-	label.add_theme_font_size_override("font_size", 42)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_loading.add_child(label)
 
 
 func _build_notice() -> void:
@@ -2125,7 +2154,8 @@ func _exit_tree() -> void:
 		old.wait()
 	_closing.clear()
 	if _thread != null:
-		_thread.wait_to_finish()
+		if _made.is_empty(): # sinon il a déjà fini et rendu son île
+			_thread.wait_to_finish()
 		_thread = null
 	if _link != null:
 		_link.close()

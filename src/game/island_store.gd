@@ -24,14 +24,15 @@ static func usable() -> bool:
 
 ## L'île rangée là si c'est bien celle-ci, sinon une île générée. null si « stop » l'interrompt. Elle ne sert
 ## qu'une fois : le fichier s'en va, pour ne pas rejouer la même île au lancement suivant.
-## path : "" pour ne pas regarder le disque.
-static func fetch(path: String, seed_value: int, settings := {}, stop := []) -> IslandData:
+## path : "" pour ne pas regarder le disque. tell : voir IslandGenerator.generate().
+static func fetch(path: String, seed_value: int, settings := {}, stop := [],
+		tell := Callable()) -> IslandData:
 	if path != "" and holds(path, seed_value, settings):
 		var kept := _read(path)
 		DirAccess.remove_absolute(path)
 		if kept != null:
 			return kept
-	return IslandGenerator.generate(seed_value, settings, stop)
+	return IslandGenerator.generate(seed_value, settings, stop, tell)
 
 
 ## {version, seed, settings} de l'île rangée, {} s'il n'y en a pas pour cette version du jeu.

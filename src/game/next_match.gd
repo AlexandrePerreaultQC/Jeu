@@ -2,6 +2,10 @@ extends RefCounted
 ## La partie suivante, préparée dans un fil pendant l'écran de départ ou de fin : au moment de lancer,
 ## l'île, sa carte et la partie sont souvent déjà prêtes. Une seule d'avance.
 
+const LoadSteps := preload("res://src/game/load_steps.gd")
+
+var steps := LoadSteps.new() ## où en est la partie préparée ; take() et discard() n'y touchent pas
+
 var _thread: Thread
 var _stop := []             ## rempli dès que le fil n'est plus attendu
 var _leaving: Array[Thread] = [] ## abandonnés, encore en train de finir
@@ -15,11 +19,13 @@ func pending() -> bool:
 
 ## build : rend {data, map, server}. Sans effet si une partie est déjà en préparation.
 ## stop : liste que « build » consulte ; dès qu'elle n'est plus vide, il s'arrête.
-func prepare(key: Array, build: Callable, stop := []) -> void:
+## progress : ce que « build » remplit en avançant.
+func prepare(key: Array, build: Callable, stop := [], progress := LoadSteps.new()) -> void:
 	_reap()
 	if not pending():
 		_key = key
 		_stop = stop
+		steps = progress
 		_thread = Thread.new()
 		_thread.start(build, Thread.PRIORITY_LOW) # l'écran montré reste fluide
 
