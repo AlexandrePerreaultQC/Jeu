@@ -74,6 +74,7 @@ const WALL_CRUMBS: Array[float] = [0.3, 0.8]
 const FACADE_CHUNK := 48.0     ## morceaux du menu dessin des maisons
 const INNER_CHUNK := 24.0      ## morceaux des intérieurs : petits, leur portée est courte
 const FURNITURE_NEAR := 26.0   ## plus loin (m), les meubles d'un même carré ne font qu'une maille
+const FURNITURE_SHARE := 0.5   ## … ou à cette part de « interior_range », si c'est plus loin
 const CASTLE_NEAR := 160.0     ## de même pour le château
 const FLUSH := 0.03            ## une fondation s'arrête à ce peu sous le sol
 const BRAZIER_SEEN := 240.0    ## portée (m) des flammes du dehors : braseros du château, feux de camp
@@ -177,17 +178,19 @@ func build(island, stop := []) -> void:
 		add_child(effects)
 	glow_material = _material()
 	glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	PropModel.detail = display.model_detail
 	props = PropField.new()
 	props.name = "props"
+	props.merged = display.model_range
 	add_child(props)
 	_castle_props = PropField.new()
 	_castle_props.name = "castle"
-	_castle_props.merged = CASTLE_NEAR
+	_castle_props.merged = maxf(CASTLE_NEAR, display.model_range)
 	add_child(_castle_props)
 	_furniture = PropField.new()
 	_furniture.name = "furniture"
 	_furniture.side = INNER_CHUNK
-	_furniture.merged = FURNITURE_NEAR
+	_furniture.merged = maxf(FURNITURE_NEAR, display.interior_range * FURNITURE_SHARE)
 	_furniture.reach = display.interior_range
 	_furniture.shadows = false
 	add_child(_furniture)
@@ -323,6 +326,7 @@ func _build_sky() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.73, 0.83, 0.91)
 	env.fog_density = 0.0001
+	env.fog_sun_scatter = Sky3D.LEAST_SCATTER
 	env.fog_sky_affect = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC # dans tous les profils : même image
 	if display.screen_effects:
@@ -765,6 +769,10 @@ func _build_buildings() -> void:
 		var decks := DeckPlan.make(b)
 		if not decks.is_empty():
 			DeckMesh.build(mb, xf, decks, look.stone.lightened(0.04), PropLooks.house(b) != "" or TownWorks.has(b))
+			for ramp: Dictionary in decks.ramps:
+				if ramp.draw == "crate":
+					for crate: Array in HomeFittings.pile(ramp, Styles.at(data, b.pos.x, b.pos.z)):
+						props.add(crate[0], xf * (crate[1] as Transform3D))
 			for piece: Array in DeckMesh.solids(decks):
 				_collide(body, piece[0], xf * (piece[1] as Transform3D))
 

@@ -11,6 +11,7 @@ const BodyMotion := preload("res://src/view/body_motion.gd")
 const BodyPose := preload("res://src/view/body_pose.gd")
 const FighterView := preload("res://src/view/fighter_view.gd")
 const Rules := preload("res://src/game/rules.gd")
+const Fullscreen := preload("res://src/view/fullscreen.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 
 const PATH := "user://smooth_test.json"
@@ -71,6 +72,7 @@ func _run() -> void:
 	_check(absf(slow - fast) < 0.001, "rotation différente selon la cadence")
 	_contact()
 	_settings()
+	_full_screen()
 	await _buttons()
 	var failed := _failures > 0 or _errors.count > 0
 	print("RÉSUMÉ fluidité : %s (%.3f m par image, %d arrêt(s), %d échec(s), %d erreur(s))" % [
@@ -126,14 +128,34 @@ func _settings() -> void:
 	DirAccess.remove_absolute(PATH)
 
 
-## Les deux boutons font le tour des choix et la manette peut s'y arrêter.
+## F11 et Alt+Entrée, pas Entrée seule ; le choix se garde sans effacer les autres réglages.
+func _full_screen() -> void:
+	DisplaySettings.save_choice("leger", PATH)
+	var full := Fullscreen.new()
+	root.add_child(full)
+	full.path = PATH
+	full.restore()
+	_check(not full.on, "plein écran sans l'avoir demandé")
+	for press: Array in [[KEY_F11, false, true], [KEY_ENTER, false, true], [KEY_ENTER, true, false], [KEY_F11, false, true]]:
+		var event := InputEventKey.new()
+		event.keycode = press[0]
+		event.alt_pressed = press[1]
+		event.pressed = true
+		root.push_input(event)
+		_check(full.on == press[2], "touche %s, Alt %s : %s" % [press[0], press[1], full.on])
+	_check(Fullscreen.load_choice(PATH) and DisplaySettings.load_choice(PATH) == "leger", "plein écran gardé, affichage aussi")
+	full.free()
+	DirAccess.remove_absolute(PATH)
+
+
+## Les trois boutons font le tour des choix et la manette peut s'y arrêter.
 func _buttons() -> void:
 	var main: Node = load("res://src/main.gd").new()
 	var box := VBoxContainer.new()
 	root.add_child(box)
 	main._add_frame_buttons(box)
 	var buttons := box.find_children("*", "Button", true, false)
-	_check(buttons.size() == 2, "deux boutons")
+	_check(buttons.size() == 3, "trois boutons")
 	var before := Engine.max_fps
 	var seen := {}
 	for k in DisplaySettings.FRAME_CAPS.size():
@@ -142,10 +164,16 @@ func _buttons() -> void:
 	_check(seen.size() == DisplaySettings.FRAME_CAPS.size(), "toutes les cadences : %s" % [seen.keys()])
 	buttons[1].pressed.emit()
 	_check(not main.vsync, "synchro coupée")
+	for wanted: bool in [true, false]:
+		buttons[2].pressed.emit()
+		_check(main._fullscreen.on == wanted, "plein écran : %s attendu" % wanted)
+		_check(buttons[2].text.ends_with(DisplaySettings.ON if wanted else DisplaySettings.OFF), "bouton : " + buttons[2].text)
 	for button: Button in buttons:
 		_check(button.focus_mode != Control.FOCUS_NONE, "hors d'atteinte à la manette")
 	Engine.max_fps = before
-	box.queue_free()
+	box.free() # le menu se refait : l'ancien bouton n'écoute plus
+	main._fullscreen.toggle()
+	main._fullscreen.free()
 	main.free()
 	await process_frame
 

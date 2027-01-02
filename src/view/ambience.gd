@@ -172,7 +172,9 @@ func _apply(state: Dictionary, time: float) -> void:
 	_view.sun.light_energy = float(now.sun_energy) * smoothstep(0.0, 0.8, strength) * clear
 	_view.sun.light_color = now.sun
 	var shadows: bool = _view.display.shadows
-	_view.sun.shadow_enabled = shadows and _view.sun.light_energy > 0.03
+	# Ombres gardées même quand il s'éteint, entre soleil et lune : les couper fait préparer tout le décor une
+	# seconde fois, d'un coup (1,7 s figée à la première tombée de la nuit).
+	_view.sun.shadow_enabled = shadows
 
 	_sky.set_shader_parameter("top", now.top)
 	_sky.set_shader_parameter("horizon", low)
@@ -250,7 +252,7 @@ func _shade(delta: float, eye: Vector3) -> void:
 	env.ambient_light_energy = lerpf(_ambient, deep.energy, _inside)
 	# La brume garde sa densité (on ne voit pas mieux dehors depuis l'ombre), pas sa clarté.
 	env.fog_light_color = _fog_color.lerp(deep.haze, _inside)
-	env.fog_sun_scatter = _scatter * (1.0 - _inside)
+	env.fog_sun_scatter = maxf(_scatter * (1.0 - _inside), Sky3D.LEAST_SCATTER)
 	if _fill != null:
 		_fill.light_energy = _fill_energy * (1.0 - _inside)
 

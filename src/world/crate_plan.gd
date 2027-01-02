@@ -21,8 +21,11 @@ const CRATES := {
 	"apron": 1.3,          ## terrain libre devant la première caisse
 	"entry": 0.9,          ## point d'approche des bots, devant elle
 	"low": 0.45,           ## longueur du pied que les chemins des bots ignorent
-	"column": 0.45,        ## largeur d'une colonne de caisses (dessin)
-	"box": 0.65,           ## hauteur d'une caisse au plus (dessin)
+	"column": 0.62,        ## largeur d'une colonne de caisses (dessin)
+	"box": 0.62,           ## hauteur d'une caisse (dessin)
+	"sunk": 0.2,           ## ce que la plus basse a sous terre, au moins (m, dessin)
+	"rows": 2,             ## caisses l'une derrière l'autre (dessin)
+	"skew": 0.05,          ## écart au hasard d'une caisse à l'autre (m, dessin)
 	"clear": 0.8,          ## écart gardé avec les autres bâtiments
 	"road": 2.0,           ## écart aux routes
 	"rampart": 8.0,        ## dans une ville close, écart au rempart : plus près, les bots s'y coincent
@@ -97,6 +100,29 @@ static func build(plan: Dictionary, b: Dictionary, home: Dictionary) -> void:
 		var x := room.get_center().x
 		var last := _walk(plan, home, first + 7, Vector2(0.0, ridge_z), Vector2(x, ridge_z))
 		_walk(plan, home, last, Vector2(x, ridge_z), Vector2(x, room.end.y - 0.6))
+
+
+## Les caisses à dessiner d'une volée ou de son dessus : des colonnes, chacune à la hauteur de la volée en son milieu.
+## Chacune : {box (AABB, repère de la maison), turn (quarts de tour)}.
+static func pile(ramp: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var length: float = ramp.x1 - ramp.x0
+	var count := maxi(roundi(length / float(CRATES.column)), 1)
+	var rows: int = CRATES.rows
+	var side := Vector2(length / count, (float(ramp.z1) - float(ramp.z0)) / rows)
+	for k in count:
+		var top: float = lerpf(ramp.y0, ramp.y1, (k + 0.5) / count)
+		var tall: float = CRATES.box
+		var high := ceili((top + float(CRATES.sunk)) / tall) # la plus basse s'enfonce : le sol n'est jamais tout à fait plat
+		for row in rows:
+			for level in high:
+				if row == rows - 1 and k > 0 and k < count - 1 and level < high - 2:
+					continue # côté mur, sous les autres : personne ne la voit
+				var odd := fposmod(k * 0.37 + level * 0.61 + row * 0.43 + absf(float(ramp.x0)), 1.0)
+				var slack := float(CRATES.skew) * odd
+				out.append({"box": AABB(Vector3(ramp.x0 + k * side.x + slack * 0.5, top - tall * (high - level), ramp.z0 + row * side.y + slack * 0.5),
+						Vector3(side.x - slack, tall, side.y - slack)), "turn": int(odd * 4.0)})
+	return out
 
 
 static func _on(home: Dictionary, x: float, z: float) -> Vector3:

@@ -130,6 +130,8 @@ var upright := true                ## a une tête à hauteur d'homme
 # À cheval (riding.gd).
 var mount: Fighter = null          ## sa monture
 var rider := 0                     ## pour une monture : numéro du cavalier
+var aboard: Fighter = null         ## la charrette dont il est le passager
+var mate := 0                      ## pour une charrette : numéro de son passager
 var lift := 0.0                    ## hauteur gagnée en selle
 var aiming := false                ## humain qui vise (bouton de garde, arme de tir)
 # Musique (music.gd).
@@ -156,6 +158,11 @@ func height() -> float:
 
 
 ## Un geste est en cours : élan, reprise, vacillement, roulade ou incantation.
+## En selle, aux rênes ou passager d'une charrette.
+func seated() -> bool:
+	return mount != null or aboard != null
+
+
 func busy() -> bool:
 	return swing != "" or recover_left > 0.0 or stagger_left > 0.0 or roll_left > 0.0 \
 			or cast_left > 0.0

@@ -3,6 +3,7 @@
 #   tools/test.sh            rapide : seulement ce que touchent les changements non commités
 #   tools/test.sh rapide REF rapide : changements depuis le commit REF
 #   tools/test.sh complet    tout, avant une livraison
+#   tools/test.sh liste A B  seulement les essais nommés
 set -u
 cd "$(dirname "$0")/.."
 GODOT=${GODOT:-godot}
@@ -29,6 +30,7 @@ declare -A CMD=(
 	[navire]="-s tests/voyage_test.gd"
 	[avance]="-s tests/store_test.gd"
 	[internet]="-s tests/internet_test.gd"
+	[gel]="-s tests/stall_test.gd"
 	[online]="-s tests/online_test.gd"
 	[guest]="-s tests/guest_test.gd"
 	[net]="-s tests/net_test.gd"
@@ -55,6 +57,7 @@ declare -A CMD=(
 	[caves]="-s tests/caves_test.gd"
 	[sol]="-s tests/grounded_test.gd"
 	[nature]="-s tests/nature_test.gd"
+	[shaders]="-s tests/shaders_test.gd"
 	[chemins]="-s tests/roads_test.gd"
 	[emprises]="-s tests/overlap_test.gd"
 	[stealth]="-s tests/stealth_test.gd"
@@ -92,9 +95,14 @@ declare -A CMD=(
 	[allure]="-s tests/move_test.gd"
 	[zones]="-s tests/zones_test.gd"
 	[objets]="-s tests/props_test.gd"
+	[lointain]="-s tests/far_forms_test.gd"
+	[controle]="-s tests/controle_test.gd"
 )
 want=()
 late=()
+# Ces essais mesurent des secondes : ils partent en dernier, quand la machine est surtout libre.
+declare -A CALM=([bots]=1 [finder]=1)
+calm_jobs=$(( $(nproc) / 4 > 2 ? $(nproc) / 4 : 2 ))
 
 if [ "$MODE" = complet ]; then
 	CMD[iles]="-s tests/run_tests.gd -- --count=100"
@@ -103,10 +111,14 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol nature emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 bots monde monde2 rules navire avance lobby salle lobbyfil finder serveurs autoplay invite internet online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets)
+	want=(arrivee fluide chemins sol nature shaders emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 monde monde2 rules navire avance lobby salle lobbyfil serveurs autoplay invite internet gel online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets lointain controle bots finder)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
+	# Le contrôle avant livraison (docs/controle.md) le lance lui-même, contre la version d'avant.
+	[ -z "${SANS_PARTIES:-}" ] || late=()
+elif [ "$MODE" = liste ]; then
+	want=("${@:2}") # ces essais-là seulement (contrôle court)
 elif [ "$MODE" = rapide ]; then
 	CMD[iles]="-s tests/run_tests.gd -- --count=10"
 	CMD[walk]="--fixed-fps 60 -s tests/walk_test.gd -- --seeds=1"
@@ -121,6 +133,12 @@ elif [ "$MODE" = rapide ]; then
 			src/world/dragon_*|src/game/dragon_*|src/view/dragon_*|src/view/mist_puffs.gd|src/world/peak_ground.gd|src/view/site_part.gd|src/view/site_glows.gd|src/view/wind_*.gd|src/bots/dragon_hunt.gd|src/bots/nav_grid.gd) sel[dragon]=1; sel[montagne]=1; sel[vols]=1; sel[montee]=1 ;;
 			src/bots/lair_raid.gd|src/creatures/boss_*|src/creatures/lair_*|src/world/lair_*|src/world/massif.gd|src/world/cave_mesh.gd|src/view/boss_*) sel[lairs]=1 ;;
 			src/game/meteor*|src/creatures/boss_*|src/view/meteor_view.gd|src/bots/bot_brain.gd) sel[meteor]=1 ;;
+		esac
+		case $f in
+			src/view/packed_mesh.gd|assets/decor/objets/*|assets/decor/lieux/*|tests/far_forms_test.gd) sel[lointain]=1 ;;
+		esac
+		case $f in
+			*.gdshader|*.gdshaderinc|tests/shaders_test.gd) sel[shaders]=1 ;;
 		esac
 		case $f in
 			src/creatures/boss_*|src/view/zone_marks.gd|tests/zones_test.gd) sel[zones]=1 ;;
@@ -219,7 +237,7 @@ elif [ "$MODE" = rapide ]; then
 			src/creatures/*) sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stairs]=1; sel[stats]=1; sel[team]=1; sel[stealth]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[places]=1; sel[parties]=1; sel[net]=1; sel[sound]=1; sel[dialogue]=1 ;;
 			tests/power_look_test.gd) ;;
 			src/powers/*|tests/powers_test.gd|src/world/altar_plan.gd) sel[pouvoirs]=1; sel[combat]=1; sel[rules]=1; sel[claims]=1; sel[net]=1; sel[training]=1; sel[view]=1; sel[sound]=1; sel[parties]=1 ;;
-			src/game/*|src/net/*) sel[pouvoirs]=1; sel[obstacles]=1; sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[stairs]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[revive]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[claims]=1; sel[net]=1; sel[visibility]=1; sel[lobby]=1; sel[finder]=1; sel[invite]=1; sel[internet]=1; sel[online]=1; sel[guest]=1; sel[parties]=1; sel[sound]=1; sel[dialogue]=1 ;;
+			src/game/*|src/net/*) sel[pouvoirs]=1; sel[obstacles]=1; sel[convoy]=1; sel[routines]=1; sel[music]=1; sel[crates]=1; sel[training]=1; sel[cosmetics]=1; sel[stairs]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[tracks]=1; sel[crown]=1; sel[team]=1; sel[revive]=1; sel[stealth]=1; sel[places]=1; sel[creatures]=1; sel[boss]=1; sel[riding]=1; sel[trading]=1; sel[aim]=1; sel[combat]=1; sel[rules]=1; sel[claims]=1; sel[net]=1; sel[visibility]=1; sel[lobby]=1; sel[finder]=1; sel[invite]=1; sel[internet]=1; sel[gel]=1; sel[online]=1; sel[guest]=1; sel[parties]=1; sel[sound]=1; sel[dialogue]=1 ;;
 			src/bots/*) sel[music]=1; sel[maisons]=1; sel[crates]=1; sel[boss]=1; sel[stairs]=1; sel[tracks]=1; sel[team]=1; sel[revive]=1; sel[places]=1; sel[bots]=1; sel[parties]=1; sel[monde]=1 ;;
 			src/ui/*) sel[finder]=1; sel[controls]=1; sel[pad]=1; sel[invite]=1; sel[guest]=1; sel[online]=1; sel[training]=1; sel[cosmetics]=1; sel[challenges]=1; sel[stats]=1; sel[fin]=1; sel[pause]=1; sel[crown]=1; sel[view]=1; sel[aim]=1; sel[sound]=1 ;;
 			src/view/*|shaders/*) sel[gestes]=1; sel[smooth]=1; sel[routines]=1; sel[water]=1; sel[lights]=1; sel[cosmetics]=1; sel[tracks]=1; sel[crown]=1; sel[view]=1 ;;
@@ -231,6 +249,8 @@ elif [ "$MODE" = rapide ]; then
 			tests/overlap_test.gd) sel[emprises]=1 ;;
 			tests/convoy_test.gd) sel[convoy]=1 ;;
 			tests/move_test.gd|tests/zones_test.gd|tests/nature_test.gd) ;;
+			tools/controle/*|tests/controle_test.gd) sel[controle]=1 ;;
+			tests/shaders_test.gd|tests/far_forms_test.gd) ;;
 			tests/obstacles_test.gd) sel[obstacles]=1 ;;
 			tests/smooth_test.gd) sel[smooth]=1 ;;
 			tests/settings_test.gd) sel[settings]=1 ;;
@@ -276,6 +296,7 @@ elif [ "$MODE" = rapide ]; then
 			tests/lobby_test.gd) sel[lobby]=1 ;;
 			tests/finder_test.gd|tests/finder_peer.gd) sel[finder]=1 ;;
 			tests/invite_test.gd) sel[invite]=1 ;;
+			tests/stall_test.gd) sel[gel]=1 ;;
 			tests/internet_test.gd|tools/udp_relay.gd) sel[internet]=1 ;;
 			tests/online_test.gd|tests/online_peer.gd) sel[online]=1 ;;
 			tests/view_test.gd) sel[view]=1 ;;
@@ -298,18 +319,24 @@ elif [ "$MODE" = rapide ]; then
 	[ -z "${sel[parties]:-}" ] || { unset 'sel[parties]'; late=(parties); }
 	want=("${!sel[@]}")
 else
-	echo "Usage : tools/test.sh [rapide [REF] | complet]"; exit 2
+	echo "Usage : tools/test.sh [rapide [REF] | complet | liste ESSAI…]"; exit 2
 fi
 
 if [ $(( ${#want[@]} + ${#late[@]} )) -eq 0 ]; then echo "Rien à tester."; exit 0; fi
+
+# Sous Windows (Git Bash), Godot range user:// sous APPDATA : jamais dans les fichiers du joueur.
+user_folder() {
+	if command -v cygpath >/dev/null; then cygpath -w "$LOGS/$1.user"; else echo "${APPDATA:-}"; fi
+}
 
 fail=0
 run_group() {
 	local -A pid=()
 	for name in "$@"; do
+		while [ -n "${CALM[$name]:-}" ] && [ "$(jobs -rp | wc -l)" -ge "$calm_jobs" ]; do wait -n 2>/dev/null || break; done
 		# shellcheck disable=SC2086
 		( s=$(date +%s); mkdir -p "$LOGS/$name.user" # chacun son user:// : ils se gêneraient
-		  XDG_DATA_HOME="$LOGS/$name.user" timeout 1500 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1
+		  XDG_DATA_HOME="$LOGS/$name.user" APPDATA="$(user_folder "$name")" timeout 1500 "$GODOT" --headless --path . ${CMD[$name]} >"$LOGS/$name.log" 2>&1
 		  code=$?; echo "$(( $(date +%s) - s ))" >"$LOGS/$name.time"; exit $code ) &
 		pid[$name]=$!
 		while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do wait -n 2>/dev/null || break; done

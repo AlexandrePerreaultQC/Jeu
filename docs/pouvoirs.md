@@ -45,7 +45,7 @@ Rien ici ne change une règle : la vue ne lit que ce que le client sait déjà.
 
 ## Le grand saut (tout le monde)
 
-La touche de saut fait l'ancien « bond du renard » : 5 m de haut, environ 13 m en mouvement
+La touche de saut fait l'ancien « bond du renard » : 2,5 m de haut, environ 9,5 m en mouvement
 (sur place, on monte et retombe au même endroit). Il coûte 15 d'endurance ; sans ce souffle, on
 ne fait qu'un petit saut. Un appui, un saut. Ni le rempart (11 m) ni la porte close ne se
 franchissent. Les bots s'en servent pour fuir ou fondre sur un ennemi. Chiffres :

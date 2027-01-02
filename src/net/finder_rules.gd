@@ -32,6 +32,19 @@ const AUTO_UPDATE := true
 const UPDATE_CHECK_S := 120.0    ## entre deux lectures de l'annonce
 const SUCCESSOR_TIMEOUT_S := 60.0 ## la nouvelle version doit écouter avant ; sinon abandonnée
 
+## Journal du serveur : au-delà, les lignes sont comptées puis omises (environ 25 Mo par jour
+## au pire).
+const LOG_RATE := 3.0     ## lignes par seconde
+const LOG_BURST := 1000.0 ## d'avance : une soirée qui démarre d'un coup
+const LOG_ADDRESS_RATE := 0.2  ## avis, refus, groupes et salles d'une même adresse, par seconde
+const LOG_ADDRESS_BURST := 20.0 ## d'avance ; le reste du débit va aux arrivées et aux parties
+## Jeu : lignes « Réseau » au plus par liaison, quoi qu'envoie le serveur ; les dernières
+## sont gardées aux échecs.
+const LINK_LOG_LINES := 60
+const LINK_LOG_FAILURES := 10
+const LINK_STATES: Array[String] = ["home", "queued", "room", "starting"]
+const LOG_QUIET_S := 5    ## en partie, silence à partir duquel un départ est une coupure probable
+
 ## Côté joueur : sans réponse sur un port, essayer l'autre paire (puis revenir, plus long).
 const FALLBACK_MS: Array[int] = [4000, 8000]
 
@@ -56,6 +69,8 @@ const LIST_ADDRESS := "^[A-Za-z0-9]([A-Za-z0-9.\\-]{0,98}[A-Za-z0-9])?\\z"
 const LIST_TIMEOUT := 5.0     ## secondes
 const LIST_CACHE := "user://liste_serveurs.json"
 const LIST_EMBEDDED := "res://src/net/serveurs_defaut.json"
+## Facultatif, jamais commité (.gitignore) : l'adresse n'est montrée ni affichée (elle reste dans des fichiers internes du jeu).
+const LIST_PRIVATE := "res://src/net/serveur_prive.json"
 const LOCAL_ADDRESS := "127.0.0.1" ## essayé d'abord : une box peut refuser sa propre adresse
 const PROBE_MS := 10000       ## sans réponse passé ce délai : fermé
 const PROBE_GRACE_MS := 1500  ## après la première réponse, attente des mieux classés

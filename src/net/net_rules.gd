@@ -1,7 +1,7 @@
 extends RefCounted
 ## Réglages du jeu en réseau (docs/reseau.md). Que des données.
 
-const PROTOCOL := 44            ## à augmenter quand les messages ou les îles changent
+const PROTOCOL := 48            ## à augmenter quand les messages ou les îles changent
 const DEFAULT_PORT := 7777
 ## Serveur de recherche : deux paires de ports (7777/7778 et 7779/7780), pour qu'une nouvelle
 ## version démarre à côté de l'ancienne (docs/serveur.md). Écart entre les deux paires.
@@ -43,6 +43,34 @@ const UPNP_NAME := "Battle royale sur l'ile"
 ## Débit et à-coups.
 const COMPRESS_OVER := 256     ## octets : au-delà, un message de l'hôte est comprimé
 const MAX_UNPACKED := 1 << 21  ## octets, au plus, après décompression
+## Instantanés (wire.gd) : jamais « fiables » en cours de partie, un paquet perdu retiendrait les
+## suivants le temps d'un renvoi. Trop gros pour un paquet, ils partent en morceaux.
+const PIECE_BYTES := 1100      ## octets d'un morceau, au plus (tient dans un paquet, même par un VPN)
+const MAX_PIECES := 16         ## morceaux d'un instantané ; au-delà, envoi fiable
+## Tics entre deux instantanés chez un joueur qui héberge : [invités au plus, tics]. À chaque
+## tic, une nouvelle perdue ne se voit pas ; à beaucoup, le débit montant de l'hôte compte d'abord.
+const HOSTED_SNAPSHOTS := [[4, 1], [MAX_PLAYERS, 2]]
+
+## Entre deux mesures du temps de réponse. ENet n'en fait plus dès que la ligne sert : il garde
+## celui de l'entrée ou d'un gel, et renvoie un événement perdu des secondes trop tard.
+const PING_MS := 250
+
+## Un invité figé (il bâtit l'île, son ordinateur est chargé) ne lit plus : des instantanés sans
+## renvoi rempliraient sa réception, et les messages importants se perdraient avec. Sans signe
+## de lui depuis « QUIET_MS », il n'en part plus ; le premier signe les fait reprendre.
+const SIGN_MS := 100           ## l'invité qui n'a rien à envoyer fait signe aussi souvent
+const QUIET_MS := 400
+
+## Lissage chez l'invité (snapshot_pace.gd), en secondes.
+const PACE_WINDOW := 2.0       ## durée sur laquelle on cherche l'instantané le moins en retard
+const PACE_LOST := 1           ## instantanés perdus de suite que le retard d'affichage absorbe
+const PACE_MARGIN := 0.02      ## en plus : l'arrondi aux images de l'hôte et de l'invité
+const PACE_FORGET := 0.02      ## retard oublié par seconde quand la ligne redevient calme
+const PACE_UP := 0.2           ## vitesse à laquelle le retard d'affichage grandit, par seconde
+const PACE_DOWN := 0.02        ## et diminue (lentement : cela presse un peu la marche des autres)
+const DELAY_MIN := 0.12
+const DELAY_MAX := 0.3
+const GUESS_SECONDS := 1.0     ## un geste montré d'avance (bow_guess.gd) attend la réponse aussi longtemps
 
 ## Ce qu'un client a le droit d'envoyer.
 const MAX_PACKET := 1024       ## octets par message

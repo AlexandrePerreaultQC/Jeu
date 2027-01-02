@@ -15,7 +15,8 @@ const ESCORT: Array[Dictionary] = [
 ## L'attelage (dessin seulement, cart_view.gd) : des chevaux côte à côte devant la charrette.
 ## across : écarts à l'axe ; ahead : distance de leur milieu à celui de la charrette.
 const TEAM := {"kind": "horse", "across": [-0.55, 0.55], "ahead": 2.9}
-const DRIVER_AHEAD := 0.75    ## m : le conducteur s'assoit à l'avant de la charrette
+const DRIVER_AHEAD := 1.15    ## m : le conducteur s'assoit au bord avant de la charrette, devant le chargement
+const PASSENGER_BACK := 2.4   ## m : le passager s'assoit d'autant derrière lui, au bord arrière, dos à la route
 const SPEED := 1.5            ## m/s de la charrette
 const ROUTE_MIN := 150.0      ## longueur d'un trajet entre deux bourgs (m)
 const ROUTE_MAX := 900.0

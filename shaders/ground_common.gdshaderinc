@@ -37,6 +37,10 @@ uniform vec2 rock_height = vec2(78.0, 96.0);
 uniform vec2 snow_height = vec2(94.0, 108.0);
 uniform vec2 relief_seen = vec2(12.0, 60.0); // le relief de la roche s'efface entre ces distances (m)
 uniform vec2 snow_up = vec2(0.50, 0.64);
+// Plus haut que snow_height, elle tient aussi sur les pentes : (hauteur où cela commence, hauteur pleine, pente gagnée).
+// Sans cela, une crête raide n'en gardait qu'un losange par sommet, qui semblait flotter dans la brume.
+uniform float snow_shade = 0.3; // part de l'ombre des pentes que garde la neige
+uniform vec3 snow_cap = vec3(100.0, 118.0, 0.34);
 
 varying vec3 world;
 varying vec3 world_normal;
@@ -126,8 +130,9 @@ void fragment() {
 	float steep = 1.0 - smoothstep(rock_up.x, rock_up.y, up.y + (ragged - 0.5) * 0.22);
 	float high = world.y + (wide_tone(world.xz) - 0.5) * 30.0 + (ragged - 0.5) * 9.0;
 	float rocky = max(steep, smoothstep(rock_height.x, rock_height.y, high)) * natural;
+	float held = snow_cap.z * smoothstep(snow_cap.x, snow_cap.y, high);
 	float snowy = smoothstep(snow_height.x, snow_height.y, high)
-			* smoothstep(snow_up.x, snow_up.y, up.y + (ragged - 0.5) * 0.25) * natural;
+			* smoothstep(snow_up.x - held, snow_up.y - held, up.y + (ragged - 0.5) * 0.25) * natural;
 	float away = UV.x + (noise(world.xz * 0.37) - 0.5) * road_jag.x + (noise(world.xz * 1.6) - 0.5) * road_jag.y;
 	float road = 1.0 - smoothstep(road_half - road_soft, road_half + road_soft, away);
 	// Le chemin s'use au bord, et passe par-dessus le reste.
@@ -199,7 +204,8 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	// Les prés gardent peu l'ombre des pentes ; les falaises la montrent toute.
-	bare_wall = max(stone, snowy);
+	// La neige renvoie la lumière de partout : à l'ombre de la pente, elle ne se confond pas avec la brume.
+	bare_wall = mix(stone, snow_shade, snowy);
 	vec3 face = normalize(mix(mix(up, vec3(0.0, 1.0, 0.0), 0.6), up, bare_wall));
 	NORMAL = normalize((VIEW_MATRIX * vec4(face + soil.bump, 0.0)).xyz);
 }

@@ -92,6 +92,12 @@ func look_toward(id: int, point: Vector3) -> void:
 
 
 ## La vue d'une sorte de créature, encore vide (setup).
+## Où est assis le passager de la charrette « id » (cart_view.gd), vide si elle n'est pas en vue.
+func passenger_place(id: int) -> Dictionary:
+	var view: Variant = _views.get(id)
+	return view.passenger_place() if view is CartView else {}
+
+
 static func make(kind: String) -> Node3D:
 	var entry: Dictionary = Catalog.KINDS[kind]
 	return CartView.new() if entry.has("cart") \
@@ -135,6 +141,7 @@ func _process(delta: float) -> void:
 			_drop(id) # la monture du joueur est dessinée avec lui
 			continue
 		if _views.has(id):
+			_views[id].delay = _client.view_delay
 			if not is_same(info, _applied.get(id)): # le même instantané sert à plusieurs images
 				_views[id].apply(info)
 				_applied[id] = info

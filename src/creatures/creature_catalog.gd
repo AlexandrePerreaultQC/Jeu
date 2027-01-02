@@ -332,7 +332,9 @@ const KINDS := {
 			"tall": 1.6, "girth": 0.8, "drops": [],
 			# Sans escorte, on la conduit (riding.gd) : lente et lourde à tourner. « drive » et non
 			# « ride » : ce n'est pas une monture.
-			"drive": {"walk": 3.5, "run": 6.5, "grip": 5.0, "saddle": 0.45, "hop": 0.0}},
+			"drive": {"walk": 3.5, "run": 6.5, "grip": 5.0, "saddle": 0.75, "hop": 0.0,
+					# Posture assise du conducteur (body_motion.gd SEATS) et places de passager.
+					"sit": "driver", "seats": 1}},
 	"convoy_guard": {"name": "un garde du convoi", "temper": "escort", "resident": true,
 			"convoy": true, "escort": true, "hp": 85.0, "pace": 1.0, "notice": 26.0, "weapon": "spear",
 			"armor": 1, "strength": 0.6, "grace": 0.5, "block": 0.25, "roam": 0.0, "leash": 40.0,
@@ -372,7 +374,6 @@ const KINDS := {
 const CASTLE := {
 	"crew": [["lord", Vector2(0, -12)], ["castle_guard", Vector2(-10, -7)],
 			["castle_guard", Vector2(10, -7)]],
-	"announce": "Le seigneur attend dans la salle du trône. Y entrer n'est pas obligé.",
 	"press_radius": 40.0,
 	"yield_radius": 0.0,
 	"yield_announce": "La brume gagne le trône : le seigneur et sa garde se retirent.",

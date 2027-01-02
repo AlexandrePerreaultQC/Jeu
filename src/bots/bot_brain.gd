@@ -666,6 +666,8 @@ func _gave_up(sim: MatchSim, other: Fighter) -> bool:
 
 func think(sim: MatchSim, nav: NavGrid) -> void:
 	_decide(sim, nav)
+	if f.aboard != null and (team.leader == null or team.leader.mount != f.aboard):
+		f.intent.mount = true
 	if f.mount != null and not f.intent.mount and (_wants_down() or _move == Move.CLIMB):
 		f.intent.mount = true
 
@@ -1556,7 +1558,8 @@ func _find_chest(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> bool
 		return false
 	var chest: Dictionary = sim.chests.list[_chest] if _chest >= 0 else {}
 	if not chest.is_empty() and (chest.open or _ignored_chests.get(_chest, 0.0) > sim.time
-			or not team.may_open(chest) or (chest.stand as Vector2).length() > safe):
+			or not team.may_open(chest) or not chest.get("owner", 0) in [0, f.id]
+			or (chest.stand as Vector2).length() > safe):
 		chest = {}
 	if sim.time - _chest_last > CHEST_PAUSE:
 		_chest_since = sim.time
@@ -1571,6 +1574,7 @@ func _find_chest(sim: MatchSim, nav: NavGrid, pos: Vector2, safe: float) -> bool
 			var gap := pos.distance_to(other.stand)
 			if gap < best and not other.open and _ignored_chests.get(other.id, 0.0) <= sim.time \
 					and absf(other.pos.y - f.pos.y) < 4.0 and team.may_open(other) \
+					and other.get("owner", 0) in [0, f.id] \
 					and (other.stand as Vector2).length() < safe \
 					and not (_frail() and sim.population.outlaws_near(other.stand, CAMP_DANGER)):
 				best = gap

@@ -60,7 +60,7 @@ func play(name: String, pos: Vector3, gain := 1.0, reach := 1.0, tune := 1.0, va
 		return false
 	# Jugé une fois, au départ du son.
 	var walls := Catalog.WALL
-	var muffled: bool = occluder.is_valid() \
+	var muffled: bool = occluder.is_valid() and not entry.get("open", false) \
 			and occluder.call(listener, pos + Vector3.UP * float(walls.source_height))
 	if muffled:
 		gain *= float(walls.gain)
@@ -68,7 +68,7 @@ func play(name: String, pos: Vector3, gain := 1.0, reach := 1.0, tune := 1.0, va
 	node.attenuation_filter_cutoff_hz = walls.cutoff if muffled else walls.open_cutoff
 	node.position = pos
 	node.max_distance = span
-	node.unit_size = span * Catalog.FULL_WITHIN
+	node.unit_size = span * float(entry.get("full", Catalog.FULL_WITHIN))
 	# Sans ce plafond, le moteur amplifie tout ce qui est plus près que unit_size.
 	node.max_db = float(entry.volume) + linear_to_db(gain)
 	if not _start(voice, name, entry, gain, tune, variant):

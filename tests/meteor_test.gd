@@ -13,6 +13,8 @@ const Creatures := preload("res://src/creatures/creature_catalog.gd")
 const Moves := preload("res://src/creatures/boss_catalog.gd")
 const Gestures := preload("res://src/view/boss_gestures.gd")
 const Scorch := preload("res://src/view/scorch.gd")
+const SiteModel := preload("res://src/view/site_model.gd")
+const SiteGlows := preload("res://src/view/site_glows.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _errors := 0
@@ -21,6 +23,7 @@ var _script_errors := ErrorCounter.new()
 
 func _initialize() -> void:
 	OS.add_logger(_script_errors)
+	await process_frame # l'arbre est prêt : les échantillons ont une place dans le monde
 	_data()
 	_event(1)
 	_event(7)
@@ -66,11 +69,43 @@ func _view() -> void:
 	var steps := range(1, heights.size()).map(func(i: int) -> float: return heights[i - 1] - heights[i])
 	_check(steps.min() > 0.0 and steps.max() < steps.min() * 2.0,
 			"chute saccadée : pas de %.2f à %.2f m" % [steps.min(), steps.max()])
+	var used := _looks(view)
 	client.meteor.left = 0.0
 	view._process(1.0 / 144.0)
 	_check(view.cratered() and not view.falling(), "pas de cratère à l'arrivée")
+	used.merge(_looks(view))
+	_prepared(used)
 	view.queue_free()
 	_hugs(IslandGenerator.generate(1))
+
+
+## Tout ce que la chute puis le cratère dessinent passe derrière l'écran de chargement (warmup.gd) : sinon la
+## première partie se fige (0,7 s mesurées).
+func _prepared(used: Dictionary) -> void:
+	var shown := Node3D.new()
+	root.add_child(shown)
+	MeteorView.sample(shown, Vector3.ZERO)
+	SiteGlows.halos(shown, [[0.0, 0.0, 0.0, MeteorView.HALO.color, 1.0]]) # montrés par site_view.gd
+	var ready := _looks(shown)
+	ready[[SiteModel.SHADERS.plein, false]] = true # la terre du cratère : celle des lieux de l'île
+	_check(used.size() >= 6, "matières de la météorite : %d" % used.size())
+	for look: Array in used:
+		_check(ready.has(look), "matière jamais préparée au chargement : %s" % [look])
+	shown.free()
+
+
+## Ce que la carte graphique prépare pour ces nœuds : [nuanceur ou réglages d'une matière toute faite, répété].
+func _looks(under: Node) -> Dictionary:
+	var out := {}
+	for node: GeometryInstance3D in under.find_children("*", "GeometryInstance3D", true, false):
+		var many := node is MultiMeshInstance3D or node is CPUParticles3D
+		var mesh: Mesh = node.multimesh.mesh if node is MultiMeshInstance3D else node.mesh
+		var paint: Material = node.material_override if node.material_override != null else mesh.surface_get_material(0)
+		if paint is ShaderMaterial:
+			out[[paint.shader, many]] = true
+		elif paint is StandardMaterial3D:
+			out[[[paint.shading_mode, paint.transparency, paint.cull_mode, paint.disable_fog, paint.vertex_color_use_as_albedo], many]] = true
+	return out
 
 
 ## Sur une pente, tout le cratère suit le relief ; arrivé après coup, on le voit aussi.

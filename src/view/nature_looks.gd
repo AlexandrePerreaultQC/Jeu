@@ -70,6 +70,9 @@ const AROUND := 24.0         ## m : les arbres qui comptent pour un buisson
 const GRASS := {true: "herbes_3", false: "herbes_1"} ## touche la plage ou non
 const CROPS := {"wheat": "ble", "rye": "seigle", "barley": "orge", "hemp": "chanvre"}
 const CROP_STYLES := {true: "_3", false: "_2"}
+## Une culture trop pâle ou trop bleue de loin passe pour un défaut : sa couleur est réchauffée.
+const CROP_TINTS := {"seigle_3": Color(1.0, 0.80, 0.40), "ble_3": Color(1.02, 0.86, 0.50), "orge_3": Color(1.02, 0.86, 0.52),
+		"seigle_2": Color(0.98, 0.86, 0.62)}
 const CROP_EDGE := "bord"    ## les fleurs que la faux a laissées au bord d'un champ,
 const EDGE_OUT := 0.88       ## à cette distance (m) du milieu de la dernière touffe
 
@@ -162,7 +165,8 @@ static func of_crops(data: IslandData) -> Array[Dictionary]:
 		taken[key].append(patch.pos)
 	for patch in data.crops:
 		var style: String = styles[patch.field]
-		out.append(planted(data, CROPS[patch.kind] + style, patch))
+		var model: String = CROPS[patch.kind] + style
+		out.append(planted(data, model, patch, CROP_TINTS.get(model, Color.WHITE)))
 		for side in 4:
 			var turn := Basis(Vector3.UP, patch.rot + side * PI * 0.5)
 			var next: Vector3 = patch.pos + turn.z * gap

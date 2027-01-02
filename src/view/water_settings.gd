@@ -50,6 +50,9 @@ const SEA := {
 	"depth_step": 840000.0,
 }
 
+const SEA_CELL := 64.0       ## côté d'une case de la mer autour de l'île (water_view.gd, sea_mesh)…
+const SEA_GROWTH := 1.6      ## … et de combien chacune dépasse la précédente au large
+
 const RIVER := {
 	"shallow": Color(0.33, 0.52, 0.47),
 	"deep": Color(0.08, 0.29, 0.36),
@@ -73,7 +76,7 @@ const RIVER := {
 	"lane_size": Vector2(0.42, 4.2), # un filet : largeur, longueur
 	"steep_streaks": 0.25,   # filets ajoutés en eau vive
 	"rain_ripple": 0.6,
-	"mouth_fade": 0.45,      # profondeur de mer à laquelle la rivière a fini de s'effilocher
+	"mouth_fade": 0.4,       # profondeur de mer à partir de laquelle la rivière peut s'y fondre
 	"source_length": 45.0,   # à la source, le filet s'élargit sur cette distance…
 	"source_half": 0.5,      # … depuis cette demi-largeur…
 	"wide_half": 9.0,        # … jusqu'à celle-ci (plus large que le lit : sans effet ensuite)

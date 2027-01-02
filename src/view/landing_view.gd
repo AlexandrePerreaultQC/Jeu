@@ -22,6 +22,8 @@ const DRAFT := 0.35          ## la barque s'échoue là où il reste si peu d'ea
 ## Caméra : [derrière, au-dessus, à droite] de ce qu'on suit, en mer puis à terre.
 const CAMERA_SEA := Vector3(3.5, 2.9, 9.0)
 const CAMERA_LAND := Vector3(4.6, 2.4, 0.6)
+## Rien n'est jamais plus près d'elle. Trop petit, la mer peu profonde et le sable se disputent les mêmes points.
+const CAMERA_NEAR := 0.5
 
 var camera := Camera3D.new()
 var boat := BoatView.new()
@@ -46,6 +48,7 @@ func setup(data: IslandData, client: MatchClient, player: Node3D) -> void:
 	add_child(boat)
 	add_child(offing)
 	offing.setup(data)
+	camera.near = CAMERA_NEAR
 	add_child(camera)
 
 

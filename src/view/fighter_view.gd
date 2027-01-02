@@ -25,7 +25,9 @@ const CosmeticMesh := preload("res://src/view/cosmetic_mesh.gd")
 const BreedLooks := preload("res://src/view/breed_looks.gd")
 
 const DETAIL := 120.0     ## au-delà : une seule maille
+const AIMED := "fighter"   ## sur le corps visé : le numéro du combattant
 const AIM_LAYER := 8      ## couche 4 : visée seulement
+const NAME_LAYER := 256   ## couche 9 : un allié, que les flèches traversent mais qu'on peut nommer (aimed_fighter)
 const DEATH_SECONDS := 5.0
 ## Mort : dans son élan, il glisse du chemin fait en « slide » secondes, au plus slide_most (m), et
 ## s'arrête (stop, par seconde) ; step : pas si le sol y est plus haut ou plus bas que ça (m) ;
@@ -62,6 +64,8 @@ var crouched := false
 
 var seat_of := Callable() ## donne ce que fait sa selle (creatures_view.gd, seat_of)
 var _saddle := 0.0        ## hauteur de la selle, 0 à pied
+var _sit_as := ""         ## assis sur une charrette : "driver", "passenger" ou ""
+var carried := Callable() ## sa place de passager telle qu'on la voit : {pos, heading}, {} sinon
 var _mount_heading := 0.0 ## où regarde la monture : les jambes du cavalier la suivent
 var _tunic := Color.WHITE
 var _trim := Color.WHITE  ## parements ; la couleur de la tunique : aucun
@@ -165,14 +169,17 @@ func apply(info: Dictionary) -> void:
 	anim.guard = info.get("guard", false)
 	anim.stagger = info.get("stagger", false)
 	var draw: float = info.get("draw", -1.0)
-	anim.draw = Rules.draw_power(draw) if draw >= 0.0 else -1.0
+	anim.draw = Rules.draw_shown(draw) if draw >= 0.0 else -1.0
 	anim.stowed = info.get("stowed", "")
 	anim.charge = info.get("charge", -1.0)
 	anim.playing = info.has("air")
 	anim.powers.casting = info.get("cast", false)
 	anim.powers.praying = info.get("channel", false)
 	_set_shield(info.get("shield", 0))
-	_sit(Riding.stats(info.get("mount", "")).get("saddle", 0.0))
+	var seat_kind: String = info.get("aboard", "")
+	var stats := Riding.stats(seat_kind if seat_kind != "" else info.get("mount", ""))
+	_sit_as = "passenger" if seat_kind != "" else stats.get("sit", "")
+	_sit(stats.get("saddle", 0.0))
 	_mount_heading = info.get("mount_heading", info.get("heading", 0.0))
 	set_crowned(info.get("crown", false))
 	_set_weapon(anim.shown)
@@ -184,7 +191,8 @@ func apply(info: Dictionary) -> void:
 	var pos: Vector3 = info.get("pos", position)
 	var heading: float = info.get("heading", rotation.y)
 	var last: Dictionary = _samples[-1]
-	var next := {"t": Smooth.stamp(_clock), "pos": pos, "heading": heading, "leap": info.get("leap", false), "still": 0}
+	var now := _clock - float(info.get("late", 0.0)) # l'heure où cette nouvelle aurait dû arriver
+	var next := {"t": maxf(Smooth.stamp(now), last.t), "pos": pos, "heading": heading, "leap": info.get("leap", false), "still": 0}
 	var fresh := not is_same(info, _news)
 	_news = info
 	if pos == last.pos and heading == last.heading:
@@ -198,11 +206,11 @@ func apply(info: Dictionary) -> void:
 		position = pos
 		rotation.y = heading
 		_samples.clear()
-	elif _clock - float(last.t) > delay:
+	elif now - float(last.t) > delay:
 		# Après une pause, on repart de l'ancienne place au lieu de glisser lentement ; en l'air,
 		# personne ne fait de pause : une nouvelle s'est perdue, il repart d'où on le voit.
 		var pause := last.duplicate()
-		pause.t = _clock - (delay if last.aloft else minf(delay, 0.1))
+		pause.t = now - (delay if last.aloft else minf(delay, 0.1))
 		_samples.append(pause)
 	_samples.append(next)
 
@@ -215,6 +223,9 @@ func _read_leap(last: Dictionary, next: Dictionary) -> void:
 	next.top = maxf(last.top if last.aloft else from, next.pos.y)
 	if not next.leap or not last.leap:
 		next.aloft = next.leap
+		# Le saut est fini et il n'a pas bougé en hauteur : il était déjà reçu à la nouvelle d'avant.
+		if last.leap and absf(down) < float(LANDED.level):
+			last.aloft = false
 	elif last.aloft:
 		var below: float = last.top - from
 		next.aloft = below < float(LANDED.below) \
@@ -286,10 +297,15 @@ func crowned() -> bool:
 	return _crown != null and _crown.visible
 
 
+## Le numéro que donne ce corps à qui le vise (player.gd, aimed_fighter).
+func answer_to(id: int) -> void:
+	_body.set_meta(AIMED, id)
+
+
 ## Coéquipier : un signe au-dessus de la tête, visible à travers le décor, et pas de
 ## corps pour la visée (les flèches le traversent).
 func mark_ally(color: Color) -> void:
-	_body.collision_layer = 0
+	_body.collision_layer = NAME_LAYER
 	_ally_mark = Label3D.new()
 	_ally_mark.text = "▼"
 	_ally_mark.modulate = color
@@ -472,7 +488,14 @@ func _interpolate(delta: float) -> void:
 	position = (a.pos as Vector3).lerp(b.pos, k)
 	_leaping = b.aloft or (a.aloft and t < float(b.t)) # il quitte et retrouve le sol entre deux nouvelles
 	# Volte-face rapide mais continue, à la même allure que la mienne.
-	rotation.y = Smooth.turn(rotation.y, lerp_angle(a.heading, b.heading, k), delta)
+	var facing := lerp_angle(a.heading, b.heading, k)
+	# Passager : posé sur la charrette telle qu'on la dessine. Assis au repos, on fait face à la route.
+	var seat: Dictionary = carried.call() if _sit_as == "passenger" and carried.is_valid() else {}
+	if not seat.is_empty():
+		position = seat.pos
+	if _sit_as != "" and not anim.on_guard() and anim.draw < 0.0:
+		facing = seat.get("heading", _mount_heading + (PI if _sit_as == "passenger" else 0.0))
+	rotation.y = Smooth.turn(rotation.y, facing, delta)
 
 
 ## Comment il se déplace, d'après ce qu'on voit de lui : direction, virage, chute.
@@ -492,7 +515,7 @@ func _read_motion(delta: float) -> Dictionary:
 			"airborne": absf(_climb) > float(BodyMotion.AIR.speed), "fall": -_climb,
 			"crouched": crouched, "mounted": _saddle > 0.0,
 			"leaping": _leaping, "depth": Footing.depth(position) / size, "slope": _slope_here() / Vector3(1, 1, size),
-			"saddle_twist": wrapf(_mount_heading - rotation.y, -PI, PI)}
+			"saddle_twist": wrapf(_mount_heading - rotation.y, -PI, PI), "seated": _sit_as}
 
 
 ## Son cap tel qu'on le voit (resident_view.gd y ajoute le regard).
@@ -515,6 +538,7 @@ func _animate(delta: float) -> void:
 		_motion.want_ready = anim.on_guard()
 		_motion.advance(delta, _read_motion(delta))
 	anim.advance(0.0 if _freeze > 0.0 else delta)
+	anim.rest_seated(_sit_as)
 	_freeze = maxf(_freeze - delta, 0.0)
 	_set_weapon(anim.shown)
 	if _kick != "":
@@ -530,7 +554,7 @@ func _animate(delta: float) -> void:
 	_settle(delta)
 	_rig.pose(_pose)
 	var playing := anim.playing_now()
-	_weapon_node.visible = not playing
+	_weapon_node.visible = not playing and not anim.put_away
 	if anim.shown == "bow": # la corde suit la main qui bande
 		_weapon_node.mesh = _weapon_mesh("bow", anim.string_pull())
 	_lute.visible = playing

@@ -8,6 +8,8 @@ const Rules := preload("res://src/game/rules.gd")
 const LandingRules := preload("res://src/game/landing_rules.gd")
 const Landing := preload("res://src/game/landing.gd")
 const Beaches := preload("res://src/game/beaches.gd")
+const Departures := preload("res://src/game/departures.gd")
+const Challenges := preload("res://src/game/challenges.gd")
 const MatchServer := preload("res://src/net/match_server.gd")
 const MatchClient := preload("res://src/net/match_client.gd")
 const LocalLink := preload("res://src/net/local_link.gd")
@@ -56,6 +58,7 @@ func _run() -> void:
 	_test_beaches()
 	_test_option()
 	_test_choice()
+	_test_departures()
 	_test_crowd()
 	_test_modes()
 	_test_finder()
@@ -207,12 +210,49 @@ func _check_landed(server: MatchServer, label: String) -> void:
 		_check(not sim.chests.beach_near(f.pos, TOGETHER).is_empty(), "%s : sans coffre" % label)
 		_check(sim.ground.is_free(f.pos.x, f.pos.z), "%s : débarqué dans un mur" % label)
 	_check(closest >= APART, "%s : deux équipes à %.0f m" % [label, closest])
-	_check(_landed(sim) == (sim.fighters.size() - 1) / sim.team_size + 1, "%s : nombre de coffres" % label)
+	# Un coffre par joueur, plus un pour les bots de l'équipe.
+	var wanted := 0
+	for team in (sim.fighters.size() - 1) / sim.team_size + 1:
+		var humans: int = sim.members(team).filter(func(m: RefCounted) -> bool: return m.human).size()
+		wanted += humans + int(humans < sim.members(team).size())
+	_check(_landed(sim) == wanted, "%s : %d coffres pour %d" % [label, _landed(sim), wanted])
 
 
 ## Les coffres posés au débarquement : ceux du dehors, sans celui que chaque grotte cache.
 static func _landed(sim: RefCounted) -> int:
 	return sim.chests.beach_near(Vector3.ZERO, 5000.0).size() - sim.data.caves.size()
+
+
+## Mon coffre contient le départ choisi, et personne d'autre ne l'ouvre.
+func _test_departures() -> void:
+	_check(Departures.unlocked({}) == ["dagger"], "seule la dague est offerte")
+	_check(Departures.unlocked({"start_bow": true}) == ["dagger", "bow"], "arc débloqué")
+	for key: String in Departures.LIST:
+		var unlock: String = Departures.LIST[key].unlock
+		_check(unlock == "" or Challenges.LIST.has(unlock), "%s : défi absent" % key)
+	for kit: String in ["", "bow", "bandages", "random", "trompette"]:
+		var server := _server(1)
+		if kit != "":
+			server.receive(1, {"k": "kit", "v": kit})
+		_land(server)
+		var sim: RefCounted = server.sim
+		var f: RefCounted = sim.fighters[0]
+		var near: Array = sim.chests.beach_near(f.pos, 10.0).filter(
+				func(c: Dictionary) -> bool: return sim.chests.list[c.id].owner == f.id)
+		if not _check(near.size() == 1, "« %s » : %d coffre(s)" % [kit, near.size()]):
+			continue
+		var chest: Dictionary = sim.chests.list[near[0].id]
+		var held: Array = chest.items.map(func(i: Array) -> String: return i[1] if i[1] != "" else i[0])
+		var wanted: Dictionary = {"bow": ["bow", "arrows"], "bandages": ["bandage"]}
+		if kit == "random":
+			_check(not held.is_empty(), "coffre au hasard vide")
+		else:
+			_check(held == wanted.get(kit, ["dagger"]), "« %s » : %s" % [kit, held])
+		var other: RefCounted = sim.fighters[1]
+		other.pos = Vector3(chest.stand.x, chest.floor, chest.stand.y)
+		_check(sim.chests.available(sim, other).get("id", -1) != chest.id, "coffre pris par un autre")
+		f.pos = other.pos
+		_check(sim.chests.open(sim, f, chest.id), "« %s » : impossible à ouvrir" % kit)
 
 
 ## Tout le monde sur la même plage, puis personne ne choisit.

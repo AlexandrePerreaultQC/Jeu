@@ -116,6 +116,7 @@ Trêve : ni dégâts, ni perte de garde, ni parade.
 | nulle (simple clic) | 10 | 25 m/s | 35 m |
 | pleine | 30 | 45 m/s | 70 m |
 
+- À l'écran, la corde recule dès le clic (`Rules.draw_shown`) ; la jauge du réticule, elle, montre la puissance.
 - Coût payé au début ; délai de 1,2 s compté depuis ce début ; reprise de 0,2 s après le tir. Aucun retour d'endurance arc bandé ; au-delà de la pleine puissance il use 6/s et retombe sans tirer à bout d'endurance.
 - Roulade, échange, soin et vacillement abaissent l'arc sans perdre la flèche. Une roulade ou un échange reste permis arc bandé.
 - Arc bandé, 3 m/s au plus (2,6 en visant), facteur de recul compris en plus.
@@ -260,7 +261,7 @@ Ordre du tour d'un combattant, `dt` étant sa durée :
 ### Réseau (développeur-jeu)
 
 - `move` gagne `block: bool`, **facultatif**, faux par défaut ; un autre type rend le message invalide.
-- `act` gagne `roll` (`v` : angle entier de 0 à 359 degrés, même convention que `heading` : 0 vers -Z) et `swap` (`v` ignoré). Le serveur calcule l'échange depuis l'ensemble actif ou déjà demandé, pour qu'un double clic revienne au point de départ.
+- `act` gagne `roll` (`n` : numéro de la roulade, répété avec les positions dans `rolls` et `roll_way`, pour qu'un message perdu ne fasse pas refuser le déplacement ; `v` : angle entier de 0 à 359 degrés, même convention que `heading` : 0 vers -Z) et `swap` (`v` ignoré). Le serveur calcule l'échange depuis l'ensemble actif ou déjà demandé, pour qu'un double clic revienne au point de départ.
 - `snap.me` gagne `shield`, `stamina`, `winded`, `windup` (restant), `recover`, `stagger`, `roll_left`, `guard`, `guard_lock` (bool), `stowed_cooldown`.
 - `snap.fighters[]` gagne `shield` (niveau porté), `guard: bool`, `stagger: bool`.
 - `match_client.gd` : mêmes champs, valeurs neutres au départ (`stamina` 100) ; signaux `fighter_blocked(id: int, by: int, parry: bool, broken: bool)`, `fighter_rolled(id: int, dir: Vector3)`, `too_tired`  ; `send_move(dir, run, aim, attack, pos, block := false)`.

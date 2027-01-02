@@ -35,7 +35,10 @@ const PLANTS := {
 ## Marais : mares là où le bruit dépasse « threshold », creusées de « depth » sous le sol nivelé,
 ## eau à « surface » sous lui. Passerelle en arc, herbes hautes pour s'accroupir, lucioles.
 const SWAMP := {"depth": 0.65, "surface": 0.22, "period": 19.0, "threshold": 0.0, "reach": 0.8,
-		"planks": {"radius": 17.0, "step": 1.7, "arc": 3.6},
+		# « half » : demi-largeur en travers et demi-longueur le long de l'arc d'un tronçon
+		# (ils se chevauchent un peu) ; « edge » : bord en pente (45°) pour y monter depuis l'eau ; « bottom » et « top » autour de sa position ; « boards » planches.
+		"planks": {"radius": 17.0, "step": 1.7, "arc": 3.6, "half": Vector2(1.05, 0.95),
+				"bottom": -0.05, "top": 0.08, "boards": 3, "gap": 0.07, "edge": 0.7},
 		"tufts": 46, "fireflies": 70, "firefly_height": [0.5, 2.6]}
 ## Cercle de pierres : « stones » pierres à « ring » mètres du cristal.
 const CIRCLE := {"stones": 9, "ring": 8.5, "crystal_scale": 1.25}

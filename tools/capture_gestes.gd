@@ -13,6 +13,7 @@ extends SceneTree
 ## scene=portraits : les animaux immobiles, en grand, de profil, de trois quarts avant et arrière.
 ## scene=cavalier : un cavalier sur sa monture, à l'arrêt, au pas, au trot, au galop
 ##     (--armes=horse,film : plus une image par trentième de seconde, pour un clip).
+## scene=montees : chaque arme à deux mains portée à cheval.
 ## scene=boss : les mini-boss (repos, marche, une attaque, coup reçu, mort) ;
 ##     --armes=troll:moss_log,troll_epaves:wreck_tide : celles-là seulement, une ligne par attaque.
 ## scene=film : une image par trentième de seconde de tout l'enchaînement, pour en faire un clip.
@@ -528,6 +529,60 @@ func _cavalier(asked: Array, file: String) -> void:
 	sheet.save_png(_out.path_join(file))
 	_view.size = _tile
 	_camera.size = 2.6
+
+
+## En selle avec une arme à deux mains : à l'arrêt, au trot, au galop, arme levée, à l'impact,
+## la suite, puis en garde (ou l'arc bandé). --armes=menhir_hammer,halberd pour choisir.
+func _montees(asked: Array, file: String) -> void:
+	var weapons := asked.filter(func(w: String) -> bool: return Rules.WEAPONS.has(w) and (int(Rules.WEAPONS[w].hands) == 2
+			or FighterView.CombatAnim.Gestures.CARRY.get(w, {}).has("grip")))
+	var sheet := Image.create(_tile.x * 7, _tile.y * weapons.size(), false, Image.FORMAT_RGB8)
+	for r in weapons.size():
+		var w: String = weapons[r]
+		var beast := AnimalView.new()
+		_view.add_child(beast)
+		beast.setup({"id": 3, "kind": "horse", "pos": Vector3.ZERO, "heading": 0.0, "speed": 0.0})
+		beast.set_process(false)
+		var rider := _fighter(w, {"mount": "horse"})
+		rider.seat_of = beast.seat
+		_look(Vector3(0, 1.75, -0.3), 0.9)
+		var step := func(seconds: float, speed: float) -> void:
+			beast._speed = speed
+			rider._speed = speed
+			for k in maxi(roundi(seconds / STEP), 1):
+				beast._process(STEP)
+				beast.position = Vector3.ZERO
+				rider._animate(STEP)
+		var wind: float = Rules.WEAPONS[w].windup
+		for c in 7:
+			match c:
+				0, 1, 2:
+					step.call(1.5, [0.0, 4.5, 11.0][c])
+				3:
+					step.call(1.5, 0.0)
+					if _ranged(w):
+						rider.anim.aiming = true
+						rider.anim.draw = 0.9 if w == "bow" else -1.0
+						step.call(0.6, 0.0)
+					else:
+						rider.play_attack(w)
+						step.call(wind * 0.6, 0.0)
+				4:
+					if not _ranged(w):
+						step.call(wind * 0.4, 0.0)
+				5:
+					if not _ranged(w):
+						step.call(0.1, 0.0)
+				6:
+					rider.anim.aiming = false
+					rider.anim.draw = -1.0
+					step.call(1.5, 0.0)
+					rider.anim.guard = not _ranged(w)
+					step.call(0.6, 0.0)
+			sheet.blit_rect(await _shot(), Rect2i(Vector2i.ZERO, _tile), Vector2i(c, r) * _tile)
+		beast.free()
+		rider.free()
+	sheet.save_png(_out.path_join(file))
 
 
 ## Les mini-boss : repos, marche, leur attaque (élan, tenue, impact, suite), coup reçu, mort.

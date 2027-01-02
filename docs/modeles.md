@@ -214,6 +214,7 @@ modèle par objet dans `assets/decor/objets`, une famille par lieu (`src/world/i
    Les feux du modèle (`flames`, `halos` et `pools` de son `.json`, écrits par son script) sont rangés avec lui :
    `light_plan.gd` les allume où qu'on le pose.
 2. `godot --headless --path . -s tools/blender/graver_lieu.gd -- --objets=<sortie> [--images=<images>]`
+   Ensuite `images_loin.gd` et `images_loin.py` (même dossier, mode d'emploi en tête) : ils redressent les images que la simplification étire sur les formes lointaines, qui sinon « bougent » quand on s'approche. Puis `boucher_loin.gd`, qui bouche les trous de ces formes (un banc perdait ses planches dès 10 m) et double les toits dont les tuiles laissent voir le ciel (`LINED`) ; contrôle : `tests/far_forms_test.gd`. Il garde aussi tous les verres d'un vitrail (`WHOLE`), sinon fondus en une seule couleur. Une maison à étage passe en plus par `poser_rampe.gd` (main courante et barreaux de l'escalier). Enfin `tasser.gd`.
 
 Dans le jeu : `prop_looks.gd` dit quel modèle montre quoi, `prop_model.gd` les déplie, `prop_field.gd` les sème (dessinés à
 part de près, réunis par carré de loin) et `home_fittings.gd` étire un meuble jusqu'à la boîte que connaissent les règles.
@@ -307,7 +308,7 @@ Dans le jeu :
 - **Cratère** (`src/view/meteor_view.gd`) : chaque sommet est posé à la hauteur du relief sous lui, sur un autre cœur, pendant la chute ; la suie et la
   lave sont des morceaux du terrain lui-même (`ground_patch.gd`). L'herbe rase et les petites choses du sol y disparaissent (`shaders/scorched.gdshaderinc`),
   pas les hautes herbes ni les buissons, qui cachent un joueur.
-- **Rituel** (`src/view/ritual_view.gd`) : `RINGS`, `FLAMES` et `SOULS` règlent les anneaux, les douze flammes et les âmes ; le cercle suit la pente du parvis.
+- **Rituel** (`src/view/ritual_view.gd`) : lumière seule depuis le 30 décembre, à la demande d'Alexandre (`HEIGHT`, `HEIGHT_AT_START`, `FADE_AT_START` : elle monte et s'avive). Les modèles 139.1 (`rituel_*`) restent dans le dépôt, sans être affichés.
 
 ## Les bâtiments
 

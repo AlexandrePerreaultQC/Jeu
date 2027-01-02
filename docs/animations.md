@@ -66,6 +66,10 @@ main gauche sur le manche, rien dans le corps ni dans le sol, tranchant devant �
 les coups, il vérifie aussi que les coudes ne passent ni dans le cou ni derrière la tête et, à deux
 mains, qu'ils ne sautent pas d'une image à l'autre.
 
+En selle, une arme à deux mains se tient d'une seule, l'autre aux rênes : son entrée `ride`
+dans `CARRY` dit où (`rest`, `slide`) et nomme son geste (`strike` : `ride_blow`, la masse qui
+s'abat au flanc, ou `ride_lance`, la hampe qui pique). `--scene=montees` les montre.
+
 ## Le grand saut et l'eau
 
 Le grand saut passe par quatre poses choisies par la vitesse verticale, pas par le temps : un

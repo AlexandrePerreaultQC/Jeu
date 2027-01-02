@@ -104,6 +104,15 @@ const RIDE := {
 	"dash": {"lean": -0.45, "post": 0.03, "cycle": 1.0, "stand": 0.08, "rock": 0.12, "sway": 0.0, "give": 0.07, "follow": 0.55},
 }
 ## Sans monture connue (seat vide) : allure devinée à la vitesse [m/s, allure], tours par mètre.
+## Assis sur la charrette du convoi (« seated » : la sorte de place) : le bassin descend sur le banc,
+## les pieds sont posés devant. hips : abaissement du bassin (m) ; foot, knee, hand : côté droit, l'autre
+## en miroir. Le conducteur tient les rênes, le passager pose les mains sur ses cuisses.
+const SEATS := {
+	"driver": {"hips": -0.30, "lean": -0.04, "foot": Vector3(0.14, 0.04, -0.46), "knee": Vector3(0.25, 1.0, -0.6),
+			"hand": Vector3(0.09, 0.80, -0.40), "tug": 0.015},
+	"passenger": {"hips": -0.30, "lean": 0.06, "foot": Vector3(0.17, 0.04, -0.42), "knee": Vector3(0.3, 1.0, -0.6),
+			"hand": Vector3(0.17, 0.66, -0.24), "tug": 0.0},
+}
 const RIDE_GUESS := {"paces": [[7.0, "gallop"], [3.0, "trot"], [0.0, "walk"]], "turns": 0.38}
 ## Tourner sur place : le corps tourne au-dessus de pieds qui restent où ils sont. Quand l'un est de
 ## travers de plus de « slack » (rad), il fait un petit pas : seconds, lift (hauteur, m), toe (pointe
@@ -177,6 +186,7 @@ var _pivot_step: Array[float] = [-1.0, -1.0] ## part du petit pas qui le remet d
 var _mount_speed := 0.0
 var _ride_turns := 0.0      ## tours de pattes devinés, sans monture connue
 var _ride_now := {}         ## réglages de RIDE, fondus d'une allure à l'autre
+var seated := ""            ## assis sur une charrette : une clé de SEATS, "" sinon
 
 
 ## seed : pour que tous ne respirent pas ensemble.
@@ -196,6 +206,7 @@ func advance(delta: float, now: Dictionary) -> void:
 	velocity.y = 0.0
 	mounted = now.get("mounted", false)
 	saddle_twist = now.get("saddle_twist", 0.0)
+	seated = now.get("seated", "")
 	var speed := velocity.length()
 	_mount_speed = speed if mounted else 0.0
 	if mounted:
@@ -281,7 +292,7 @@ func _turn_feet(delta: float, turn: float, planted: bool) -> void:
 ## Derniers réglages d'une pose, une fois l'arme et les coups posés (combat_anim.gd) : sur place, les
 ## pieds ne tournent pas avec le corps ; partout, ils suivent la pente.
 func stand(p: BodyPose) -> void:
-	if p.ride:
+	if p.ride or seated != "":
 		return
 	var still := (1.0 - minf(gait / 1.2, 1.0)) * (1.0 - air)
 	for i in 2:
@@ -311,7 +322,7 @@ func stand(p: BodyPose) -> void:
 ## Une arme portée debout, à « butt » mètres sous la main : son talon se pose au sol à l'arrêt et s'en écarte
 ## en marche, au lieu de passer dessous ou de flotter. La main la tient un peu plus haut ou plus bas (slide).
 func plant(p: BodyPose, butt: float) -> void:
-	if p.ride:
+	if p.ride or seated != "":
 		return
 	var trunk := BodyRig.trunk(p.hips_at, p.chest)
 	var down := trunk.basis * p.weapon.z
@@ -597,7 +608,29 @@ func _swim(p: BodyPose) -> void:
 		p.foot_turn[i] = p.foot_turn[i].lerp(Vector3(-1.2, 0, 0), swim)
 
 
+## Assis : les jambes se posent comme à pied (cinématique inverse), pieds devant.
+func _sit_down(p: BodyPose) -> void:
+	var at: Dictionary = SEATS[seated]
+	var moving: float = clampf(_mount_speed, 0.0, 1.0)
+	var jolt: float = sin(_ride_turns * TAU * 2.0) * moving # les cahots du chemin
+	p.ride = false
+	p.hips = Vector3.ZERO
+	p.hips_at = Vector3(0, float(at.hips) + jolt * 0.012, 0)
+	p.chest = Vector3(float(at.lean) + jolt * 0.015, 0, sin(_ride_turns * TAU) * 0.02 * moving)
+	p.head = Vector3(-p.chest.x * 0.5, p.head.y, 0)
+	for i in 2:
+		var side := Vector3(-1 if i == 0 else 1, 1, 1)
+		p.feet[i] = (at.foot as Vector3) * side
+		p.foot_turn[i] = Vector3.ZERO
+		p.knees[i] = (at.knee as Vector3) * side
+		p.hands[i] = (at.hand as Vector3) * side + Vector3(0, p.hips_at.y - float(at.hips), jolt * float(at.tug))
+		p.poles[i] = Vector3(side.x, -0.5, 0.6)
+
+
 func _ride(p: BodyPose) -> void:
+	if seated != "":
+		_sit_down(p)
+		return
 	var on := seat
 	if on.is_empty():
 		on = {"rise": 0.0, "slide": 0.0, "pitch": 0.0, "roll": 0.0, "phase": _ride_turns, "moving": clampf(_mount_speed, 0.0, 1.0)}

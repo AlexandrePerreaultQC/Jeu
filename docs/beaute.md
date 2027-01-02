@@ -200,7 +200,11 @@ Gros plans des personnages : `tools/capture_body.gd`.
 | Sol | plus de facettes : roche et neige naissent de la pente et de l'altitude dans `shaders/ground_common.gdshaderinc` ; sable, terre et pavés sont des parts par sommet (`LAYERS` dans `ground_style.gd`) au bord déchiré |
 | Montagnes creuses | leur dehors se peint avec le même shader que le relief (`_build_crust`) |
 | Eau | vagues et dentelle d'écume tirées d'un bruit doux (`water_common.gdshaderinc`, réglages dans `water_settings.gd`) ; la rivière prend la couleur de la mer à l'embouchure |
-| Ombre des creux | `crevices.gdshader` lit la profondeur au centre des points ; sinon elle laisse des points et des traits sur le sol |
+| Ombre des creux | `crevices.gdshader` lit la profondeur au centre des points ; sinon elle laisse des points et des traits sur le sol ; elle s'efface de près (`close`), où son grain, collé à l'écran, glissait sur les murs |
+| Points jetés (`discard`) | toujours en toute fin de `fragment()` : jeté plus tôt, un point fausse les images de ses voisins sur une vraie carte graphique (végétation blanche en pointillés), ce que le rendu du nuage ne montre pas |
+| Images lues (`textureGrad`) | jamais : sur une vraie carte graphique, il étirait les murs en cercles autour de la caméra, ce que le rendu du nuage ne montre pas. `texture`, et `shaders/image_step.gdshaderinc` pour les coutures (`tests/shaders_test.gd`) |
+| Relief des murs rasés (`grazed`, `built.gdshader`) | le relief peint s'efface quand le soleil frôle la face, sinon chaque bosse devient une tache sombre |
+| Finesse des modèles (`model_detail`, `display_settings.gd`) | 2 en affichage normal : maisons, remparts et objets gardent leurs tuiles et leurs pierres deux fois plus loin ; 1 en léger |
 | Rien ne flotte | `tools/audit_sol.gd` écrit toute la géométrie posée, `tools/audit_sol.py` mesure l'écart avec le sol ; ni rocher ni buisson sur une paroi (`STEEPEST_SEAT`), ni herbe à travers un plancher |
 
 ## Chasse aux défauts (2026-12-26)
@@ -210,7 +214,7 @@ lieux, repaires, grottes, ponts, rivières, rivages, églises, château).
 
 | Défaut | Ce qui a été fait |
 |---|---|
-| Rivière qui finit en rectangle dans la mer | elle s'effiloche dans la mer (`mouth_fade`) |
+| Rivière qui finit en rectangle dans la mer | elle devient transparente en descendant vers la mer et s'y fond (`river_mouth.gdshader`, `mouth_fade`) |
 | Source coupée net, large comme la rivière | un filet qui s'élargit (`source_length`) |
 | Sol des camps et rampes des ponts en faux plancher | un aplat (alpha 1) prend le veinage du bois : la terre porte `RAW_ROCK` |
 | Églises : fentes noires sur les flancs | fenêtres en ogive encadrées de pierre |

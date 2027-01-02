@@ -97,7 +97,7 @@ func step(sim: RefCounted) -> void:
 			continue
 		if Vector2(f.pos.x - rite.from.x, f.pos.z - rite.from.z).length() > ReviveRules.MOVE_LIMIT \
 				or f.swing != "" or f.draw >= 0.0 or f.roll_left > 0.0 or f.guard or f.heal_left > 0.0 \
-				or f.mount != null:
+				or f.seated():
 			stop(sim, f, "moved")
 			continue
 		rite.bell -= Rules.TICK

@@ -7,3 +7,4 @@ __pycache__/
 *.key
 serveur.crt
 serveur.txt
+src/net/serveur_prive.json

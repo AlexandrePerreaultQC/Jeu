@@ -358,7 +358,7 @@ const ATTACKS := {
 ## Le saut de tous (le « bond du renard ») : « height » (m) sous le rempart du château (11 m) ;
 ## en mouvement, il porte à « speed » (m/s) pendant toute sa durée. Sans le souffle pour le
 ## payer (« cost »), un joueur ne fait qu'un petit saut (player.gd).
-const JUMP := {"height": 5.0, "speed": 9.0, "cost": 15.0, "gravity": 18.0, "lag": 0.4,
+const JUMP := {"height": 2.5, "speed": 9.0, "cost": 15.0, "gravity": 18.0, "lag": 0.4,
 		"again": 0.5, "slack": 10.0}
 
 ## L'eau freine qui y marche, roule ou chevauche : rien jusqu'à « from » (m d'eau au-dessus des
@@ -554,6 +554,11 @@ static func can_charge(weapon: String) -> bool:
 
 static func draw_power(draw: float) -> float:
 	return clampf((draw - DRAW_MIN) / (DRAW_FULL - DRAW_MIN), 0.0, 1.0)
+
+
+## Corde tirée à l'écran (0 à 1) : elle recule dès le clic, avant que la puissance ne monte.
+static func draw_shown(draw: float) -> float:
+	return clampf(draw / DRAW_FULL, 0.0, 1.0)
 
 
 ## Cette arme se bande-t-elle avant de tirer ?

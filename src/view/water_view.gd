@@ -7,9 +7,10 @@ const Decor := preload("res://src/view/decor.gd")
 const Settings := preload("res://src/view/water_settings.gd")
 const SeaShader := preload("res://shaders/sea.gdshader")
 const RiverShader := preload("res://shaders/river.gdshader")
+const MouthShader := preload("res://shaders/river_mouth.gdshader")
 const WakeShader := preload("res://shaders/wake.gdshader")
 
-const SEA_SIZE := 40000.0
+const SEA_HALF := 20000.0 ## jusqu'à l'horizon
 const WAKE_LIFT := 0.035
 
 var _materials: Array[ShaderMaterial] = [] ## mer, rivières et sillages : accordés au ciel
@@ -21,11 +22,12 @@ func setup(data: IslandData, detail: bool) -> void:
 			data.heights.to_byte_array())
 	var heights := ImageTexture.create_from_image(image)
 	var sea_material := _water_material(SeaShader, Settings.SEA, heights, detail)
-	var plane := PlaneMesh.new()
-	plane.size = Vector2.ONE * SEA_SIZE
-	plane.material = sea_material
-	_add(plane, "Mer")
-	var river_material := _water_material(RiverShader, Settings.RIVER, heights, detail)
+	sea_material.render_priority = -2 # avant les rivières, elles-mêmes avant le reste de transparent
+	var sea := sea_mesh()
+	sea.surface_set_material(0, sea_material)
+	_add(sea, "Mer")
+	var river_material := _water_material(MouthShader, Settings.RIVER, heights, detail)
+	river_material.render_priority = -1
 	var own := {}
 	for river in data.rivers:
 		var mesh := _river_mesh(data, river)
@@ -75,6 +77,46 @@ func _add(mesh: Mesh, label: String) -> void:
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
+
+
+# --- Mer ----------------------------------------------------------------------
+
+## La nappe, en petites cases autour de l'île et de plus en plus grandes au large. D'un seul carré de 40 km, une
+## carte graphique calculait sa profondeur trop grossièrement : la mer passait devant puis derrière le sable à
+## chaque image, et la plage clignotait.
+static func sea_mesh() -> ArrayMesh:
+	var lines := PackedFloat32Array()
+	var at := 0.0
+	var step := Settings.SEA_CELL
+	while at < SEA_HALF:
+		lines.append(at)
+		if at > IslandData.HALF:
+			step *= Settings.SEA_GROWTH
+		at += step
+	lines.append(SEA_HALF)
+	var axis := lines.duplicate()
+	for k in range(1, lines.size()):
+		axis.insert(0, -lines[k])
+	var n := axis.size()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var index := PackedInt32Array()
+	for z in axis:
+		for x in axis:
+			points.append(Vector3(x, 0, z))
+			normals.append(Vector3.UP)
+	for r in n - 1:
+		for c in n - 1:
+			var i := r * n + c
+			index.append_array([i, i + 1, i + n + 1, i, i + n + 1, i + n])
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 # --- Rivières ----------------------------------------------------------------

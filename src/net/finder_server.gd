@@ -42,6 +42,13 @@ var _digging := {}   ## l'île (isle.gd, et « data ») que le fil génère d'av
 var _spare := {}     ## île prête d'une salle vidée avant de jouer : la prochaine salle la prend
 var _ticked_at := 0
 var _purged_at := 0
+var _serial := 0       ## numéro d'un joueur dans le journal
+var _why := {}         ## pair -> motif d'une coupure décidée ici
+var _arrived := 0      ## pair passé par _accept (sinon refusé avant : trop de liaisons)
+var _log_tokens := FinderRules.LOG_BURST
+var _log_at := Time.get_ticks_msec()
+var _log_skipped := 0
+var _log_shares := {} ## adresse -> {tokens, at} : avis, refus, groupes, salles
 
 
 func open(port: int, identity: Dictionary) -> Error:
@@ -78,6 +85,79 @@ func _new_id() -> int:
 	return 1 + (Crypto.new().generate_random_bytes(4).decode_u32(0) >> 1)
 
 
+# --- Journal (docs/serveur.md) : jamais d'adresse ni de code de groupe ----------
+
+static func stamped(text: String) -> String:
+	return "%s %s" % [Time.get_datetime_string_from_system(false, true), text]
+
+
+## Une ligne horodatée, au débit borné : un inconnu ne doit pas remplir le disque.
+func say(text: String) -> void:
+	var at := Time.get_ticks_msec()
+	_log_tokens = minf(_log_tokens + (at - _log_at) / 1000.0 * FinderRules.LOG_RATE,
+			FinderRules.LOG_BURST)
+	_log_at = at
+	if _log_tokens < 1.0:
+		_log_skipped += 1
+		return
+	_log_tokens -= 1.0
+	if _log_skipped > 0:
+		log_line.call(stamped("%d ligne(s) du journal omise(s) (débit)" % _log_skipped))
+		_log_skipped = 0
+	log_line.call(stamped(text))
+
+
+## Les lignes qu'un joueur peut répéter à volonté : chaque adresse a son propre débit, pour
+## qu'elle ne prive pas le journal des autres lignes.
+func say_for(address: String, text: String) -> void:
+	var at := Time.get_ticks_msec()
+	var share: Dictionary = _log_shares.get(address,
+			{"tokens": FinderRules.LOG_ADDRESS_BURST, "at": at})
+	share.tokens = minf(share.tokens + (at - share.at) / 1000.0 * FinderRules.LOG_ADDRESS_RATE,
+			FinderRules.LOG_ADDRESS_BURST)
+	share.at = at
+	_log_shares[address] = share
+	if share.tokens < 1.0:
+		_log_skipped += 1
+		return
+	share.tokens -= 1.0
+	say(text)
+
+
+func _say_of(peer: int, text: String) -> void:
+	say_for(clients[peer].address, text)
+
+
+## Un pseudo qui ressemble à une adresse ou contient un code de groupe n'est pas écrit.
+func _safe(name: Variant) -> String:
+	var clean := Names.clean(name)
+	var hidden := RegEx.create_from_string("\\d{1,3}(\\.\\d{1,3}){3}").search(clean) != null \
+			or groups.keys().any(func(c: String) -> bool: return clean.to_upper().contains(c))
+	return "(pseudo masqué)" if hidden else clean
+
+
+func _who(peer: int) -> String:
+	return "#%d « %s »" % [clients[peer].nr, _safe(clients[peer].name)]
+
+
+## Où en est un joueur qui s'en va ; en partie, son silence aide à reconnaître une coupure.
+func _where(peer: int) -> String:
+	var client: Dictionary = clients[peer]
+	var room: Variant = client.room
+	if room == null:
+		return "en recherche, en file" if client.searching else "à l'accueil"
+	if room.state == State.WAITING:
+		return "en recherche, en salle"
+	if room.state != State.PLAYING:
+		return "partie en préparation"
+	if _can_leave(peer):
+		return "en partie, éliminé"
+	var quiet: int = (_now - maxi(client.heard_at, room.since)) / 1000
+	if quiet < FinderRules.LOG_QUIET_S:
+		return "en partie"
+	return "en partie, muet depuis %d s : coupure probable" % quiet
+
+
 # --- Relève par une nouvelle version -------------------------------------------
 
 ## La nouvelle version écoute sur l'autre paire de ports : plus aucune salle ne s'ouvre ici,
@@ -98,7 +178,23 @@ func _move(peer: int) -> void:
 
 # --- Connexions ---------------------------------------------------------------
 
+func _on_connected(id: int) -> void:
+	_arrived = 0
+	var address := _peer.get_peer(id).get_remote_address() if id >= 2 else ""
+	super._on_connected(id)
+	if id >= 2 and _arrived != id:
+		say_for(address, "Refus : trop de liaisons ouvertes depuis une même adresse")
+
+
+func kick(id: int) -> void:
+	if not _why.has(id):
+		_why[id] = "messages hors règles"
+	super.kick(id)
+	_why.erase(id)
+
+
 func _accept(id: int) -> void:
+	_arrived = id
 	var address: String = _gates[id].address
 	var seen: Dictionary = _connects.get(address, {"count": 0, "until": 0})
 	if _now >= seen.until:
@@ -107,9 +203,11 @@ func _accept(id: int) -> void:
 	seen.count += 1
 	_connects[address] = seen
 	if seen.count > FinderRules.CONNECTS_PER_MINUTE * _share():
+		say_for(address, "Refus : trop de connexions par minute depuis une même adresse")
 		kick(id)
 		return
 	if _waiting.size() >= NetRules.MAX_WAITING:
+		_why[_waiting.keys()[0]] = "trop de connexions pas encore présentées"
 		kick(_waiting.keys()[0])
 	_waiting[id] = _now
 
@@ -137,12 +235,23 @@ func _allow(id: int) -> bool:
 
 
 func _left(id: int) -> void:
-	_waiting.erase(id)
+	if _waiting.erase(id):
+		say("Parti sans être entré : %s" % _why.get(id, "liaison fermée avant la présentation"))
 	if not clients.has(id):
 		return
+	var client: Dictionary = clients[id]
+	var who := _who(id)
+	var where := _where(id)
+	var how := "liaison fermée (voulue ou coupure)"
+	if _why.has(id):
+		how = "coupé par le serveur : %s" % _why[id]
+	elif client.get("moved", false):
+		how = "passé à la nouvelle version"
 	_leave_room(id)
 	_leave_group(id)
 	clients.erase(id)
+	say("Départ %s : %s ; %s ; après %d s ; connectés : %d" % [who, where, how,
+			(_now - client.since) / 1000, clients.size()])
 
 
 func _message(from: int, msg: Dictionary) -> void:
@@ -157,6 +266,7 @@ func _message(from: int, msg: Dictionary) -> void:
 		_strike(from)
 		return
 	var client: Dictionary = clients[from]
+	client.heard_at = _now
 	if client.get("moved", false):
 		return
 	match kind:
@@ -226,6 +336,8 @@ func _hello(from: int, msg: Dictionary) -> void:
 	var name: Variant = msg.get("name")
 	var look: Variant = msg.get("look", "")
 	if typeof(version) != TYPE_INT or typeof(name) != TYPE_STRING or typeof(look) != TYPE_STRING:
+		if _waiting.has(from):
+			say_for(_gates[from].address, "Refus : présentation illisible (version du jeu attendue : %d)" % NetRules.PROTOCOL)
 		_strike(from)
 		return
 	if clients.has(from):
@@ -241,6 +353,7 @@ func _hello(from: int, msg: Dictionary) -> void:
 		return
 	_waiting.erase(from)
 	if successor > 0 and version >= NetRules.PAIRS_SINCE:
+		say_for(_gates[from].address, "Arrivée de « %s » renvoyée vers la nouvelle version (reçue %d)" % [_safe(name), version])
 		_move(from)
 		return
 	var why := ""
@@ -249,6 +362,9 @@ func _hello(from: int, msg: Dictionary) -> void:
 	elif clients.size() >= max_players:
 		why = "server_full"
 	if why != "":
+		say_for(_gates[from].address, "Refus de « %s » : %s (version reçue %d, attendue %d ; connectés : %d sur %d)" % [
+				_safe(name), "autre version" if why == "version" else "serveur plein", version,
+				NetRules.PROTOCOL, clients.size(), max_players])
 		_put(from, {"k": "refused", "why": why})
 		_peer.get_peer(from).peer_disconnect_later()
 		return
@@ -256,12 +372,16 @@ func _hello(from: int, msg: Dictionary) -> void:
 			"look": Cosmetics.encode(Cosmetics.allowed(Cosmetics.decode(look))), "address": _gates[from].address,
 			"group": "", "room": null, "searching": false, "mode": Rules.DEFAULT_MODE,
 			"fighter": 0, "ready": false, "dirty": true, "sent_at": -NetRules.ANNOUNCE_MS,
-			"changed_at": _now, "active_at": _now}
+			"changed_at": _now, "active_at": _now, "since": _now, "heard_at": _now,
+			"nr": _serial + 1}
+	_serial += 1
+	say("Arrivée %s ; connectés : %d" % [_who(from), clients.size()])
 
 
 # --- Groupes ------------------------------------------------------------------
 
 func _note(peer: int, why: String) -> void:
+	_say_of(peer, "Avis à %s : %s" % [_who(peer), FinderRules.NOTES[why]])
 	_put(peer, {"k": "note", "why": why})
 
 
@@ -296,6 +416,7 @@ func _create_group(peer: int) -> void:
 	groups[code] = {"code": code, "peers": [peer]}
 	clients[peer].group = code
 	clients[peer].dirty = true
+	_say_of(peer, "Groupe créé par %s" % _who(peer))
 
 
 ## back : retour après une mise à jour ; le groupe disparu avec ses membres est recréé sous le
@@ -319,6 +440,7 @@ func _join_group(peer: int, code: String, back := false) -> void:
 			groups[code] = {"code": code, "peers": [peer]}
 			clients[peer].group = code
 			clients[peer].dirty = true
+			_say_of(peer, "Groupe recréé par %s après une mise à jour" % _who(peer))
 		else:
 			_note(peer, "no_group")
 		return
@@ -335,6 +457,8 @@ func _join_group(peer: int, code: String, back := false) -> void:
 	group.peers.append(peer)
 	clients[peer].group = code
 	_dirty_party(peer)
+	_say_of(peer, "%s rejoint le groupe de %s (%d membres)" % [_who(peer), _who(group.peers[0]),
+			group.peers.size()])
 
 
 func _leave_group(peer: int) -> void:
@@ -414,7 +538,7 @@ func _place(party: Array) -> bool:
 				"end_left": NetRules.END_SECONDS, "isle": _next_isle()}
 		best_teams = _with_party(mode, [], party) # un groupe tient toujours dans une salle vide
 		rooms.append(best)
-		log_line.call("Salle ouverte (%s), %d salle(s)" % [mode, rooms.size()])
+		_say_of(party[0], "Salle ouverte (%s), %d salle(s)" % [mode, rooms.size()])
 	best.teams = best_teams
 	for member: int in party:
 		clients[member].shown = Names.clean(clients[member].name, _shown(best))
@@ -712,8 +836,9 @@ func _begin(room: Dictionary, game: RefCounted) -> void:
 	for peer: int in room.peers:
 		_put(peer, {"k": "names", "all": room.names})
 	var humans: int = room.peers.size()
-	log_line.call("Partie lancée (%s) : %d joueur(s), %d combattants" % [room.mode, humans,
-			game.sim.fighters.size()])
+	say("Partie lancée (%s) : %d joueur(s), %d combattants ; %s" % [room.mode, humans,
+			game.sim.fighters.size(), " ".join(room.peers.map(
+			func(p: int) -> String: return "#%d" % clients[p].nr))])
 
 
 func _send_match(room: Dictionary) -> void:
@@ -735,7 +860,7 @@ func _finish(room: Dictionary) -> void:
 		client.active_at = _now
 		client.dirty = true
 	played += 1
-	log_line.call("Partie terminée, %d salle(s) en cours" % rooms.size())
+	say("Partie terminée, %d salle(s) en cours" % rooms.size())
 
 
 # --- Boucle -------------------------------------------------------------------
@@ -746,6 +871,7 @@ func poll(now := -1) -> void:
 		return
 	for id: int in _waiting.keys():
 		if _now - _waiting[id] > NetRules.HELLO_MS:
+			_why[id] = "aucune présentation à temps"
 			kick(id)
 	if _now - _purged_at >= FinderRules.PURGE_MS:
 		_purged_at = _now
@@ -764,6 +890,7 @@ func poll(now := -1) -> void:
 		if client.room != null or client.searching:
 			client.active_at = _now
 		elif _now - client.active_at > FinderRules.IDLE_MS:
+			_why[peer] = "inactif trop longtemps"
 			kick(peer)
 	if _thread != null and not _thread.is_alive():
 		var made: Variant = _thread.wait_to_finish()
@@ -801,6 +928,10 @@ func _purge() -> void:
 		for address: String in table.keys():
 			if _now >= table[address].until:
 				table.erase(address)
+	var full := FinderRules.LOG_ADDRESS_BURST / FinderRules.LOG_ADDRESS_RATE * 1000.0
+	for address: String in _log_shares.keys():
+		if Time.get_ticks_msec() - _log_shares[address].at >= full:
+			_log_shares.erase(address)
 	var refill := FinderRules.ADDRESS_BURST / FinderRules.ADDRESS_RATE * 1000.0
 	for address: String in _buckets.keys():
 		if _now - _buckets[address].at >= refill:

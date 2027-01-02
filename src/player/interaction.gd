@@ -12,7 +12,7 @@ const MOUNT_HOLD := 0.8
 
 ## Un coffre à ouvrir ou un objet que « ramasser » prendrait d'ici.
 static func can_pick(me: Dictionary, items: Array, pos: Vector3) -> bool:
-	if me.is_empty() or me.get("mount", "") != "":
+	if me.is_empty() or me.get("mount", "") != "" or me.get("aboard", "") != "":
 		return false
 	if me.get("church", "") == "ready" or not me.get("chest_near", {}).is_empty():
 		return true
@@ -22,7 +22,7 @@ static func can_pick(me: Dictionary, items: Array, pos: Vector3) -> bool:
 
 ## « mount » ou « pickup ». blocked : on vient d'avoir à prendre, ou l'étal est ouvert.
 static func choose(me: Dictionary, pickable: bool, blocked: bool) -> String:
-	if me.get("mount", "") != "":
+	if me.get("mount", "") != "" or me.get("aboard", "") != "":
 		return "mount"
 	if not pickable and not blocked and me.get("mount_near", "") != "":
 		return "mount"

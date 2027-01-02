@@ -34,6 +34,10 @@ Toutes les 2 minutes, le serveur lit la même annonce signée que le jeu ([mise-
 
 Un serveur d'avant cette fonction doit être remplacé à la main une fois.
 
+## Journal
+
+Chaque ligne est datée (heure de la machine) : arrivées (`#n « pseudo »`), refus (motif, versions), départs (où en était le joueur, coupé par le serveur ou liaison fermée), groupes, salles, parties. Jamais l'adresse d'un joueur ni un code de groupe ; seul le démarrage affiche l'adresse du serveur. Débit borné (`LOG_RATE`, `LOG_BURST`, `finder_rules.gd`). Garder la sortie : `… >> journal.txt 2>&1`. Un joueur bloqué avant la liaison chiffrée (pare-feu, port fermé) n'y laisse rien : voir son rapport (« Signaler le problème »), lignes « Réseau ».
+
 ## Publier la liste des serveurs
 
 Le jeu lit `serveurs.json` à côté de l'annonce de mise à jour (`FEED_URL`, `src/update/update_rules.gd` : aujourd'hui `https://brume-nordique.github.io/serveurs.json`). Modèle : [serveurs.exemple.json](serveurs.exemple.json). Le remplir, le nommer `serveurs.json`, le déposer à la racine du site ; aucune nouvelle version du jeu n'est nécessaire.
@@ -46,6 +50,8 @@ Le jeu lit `serveurs.json` à côté de l'annonce de mise à jour (`FEED_URL`, `
 Un champ mauvais fait refuser tout le fichier. Le jeu garde la dernière bonne lecture (`user://liste_serveurs.json`), sinon la copie livrée (`src/net/serveurs_defaut.json`). Pas de redirection suivie. La liste n'est pas signée (HTTPS seulement) : qui contrôle le site choisit où les joueurs vont. Ne jamais commiter une vraie adresse : le dépôt est public (mais le fichier publié, lui, l'est aussi).
 
 Ordre d'essai : un serveur sur le même PC (127.0.0.1, car une box peut refuser sa propre adresse publique), l'adresse saisie à la main, le dernier serveur choisi, puis la liste. **Changer de serveur** montre les serveurs ouverts et, en dernier, **Adresse personnalisée**.
+
+**Serveur privé** : `src/net/serveur_prive.json` (format de la liste, jamais commité) est mis en tête de liste et embarqué dans les exports du jeu, pas des serveurs ; seul son nom est montré. Il doit être présent sur le PC qui exporte, et quiconque a le jeu publié peut quand même retrouver l'adresse (paquet, trafic réseau).
 
 Pour proposer une adresse sans liste : un fichier `adresse_serveur.txt` (une ligne) à côté du jeu, ou `DEFAULT_SERVER` dans `src/net/finder_rules.gd`.
 

@@ -14,6 +14,7 @@ const VoiceRules := preload("res://src/dialogue/voice_rules.gd")
 const VOICES := 24   ## lecteurs 3D, réutilisés
 const UI_VOICES := 6 ## lecteurs sans position (boutons, annonces, ce qui m'arrive)
 const FULL_WITHIN := 0.2 ## plein volume (jamais plus) jusqu'à cette part de la portée
+const KEEP_BELL := 30.0  ## m au-dessus du sol : d'où sonne la cloche du château
 const HUSH := {"seconds": 0.12, "volume": -50.0} ## un son qu'on fait taire s'efface en « seconds », jusqu'à « volume » (dB)
 
 ## Ce qu'on entend d'un dragon sans son enregistrement : un grondement.
@@ -313,7 +314,17 @@ const SOUNDS := {
 						[2600.0, 7.0, 0.3]], "a": 0.02, "r": 0.05},
 				{"src": "saw", "f": [390.0, 300.0], "at": 0.3, "len": 0.42, "bp": [[620.0, 5.0],
 						[1150.0, 6.0, 0.8], [2600.0, 7.0, 0.3]], "a": 0.02, "r": 0.18}]},
-	"gates": {"volume": -5.0, "range": 0.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
+	# La grosse cloche du château, à l'ouverture des portes : quatre coups graves. « full » : part de
+	# la portée entendue à plein volume ; « open » : les murs ne l'étouffent pas, elle sonne de haut.
+	"gates": {"volume": 0.0, "range": 2600.0, "full": 0.09, "open": true, "pitch": 0.0, "variants": 1,
+			"priority": 3, "limit": 1, "len": 14.0, "peak": 0.85, "layers": [
+				{"src": "sine", "f": 65.0, "times": 4, "every": 2.8, "len": 5.6, "d": 0.5, "gain": 0.7},
+				{"src": "sine", "f": 131.0, "times": 4, "every": 2.8, "len": 5.0, "d": 0.8, "gain": 0.6},
+				{"src": "sine", "f": 157.0, "times": 4, "every": 2.8, "len": 4.5, "d": 1.0, "gain": 0.7},
+				{"src": "sine", "f": 262.0, "times": 4, "every": 2.8, "len": 3.5, "d": 1.3},
+				{"hp": 900.0, "times": 4, "every": 2.8, "len": 0.04, "d": 90.0, "gain": 0.5}]},
+	# Les vantaux qui grincent, entendus seulement près d'une porte du château.
+	"gate_doors": {"volume": -5.0, "range": 70.0, "pitch": 0.0, "variants": 1, "priority": 3, "limit": 1,
 			"len": 2.8, "peak": 0.75, "layers": [
 				{"src": "saw", "f": [48.0, 78.0], "len": 2.3, "bp": [[320.0, 4.0], [760.0, 6.0, 0.7]],
 						"a": 0.3, "r": 0.4, "am": [9.0, 0.75]},
@@ -798,7 +809,7 @@ const EVENTS := {
 	"roll": "roll", "draw": "bow_draw", "block": "block", "parry": "parry",
 	"guard_break": "guard_break", "headshot": "headshot", "confirm": "hit_confirm", "stuck": "arrow_stick",
 	"hurt": "hurt", "death": "death", "tired": "tired", "pickup": "pickup", "chest": "chest_open",
-	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates",
+	"heal": "heal", "heal_done": "heal_done", "trade": "trade", "alarm": "alarm", "gates": "gates", "gate_doors": "gate_doors",
 	"click": "click", "hover": "hover", "banner": "horn", "takeoff": "wings", "bell": "bell", "anvil": "anvil",
 	"land": "land", "low_health": "heartbeat", "ping": "ping",
 	"altar": "altar_hum", "prayer": "prayer", "power_gain": "power_gain", "dash": "dash",

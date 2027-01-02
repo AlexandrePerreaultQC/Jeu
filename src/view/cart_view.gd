@@ -23,6 +23,10 @@ const TRACK := 0.86                 ## du milieu de la caisse à une roue
 const AXLE := 0.2                   ## l'essieu, en arrière du milieu
 const LIGHTS := {"energy": 0.6, "halo_by_day": 0.25} ## part de la force de ses lanternes ; des halos en plein jour
 const LIGHTS_REACH := 45.0          ## au-delà, ses lanternes brillent sans éclairer (m)
+## Les rênes, visibles quand quelqu'un les tient : des mains du conducteur (x : écart, y : hauteur, z : vers
+## l'avant de ses hanches) à la tête de chaque cheval (y : hauteur ; z : en arrière de son milieu), en m.
+const REINS := {"hand": Vector3(0.09, 1.55, 0.40), "bit": Vector3(0.0, 1.55, 0.85), "thick": 0.018,
+		"color": Color(0.17, 0.10, 0.05)}
 
 var delay := 0.15 ## retard d'affichage, en secondes
 var style := Styles.MIST ## le lieu d'où part le convoi (style_of) ; à donner avant setup
@@ -30,6 +34,7 @@ var style := Styles.MIST ## le lieu d'où part le convoi (style_of) ; à donner 
 var _body := Node3D.new() ## tout le dessin, reculé sous le conducteur
 var _led := false         ## conduite par le joueur : accrochée à lui, sans retard
 var _speed := 0.0
+var _reins := Node3D.new()
 var _wheels: Array[Node3D] = []
 var _horses: Array[Node3D] = []
 var _places: Array[Vector3] = []
@@ -84,6 +89,7 @@ func setup(info: Dictionary) -> void:
 	for lamp: Array in fires.get("lights", []):
 		_lights.add(_body, {"at": Vector3(lamp[0], lamp[1], lamp[2]), "color": Color(String(lamp[3])), "range": lamp[4], "energy": float(lamp[5]) * LIGHTS.energy, "flicker": true})
 	_harness(int(info.id))
+	_rein_in()
 
 
 ## Les chevaux, de part et d'autre du timon.
@@ -99,14 +105,42 @@ func _harness(id: int) -> void:
 		_places.append(at)
 
 
+## Une rêne de chaque côté, tendue de la main au mors.
+func _rein_in() -> void:
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = REINS.color
+	var team: Dictionary = Data.TEAM
+	for k in team.across.size():
+		var x: float = team.across[k]
+		var hand: Vector3 = REINS.hand
+		var from := Vector3(signf(x) * hand.x, hand.y, -Data.DRIVER_AHEAD - hand.z)
+		var to := Vector3(x, float(REINS.bit.y), -float(team.ahead) - float(REINS.bit.z))
+		var strap := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(REINS.thick, REINS.thick, from.distance_to(to))
+		box.material = paint
+		strap.mesh = box
+		strap.transform = Transform3D(Basis.looking_at(to - from), (from + to) * 0.5)
+		_reins.add_child(strap)
+	_reins.visible = false
+	_body.add_child(_reins)
+
+
 ## Conduite par le joueur (match_view.gd), comme une monture.
 func lead(heading: float, speed: float) -> void:
 	if not _led:
 		_led = true
 		position = Vector3.ZERO
 		_body.position.z = Data.DRIVER_AHEAD
+		_reins.visible = true
 	rotation.y = heading
 	_speed = speed
+
+
+## La place du passager telle que la charrette est dessinée.
+func passenger_place() -> Dictionary:
+	var back := _body.position.z + Data.PASSENGER_BACK - Data.DRIVER_AHEAD
+	return {"pos": global_position + Vector3(0, 0, back).rotated(Vector3.UP, rotation.y), "heading": rotation.y + PI}
 
 
 func seat() -> Dictionary:
@@ -118,7 +152,8 @@ func set_coat(_coat: String) -> void:
 
 
 func apply(info: Dictionary) -> void:
-	_body.position.z = Data.DRIVER_AHEAD if info.get("rider", 0) != 0 else 0.0
+	_reins.visible = info.get("rider", 0) != 0
+	_body.position.z = Data.DRIVER_AHEAD if _reins.visible else 0.0
 	_goal = info.pos
 	_turn = info.heading
 
@@ -166,6 +201,7 @@ func play_death() -> void:
 	for horse in _horses: # dételés : ils s'enfuient
 		horse.queue_free()
 	_horses.clear()
+	_reins.visible = false
 	var tween := create_tween()
 	tween.tween_property(self, "rotation:z", 1.2, 0.6)
 	tween.tween_interval(6.0)

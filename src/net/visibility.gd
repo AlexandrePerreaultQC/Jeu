@@ -85,7 +85,7 @@ func sees(sim: RefCounted, eye: Fighter, other: Fighter) -> bool:
 	if far > Rules.SEE_FIGHTERS * Rules.SEE_FIGHTERS:
 		return false
 	var near := ALWAYS
-	if other.mount != null:
+	if other.seated():
 		near = ALWAYS_MOUNTED
 	elif other.crouched:
 		near = ALWAYS_CROUCHED

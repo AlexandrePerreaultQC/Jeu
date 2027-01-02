@@ -16,6 +16,7 @@ const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Body := preload("res://src/view/body_parts.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
+var _acts := 0 ## numéro du dernier geste envoyé
 var _errors := ErrorCounter.new()
 var _checks := 0
 var _failures := 0
@@ -106,7 +107,8 @@ func _move(to: Vector3, aim: Vector3, run := false, attack := false, block := fa
 
 
 func _act(action: String, value: int, to := 0) -> void:
-	_server.receive(1, {"k": "act", "a": action, "v": value, "to": to})
+	_acts += 1
+	_server.receive(1, {"k": "act", "a": action, "v": value, "to": to, "n": _acts})
 
 
 func _aim_at(at: Vector3) -> Vector3:

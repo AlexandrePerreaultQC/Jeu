@@ -18,25 +18,26 @@ func _tests() -> void:
 	_test_ritual_view()
 
 
-## Le fer sort de terre, les douze flammes s'allument l'une après l'autre, et tout disparaît à la fin.
+## La lumière, faible au début, monte et s'avive avec le rituel, puis s'éteint.
 func _test_ritual_view() -> void:
 	var view := RitualView.new()
 	root.add_child(view)
 	view.set_process(false)
-	var steps: Array[int] = []
+	var bright: Array[float] = []
+	var tall: Array[float] = []
 	var left := ReviveRules.SECONDS
 	while left > 0.0:
 		view.sync([{"pos": Vector3.ZERO, "left": left}])
 		view.advance(0.25)
-		var burning := 0
-		for force: float in view._rites[0].iron.fires:
-			burning += int(force > 0.0)
-		steps.append(burning)
+		bright.append(view._rites[0].light.light_energy)
+		tall.append((view._rites[0].beams[0] as Node3D).scale.y)
 		left -= 0.25
-	_check(steps[0] == 0 and steps[-1] == 12, "flammes : %d au début, %d à la fin" % [steps[0], steps[-1]])
-	_check(range(1, steps.size()).all(func(k: int) -> bool: return steps[k] - steps[k - 1] in [0, 1]), "flammes : pas une à une : %s" % [steps])
-	var iron: Dictionary = view._rites[0].iron
-	_check(iron.rings.size() == 3 and iron.circle.position.length() < 0.01 and absf(iron.sphere.position.y - RitualView.RINGS_UP) < 0.01, "le fer n'est pas sorti de terre")
+	var grows := func(values: Array[float]) -> bool:
+		return range(1, values.size()).all(func(k: int) -> bool: return values[k] >= values[k - 1])
+	_check(grows.call(bright) and bright[0] > 0.0 and bright[-1] > bright[0] * 4.0,
+			"lumière : %.2f au début, %.2f à la fin" % [bright[0], bright[-1]])
+	_check(grows.call(tall) and tall[-1] > tall[0] * 2.5 and tall[-1] * RitualView.HEIGHT >= 250.0,
+			"colonne : %.0f m au début, %.0f m à la fin" % [tall[0] * RitualView.HEIGHT, tall[-1] * RitualView.HEIGHT])
 	view.sync([])
 	for k in 40:
 		view.advance(0.1)

@@ -9,6 +9,9 @@ const Fighter := preload("res://src/game/fighter.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 const Player := preload("res://src/player/player.gd")
 const Hud := preload("res://src/ui/hud.gd")
+const AimName := preload("res://src/ui/aim_name.gd")
+const FighterView := preload("res://src/view/fighter_view.gd")
+const MatchClient := preload("res://src/net/match_client.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const LINE_Z := 35.0   ## bande dégagée de la cour du château
@@ -43,6 +46,7 @@ func _run() -> void:
 				# Décor juste derrière la cible, puis rien avant 90 m.
 				for wall: bool in [true, false]:
 					await _case(weapon, float(dist), spot, wall)
+	await _names()
 	_finished = true
 	print("RÉSUMÉ : visée, %d vérification(s), %d échec(s), %d erreur(s) de script" % [
 			_checks, _failures, _errors.count])
@@ -122,6 +126,73 @@ func _case(weapon: String, dist: float, spot: String, wall: bool) -> void:
 	_check(hurt.size() == 1, "%s : manqué" % label)
 	if hurt.size() == 1:
 		_check(hurt[0].get("head", false) == (spot == "tête"), "%s : mauvaise zone" % label)
+
+
+## Le nom sous le réticule : ennemi et allié visés, mais ni trop loin, ni derrière un mur, ni caché.
+func _names() -> void:
+	var client := MatchClient.new()
+	client.my_id = 1
+	client.mode = "duo"
+	client.fighter_count = 50
+	client.names = {2: "Alix", 3: "Sacha"}
+	var ground: RefCounted = _arena().ground
+	var spot := Vector3(START_X, ground.ground_y(START_X, LINE_Z), LINE_Z)
+	for id: int in [2, 3]: # un allié, un ennemi
+		for case: Array in [[15.0, false, id], [40.0, false, id], [60.0, false, 0], [15.0, true, 0]]:
+			var at := spot + Vector3(case[0], 0, 0)
+			var player := Player.new()
+			root.add_child(player)
+			player.set_physics_process(false)
+			player.place(spot, at)
+			var view := FighterView.new()
+			root.add_child(view)
+			view.setup({"id": id, "pos": at, "heading": 0.0, "speed": 0.0, "weapon": "", "armor": 0})
+			view.set_process(false)
+			view.position = at
+			view.answer_to(id)
+			if id == 2:
+				view.mark_ally(Rules.ALLY_COLOR)
+			var wall: StaticBody3D = null
+			if case[1]:
+				wall = StaticBody3D.new()
+				var shape := CollisionShape3D.new()
+				var box := BoxShape3D.new()
+				box.size = Vector3(1, 60, 60)
+				shape.shape = box
+				wall.add_child(shape)
+				wall.position = spot + Vector3(7, 0, 0)
+				root.add_child(wall)
+			for k in 10:
+				await physics_frame
+				await process_frame
+				player._camera.look_at(at + Vector3.UP * 1.1)
+			var seen: int = player.aimed_fighter(AimName.REACH)
+			_check(seen == case[2], "nom : %d visé à %d m, mur %s : %d" % [id, case[0], case[1], seen])
+			for node: Node in [player, view, wall]:
+				if node != null:
+					node.queue_free()
+			await physics_frame
+	var bush: Dictionary = _data.bushes[0]
+	var far: Vector3 = bush.pos + Vector3(0, 1.7, 0)
+	var info := {"id": 3, "pos": bush.pos, "speed": 0.0, "crouch": false}
+	client.fighters = {3: info}
+	_check(not AimName.may_name(3, client, ground, far), "nommé dans un buisson")
+	info.speed = Rules.WALK_SPEED
+	_check(AimName.may_name(3, client, ground, far), "il court dans le buisson : tout le monde le voit")
+	var tuft: Dictionary = _data.grass[0]
+	info.merge({"pos": tuft.pos, "speed": 1.0, "crouch": true}, true)
+	_check(not AimName.may_name(3, client, ground, tuft.pos + Vector3.UP * 1.7), "nommé accroupi dans les hautes herbes")
+	var field: Dictionary = _data.buildings.filter(func(b: Dictionary) -> bool: return b.kind == "field")[0]
+	var way: Vector3 = Vector3(cos(field.rot), 0, -sin(field.rot)) * (field.size.x * 0.5 + 6.0)
+	info.merge({"pos": field.pos + way, "speed": Rules.WALK_SPEED, "crouch": false}, true)
+	_check(not AimName.may_name(3, client, ground, field.pos - way + Vector3.UP * 1.4), "nommé derrière un champ")
+	info.pos = spot
+	var names := AimName.new()
+	_check(names.follow(0.1, 3, client, ground, spot) == 3 and client.title(3) == "Sacha", "à découvert : %s" % client.title(3))
+	_check(names.follow(0.1, 0, client, ground, spot) == 3 and names.follow(1.0, 0, client, ground, spot) == 0, "le nom s'efface")
+	client.fighters.clear()
+	names.follow(0.1, 3, client, ground, spot)
+	_check(names.follow(0.0, 0, client, ground, spot) == 0, "nommé alors qu'il n'est plus envoyé")
 
 
 ## Tourne la caméra jusqu'à poser sur « point » le repère de cette distance, tel

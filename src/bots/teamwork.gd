@@ -528,6 +528,18 @@ func _catch_up(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2, tar
 ## Le meneur à cheval : en prendre un proche, sinon courir. À pied : descendre près de lui.
 func _horse(sim: MatchSim, brain: RefCounted, nav: NavGrid, pos: Vector2) -> bool:
 	var f: Fighter = brain.f
+	if f.aboard != null: # assis derrière le meneur : on se laisse porter (bot_brain.gd fait descendre)
+		brain.halt()
+		return true
+	# Le meneur tient les rênes d'une charrette : on monte derrière lui.
+	if leader.mount != null and int(Riding.stats(leader.mount.kind).get("seats", 0)) > 0 and leader.mount.mate == 0:
+		var seat := _flat(Riding.seat(sim, leader.mount))
+		if f.mount == null \
+				and pos.distance_to(seat) < Riding.REACH - 0.5:
+			brain.halt()
+			f.intent.mount = true
+			return true
+		return brain.walk_to(nav, pos, seat, true)
 	if leader.mount == null:
 		if f.mount != null and pos.distance_to(_flat(leader.pos)) < DISMOUNT_NEAR:
 			f.intent.mount = true

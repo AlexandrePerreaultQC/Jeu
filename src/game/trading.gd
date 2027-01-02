@@ -100,7 +100,7 @@ static func label(thing: Array) -> String:
 
 ## Le marchand prêt à traiter avec ce combattant, ou null.
 static func partner(sim: RefCounted, f: Fighter) -> Fighter:
-	if f.mount != null or f.wanted or not f.alive:
+	if f.seated() or f.wanted or not f.alive:
 		return null
 	var found: Fighter = null
 	var best := REACH

@@ -6,6 +6,8 @@ extends "res://tests/creatures_test.gd"
 const DeckPlan := preload("res://src/world/deck_plan.gd")
 const Decks := preload("res://src/world/decks.gd")
 const IslandView := preload("res://src/world/island_view.gd")
+const HomeCatalog := preload("res://src/world/home_catalog.gd")
+const PropLooks := preload("res://src/view/prop_looks.gd")
 const Player := preload("res://src/player/player.gd")
 const MatchSim := preload("res://src/game/match_sim.gd")
 
@@ -59,6 +61,12 @@ func _courses() -> Array:
 
 func _test_plans() -> void:
 	var sim := _arena_sim()
+	# Le modèle de chaque maison à étage a sa rampe (tools/blender/poser_rampe.gd).
+	for kind: String in PropLooks.HOUSES:
+		if HomeCatalog.HOMES.get(kind, {}).has("upstairs"):
+			for family: int in PropLooks.HOUSES[kind]:
+				var name := "maison_%s_%d" % [kind, family]
+				_check(load("res://assets/decor/objets/%s.res" % name).has_meta("rampe"), "%s : escalier sans rampe" % name)
 	_check(_data.buildings.any(func(b: Dictionary) -> bool:
 			return b.kind == "town_wall" and b.stair), "aucun escalier")
 	for b in _data.buildings:
@@ -103,6 +111,8 @@ func _test_every_stair() -> void:
 				_check(reach[d.index_at(at.x, at.z)] >= 0,
 						"île %d : pied d'escalier inaccessible à pied en %s" % [s, at])
 		for deck in decks.list:
+			if deck.index >= d.buildings.size(): # une passerelle de marais : pas un bâtiment
+				continue
 			var b: Dictionary = d.buildings[deck.index]
 			if b.kind != "town_tower":
 				continue
@@ -195,6 +205,15 @@ func _test_cover() -> void:
 	var xm := _xf(m)
 	_check(not sim.ground.line_clear(xm * Vector3(0, 1.4, 1.0), xm * Vector3(0, 4.4, 1.0)),
 			"on voit à travers le plancher de l'étage")
+	# Les barreaux de la rampe : le corps n'y passe pas, une flèche si.
+	var bars: Array = DeckPlan.make(m).rails.filter(func(r: Dictionary) -> bool: return r.open)
+	_check(not bars.is_empty(), "manoir : aucune rampe d'escalier")
+	for bar: Dictionary in bars:
+		var middle: Vector3 = bar.box.get_center()
+		var at := xm * middle
+		_check(sim.ground.line_clear(xm * (middle + Vector3(0, 0, -0.3)), xm * (middle + Vector3(0, 0, 0.3))),
+				"une flèche s'arrête entre les barreaux en %s" % middle)
+		_check(not sim.ground.is_free(at.x, at.z, xm.origin.y + bar.box.position.y), "on traverse la rampe en %s" % middle)
 	_check(sim.ground.ground_y(xm.origin.x, xm.origin.z) < xm.origin.y + 0.5, "le rez-de-chaussée est perdu")
 	_check(not sim.loot.values().filter(func(i: Dictionary) -> bool:
 			return i.pos.y > sim.data.height_at(i.pos.x, i.pos.z) + 2.0).is_empty(), "rien à prendre à l'étage")

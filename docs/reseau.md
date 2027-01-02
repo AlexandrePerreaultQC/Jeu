@@ -62,13 +62,19 @@ Ces contrôles de position valent aussi hors ligne : `tests/claims_test.gd` vér
 ## Internet : à-coups et débit
 
 - Au-delà de 256 octets, les messages de l'hôte sont comprimés (instantané le plus gros : environ 6,5 Ko, 1,2 Ko comprimé).
+- Les instantanés ne sont **jamais renvoyés** en cours de partie : au-delà de 1100 octets, ils partent en morceaux non fiables (`Wire.cut`, `Wire.Pieces`). Jusqu'à la 0.9.3, ceux de plus de 1350 octets (plus d'un tiers, près des créatures et des mêlées) étaient fiables : un paquet perdu retenait les suivants, et les invités voyaient tout se figer puis bondir.
+- Chez un joueur qui héberge, un instantané par tic (20/s) jusqu'à 4 invités, un sur deux au-delà (`HOSTED_SNAPSHOTS`). Le retard d'affichage des autres suit la ligne et absorbe la gigue et une perte (`snapshot_pace.gd`).
+- Dans une mêlée de 20 combattants, compter environ 360 kbit/s montants par invité.
 - ENet ne jette plus de paquets quand le délai varie ; les positions ont leur propre canal (un geste à renvoyer ne les retient pas) ; un chiffrement qui échoue (paquets perdus) est recommencé.
 - Débit montant de l'hôte mesuré avec 7 invités : 0,5 Mbit/s dispersés, 0,7 Mbit/s regroupés, soit environ 100 kbit/s par invité (compter 1,5 Mbit/s à 15 invités, non mesuré).
+- Le temps de réponse est mesuré quatre fois par seconde (`PING_MS`) : ENet cesse de le faire quand la ligne sert, et gardait celui d'un gel ; un événement perdu était alors renvoyé après des secondes.
+- Un invité figé (il bâtit son île) ne lit plus : au bout de `QUIET_MS` sans signe de lui, l'hôte ne lui envoie plus d'instantanés, sinon sa réception déborde et les messages importants se perdent. L'invité qui n'a rien à dire envoie `here` (`SIGN_MS`) ; un jeu plus ancien ne fait jamais signe, et rien n'est alors retenu (`tests/stall_test.gd`).
+- L'arc : tension, son et départ de la flèche se montrent au clic et au relâchement, sans attendre l'hôte (`bow_guess.gd`, apparence seule). L'hôte mesure toujours la charge et juge le coup ; clic et relâchement partent tout de suite, et deux fois.
 - Il n'y a **pas de compensation de latence** : le serveur juge les coups sur les positions qu'il a. Sur une cible qui bouge, il faut viser un peu devant, d'autant plus que la liaison est lente.
 
 ## Code
 
-`src/net/net_rules.gd` (tous les réglages), `invite.gd` (code), `secure.gd` (certificat et empreinte), `port_mapper.gd` (box), `wire.gd` (compression, réglages de liaison), `codec.gd`, `names.gd`, `enet_host.gd` (transport et garde), `room.gd` (salle côté hôte), `room_client.gd` (côté joueur, hôte compris), `enet_link.gd`. Écrans : `src/ui/lobby_screen.gd` ; enchaînement : section « Réseau » de `src/main.gd`. Options : `--code=…`, `--connect=adresse:port`.
+`src/net/net_rules.gd` (tous les réglages), `invite.gd` (code), `secure.gd` (certificat et empreinte), `port_mapper.gd` (box), `wire.gd` (compression, réglages de liaison), `snapshot_pace.gd` (gigue chez l'invité), `codec.gd`, `names.gd`, `enet_host.gd` (transport et garde), `room.gd` (salle côté hôte), `room_client.gd` (côté joueur, hôte compris), `enet_link.gd`. Écrans : `src/ui/lobby_screen.gd` ; enchaînement : section « Réseau » de `src/main.gd`. Options : `--code=…`, `--connect=adresse:port`.
 
 Tests : `tests/lobby_test.gd` (salle, pairs hostiles, murs, départs), `tests/invite_test.gd` (code, chiffrement, secret, fausse box), `tests/internet_test.gd` (partie entière à travers `tools/udp_relay.gd` : latence, gigue, pertes ; options pour durcir), `tests/online_test.gd` (trois processus passant par le jeu), `tests/claims_test.gd`. Images : `tools/capture_network.gd`.
 

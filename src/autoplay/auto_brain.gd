@@ -25,6 +25,10 @@ var _watch := 0.0
 var _mark := Vector3.ZERO
 var _mark_at := 0.0
 var _skipped := false
+var _think := 0.0
+var _foe_id := 0
+var _foe_is_beast := false
+var _item_id := -1
 
 
 func _init() -> void:
@@ -53,12 +57,16 @@ func act(client: MatchClient, ground: SimGround, delta: float) -> void:
 			_watch = 5.0
 			client.request_watch(0)
 		return
-	if _since < period:
+	if _since < period - 0.001:
 		return
 	var step := minf(_since, 0.25)
 	_since = 0.0
-	var foe := _foe(client)
-	var item := _item(client)
+	_think -= step
+	if _think <= 0.0: # les listes entières ne sont parcourues qu'ici
+		_think = AutoRules.THINK_S * _rng.randf_range(0.8, 1.2)
+		_choose(client)
+	var foe: Dictionary = (client.creatures if _foe_is_beast else client.fighters).get(_foe_id, {})
+	var item: Dictionary = client.loot.get(_item_id, {})
 	var weapon := _weapon(client)
 	var aim := Vector3(sin(_turn), 0.0, cos(_turn))
 	var goal := Vector3.INF
@@ -150,6 +158,13 @@ func _weapon(client: MatchClient) -> String:
 	if not Rules.WEAPONS.has(out) or (Rules.WEAPONS[out].speed > 0.0 and client.me.arrows <= 0):
 		return "fists"
 	return out
+
+
+func _choose(client: MatchClient) -> void:
+	var foe := _foe(client)
+	_foe_id = foe.get("id", 0)
+	_foe_is_beast = foe.has("kind")
+	_item_id = _item(client).get("id", -1)
 
 
 func _foe(client: MatchClient) -> Dictionary:

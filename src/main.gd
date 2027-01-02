@@ -52,9 +52,11 @@ const Rank := preload("res://src/game/rank.gd")
 const BotLevels := preload("res://src/bots/bot_levels.gd")
 const NextMatch := preload("res://src/game/next_match.gd")
 const Challenges := preload("res://src/game/challenges.gd")
+const Departures := preload("res://src/game/departures.gd")
 const ChallengePanel := preload("res://src/ui/challenge_panel.gd")
 const Cosmetics := preload("res://src/game/cosmetics.gd")
 const Wardrobe := preload("res://src/ui/wardrobe.gd")
+const Fullscreen := preload("res://src/view/fullscreen.gd")
 const DisplaySettings := preload("res://src/view/display_settings.gd")
 const TrainingServer := preload("res://src/training/training_server.gd")
 const TrainingPanel := preload("res://src/ui/training_panel.gd")
@@ -77,6 +79,8 @@ const LandingView := preload("res://src/view/landing_view.gd")
 const Isle := preload("res://src/net/isle.gd")
 const VoyageView := preload("res://src/view/voyage/voyage_view.gd")
 const PauseMenu := preload("res://src/ui/pause_menu.gd")
+const MouseSettings := preload("res://src/player/mouse_settings.gd")
+const MouseRow := preload("res://src/ui/mouse_row.gd")
 const Autoplay := preload("res://src/autoplay/autoplay.gd")
 const VIEW_PATH := "res://src/world/island_view.gd"
 const MAX_TICKS := NetRules.MAX_TICKS ## tics de serveur par image, au plus
@@ -140,6 +144,7 @@ var _next_seed := 0           ## son île
 var _next_settings := {}     ## les réglages avec lesquels elle l'a été
 var match_settings := MatchSettings.defaults() ## réglages de la prochaine partie
 var _settings_panel: SettingsPanel
+var _fullscreen := Fullscreen.new()
 var server: MatchServer ## hors ligne seulement
 var client: MatchClient
 var room: Room          ## en réseau, chez l'hôte seulement
@@ -241,6 +246,7 @@ func _ready() -> void:
 	_settings_panel = SettingsPanel.new()
 	add_child(_settings_panel)
 	_settings_panel.changed.connect(_on_settings_changed)
+	add_child(_fullscreen) # en dernier : F11 passe avant l'écran des contrôles
 	var seed_value := _random_seed()
 	var address := ""
 	var code := ""
@@ -292,6 +298,7 @@ func _ready() -> void:
 	prepare_ahead = prepare_ahead or _keep_saves
 	if _keep_saves:
 		DisplaySettings.apply_frames(frame_cap, vsync)
+		_fullscreen.restore()
 	_controls_panel.keep_saves = _keep_saves
 	upnp_enabled = upnp_enabled or _keep_saves
 	_keep_islands = _keep_saves and IslandStore.usable()
@@ -303,7 +310,8 @@ func _ready() -> void:
 		elo = Rank.load_elo()
 		_settings_panel.elo = elo
 		challenges = Challenges.load_state()
-		look = Cosmetics.load_look()
+		look = Cosmetics.first_look()
+		MouseSettings.load_saved()
 		first_time = not TrainingMemory.seen()
 	var crashed := _keep_saves and BugReport.begin()
 	_start_seed = seed_value
@@ -374,6 +382,7 @@ func _show_menu(seed_value: int) -> void:
 	_menu.add_option(_plain(SoundPanel.BUTTON_TEXT), "O", _show_sound)
 	_add_display_buttons(_menu.options)
 	_add_frame_buttons(_menu.options)
+	_add_mouse_row(_menu.options)
 	var speech := _menu.add_option(TalkSettings.label(talk), "", func() -> void:
 		talk = TalkSettings.next(talk)
 		if _keep_saves:
@@ -475,6 +484,7 @@ func _open_pause() -> void:
 	_add_display_buttons(_pause.options)
 	_add_frame_buttons(_pause.options)
 	(_pause.options.get_child(-1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_add_mouse_row(_pause.options).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_update_pause()
 	_pause.open()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -539,21 +549,28 @@ func _add_display_buttons(box: VBoxContainer) -> void:
 		keep.call())
 
 
-## « Images par seconde » et « Synchro verticale » : à effet immédiat.
+## « Images par seconde », « Synchro verticale » et « Plein écran » : à effet immédiat.
 func _add_frame_buttons(box: Container) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	box.add_child(row)
 	var cap := Button.new()
 	var sync := Button.new()
-	for button: Button in [cap, sync]:
+	var full := Button.new()
+	full.tooltip_text = Fullscreen.LABEL
+	for button: Button in [cap, sync, full]:
 		row.add_child(button)
 	var refresh := func() -> void:
 		cap.text = Language.t("Images/s : ") + (Language.t("illimité")
 				if frame_cap == DisplaySettings.UNLIMITED else str(frame_cap))
 		sync.text = Language.t("Synchro : ") + Language.t(DisplaySettings.ON
 				if vsync else DisplaySettings.OFF)
+		full.text = Language.t("Plein écran : ") + Language.t(DisplaySettings.ON
+				if _fullscreen.on else DisplaySettings.OFF)
 	refresh.call()
+	_fullscreen.changed.connect(refresh)
+	row.tree_exiting.connect(func() -> void: _fullscreen.changed.disconnect(refresh), CONNECT_ONE_SHOT)
+	full.pressed.connect(_fullscreen.toggle)
 	var keep := func() -> void:
 		refresh.call()
 		DisplaySettings.apply_frames(frame_cap, vsync)
@@ -565,6 +582,13 @@ func _add_frame_buttons(box: Container) -> void:
 	sync.pressed.connect(func() -> void:
 		vsync = not vsync
 		keep.call())
+
+
+func _add_mouse_row(box: Container) -> MouseRow:
+	var row := MouseRow.new()
+	row.keeps = _keep_saves
+	box.add_child(row)
+	return row
 
 
 func _quality_text() -> String:
@@ -597,6 +621,7 @@ func find_game() -> void:
 	screen.look = func() -> String: return Cosmetics.encode(look)
 	screen.left.connect(leave_network)
 	screen.wardrobe_requested.connect(_show_wardrobe)
+	screen.report_requested.connect(_bug_panel.open.bind(false))
 	screen.opened.connect(func(client_link: RoomClient) -> void:
 		mode = Mode.ONLINE
 		training = false
@@ -1061,9 +1086,12 @@ func _online_process(delta: float) -> void:
 		return
 	if room != null and server != null:
 		_late = minf(_late + delta, Rules.TICK * MAX_TICKS)
-		while _late >= Rules.TICK and room.state != Room.State.LOBBY and not room.busy():
-			_late -= Rules.TICK
-			room.tick()
+		# Tous les tics dus d'un coup : à moins de 20 images par seconde chez l'hôte, un seul par
+		# image ralentirait la partie de tout le monde.
+		var due := floori(_late / Rules.TICK)
+		if due > 0 and room.state != Room.State.LOBBY and not room.busy():
+			_late -= due * Rules.TICK
+			room.tick(due)
 
 
 ## En réseau, le décor d'une île se bâtit dans un fil : sur place, il figerait la connexion, et l'hôte et ses invités
@@ -1619,8 +1647,11 @@ func _show_island(island: IslandData, map: Image) -> void:
 			server.declare_elo(1, elo)
 		server.snapshot_ticks = 1
 		client.view_delay = OFFLINE_DELAY
+		client.pace = null
 		if not training: # ni records, ni défis, ni couronne, ni partie préparée
 			_follow_result()
+	elif client != null: # en réseau : les défis seuls
+		_follow_online_challenges()
 	if client != null:
 		client.data = data
 		client.update(0.0) # accueil et position de départ
@@ -1700,6 +1731,8 @@ func _show_island(island: IslandData, map: Image) -> void:
 	_hud.challenges_requested.connect(_show_challenges)
 	_hud.banner_called.connect(_sound.announce)
 	add_child(_hud)
+	if _match_view != null:
+		_hud.ground = _match_view.speech.director.ground
 	_hud.setup(data, player, map, client)
 	_island_warning = client != null and not client.island_matches()
 	if client != null:
@@ -1716,6 +1749,10 @@ func _show_island(island: IslandData, map: Image) -> void:
 		_landing_screen = LandingScreen.new()
 		add_child(_landing_screen)
 		_landing_screen.setup(data, map, client)
+		if not training:
+			_landing_screen.keep_saves = _keep_saves
+			_landing_screen.offer(Departures.unlocked(challenges.done),
+					Departures.load_choice() if _keep_saves else Departures.DEFAULT)
 		_landing_view = LandingView.new()
 		add_child(_landing_view)
 		_landing_view.setup(data, client, player)
@@ -1748,6 +1785,21 @@ func _follow_result() -> void:
 				func(a: Dictionary) -> bool: return a.alive):
 			_remember_winner(Crown.BOT)
 			_record())
+
+
+## En réseau : pas de records ni de couronne, mais les défis avancent, donc les départs.
+func _follow_online_challenges() -> void:
+	_recorded = false
+	var count := func() -> void:
+		var rank: int = 1 if client.won() else int(client.me.rank)
+		if not _recorded and rank > 0:
+			_recorded = true
+			_record_challenges(rank)
+	client.match_over.connect(func(_id: int) -> void: count.call())
+	client.fighter_died.connect(func(_id: int, _by: int, _cause: String, _rank: int) -> void:
+		if not client.me.alive and not client.allies.values().any(
+				func(a: Dictionary) -> bool: return a.alive):
+			count.call())
 
 
 ## Une fois par partie.
@@ -1818,8 +1870,8 @@ func _prepare_next(seed_value: int) -> void:
 
 ## Les défis suivent le même sort que les records : une fois par partie finie.
 func _record_challenges(rank: int) -> void:
-	var update := Challenges.update(challenges, match_mode, Challenges.result(client.stats,
-			client.feats, rank, client.won(), client.me.get("crown", false)))
+	var update := Challenges.update(challenges, client.mode, Challenges.result(client.stats,
+			client.feats, rank, client.won(), client.me.get("crown", false), _teams()))
 	challenges = update.state
 	if _keep_saves:
 		Challenges.save_state(challenges)

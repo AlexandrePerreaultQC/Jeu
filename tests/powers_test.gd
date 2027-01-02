@@ -255,7 +255,9 @@ func _test_jump() -> void:
 		top = maxf(top, f.pos.y - floor_y)
 		air += int(f.leap_left > 0.0)
 	_check(top > height - 0.5 and top < height + 0.3, "saut : %.2f m de haut" % top)
-	_check(f.pos.x > -20.0 and absf(f.pos.y - floor_y) < 0.3, "saut : arrivée %s" % f.pos)
+	# Toute la longueur d'un saut couru : sa vitesse pendant sa durée.
+	var far := -30.0 + float(Rules.JUMP.speed) * Rules.jump_seconds() - 1.0
+	_check(f.pos.x > far and absf(f.pos.y - floor_y) < 0.3, "saut : arrivée %s" % f.pos)
 	_check(air > 20 and f.leap_left == 0.0, "saut : durée %d tics" % air)
 	# Sur place : on retombe au même endroit.
 	_put(sim, f, -30.0, LINE_Z)

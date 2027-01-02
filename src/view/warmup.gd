@@ -20,10 +20,14 @@ const LootView := preload("res://src/view/loot_view.gd")
 const CreaturesView := preload("res://src/view/creatures_view.gd")
 const CartView := preload("res://src/view/cart_view.gd")
 const MeteorView := preload("res://src/view/meteor_view.gd")
-const RitualView := preload("res://src/view/ritual_view.gd")
+const HitFeel := preload("res://src/view/hit_feel.gd")
+const HitBurst := preload("res://src/view/hit_burst.gd")
+const PingView := preload("res://src/view/ping_view.gd")
+const Flash := preload("res://src/view/flash.gd")
 const PowerSamples := preload("res://src/view/powers/power_samples.gd")
 const Dust := preload("res://src/view/dust.gd")
 const SiteView := preload("res://src/view/site_view.gd")
+const ScenerySamples := preload("res://src/view/scenery_samples.gd")
 const NatureView := preload("res://src/view/nature_view.gd")
 const SmallBeasts := preload("res://src/view/small_beasts.gd")
 const Tether := preload("res://src/view/tether.gd")
@@ -36,6 +40,14 @@ signal finished
 const FRAMES := 3      ## images dessinées avant de tout retirer
 const AWAY := 9.0      ## de la caméra au devant de chacun (m)
 const PER_ROW := 12
+## La carte prépare à part une même matière selon les lampes qui l'éclairent : un échantillon de chacune
+## (scenery_samples.gd) passe sans lampe, devant une lampe, une lampe et un projecteur, puis un projecteur seul
+## (les repaires). [lampe, projecteur]
+const LIGHTINGS := [[false, false], [true, false], [true, true], [false, true]]
+const LAMP_RANGE := 60.0 ## m
+## Montrés à la fois : au premier lancement chacun peut coûter un dixième de seconde, et l'image figée trop
+## longtemps ferait croire à une panne.
+const BATCH := 8
 ## Ce que l'image montre à cette distance, même sur un écran presque carré (m).
 const VIEW := Vector2(15.5, 12.0)
 const LEVELS := 4      ## niveaux d'armure et de bottes, de 0 à 3
@@ -48,6 +60,10 @@ const HOLE := 0.4      ## … et l'abri qu'y laisse une marée
 static var _kept: Array[Resource] = []
 
 var _left := FRAMES
+var _shown: Array[Node3D] = [] ## ce qui passe sous les lampes, groupe par groupe
+var _aside: Array[Node3D] = [] ## caché pendant ce temps : des effets portent leur propre lampe
+var _turns: Array[Vector2i] = [] ## passages restants : (éclairage, premier montré)
+var _lamps: Array[Light3D] = []
 var _line: Array[Node3D] = [] ## où se tient chacun
 
 
@@ -107,7 +123,6 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 	Dust.sample(self, spot)
 	CartView.prepare() # avant SiteView.sample, qui montre leurs matières
 	MeteorView.prepare()
-	RitualView.prepare()
 	MeteorView.sample(self, spot)
 	SiteView.sample(self, spot)
 	NatureView.sample(self, spot)
@@ -117,6 +132,8 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 	var powers := PowerSamples.new()
 	add_child(powers)
 	powers.setup(spot)
+	_show_marks(spot)
+	_plan_turns(spot)
 	_kept.clear()
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		if node.mesh != null and not node.mesh in _kept:
@@ -150,6 +167,76 @@ func _line_up() -> void:
 
 func _process(_delta: float) -> void:
 	_left -= 1
-	if _left < 0:
-		finished.emit()
-		queue_free()
+	if _left >= 0:
+		return
+	if not _turns.is_empty():
+		_light(_turns.pop_front())
+		return
+	finished.emit()
+	queue_free()
+
+
+## Ce qui n'apparaît qu'en plein combat : écriteaux (vie d'un boss, d'un dragon, signe d'un coéquipier), éclat
+## d'un coup, éclair d'une blessure, repère de l'équipe.
+func _show_marks(spot: Vector3) -> void:
+	for look: Array in [[false, false], [true, false], [true, true]]: # vu à travers le décor, taille fixe à l'écran
+		var label := Label3D.new()
+		label.text = "■"
+		label.outline_size = 14
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = look[0]
+		label.fixed_size = look[1]
+		label.pixel_size = 0.0007 if look[1] else 0.005
+		add_child(label)
+		label.global_position = spot
+	var burst := MeshInstance3D.new()
+	burst.mesh = HitBurst.burst_mesh(HitFeel.FEEL.keys()[0])
+	burst.material_overlay = Flash._over()
+	burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(burst)
+	burst.global_position = spot
+	var pings := PingView.new()
+	add_child(pings)
+	pings.sync([{"pos": spot}])
+
+
+## Ce que la scène contient, silhouettes et effets d'ici compris, passera sous chaque éclairage.
+func _plan_turns(spot: Vector3) -> void:
+	for node in get_children():
+		if node is Label3D:
+			_shown.append(node)
+		elif node is Node3D:
+			_aside.append(node)
+	if is_inside_tree():
+		var samples := ScenerySamples.new()
+		add_child(samples)
+		samples.setup(get_tree().root, spot, global_basis)
+		for node: Node3D in samples.get_children():
+			node.visible = false
+			_shown.append(node)
+	for k in LIGHTINGS.size():
+		for at in range(0, _shown.size(), BATCH):
+			_turns.append(Vector2i(k, at))
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = LAMP_RANGE
+	var beam := SpotLight3D.new()
+	beam.spot_range = LAMP_RANGE
+	beam.spot_angle = 75.0
+	for light: Light3D in [lamp, beam]:
+		light.visible = false
+		add_child(light)
+		_lamps.append(light)
+	lamp.global_position = spot + Vector3.UP * 2.0
+
+
+func _light(turn: Vector2i) -> void:
+	var camera := get_viewport().get_camera_3d() # la barque a pu prendre la vue : ce qui sort de l'image n'est pas préparé
+	if camera != null:
+		global_transform = camera.global_transform
+	for node in _aside:
+		if is_instance_valid(node):
+			node.visible = false
+	for k in _shown.size():
+		_shown[k].visible = k >= turn.y and k < turn.y + BATCH
+	for k in _lamps.size():
+		_lamps[k].visible = LIGHTINGS[turn.x][k]

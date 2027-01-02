@@ -10,8 +10,6 @@ const Secure := preload("res://src/net/secure.gd")
 const Wire := preload("res://src/net/wire.gd")
 const Rules := preload("res://src/game/rules.gd")
 
-const UNRELIABLE_MAX := 1350 ## au-delà de la MTU, un paquet fragmenté se perd trop souvent
-
 var per_address := NetRules.PER_ADDRESS ## connexions au plus depuis une même adresse
 var server: RefCounted   ## MatchServer, fixé par begin()
 var kicked := 0          ## pairs expulsés depuis l'ouverture
@@ -21,8 +19,10 @@ var _peer: ENetMultiplayerPeer
 var _max := 0
 var _order: Array[int] = [] ## pairs en attente, dans l'ordre d'arrivée
 var _fighters := {}         ## pair -> numéro de combattant
-var _gates := {}            ## pair -> {tokens, strikes, at, since, address}
+var _gates := {}            ## pair -> {tokens, strikes, at, since, address, heard, signs}
 var _now := 0
+var _pinged_at := 0
+var _number := 0            ## dernier instantané envoyé (Wire.cut)
 var _beacon: Secure.Beacon  ## sert le certificat ; null sans chiffrement
 
 
@@ -81,7 +81,7 @@ func _on_connected(id: int) -> void:
 		kick(id)
 		return
 	_gates[id] = {"tokens": NetRules.BURST, "strikes": 0.0, "at": _now, "since": _now,
-			"address": address}
+			"address": address, "heard": _now, "signs": false}
 	_accept(id)
 
 
@@ -126,6 +126,10 @@ func poll(now := -1) -> void:
 	_now = at
 	if _beacon != null:
 		_beacon.poll(_now)
+	if _now - _pinged_at >= NetRules.PING_MS:
+		_pinged_at = _now
+		for id: int in _gates:
+			_peer.get_peer(id).ping()
 	_peer.poll()
 	var read := 0
 	while read < NetRules.MAX_PER_POLL and _peer.get_available_packet_count() > 0:
@@ -138,11 +142,14 @@ func poll(now := -1) -> void:
 			kicked += 1
 			kick(from)
 			continue
+		_gates[from].heard = _now
 		if not _allow(from):
 			continue
 		var msg := Codec.read(bytes)
 		if msg.is_empty():
 			_strike(from)
+		elif typeof(msg.get("k")) == TYPE_STRING and msg.k == "here": # un simple signe de vie
+			_gates[from].signs = true
 		else:
 			_message(from, msg)
 
@@ -187,14 +194,37 @@ func _put(id: int, msg: Dictionary) -> void:
 	# Coupé, mais pas encore signalé (plusieurs départs dans la même image).
 	if _peer.get_peer(id).get_state() != ENetPacketPeer.STATE_CONNECTED:
 		return
-	var bytes := Wire.pack(msg)
-	# Les gros instantanés partent sur leur propre canal : ils ne
-	# retardent pas les événements.
-	var snap: bool = msg.k == "snap"
 	_peer.set_target_peer(id)
-	_peer.transfer_channel = 1 if snap else 0
-	_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE \
-			if snap and bytes.size() <= UNRELIABLE_MAX else MultiplayerPeer.TRANSFER_MODE_RELIABLE
+	# Les instantanés partent sur leur propre canal et sans renvoi : une perte ne retarde ni
+	# les événements ni les instantanés suivants. Le premier et le dernier, que rien ne
+	# remplacerait, sont fiables.
+	if msg.k == "snap":
+		var replaced: bool = msg.time > 0.0 and msg.teams > 1
+		if replaced and _holds_back(id):
+			return
+		var small := Wire.pack(msg)
+		if replaced and small.size() <= NetRules.PIECE_BYTES * NetRules.MAX_PIECES:
+			_number += 1
+			_peer.transfer_channel = 1
+			_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
+			for part in Wire.cut(small, _number):
+				_peer.put_packet(part)
+			return
+		_send_sure(small, 1)
+	else:
+		_send_sure(Wire.pack(msg), 0)
+
+
+## Cet invité ne lit plus : lui laisser de la place. Un jeu plus ancien ne fait jamais signe, même
+## quand tout va bien (un mort n'envoie rien) : rien n'est alors retenu.
+func _holds_back(id: int) -> bool:
+	var gate: Dictionary = _gates.get(id, {})
+	return gate.get("signs", false) and _now - gate.heard > NetRules.QUIET_MS
+
+
+func _send_sure(bytes: PackedByteArray, channel: int) -> void:
+	_peer.transfer_channel = channel
+	_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE
 	_peer.put_packet(bytes)
 
 

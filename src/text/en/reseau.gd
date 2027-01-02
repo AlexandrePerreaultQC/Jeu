@@ -112,6 +112,7 @@ const TEXTS := {
 	"Refusé : ce serveur n'a plus la même identité qu'à votre dernière visite. Vérifiez auprès de la personne qui l'héberge.": "Refused: this server's identity has changed since your last visit. Check with the person hosting it.",
 	"Serveur injoignable : éteint, port non ouvert ou pare-feu": "Server unreachable: offline, port not open or firewall",
 	"Le serveur s'est arrêté": "The server has stopped",
+	"Signaler le problème": "Report the problem",
 	"Ce code de groupe n'existe pas": "This group code does not exist",
 	"Trop de codes faux : attendez 5 minutes": "Too many wrong codes: wait 5 minutes",
 	"Ce groupe est complet": "This group is full",

@@ -684,6 +684,8 @@ func kill(c: Creature, by: int) -> void:
 	c.alive = false
 	if c.rider != 0:
 		Riding.dismount(sim, sim.being(c.rider), true)
+	if c.mate != 0:
+		Riding.leave(sim, sim.being(c.mate))
 	c.speed = 0.0
 	c.swing = ""
 	c.guard = false

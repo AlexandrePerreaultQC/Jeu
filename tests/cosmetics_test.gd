@@ -177,6 +177,12 @@ func _test_file() -> void:
 		_check(Cosmetics.load_look(FILE) == Cosmetics.default_look(), "fichier abîmé : %s" % bad)
 	DirAccess.remove_absolute(FILE)
 	_check(Cosmetics.load_look(FILE) == Cosmetics.default_look(), "fichier absent")
+	var first := Cosmetics.first_look(FILE)
+	_check(first == Cosmetics.allowed(first), "premier personnage : rien de verrouillé")
+	_check(Cosmetics.first_look(FILE) == first, "premier personnage gardé")
+	Cosmetics.save_look(look, FILE)
+	_check(Cosmetics.first_look(FILE) == look, "un choix déjà fait reste")
+	DirAccess.remove_absolute(FILE)
 
 
 func _test_network() -> void:

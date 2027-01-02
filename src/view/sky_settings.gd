@@ -87,6 +87,9 @@ const FOG_DIMS := 0.08
 ## en plus à l'heure dorée.
 const FOG := {"base": 0.0001, "fog": 0.012, "fog_power": 1.6, "rain": 0.0012,
 		"night": 0.0012, "haze": 0.0022, "golden": 0.0034}
+## Jamais moins de lumière du soleil dans la brume, même la nuit ou sous la roche : à zéro, le moteur change de
+## nuanceur pour tout le décor à la fois et le prépare sur-le-champ (gel au premier lancement). Invisible.
+const LEAST_SCATTER := 0.002
 ## Part de la brume qui voile aussi le ciel, de jour par beau temps.
 const SKY_HAZE := 0.35
 

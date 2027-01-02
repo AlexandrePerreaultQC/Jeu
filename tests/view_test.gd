@@ -336,7 +336,7 @@ func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDS
 	await _combat(client, view, hud, player)
 	await _falls(client, view, player)
 	await _armor(client, view, player)
-	# Repères : boussole (nord vers -Z) et annonces de l'ouverture.
+	# Repères : boussole (nord vers -Z), et aucune annonce à l'ouverture (la cloche du château la remplace).
 	var compass: Control = hud._compass
 	compass.point(Vector3.FORWARD, Vector3(0, 0, 100), false)
 	_check(is_zero_approx(compass.bearing) and is_zero_approx(compass.castle)
@@ -344,7 +344,9 @@ func _play(data, client_script: GDScript, view_script: GDScript, hud_script: GDS
 	compass.point(Vector3.RIGHT, Vector3(100, 0, 0), false)
 	_check(is_equal_approx(compass.bearing, 90.0) and is_equal_approx(compass.castle, 270.0),
 			"boussole à l'est : %.0f, %.0f" % [compass.bearing, compass.castle])
-	_check(hud._banner.text.begins_with("Les portes"), "annonce de l'ouverture")
+	var shown: String = hud._banner.text
+	hud._on_gates()
+	_check(hud._banner.text == shown and not shown.begins_with("Les portes"), "l'ouverture des portes s'affiche encore")
 	# En selle : le rappel pour descendre s'efface, et revient à la montée suivante.
 	var rider: Dictionary = client.me.duplicate()
 	rider.mount = "horse"

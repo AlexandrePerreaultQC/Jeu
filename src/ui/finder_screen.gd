@@ -6,9 +6,11 @@ const FinderClient := preload("res://src/net/finder_client.gd")
 const FinderRules := preload("res://src/net/finder_rules.gd")
 const ServerList := preload("res://src/net/server_list.gd")
 const ServerSearch := preload("res://src/net/server_search.gd")
+const NetLog := preload("res://src/net/net_log.gd")
 
 signal opened(client: RefCounted) ## la liaison est lancée : à main.gd de la faire vivre
 signal released ## la liaison en cours est abandonnée pour en choisir une autre
+signal report_requested ## « Signaler le problème » : à main.gd d'ouvrir le rapport
 
 const SERVER_PREFS := "user://recherche.json"
 const LIST_HEIGHT := 280.0
@@ -167,11 +169,13 @@ func _join(made: FinderClient) -> void:
 
 
 func _show_closed(why: String, changed_key: String) -> void:
+	NetLog.failure(NetLog.SHOWN % why)
 	_start("Trouver une partie")
 	var line := _line(why, 24, DANGER)
 	_wrap(line)
 	_button("Réessayer").pressed.connect(func() -> void: _search(false))
 	_button("Changer de serveur").pressed.connect(show_choices)
+	_button("Signaler le problème").pressed.connect(report_requested.emit)
 	_button("Retour", _foot).pressed.connect(left.emit)
 	if changed_key != "":
 		_button("Le serveur a été réinstallé : oublier l'ancienne identité").pressed.connect(
@@ -186,7 +190,9 @@ func show_custom() -> void:
 	_line("Votre nom", 20, FADED)
 	_name_field = _field(load_prefs().name, NetRules.NAME_DEFAULT, NetRules.NAME_MAX)
 	_line("Adresse du serveur", 20, FADED)
-	_server_field = _field(server_address(), "exemple : 203.0.113.5", 110)
+	var known := server_address()
+	_server_field = _field("" if ServerList.is_private(known) else known,
+			"exemple : 203.0.113.5", 110)
 	_button("Se connecter").pressed.connect(connect_to_server)
 	for field: LineEdit in [_name_field, _server_field]:
 		field.text_submitted.connect(func(_text: String) -> void: connect_to_server())

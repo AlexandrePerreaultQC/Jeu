@@ -6,12 +6,14 @@ extends RefCounted
 
 const Fighter := preload("res://src/game/fighter.gd")
 const Rules := preload("res://src/game/rules.gd")
+const CreatureCatalog := preload("res://src/creatures/creature_catalog.gd")
 
 ## Clé -> description, dans l'ordre d'affichage. Sans « label » : compteur interne.
 ## format : « int », « time » (secondes), « meters » ou « percent » (of : [réussis, essais]).
 ## event : type d'événement compté ; who : sa clé qui nomme le combattant ; flag : clé qui
 ## doit y être vraie. Sans « event », la valeur est ajoutée dans le code (voir à droite).
-## match : valeurs que l'événement doit porter.
+## match : valeurs que l'événement doit porter. beast : seulement une bête (ni habitant, ni
+## boss, ni convoi).
 ## melee : seulement si la cause est une arme de mêlée ; place : seulement un coffre de ce
 ## lieu (place_catalog.gd). feat : envoyé au joueur pour ses défis (challenges.gd), même
 ## sans être affiché.
@@ -41,6 +43,8 @@ const STATS := {
 	"foxes": {"feat": true, "event": "slain", "who": "by", "match": {"kind": "fox"}},
 	"hunter_chests": {"feat": true, "event": "opened", "who": "id", "place": "hunter_camp"},
 	"crowns_taken": {"feat": true, "event": "crown", "who": "id"},
+	"beasts": {"feat": true, "event": "slain", "who": "by", "beast": true},
+	"bow_kills": {"feat": true, "event": "died", "who": "by", "match": {"cause": "bow"}},
 }
 
 
@@ -69,9 +73,16 @@ static func read(sim: RefCounted) -> void:
 				continue
 			if stat.has("place") and _chest_place(sim, e.chest) != stat.place:
 				continue
+			if stat.has("beast") and not _is_beast(e.get("kind", "")):
+				continue
 			var id: int = e.get(stat.who, 0)
 			if _is_fighter(sim, id):
 				add(sim.fighters[id - 1], key)
+
+
+static func _is_beast(kind: String) -> bool:
+	var spec: Dictionary = CreatureCatalog.KINDS.get(kind, {})
+	return not spec.is_empty() and not (spec.has("resident") or spec.has("boss") or spec.has("convoy"))
 
 
 static func _matches(e: Dictionary, wanted: Dictionary) -> bool:
