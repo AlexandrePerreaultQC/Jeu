@@ -37,3 +37,11 @@ func _tests() -> void:
 	var aim: Vector3 = (side.pos + Vector3.UP * float(Rules.AIM_PICK.up) - eye).normalized()
 	_check(Rules.aimed_item([near, side], eye, aim, at).get("id", 0) == 2, "ce n'est pas l'objet visé")
 	_check(Rules.aimed_item([near, side], eye, Vector3.UP, at).is_empty(), "un objet pris sans le viser")
+	# La touche ne vise que ce qui servirait, à portée.
+	var me := {"armor": 2, "arrows": 0, "supplies": {}, "shield": 0, "boots": 0}
+	var worse := {"id": 3, "kind": "armor", "amount": 1, "pos": at}
+	var down := (at + Vector3.UP * float(Rules.AIM_PICK.up) - eye).normalized()
+	_check(Rules.aimed_pickup([worse], eye, down, at, me).is_empty(), "une armure inutile bloque la touche")
+	worse.amount = 3
+	_check(Rules.aimed_pickup([worse], eye, down, at, me).get("id", 0) == 3, "l'armure visée n'est pas prise")
+	_check(Rules.aimed_pickup([worse], eye, down, at + Vector3(5, 0, 0), me).is_empty(), "prise hors de portée")

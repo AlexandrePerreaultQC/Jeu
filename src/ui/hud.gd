@@ -1452,15 +1452,20 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 	var best := Rules.nearest_pickup(p, _client.loot.values(), me.armor, supplies, me.arrows,
 			shield, me.get("boots", 0))
 	var takes := not best.is_empty()
-	# Ce qu'on vise passe devant : on lit son nom même d'un peu plus loin.
+	# Ce qu'on vise passe devant s'il sert ; sinon, faute d'objet utile à prendre, on lit son nom.
 	var camera := get_viewport().get_camera_3d()
-	var aimed := {} if camera == null else Rules.aimed_item(_client.loot.values(), camera.global_position,
-			-camera.global_basis.z, p)
-	if not aimed.is_empty():
-		best = aimed
-		takes = Rules.in_reach(p, aimed.pos) and Rules.wants(aimed, me.armor, supplies, me.arrows,
-				shield, me.get("boots", 0))
-	elif not takes:
+	if camera != null:
+		var eye := camera.global_position
+		var forward := -camera.global_basis.z
+		var aimed := {}
+		if int(me.get("altar_near", -1)) < 0:
+			aimed = Rules.aimed_pickup(_client.loot.values(), eye, forward, p, me)
+		if not aimed.is_empty():
+			best = aimed
+			takes = true
+		elif not takes:
+			best = Rules.aimed_item(_client.loot.values(), eye, forward, p)
+	if best.is_empty():
 		var near := INF
 		for item: Dictionary in _client.loot.values():
 			var d := p.distance_squared_to(item.pos)

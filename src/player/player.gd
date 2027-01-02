@@ -500,14 +500,14 @@ func _start_jump(delta: float) -> void:
 		combat.stamina = maxf(combat.stamina - float(Rules.JUMP.cost), 0.0)
 
 
-## L'objet visé et à portée, ou Rules.PICK_NEAREST : un coffre ou une église gardent la touche.
+## L'objet visé qui servirait, ou Rules.PICK_NEAREST : un coffre, une église ou un autel gardent la touche.
 func _aimed_loot() -> int:
-	if _camera == null or not combat.get("chest_near", {}).is_empty() or combat.get("church", "") == "ready":
+	if _camera == null or combat.is_empty() or not combat.get("chest_near", {}).is_empty() \
+			or combat.get("church", "") == "ready" or int(combat.get("altar_near", -1)) >= 0:
 		return Rules.PICK_NEAREST
-	var item := Rules.aimed_item(loot_items, _camera.global_position, -_camera.global_basis.z, global_position)
-	if item.is_empty() or not Rules.in_reach(global_position, item.pos):
-		return Rules.PICK_NEAREST
-	return item.id
+	var item := Rules.aimed_pickup(loot_items, _camera.global_position, -_camera.global_basis.z,
+			global_position, combat)
+	return Rules.PICK_NEAREST if item.is_empty() else int(item.id)
 
 
 ## Demande de roulade, gardée un court instant si un geste est en cours.

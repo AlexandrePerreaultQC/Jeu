@@ -1990,16 +1990,18 @@ func _clear_of_loot(at: Vector3) -> Vector3:
 			var off := Vector2.from_angle(TAU * k / (int(Rules.LOOT_SPREAD.around) * ring)) * gap * ring
 			var spot := at + Vector3(off.x, 0.0, off.y)
 			if not _no_loot(spot, gap) or not ground.is_free(spot.x, spot.z, at.y) \
-					or not ground.line_clear(at + Vector3.UP * 0.4, spot + Vector3.UP * 0.4):
+					or not ground.line_clear(at + Vector3.UP * float(Rules.LOOT_SPREAD.over),
+					spot + Vector3.UP * float(Rules.LOOT_SPREAD.over)):
 				continue
 			var floor_y := ground.ground_y(spot.x, spot.z, at.y)
-			if absf(floor_y - ground.ground_y(at.x, at.z, at.y)) < 0.3:
+			if absf(floor_y - ground.ground_y(at.x, at.z, at.y)) < float(Rules.LOOT_SPREAD.step):
 				return Vector3(spot.x, floor_y + at.y - ground.ground_y(at.x, at.z, at.y), spot.z)
 	return at
 
 
 func _no_loot(at: Vector3, gap: float) -> bool:
-	return loot_near(at, gap - 0.01).all(func(l: Dictionary) -> bool: return absf(l.pos.y - at.y) > 1.0)
+	return loot_near(at, gap * 0.99).all(func(l: Dictionary) -> bool:
+			return absf(l.pos.y - at.y) > float(Rules.LOOT_SPREAD.level))
 
 
 func remove_loot(id: int) -> void:
