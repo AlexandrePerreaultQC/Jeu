@@ -9,7 +9,9 @@ extends RefCounted
 
 const IslandData := preload("res://src/world/island_data.gd")
 const ChestView := preload("res://src/view/chest_view.gd")
-const NAP_MS := 1
+const LoadSteps := preload("res://src/game/load_steps.gd")
+const TURN_MS := 1
+const NAP_US := 100 ## entre deux services : le fil attend chacun, et il en demande des milliers
 
 static var _running: Array[Thread] = []
 static var _lane := Mutex.new()
@@ -18,6 +20,7 @@ var island: IslandData ## celle dont le décor est en train ou fait
 var _view: Node3D
 var _thread: Thread
 var _stop := []
+var _steps := LoadSteps.new()
 
 
 ## Une construction est-elle en cours, ici ou ailleurs ?
@@ -29,7 +32,7 @@ static func working() -> bool:
 ## Attend la fin de toutes les constructions.
 static func settle() -> void:
 	while working():
-		serve(NAP_MS)
+		serve(TURN_MS)
 
 
 ## Aide les constructions en cours pendant ce temps au plus.
@@ -37,7 +40,7 @@ static func serve(ms: int) -> void:
 	var end := Time.get_ticks_msec() + ms
 	while working() and Time.get_ticks_msec() < end:
 		RenderingServer.force_sync()
-		OS.delay_msec(NAP_MS)
+		OS.delay_usec(NAP_US)
 
 
 ## view : une vue neuve (island_view.gd), hors de la scène, son affichage déjà choisi.
@@ -46,20 +49,26 @@ func start(view: Node3D, data: IslandData) -> void:
 	island = data
 	_view = view
 	_stop = []
+	_steps = LoadSteps.new()
 	ChestView.prepare()
 	_thread = Thread.new()
 	_running.append(_thread)
-	_thread.start(_build.bind(view, data, _stop), Thread.PRIORITY_LOW)
+	_thread.start(_build.bind(view, data, _stop, _steps.tell.bind("view")), Thread.PRIORITY_LOW)
 
 
-static func _build(view: Node3D, data: IslandData, stop: Array) -> void:
+static func _build(view: Node3D, data: IslandData, stop: Array, tell: Callable) -> void:
 	_lane.lock()
-	view.build(data, stop)
+	view.build(data, stop, tell)
 	_lane.unlock()
 
 
 func busy() -> bool:
 	return _thread != null and _thread.is_alive()
+
+
+## Part faite du décor de cette île, de 0 à 1 ; 0 s'il est abandonné, d'une autre île, ou qu'on ne sait pas encore laquelle.
+func share(data: IslandData) -> float:
+	return _steps.of("view") if data != null and _view != null and _stop.is_empty() and is_same(island, data) else 0.0
 
 
 ## Le décor en train ou fait est-il celui de cette île, avec cet affichage ?

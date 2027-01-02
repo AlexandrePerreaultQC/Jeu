@@ -107,11 +107,15 @@ const GATE_CLEAR := 2.5 ## m : un chemin redressé ne s'approche pas plus d'un p
 var _levels := {}             ## point de grille -> altitude imposée par une maison
 var _coarse_river := PackedByteArray()
 var _size := 1.0              ## facteur du rayon de l'île (réglage « map_size »)
+var _tell := Callable()
 
 
 ## stop : liste vide ; y mettre quelque chose, d'un autre fil, abandonne l'île (rend null).
-static func generate(seed_value: int, settings := {}, stop := []) -> IslandData:
-	return new()._run(seed_value, settings, stop)
+## tell : reçoit en chemin la part faite, de 0 à 1 (selon la durée des étapes, tools/bench_load.gd).
+static func generate(seed_value: int, settings := {}, stop := [], tell := Callable()) -> IslandData:
+	var maker := new()
+	maker._tell = tell
+	return maker._run(seed_value, settings, stop)
 
 
 func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
@@ -125,6 +129,7 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	_place_villages()
 	TownPlan.citadel(self)
 	_build_roads()
+	_reached(0.07)
 	if not stop.is_empty():
 		return null
 	TownPlan.shape(self)
@@ -134,11 +139,13 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	_place_gates()
 	TownPlan.gate_bridges(d)
 	_align_roads() # les portes ont pu dévier un chemin, et les douves ajouter des ponts
+	_reached(0.10)
 	_place_stairs() # après les portes : un pilier peut couper le chemin d'un escalier
 	_place_places(false)
 	_mark_blocked()
 	_fix_shut_courtyards()
 	_place_spawns()
+	_reached(0.18)
 	if not stop.is_empty():
 		return null
 	_grow_trees()
@@ -148,14 +155,19 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	_grow_woods() # après les lieux : les bois les contournent
 	CratePlan.place(d) # à part : son propre hasard, rien d'autre ne change
 	_grow_bushes()
+	_reached(0.27)
 	_grow_grass()
+	_reached(0.31)
 	if not stop.is_empty():
 		return null
 	VillageDecor.place(d) # il évite tout le reste sans rien déplacer
 	_clear_paved_plants() # après le décor : sans tirage, rien d'autre ne change
 	_clear_gate_fronts()
+	_reached(0.35)
 	LairPlan.place(d) # en dernier, avec son propre hasard
+	_reached(0.43)
 	CavePlan.place(d)
+	_reached(0.50)
 	LairPlan.surround(d)
 	if not stop.is_empty():
 		return null
@@ -163,8 +175,10 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	if _size < 1.0:
 		_drop_shut_homes()
 	_ensure_roads() # ici aussi : aplanir un chemin après avoir mesuré les départs fausserait la mesure
+	_reached(0.57)
 	var ways := d.walk_obstacles()
 	var next := d.walk_field(ways)
+	_reached(0.61)
 	var towns := d.villages.map(func(v: Dictionary) -> Vector2: return v.pos)
 	if _open_ways(towns, next):
 		ways = d.walk_obstacles()
@@ -175,16 +189,21 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 		ways = d.walk_obstacles()
 		next = d.walk_field(ways)
 	var redone := DragonPlan.place(d) # sans tirage, loin des rivages : rien d'autre ne change
+	_reached(0.73)
 	if not redone.is_empty():
 		ways = redone[0]
 		next = redone[1]
 	StartPlaces.place(self, ways, next) # tout à la fin : le reste de l'île ne change pas
+	_reached(0.78)
 	ChurchPlan.place(self) # après tout : sans tirage
+	_reached(0.82)
 	Countryside.place(self) # fermes et bosquets, dans la place qui reste, avec leur propre hasard
+	_reached(0.91)
 	StablePlan.place(self) # près des fermes et des villages, là où il reste de la place
 	if not stop.is_empty():
 		return null
 	_mark_blocked()
+	_reached(0.96)
 	CropPlan.place(d)
 	_ensure_roads()
 	# Le relief refait des chemins a pu couper un passage voisin.
@@ -192,7 +211,13 @@ func _run(seed_value: int, settings: Dictionary, stop: Array) -> IslandData:
 	_seat_decor() # tout à la fin, sur le relief définitif
 	_dress_bridges()
 	d.flood()
+	_reached(1.0)
 	return d
+
+
+func _reached(share: float) -> void:
+	if _tell.is_valid():
+		_tell.call(share)
 
 
 ## Le style des ponts et ce qui se dresse sur leurs côtés : portails, tourelles, pieux. Sans tirage.

@@ -63,6 +63,7 @@ var _left := FRAMES
 var _shown: Array[Node3D] = [] ## ce qui passe sous les lampes, groupe par groupe
 var _aside: Array[Node3D] = [] ## caché pendant ce temps : des effets portent leur propre lampe
 var _turns: Array[Vector2i] = [] ## passages restants : (éclairage, premier montré)
+var _planned := 0 ## leur nombre au départ
 var _lamps: Array[Light3D] = []
 var _line: Array[Node3D] = [] ## où se tient chacun
 
@@ -138,6 +139,11 @@ func setup(camera: Camera3D, data: IslandData = null) -> void:
 	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		if node.mesh != null and not node.mesh in _kept:
 			_kept.append(node.mesh)
+
+
+## Part des passages montrée, celui qui vient compris, de 0 à 1.
+func share() -> float:
+	return 1.0 - float(maxi(_turns.size() - 1, 0)) / maxi(_planned, 1)
 
 
 func _put(view: Node3D) -> void:
@@ -217,6 +223,7 @@ func _plan_turns(spot: Vector3) -> void:
 	for k in LIGHTINGS.size():
 		for at in range(0, _shown.size(), BATCH):
 			_turns.append(Vector2i(k, at))
+	_planned = _turns.size()
 	var lamp := OmniLight3D.new()
 	lamp.omni_range = LAMP_RANGE
 	var beam := SpotLight3D.new()

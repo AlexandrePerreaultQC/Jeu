@@ -38,6 +38,11 @@ Les musiques sont en CC0 (« Musiques », ci-dessous).
 (`tools/blender/`). Blender sert seulement d'outil. Les textures sont peintes par code, sauf
 les sept ci-dessous.
 
+### Page de chargement
+
+`assets/loading/` : image et dessins créés par code pour ce projet, avec nos modèles
+(`tools/concepts/ia/intro_styles/`, `large.py` et `barres/`).
+
 ### Photos de matières
 
 `herbe_sol`, `terre`, `roche`, `pierre`, `bois`, `enduit` et `tuiles`

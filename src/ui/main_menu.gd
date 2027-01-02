@@ -182,7 +182,9 @@ func ask_name(name: String, kept: Callable) -> void:
 	field.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	field.add_theme_font_size_override("font_size", FONT)
 	field.text_changed.connect(kept)
-	field.text_submitted.connect(func(_text: String) -> void: _focus(_go.friends))
+	field.editing_toggled.connect(func(typing: bool) -> void: # Entrée ou Échap : au premier choix
+		if not typing and field.has_focus():
+			_focus(_go.friends))
 	page.add_child(field)
 	page.move_child(label, 0)
 	page.move_child(field, 1)
@@ -284,7 +286,10 @@ func _dress(button: Button, hint: String, main_one: bool) -> void:
 		key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		key.add_to_group(MenuTheme.KEY_HINTS)
 		button.add_child(key)
-	button.mouse_entered.connect(button.grab_focus)
+	button.mouse_entered.connect(func() -> void:
+		# Pas pendant une saisie : la suite du nom partirait dans les raccourcis du menu.
+		if not button.get_viewport().gui_get_focus_owner() is LineEdit:
+			button.grab_focus())
 	button.focus_entered.connect(func() -> void:
 		_grow(button, HOVER_SCALE)
 		hovered.emit())

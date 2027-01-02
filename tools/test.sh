@@ -29,6 +29,7 @@ declare -A CMD=(
 	[invite]="-s tests/invite_test.gd"
 	[navire]="-s tests/voyage_test.gd"
 	[avance]="-s tests/store_test.gd"
+	[chargement]="-s tests/loading_test.gd"
 	[internet]="-s tests/internet_test.gd"
 	[gel]="-s tests/stall_test.gd"
 	[online]="-s tests/online_test.gd"
@@ -114,7 +115,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol nature shaders emprises smooth gestes obstacles langue menu intro bogue maj convoy iles iles90 monde monde2 rules navire avance lobby salle lobbyfil serveurs autoplay invite internet gel online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive glide loot fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets lointain controle bots finder)
+	want=(arrivee fluide chemins sol nature shaders emprises smooth gestes obstacles langue menu intro bogue maj convoy iles iles90 monde monde2 rules navire avance chargement lobby salle lobbyfil serveurs autoplay invite internet gel online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive glide loot fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets lointain controle bots finder)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -202,6 +203,9 @@ elif [ "$MODE" = rapide ]; then
 		esac
 		case $f in
 			src/world/*|src/view/view_maker.gd|src/game/island_store.gd|src/game/next_match.gd|src/intro/opening.gd|src/main.gd|tests/store_test.gd) sel[avance]=1 ;;
+		esac
+		case $f in
+			src/ui/loading_*|src/game/load_steps.gd|src/game/next_match.gd|src/view/view_maker.gd|src/view/warmup.gd|src/world/island_view.gd|src/world/island_generator.gd|src/main.gd|assets/loading/*|tests/loading_test.gd) sel[chargement]=1 ;;
 		esac
 		case $f in
 			src/view/powers/altar_view.gd|src/view/ground_details.gd|src/world/ground_style.gd) sel[pouvoirs]=1 ;;

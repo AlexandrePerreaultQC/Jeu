@@ -142,14 +142,22 @@ var _inner := {}               ## de même, pour les intérieurs
 var _doors: Array[Node3D] = [] ## pivots des battants ; meta "open" = angle ouvert
 var _door_shapes: Array[CollisionShape3D] = []
 var _gates_open := false
+var _tell := Callable()
 
 ## Calculs menés à la fois par _spread. Pas plus : sur 28 fils, le décor se construit deux fois
 ## plus lentement que sur 6 (tools/bench_load.gd).
 static var lanes := 6
 
 
+## Part du décor faite après chaque étape, selon leur durée (tools/bench_load.gd).
+const BUILD_STEPS := {"_build_sky": 0.0, "_build_terrain": 0.14, "_build_water": 0.24, "_build_buildings": 0.30,
+		"_build_lair_roofs": 0.34, "_build_lair_scenes": 0.34, "_build_bridges": 0.34, "_build_vegetation": 0.40,
+		"_finish_chunks": 0.93, "_build_dressing": 0.94, "_build_sites": 0.99, "_build_details": 1.0}
+
+
 ## stop : y mettre quelque chose, d'un autre fil, abandonne le décor en route (view_maker.gd).
-func build(island, stop := []) -> void:
+## tell : reçoit en chemin la part faite, de 0 à 1.
+func build(island, stop := [], tell := Callable()) -> void:
 	data = island
 	for child in get_children():
 		remove_child(child)
@@ -196,11 +204,13 @@ func build(island, stop := []) -> void:
 	add_child(_furniture)
 	_hearths.clear()
 	_braziers.clear()
-	for step: Callable in [_build_sky, _build_terrain, _build_water, _build_buildings, _build_lair_roofs, _build_lair_scenes,
-			_build_bridges, _build_vegetation, _finish_chunks, _build_dressing, _build_sites, _build_details]:
+	_tell = tell
+	for step: String in BUILD_STEPS:
 		if not stop.is_empty():
 			break
-		step.call()
+		call(step)
+		_reached(BUILD_STEPS[step])
+	_tell = Callable()
 	if stop.is_empty():
 		set_wind(Surface.wind_strength({}))
 	# Les corps entrent dans la scène une fois remplis : ajouter les formes une à une
@@ -210,9 +220,17 @@ func build(island, stop := []) -> void:
 	_bodies.clear()
 
 
+## Part du décor faite, pour qui attend derrière l'écran de chargement.
+func _reached(share: float) -> void:
+	if _tell.is_valid():
+		_tell.call(share)
+
+
 func _finish_chunks() -> void:
 	CountrysideView.build(self, data, _solid, props)
-	props.finish()
+	# Le plus long : il dit où il en est entre l'étape d'avant et la sienne.
+	var from: float = BUILD_STEPS._build_vegetation
+	props.finish(func(part: float) -> void: _reached(lerpf(from, BUILD_STEPS._finish_chunks, part)))
 	_castle_props.finish()
 	_furniture.finish()
 	_build_flames()

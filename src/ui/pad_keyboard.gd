@@ -77,6 +77,8 @@ func _key(row: Control, text: String, width: float) -> Button:
 func open(on: Control) -> void:
 	field = on
 	field.grab_focus()
+	if field is LineEdit: # « Effacer » part de la fin du texte déjà écrit
+		field.caret_column = field.text.length()
 	_hint.text = Language.t("%s : effacer — %s : terminer") % [Controls.pad_name(Pad.ERASE), Controls.pad_name(Pad.CANCEL)]
 	visible = true
 	_show()

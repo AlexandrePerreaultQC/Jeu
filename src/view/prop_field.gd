@@ -11,6 +11,7 @@ const PropModel := preload("res://src/view/prop_model.gd")
 const SIDE := 32.0      ## côté d'un carré (m)
 const MERGED := 75.0    ## du milieu d'un carré : la maille commune se voit à partir d'ici (la dernière forme commence à 70 m)
 const LOT := 8.0        ## côté des lots (m) où les objets d'une même sorte sont dessinés ensemble
+const READ := 0.5 ## part des modèles à lire dans finish()
 
 var side := SIDE
 var merged := MERGED
@@ -25,16 +26,22 @@ func add(model: String, at: Transform3D) -> void:
 
 
 ## Pose tout. Un objet reste dessiné à part jusqu'à ce que la maille de son carré ait pris sa place, où qu'il y soit.
-func finish() -> void:
+## tell : reçoit en chemin la part faite, de 0 à 1 ; les modèles lus en font READ.
+func finish(tell := Callable()) -> void:
 	var names: Array[String] = []
 	for prop in _props:
 		names.append(prop.model)
 	PropModel.prepare(names)
+	if tell.is_valid():
+		tell.call(READ)
 	var squares := {}
 	for prop in _props:
 		squares.get_or_add(_cell(prop.at, side), []).append(prop)
-	for props: Array in squares.values():
-		_square(props)
+	var rows := squares.values()
+	for k in rows.size():
+		_square(rows[k])
+		if tell.is_valid():
+			tell.call(lerpf(READ, 1.0, float(k + 1) / rows.size()))
 	_props.clear()
 
 

@@ -4,6 +4,7 @@ extends SceneTree
 ## godot --headless --path . -s tests/menu_test.gd
 
 const MainMenu := preload("res://src/ui/main_menu.gd")
+const PadKeyboard := preload("res://src/ui/pad_keyboard.gd")
 const Language := preload("res://src/text/language.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -33,6 +34,7 @@ func _run() -> void:
 		Language.apply(language)
 		await _friends(screen, "")
 		await _friends(screen, "Zoé")
+	await _pad(screen)
 	print("RÉSUMÉ menu : %d échec(s), %d erreur(s)" % [_failures, _errors.count])
 	quit(1 if _failures > 0 or _errors.count > 0 else 0)
 
@@ -54,18 +56,52 @@ func _friends(screen: SubViewport, known: String) -> void:
 	var field: LineEdit = page.find_children("*", "LineEdit", true, false)[0]
 	_check(field.text == known, "nom déjà connu non repris : « %s »" % field.text)
 	_check(field.has_focus() == (known == ""), "le champ du nom est choisi d'abord seulement s'il est vide")
-	field.text = ""
-	field.insert_text_at_caret("Marc")
-	field.text_changed.emit(field.text)
-	_check(kept[0] == "Marc", "nom tapé non gardé : « %s »" % kept[0])
-	field.text_submitted.emit(field.text)
-	for k in 2:
-		await process_frame
+	if not field.has_focus():
+		field.grab_focus()
+	field.edit()
+	field.clear()
+	await _type(screen, KEY_N, "n")
+	menu._go.friends.mouse_entered.emit() # la souris effleure un bouton pendant la saisie
+	await _type(screen, KEY_H, "h")
+	_check(field.text == "nh" and kept[0] == "nh", "saisie interrompue : « %s », gardé « %s »" % [field.text, kept[0]])
+	_check(went[0] == 0, "un raccourci est parti pendant la saisie")
+	await _type(screen, KEY_ESCAPE if known == "" else KEY_ENTER, "")
 	var chosen := screen.gui_get_focus_owner() as Button
-	_check(chosen != null and chosen.text == "Trouver une partie", "Entrée mène au premier choix")
+	_check(chosen != null and chosen.text == "Trouver une partie", "Entrée ou Échap mène au premier choix")
+	menu._go.friends.release_focus()
+	menu._go.friends.mouse_entered.emit()
+	_check(menu._go.friends.has_focus(), "hors saisie, le survol choisit")
 	var notes := page.get_children().filter(func(n: Node) -> bool: return n is Label and n.text == note)
 	_check(notes.size() == 3, "un mot sous chaque choix : %d" % notes.size())
 	for node: Node in page.get_children():
 		var box := (node as Control).get_global_rect()
 		_check(Rect2(Vector2.ZERO, SCREEN).encloses(box), "%s hors de l'écran : %s" % [node, box])
 	menu.free()
+
+
+## À la manette, « Effacer » part de la fin du nom déjà écrit.
+func _pad(screen: SubViewport) -> void:
+	var field := LineEdit.new()
+	field.text = "Zoé"
+	var keyboard := PadKeyboard.new()
+	screen.add_child(field)
+	screen.add_child(keyboard)
+	await process_frame
+	keyboard.open(field)
+	keyboard.erase()
+	keyboard.write("a")
+	_check(field.text == "Zoa", "clavier à l'écran : « %s »" % field.text)
+	keyboard.free()
+	field.free()
+
+
+func _type(screen: SubViewport, key: Key, letter: String) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.unicode = letter.unicode_at(0) if down and letter != "" else 0
+		event.pressed = down
+		screen.push_input(event)
+	for k in 3:
+		await process_frame
