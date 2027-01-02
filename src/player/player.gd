@@ -891,7 +891,11 @@ func _animate(delta: float) -> void:
 	aim_pitch = 0.0
 	if (aiming or drawing) and _camera != null and _roll_left <= 0.0: # regarde la cible, pas l'axe de la caméra
 		var aim := aim_direction()
-		heading = atan2(-aim.x, -aim.z)
+		var toward := atan2(-aim.x, -aim.z)
+		if mounted: # en selle, le buste ne se tord pas plus qu'à l'épée, et sans saut
+			toward = ride_heading + clampf(angle_difference(ride_heading, toward), -RIDE_LOOK.busy, RIDE_LOOK.busy)
+			toward = rotate_toward(heading, heading + angle_difference(heading, toward), delta * BodyMotion.TURN_SPEED)
+		heading = toward
 		_model.rotation.y = heading
 		aim_pitch = asin(clampf(aim.y, -1.0, 1.0))
 	_move_body(delta)
