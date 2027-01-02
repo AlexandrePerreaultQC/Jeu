@@ -120,6 +120,7 @@ var _next_arrow := 1
 var _arrows: Array[Dictionary] = []
 var _loot_cells := {}        ## Vector2i -> Array des numéros d'objets
 var _budget := {}            ## id humain -> mètres qu'il peut encore parcourir
+var _jump_credit := {} ## humain -> jusqu'à quand il peut sauter avec le souffle qu'il vient de dépenser (JUMP.late)
 var _jumped := {}  ## humain -> a sauté et n'a pas retouché le sol connu
 var _structures := PackedByteArray() ## cases couvertes par un bâtiment ou un décor (à la demande)
 var _footing := {}           ## id humain -> hauteur du dernier appui
@@ -174,6 +175,7 @@ func setup(island: IslandData, match_seed: int, humans: int,
 	_hung.clear()
 	_perch.clear()
 	_jumped.clear()
+	_jump_credit.clear()
 	_structures.clear()
 	_grace.clear()
 	_tired_at.clear()
@@ -737,13 +739,14 @@ func _start_jump(f: Fighter) -> void:
 	var again := Rules.jump_seconds() + float(Rules.JUMP.lag) - float(Rules.JUMP.again) \
 			if f.human else float(Rules.JUMP.lag)
 	if f.kind != "" or f.seated() or f.leap_left > again \
-			or (_swims(f) if f.human else not _has_footing(f)):
+			or (_still_swims(f) if f.human else not _has_footing(f)):
 		return
 	# L'endurance que lit un humain retarde d'un aller-retour : une petite avance lui est faite
 	# plutôt que de refuser un saut qu'il a déjà fait chez lui.
 	var cost: float = Rules.JUMP.cost
-	if f.human and f.stamina >= cost - float(Rules.JUMP.slack):
+	if f.human and (f.stamina >= cost - float(Rules.JUMP.slack) or time <= float(_jump_credit.get(f.id, -1.0))):
 		cost = minf(cost, f.stamina)
+		_jump_credit.erase(f.id) # rien de plus tant qu'il n'a pas repris ce souffle
 	if not _spend(f, cost):
 		return
 	var wanted: Vector3 = f.intent.jump_dir
@@ -763,6 +766,20 @@ func _start_jump(f: Fighter) -> void:
 			var top := maxf(ground.support_y(f.pos.x, f.pos.z, f.pos.y), SWIM_Y) + float(Rules.JUMP.height)
 			_footing[f.id] = maxf(_footing.get(f.id, f.pos.y), minf(f.pos.y, top))
 		_jumped[f.id] = true
+
+
+## À la nage, même d'après les positions reçues avec ce saut ? Il est jugé avant elles : qui sort de l'eau et saute
+## aussitôt a déjà pied. Ne comptent que les positions à sa portée : elles ne sont pas encore jugées.
+func _still_swims(f: Fighter) -> bool:
+	if not _swims(f):
+		return false
+	if not f.intent.has_claim:
+		return true
+	var reach: float = _budget.get(f.id, CLAIM_MARGIN) + (_grace.get(f.id, 0.0) if tick <= _grace_until else 0.0)
+	var ashore := func(at: Vector3) -> bool:
+		return Vector2(at.x - f.pos.x, at.z - f.pos.z).length() <= reach and data.height_at(at.x, at.z) >= SWIM_Y
+	return not ashore.call(f.intent.claim) \
+			and not f.intent.trail.any(func(past: Array) -> bool: return ashore.call(past[0]))
 
 
 ## Au-dessus d'un bâtiment ou d'un décor plein (débords compris) ?
@@ -825,6 +842,8 @@ func _move(f: Fighter, dt: float) -> void:
 		return
 	if f.human:
 		_claimed = 0.0
+		if f.stamina >= float(Rules.JUMP.cost):
+			_jump_credit[f.id] = time + float(Rules.JUMP.late)
 		_turn[f.id] = minf(_turn.get(f.id, CLAIM_TURN) + CLAIM_TURN_REGEN * dt, CLAIM_TURN)
 		_slide[f.id] = minf(_slide.get(f.id, CLAIM_SLIDE_BANK) + CLAIM_SLIDE_SPEED * dt,
 				CLAIM_SLIDE_BANK)

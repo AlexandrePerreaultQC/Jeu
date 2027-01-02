@@ -299,6 +299,8 @@ func _test_jump() -> void:
 			_step(sim, Rules.TICK)
 			refusals += int(1 in sim.refused)
 		_check((refusals == 0) == asked, "humain en l'air, saut demandé %s : %d refus" % [asked, refusals])
+	_test_late_jump()
+	_test_shore_jump()
 	sim = _arena()
 	var h := sim.fighters[0]
 	for axis: Vector3 in [Vector3.RIGHT, Vector3.BACK]: # le rempart, puis la porte close
@@ -315,6 +317,63 @@ func _test_jump() -> void:
 		var flat := Vector2(h.pos.x, h.pos.z)
 		_check(1 in sim.refused and maxf(absf(flat.x), absf(flat.y)) >= IslandData.CASTLE_HALF,
 				"saut : entré au château portes closes (%s)" % h.pos)
+
+
+## Le souffle dépensé à l'instant (un coup, une roulade) n'est pas encore connu de l'écran du joueur : son saut passe,
+## une seule fois, et plus du tout après « late » secondes.
+func _test_late_jump() -> void:
+	for wait: float in [0.3, float(Rules.JUMP.late) + 0.2]:
+		var sim := _arena()
+		var f := sim.fighters[0]
+		_put(sim, f, -30.0, LINE_Z)
+		_step(sim, Rules.TICK)
+		f.stamina = 0.0
+		f.stamina_wait = 10.0
+		_step(sim, wait)
+		_jump(f, Vector3.RIGHT)
+		_step(sim, Rules.TICK)
+		var granted := f.leap_left > 0.0
+		_check(granted == (wait < float(Rules.JUMP.late)), "souffle dépensé il y a %.1f s, saut accordé : %s" % [wait, granted])
+		f.leap_left = 0.0
+		_jump(f, Vector3.RIGHT)
+		_step(sim, Rules.TICK)
+		_check(f.leap_left == 0.0, "second saut sans souffle accordé")
+
+
+## Le joueur sort de l'eau et saute aussitôt : le serveur le croit encore à la nage, ses positions disent le contraire.
+func _test_shore_jump() -> void:
+	var data := IslandGenerator.generate(1)
+	var at := Vector3.ZERO
+	var out := Vector3.ZERO ## vers la terre
+	for k in 200: # le premier point où l'on perd pied, en marchant vers la mer
+		var p := Vector3(0, 0, IslandData.HALF * (0.5 + 0.0025 * k))
+		if data.height_at(p.x, p.z) < MatchSim.SWIM_Y:
+			at = p
+			out = Vector3.FORWARD
+			break
+	_check(out != Vector3.ZERO, "pas de rivage trouvé")
+	for dry: bool in [true, false]:
+		var sim := MatchSim.new()
+		sim.setup(data, 3, 1)
+		var f := sim.fighters[0]
+		var edge := at
+		while data.height_at(edge.x, edge.z) >= MatchSim.SWIM_Y - 0.02 or not dry and data.height_at(edge.x, edge.z) > MatchSim.SWIM_Y - 1.0:
+			edge -= out * 0.05
+		f.pos = Vector3(edge.x, MatchSim.SWIM_Y, edge.z)
+		f.stamina = 100.0
+		_jump(f, out)
+		f.intent.has_claim = true
+		var to := edge + out * 0.4
+		f.intent.claim = Vector3(to.x, MatchSim.SWIM_Y + 0.3, to.z)
+		_check((data.height_at(to.x, to.z) >= MatchSim.SWIM_Y) == dry, "place d'essai : %.2f" % data.height_at(to.x, to.z))
+		sim._start_jump(f)
+		_check((f.leap_left > 0.0) == dry, "saut au bord de l'eau, pied retrouvé %s : accordé %s" % [dry, f.leap_left > 0.0])
+		if not dry: # en pleine mer, une position annoncée au loin sur la terre ne donne pas pied
+			_check(data.height_at(0.0, 0.0) >= MatchSim.SWIM_Y, "centre de l'île sous l'eau")
+			_jump(f, out)
+			f.intent.claim = Vector3(0, 0, 0)
+			sim._start_jump(f)
+			_check(f.leap_left == 0.0, "saut en pleine mer accordé sur une fausse position")
 
 
 func _jump(f: Fighter, dir: Vector3) -> void:
