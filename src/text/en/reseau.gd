@@ -77,6 +77,10 @@ const TEXTS := {
 	"Appuyez encore sur {restart} pour quitter la partie": "Press {restart} again to leave the match",
 	# Recherche de parties (finder_screen.gd, finder_client.gd, finder_rules.gd)
 	"Trouver une partie": "Find a match",
+	"Le plus simple : rien à régler. Entre amis, l'un crée un groupe et donne son code.": "The easiest way: nothing to set up. With friends, one of you creates a group and shares its code.",
+	"La partie tourne sur votre ordinateur, vos amis reçoivent un code.": "The match runs on your computer, your friends get a code.",
+	"Avec le code reçu de la personne qui héberge.": "With the code sent by whoever is hosting.",
+	"Votre nom, montré aux autres": "Your name, shown to others",
 	"Recherche d'un serveur…": "Looking for a server…",
 	"Aucun serveur ne répond : vérifiez votre Internet et demandez à la personne qui l'héberge s'il est allumé": "No server is answering: check your internet and ask the person hosting it whether it is on",
 	"Réessayer": "Try again",

@@ -302,7 +302,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 					"weapon": o.weapon(), "armor": o.armor, "boots": o.boots, "shield": o.shield,
 					"guard": o.guard, "stagger": o.stagger_left > 0.0, "draw": o.draw, "charge": o.charge,
 					"crouch": o.crouched, "crown": sim.crown.has(o.id),
-					"power": o.power, "sprint": o.sprint_left > 0.0, "cast": o.cast_left > 0.0,
+					"power": o.power, "gliding": sim.gliding(o), "sprint": o.sprint_left > 0.0, "cast": o.cast_left > 0.0,
 					"leap": o.leap_left > (float(Rules.JUMP.lag) if o.human else 0.0),
 					"channel": o.channel >= 0.0,
 					"stowed": o.weapons[1 - o.active_slot],
@@ -326,7 +326,7 @@ func _snapshot(f: Fighter) -> Dictionary:
 			"shield": f.shield, "stamina": f.stamina, "winded": f.winded, "windup": f.windup_left if f.charge < 0.0 else maxf(f.windup_left, Rules.TICK),
 			"recover": f.recover_left, "stagger": f.stagger_left, "roll_left": f.roll_left,
 			"guard": f.guard, "guard_lock": f.guard_lock != 0, "stowed_cooldown": f.stowed_cooldown,
-			"power": f.power, "power_cd": f.power_cd, "sprint_left": f.sprint_left,
+			"power": f.power, "glide": f.glide, "power_cd": f.power_cd, "sprint_left": f.sprint_left,
 			"cast_left": f.cast_left, "channel": f.channel, "altar_near": sim.powers.altar_near(sim, f),
 			"altars": sim.powers.rested_mask(sim.time),
 			"hidden": sim.is_hidden(f), "crouched": f.crouched, "wanted": f.wanted,
@@ -485,6 +485,7 @@ func _receive_move(f: Fighter, msg: Dictionary) -> void:
 	f.intent.run = msg.run
 	f.intent.block = msg.get("block", false)
 	f.intent.crouch = msg.get("crouch", false)
+	f.intent.glide = typeof(msg.get("glide")) == TYPE_BOOL and msg.glide
 	var previous_aim := f.intent.aim
 	f.intent.aim = aim.normalized()
 	_held[f.id] = msg.attack

@@ -188,6 +188,12 @@ static func load_prefs() -> Dictionary:
 	return prefs
 
 
+static func save_name(name: String) -> void:
+	var prefs := load_prefs()
+	prefs.name = name
+	LocalFile.write(PREFS, prefs)
+
+
 ## Saisie avant d'héberger (host) ou de rejoindre.
 func show_form(host: bool, error := "") -> void:
 	_clear()
@@ -232,9 +238,7 @@ func submit(host: bool) -> void:
 		show_form(host, "Collez le code d'invitation de l'hôte" if code == "" else "Adresse invalide")
 		return
 	if save_prefs:
-		var prefs := load_prefs()
-		prefs.name = name
-		LocalFile.write(PREFS, prefs)
+		save_name(name)
 	submitted.emit(host, name, target[0], target[1], code)
 
 

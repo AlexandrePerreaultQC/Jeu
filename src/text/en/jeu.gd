@@ -518,6 +518,7 @@ const TEXTS := {
 	"L'autel répond… ne bougez pas": "The altar answers… stay still",
 	"prier %d s sans bouger": "pray %d s without moving",
 	"remplace %s": "replaces %s",
+	"Ailes de brume : en tombant de haut, tenez %s pour planer": "Mist wings: when falling from high up, hold %s to glide",
 	"Autels de brume": "Mist altars",
 	"Des autels qui donnent un pouvoir.": "Altars that grant a power.",
 }
