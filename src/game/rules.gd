@@ -357,9 +357,10 @@ const ATTACKS := {
 }
 ## Le saut de tous (le « bond du renard ») : « height » (m) sous le rempart du château (11 m) ;
 ## en mouvement, il porte à « speed » (m/s) pendant toute sa durée. Sans le souffle pour le
-## payer (« cost »), un joueur ne fait qu'un petit saut (player.gd).
+## payer (« cost »), un joueur ne fait qu'un petit saut (player.gd). Un humain qui avait ce souffle il y a moins de
+## « late » secondes saute quand même, une fois : son écran ne savait pas encore qu'il venait de le dépenser.
 const JUMP := {"height": 2.5, "speed": 9.0, "cost": 15.0, "gravity": 18.0, "lag": 0.4,
-		"again": 0.5, "slack": 10.0}
+		"again": 0.5, "slack": 10.0, "late": 0.8}
 
 ## L'eau freine qui y marche, roule ou chevauche : rien jusqu'à « from » (m d'eau au-dessus des
 ## pieds), puis de plus en plus jusqu'à « pace » (facteur de vitesse) à « full » et au-delà.
