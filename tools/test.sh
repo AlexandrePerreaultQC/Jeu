@@ -91,6 +91,7 @@ declare -A CMD=(
 	[bogue]="-s tests/bug_test.gd"
 	[maj]="-s tests/update_test.gd"
 	[langue]="-s tests/langue_test.gd"
+	[menu]="-s tests/menu_test.gd"
 	[intro]="-s tests/intro_test.gd"
 	[arrivee]="-s tests/landing_test.gd"
 	[fluide]="-s tests/fluid_test.gd"
@@ -113,7 +114,7 @@ if [ "$MODE" = complet ]; then
 	CMD[bots]="-s tests/bots_test.gd"
 	CMD[monde]="--fixed-fps 60 -s tests/world_test.gd -- --seed=1"
 	CMD[monde2]="--fixed-fps 60 -s tests/world_test.gd -- --seed=8"
-	want=(arrivee fluide chemins sol nature shaders emprises smooth gestes obstacles langue intro bogue maj convoy iles iles90 monde monde2 rules navire avance lobby salle lobbyfil serveurs autoplay invite internet gel online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive glide loot fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets lointain controle bots finder)
+	want=(arrivee fluide chemins sol nature shaders emprises smooth gestes obstacles langue menu intro bogue maj convoy iles iles90 monde monde2 rules navire avance lobby salle lobbyfil serveurs autoplay invite internet gel online guest combat creatures races gens plis routines boss lairs dragon montagne vols montee essai caves riding trading places team revive glide loot fin pause stats tracks crown net visibility claims view aim walk stealth stairs challenges cosmetics training sound crates maisons dialogue music wildlife vie lights water controls pad settings pouvoirs lueurs meteor allure zones objets lointain controle bots finder)
 	# Le lot de 20 parties passe seul, après le reste : il mesure aussi les temps de calcul.
 	CMD[parties]="-s tests/match_batch.gd -- --matches=20 --first=1"
 	late=(parties)
@@ -225,6 +226,9 @@ elif [ "$MODE" = rapide ]; then
 		esac
 		case $f in
 			src/intro/*|assets/intro/*|src/view/*|src/world/*|src/audio/tunes.gd|src/ui/main_menu.gd|tests/intro_test.gd) sel[intro]=1 ;;
+		esac
+		case "$f" in
+			src/ui/main_menu.gd|src/ui/menu_theme.gd|src/text/*|tests/menu_test.gd) sel[menu]=1 ;;
 		esac
 		case $f in
 			src/boot/*|src/update/*|src/ui/update_panel.gd|src/main.gd|tests/update_test.gd|tools/sign_release.gd) sel[maj]=1 ;;

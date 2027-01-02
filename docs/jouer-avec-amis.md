@@ -1,5 +1,7 @@
 # Jouer avec des amis à distance
 
+**Le plus simple, si un serveur est ouvert :** « Jouer avec des amis », « Trouver une partie », « Créer un groupe », et donnez le code du groupe. La suite explique l'autre façon, sans serveur.
+
 Une personne héberge (son ordinateur sert de serveur). Les autres n'installent rien : ils reçoivent le jeu et collent un code.
 
 ## Avant (hôte)

@@ -21,6 +21,7 @@ const PLAY_HEIGHT := 72.0
 const FONT := 24
 const PLAY_FONT := 40
 const MARGIN := 80
+const NOTE_FONT := 18
 const LOGO := preload("res://assets/logo/marque.png") ## la marque du studio, en bas à droite
 const LOGO_WIDTH := 230.0
 const LOGO_FADE := 0.85
@@ -32,7 +33,8 @@ var modes: ModeMenu
 var options: VBoxContainer ## page « Options » : main.gd y ajoute ses boutons
 var _root := Control.new()
 var _pages := {}   ## nom -> VBoxContainer
-var _first := {}   ## nom -> Button choisi à l'ouverture de la page
+var _first := {}   ## nom -> Control choisi à l'ouverture de la page
+var _go := {}      ## nom -> premier Button de la page
 var _backs := {}   ## nom de sous-page -> Button « Retour »
 var _page := "main"
 var _last: Button  ## dernier bouton choisi, rendu après un écran ouvert par-dessus
@@ -78,7 +80,7 @@ func _init() -> void:
 	_build_logo()
 
 
-## entries : {main: […], friends: […]}, des [texte, raccourci, Callable] ; extras : les
+## entries, friends : des [texte, raccourci, Callable], et pour friends un mot d'explication ; extras : les
 ## choix de partie ajoutés aux modes de Rules (voir mode_menu.gd).
 func setup(entries: Array, friends: Array, extras: Array) -> void:
 	var page: VBoxContainer = _pages.main
@@ -123,8 +125,10 @@ func setup(entries: Array, friends: Array, extras: Array) -> void:
 	_button(page, "Options : affichage, son, langue", "", show_page.bind("options"))
 	for entry: Array in friends:
 		var button := _button(_pages.friends, entry[0], entry[1], entry[2])
+		_word(_pages.friends, entry[3], NOTE_FONT, MenuTheme.FADED)
 		if not _first.has("friends"):
 			_first.friends = button
+			_go.friends = button
 	for name: String in ["friends", "options"]:
 		var back := _button(_pages[name], "Retour", "Échap", show_page.bind("main"))
 		_backs[name] = back
@@ -163,13 +167,39 @@ func put_forward(key: String, hint: String) -> void:
 		button.add_theme_color_override(state, MenuTheme.GOLD)
 	button.add_theme_stylebox_override("normal",
 			MenuTheme.box(MenuTheme.GOLD_PANEL, MenuTheme.GOLD, 3))
+	_word(_pages.main, hint, NOTE_FONT, MenuTheme.GOLD)
+
+
+## En tête de « Jouer avec des amis » : sans ce champ, tout le monde s'appellerait pareil. kept reçoit chaque frappe.
+func ask_name(name: String, kept: Callable) -> void:
+	var page: VBoxContainer = _pages.friends
+	var label := _word(page, "Votre nom, montré aux autres", NOTE_FONT, MenuTheme.TEXT)
+	var field := LineEdit.new()
+	field.text = name
+	field.placeholder_text = NetRules.NAME_DEFAULT
+	field.max_length = NetRules.NAME_MAX
+	field.custom_minimum_size = Vector2(WIDTH, HEIGHT)
+	field.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	field.add_theme_font_size_override("font_size", FONT)
+	field.text_changed.connect(kept)
+	field.text_submitted.connect(func(_text: String) -> void: _focus(_go.friends))
+	page.add_child(field)
+	page.move_child(label, 0)
+	page.move_child(field, 1)
+	if name == "": # à remplir d'abord ; ensuite, droit au but
+		_first.friends = field
+
+
+func _word(parent: Control, text: String, size: int, color: Color) -> Label:
 	var label := Label.new()
-	label.text = hint
-	label.add_theme_font_size_override("font_size", 18)
-	label.add_theme_color_override("font_color", MenuTheme.GOLD)
+	label.text = text
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = WIDTH
-	_pages.main.add_child(label)
+	label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	parent.add_child(label)
+	return label
 
 
 ## Écrans qui s'ouvrent par-dessus : la colonne s'efface (et ses touches avec elle).
@@ -186,7 +216,7 @@ func show_page(name: String) -> void:
 	_page = name
 	for key: String in _pages:
 		_pages[key].visible = key == name
-	var target: Button = _first[name]
+	var target: Control = _first[name]
 	if name == "main" and from != "main" and _last != null:
 		target = _last
 	_focus(target)
@@ -202,7 +232,7 @@ func _on_covered() -> void:
 		_focus(_last if _last != null and _last.is_visible_in_tree() else _first[_page])
 
 
-func _focus(button: Button) -> void:
+func _focus(button: Control) -> void:
 	if button != null and button.is_inside_tree():
 		button.grab_focus.call_deferred()
 
