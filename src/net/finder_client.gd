@@ -7,6 +7,17 @@ const EnetLink := preload("res://src/net/enet_link.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
 const UpdateRules := preload("res://src/update/update_rules.gd")
 const NetLog := preload("res://src/net/net_log.gd")
+const ServerList := preload("res://src/net/server_list.gd")
+
+## Phrases d'échec montrées à l'écran : chacune dit quoi faire.
+const CHANGED_SINCE_VISIT := "Refusé : ce serveur n'a plus la même identité qu'à votre " \
+		+ "dernière visite. Vérifiez auprès de la personne qui l'héberge."
+const WRONG_PRINT := "Ce serveur n'a pas la bonne identité : mettez le jeu à jour, sinon " \
+		+ "prévenez la personne qui l'héberge"
+const UNREACHABLE := "Serveur injoignable : vérifiez votre Internet et demandez à la " \
+		+ "personne qui l'héberge s'il est allumé"
+const CUT_OFF := "Connexion perdue : vérifiez votre Internet, puis réessayez"
+const STOPPED := "Le serveur s'est arrêté : réessayez dans quelques minutes"
 
 static var _opened_links := 0
 
@@ -20,6 +31,8 @@ var server_key := ""   ## « adresse:port »
 var server_name := ""  ## nom montré au joueur, "" inconnu
 var _expected := PackedByteArray() ## empreinte annoncée par la liste des serveurs
 var changed_print := false
+var _shipped := PackedByteArray() ## empreinte livrée avec le jeu (serveur privé)
+var _shut := false ## le serveur a annoncé son arrêt
 var remember := true   ## écrire les empreintes (le jeu, pas un test)
 var rejoin := ""       ## code du groupe à retrouver après un redémarrage (mise à jour)
 var _rejoin_at := 0
@@ -50,7 +63,10 @@ static func forget(key: String, path := FinderRules.PINS) -> void:
 static func open(address: String, port: int, name: String, look: String,
 		keep := true, expected := PackedByteArray()) -> RefCounted:
 	var key := "%s:%d" % [address, port]
-	var print := _pinned(key) if keep else PackedByteArray()
+	var shipped := ServerList.shipped_print(address, port)
+	var print := shipped
+	if print.is_empty() and keep:
+		print = _pinned(key)
 	if print.is_empty(): # première connexion : épinglée par la liste, si elle en dit une
 		print = expected
 	var link := _dial(address, port, print)
@@ -65,6 +81,7 @@ static func open(address: String, port: int, name: String, look: String,
 			NetLog.FIRST if print.is_empty() else NetLog.KNOWN])
 	client.remember = keep
 	client._expected = expected
+	client._shipped = shipped
 	client._address = address
 	client._ports.assign([port, port + NetRules.PAIR_OFFSET] if port + NetRules.PAIR_OFFSET
 			< 65535 else [port])
@@ -91,7 +108,9 @@ static func _dial(address: String, port: int, print: PackedByteArray) -> RefCoun
 
 ## Passe à l'autre paire du même serveur : même identité exigée.
 func _switch() -> bool:
-	var print := _pinned(server_key) if remember else PackedByteArray()
+	var print := _shipped
+	if print.is_empty() and remember:
+		print = _pinned(server_key)
 	if print.is_empty():
 		print = _expected
 	var seen: Variant = _link.get("seen_print")
@@ -108,6 +127,7 @@ func _switch() -> bool:
 	_link = link
 	_port_index = next
 	_greeted = false
+	_shut = false
 	state = ""
 	code = ""
 	lost = false
@@ -150,10 +170,16 @@ func update() -> void:
 	changed_print = _link.changed_print
 	_log_loss()
 	if changed_print:
-		lost_why = "Refusé : ce serveur n'a plus la même identité qu'à votre dernière visite. " \
-				+ "Vérifiez auprès de la personne qui l'héberge."
-	elif lost_why != "":
-		lost_why = "Serveur injoignable : éteint, port non ouvert ou pare-feu"
+		lost_why = CHANGED_SINCE_VISIT if can_forget() else WRONG_PRINT
+	elif _shut:
+		lost_why = STOPPED
+	else: # un motif du lien : jamais joint ; aucun : coupé après la connexion
+		lost_why = UNREACHABLE if _link.why != "" else CUT_OFF
+
+
+## « Oublier l'ancienne identité » n'aide que si l'empreinte exigée était celle retenue ici.
+func can_forget() -> bool:
+	return _shipped.is_empty() and pins().has(server_key)
 
 
 ## Le serveur peut répéter n'importe quel message : lignes bornées par liaison.
@@ -241,7 +267,8 @@ func _read(msg: Dictionary) -> void:
 			_failure(NetLog.SHUTDOWN % log_id)
 			_once("lost")
 			lost = true
-			lost_why = "Le serveur s'est arrêté"
+			_shut = true
+			lost_why = STOPPED
 		"refused":
 			super._read(msg)
 			_failure(NetLog.REFUSED % [log_id, refused, NetRules.PROTOCOL])

@@ -79,14 +79,14 @@ const CUSTOM_NAME := "Adresse personnalisée"
 
 ## Messages non bloquants du serveur.
 const NOTES := {
-	"no_group": "Ce code de groupe n'existe pas",
+	"no_group": "Ce code de groupe n'existe pas : vérifiez-le auprès de votre ami",
 	"blocked": "Trop de codes faux : attendez 5 minutes",
-	"group_full": "Ce groupe est complet",
+	"group_full": "Ce groupe est complet : créez-en un autre",
 	"group_busy": "Ce groupe cherche déjà ou joue : réessayez dans un moment",
-	"friend_busy": "Un ami du groupe est encore en partie",
+	"friend_busy": "Un ami du groupe est encore en partie : attendez qu'il finisse",
 	"not_leader": "C'est le chef du groupe qui lance la recherche",
 	"queued": "Serveur chargé : vous partirez dès qu'une place se libère",
-	"too_big": "Ce groupe est trop grand pour une partie de ce serveur",
+	"too_big": "Groupe trop grand pour ce serveur : séparez-vous en plus petits groupes",
 	"reclaimed": "Salle libérée pour les joueurs en attente",
 }
 

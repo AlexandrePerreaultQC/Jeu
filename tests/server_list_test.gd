@@ -8,6 +8,7 @@ const FinderClient := preload("res://src/net/finder_client.gd")
 const FinderRules := preload("res://src/net/finder_rules.gd")
 const FinderScreen := preload("res://src/ui/finder_screen.gd")
 const ServerList := preload("res://src/net/server_list.gd")
+const ServerSearch := preload("res://src/net/server_search.gd")
 const LocalFile := preload("res://src/game/local_file.gd")
 const BugReport := preload("res://src/report/bug_report.gd")
 
@@ -130,6 +131,34 @@ func _visible_words(node: Node) -> String:
 	return " ".join(out)
 
 
+## L'empreinte livrée avec le jeu l'emporte sur celle retenue à la même adresse ; ailleurs,
+## la mémoire reste exigée, même si la liste publiée en annonce une autre.
+func _shipped_print() -> void:
+	const OLD := "1111111111111111"
+	const NEW := "2222222222222222"
+	const OTHER := "203.0.113.5"
+	var file := FileAccess.open(PRIVATE, FileAccess.WRITE)
+	file.store_buffer(_list({"adresse": SECRET, "empreinte": NEW}))
+	file.close()
+	ServerList.private_path = PRIVATE
+	var before := FinderClient.pins()
+	LocalFile.write(FinderRules.PINS, {SECRET + ":7777": OLD, OTHER + ":7777": OLD})
+	for case: Array in [[SECRET, 7777, NEW, false], [SECRET, 7779, NEW, false],
+			[OTHER, 7777, OLD, true]]:
+		var client := FinderClient.open(case[0], case[1], "", "", true, NEW.hex_decode())
+		_check(client._link._pinned and not client._link._fetch.trust_first
+				and client._link._fetch._print.hex_encode() == case[2],
+				"empreinte exigée : %s:%d" % [case[0], case[1]])
+		if case[1] == 7777:
+			_check(client.can_forget() == case[3], "bouton « oublier » : %s" % case[0])
+		_check(client._switch() and client._link._fetch._print.hex_encode() == case[2],
+				"empreinte exigée sur l'autre paire : %s" % case[0])
+		client.close()
+	LocalFile.write(FinderRules.PINS, before)
+	ServerList.private_path = ""
+	DirAccess.remove_absolute(PRIVATE)
+
+
 ## Le serveur privé : en tête de liste, essayé, et son adresse jamais montrée ni écrite.
 func _private() -> void:
 	var file := FileAccess.open(PRIVATE, FileAccess.WRITE)
@@ -157,7 +186,7 @@ func _private() -> void:
 	_check(screen.search != null, "recherche")
 	await _wait(func() -> bool:
 		look.call()
-		return "Aucun serveur ouvert" in _texts(screen), "serveur privé muet")
+		return ServerSearch.NONE in _texts(screen), "serveur privé muet")
 	screen.show_choices()
 	await _wait(func() -> bool:
 		look.call()
@@ -210,10 +239,11 @@ func _run() -> void:
 	screen.opened.connect(func(c: RefCounted) -> void: got.append(c))
 	root.add_child(screen)
 	screen.show_form(false)
-	await _wait(func() -> bool: return "Aucun serveur ouvert" in _texts(screen), "aucun serveur")
+	await _wait(func() -> bool: return ServerSearch.NONE in _texts(screen), "aucun serveur")
 	_check("Réessayer" in _texts(screen) and got.is_empty(), "écran sans serveur")
 
 	screen.free()
+	_shipped_print()
 	await _private()
 	screen = FinderScreen.new()
 	screen.opened.connect(func(c: RefCounted) -> void: got.append(c))
@@ -250,6 +280,15 @@ func _run() -> void:
 		return wrong.over() or wrong.state != "", "empreinte fausse")
 	_check(wrong.state == "" and wrong.changed_print, "empreinte de la liste ignorée")
 	wrong.close()
+
+	var stayed := FinderClient.open("127.0.0.1", port, "", "", false)
+	await _wait(func() -> bool:
+		stayed.update()
+		return stayed.state != "", "dernier joueur")
+	stayed._read({"k": "closed"})
+	stayed.update() # la phrase reste celle de l'arrêt, pas « injoignable »
+	_check(stayed.lost_why == FinderClient.STOPPED, "arrêt du serveur : « %s »" % stayed.lost_why)
+	stayed.close()
 
 	screen.free()
 	_server.close()

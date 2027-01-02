@@ -15,6 +15,7 @@ signal report_requested ## « Signaler le problème » : à main.gd d'ouvrir le 
 const SERVER_PREFS := "user://recherche.json"
 const LIST_HEIGHT := 280.0
 const GROUP_HEIGHT := 125.0 ## quatre noms
+const BAD_ADDRESS := "Adresse invalide : recopiez celle que l'hôte vous a donnée"
 const FOUND_HEIGHT := 160.0 ## serveurs ouverts, sur « Changer de serveur »
 const COLUMNS := 2
 const LIST_GAP := 14.0
@@ -59,7 +60,7 @@ func show_form(_host: bool, error := "") -> void:
 		client = null
 		_search(false)
 		return
-	var changed := client != null and client.changed_print
+	var changed := client != null and client.changed_print and client.can_forget()
 	var key := client.server_key if client != null else ""
 	client = null
 	_show_closed(error, key if changed else "")
@@ -134,6 +135,7 @@ func _on_search_changed() -> void:
 	var status: Label = _box.get_node("status")
 	status.visible = open.is_empty() or not search.done()
 	if search.done() and open.is_empty():
+		_wrap(status)
 		status.text = search.reason()
 
 
@@ -156,7 +158,7 @@ func _adopt(index: int) -> void:
 func _join(made: FinderClient) -> void:
 	_stop_search()
 	if made == null:
-		show_form(false, "Adresse invalide")
+		show_form(false, BAD_ADDRESS)
 		return
 	client = made
 	_layout = ""
@@ -214,7 +216,7 @@ func connect_to_server() -> void:
 func connect_to(address: String, player_name := "") -> void:
 	var target := parse_address(address)
 	if target.is_empty():
-		show_form(false, "Adresse invalide")
+		show_form(false, BAD_ADDRESS)
 		return
 	_stop_search()
 	var local: bool = target[0] == FinderRules.LOCAL_ADDRESS
@@ -223,7 +225,7 @@ func connect_to(address: String, player_name := "") -> void:
 			player_name if player_name != "" else load_prefs().name, _look(),
 			save_prefs and not local, entry.get("print", PackedByteArray()))
 	if made == null:
-		show_form(false, "Adresse invalide")
+		show_form(false, BAD_ADDRESS)
 		return
 	made.server_name = entry.get("name", "")
 	client = made

@@ -533,7 +533,7 @@ func _check_log_bounds() -> void:
 func _check_closed_screen() -> void:
 	var screen := FinderScreen.new()
 	root.add_child(screen)
-	screen._show_closed("Serveur injoignable : éteint, port non ouvert ou pare-feu", "x:1")
+	screen._show_closed(FinderClient.CHANGED_SINCE_VISIT, "x:1")
 	var asked := [0]
 	screen.report_requested.connect(func() -> void: asked[0] += 1)
 	for button: Button in screen.find_children("*", "Button", true, false):

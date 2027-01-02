@@ -78,6 +78,16 @@ static func is_private(text: String) -> bool:
 		return (e.address as String).nocasecmp_to(typed[0]) == 0)
 
 
+## L'empreinte livrée avec le jeu pour ce serveur privé (ses deux ports), vide sinon. Elle
+## l'emporte sur celle retenue d'une visite passée à la même adresse.
+static func shipped_print(address: String, port: int) -> PackedByteArray:
+	for e: Dictionary in private_entries():
+		if (e.address as String).nocasecmp_to(address) == 0 and not (e.print as PackedByteArray) \
+				.is_empty() and port in [e.port, e.port + NetRules.PAIR_OFFSET]:
+			return e.print
+	return PackedByteArray()
+
+
 ## Sans réseau : les serveurs privés, puis le cache, sinon la copie livrée.
 static func stored(cache := FinderRules.LIST_CACHE) -> Array:
 	var read := parse(_file(cache))

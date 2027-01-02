@@ -103,7 +103,7 @@ const REFUSALS := {
 	"server_full": "Le serveur est plein : réessayez plus tard",
 	"kicked": "L'hôte vous a retiré de la salle",
 	"running": "Une partie est déjà en cours : réessayez à la fin",
-	"version": "Version du jeu différente de celle de l'hôte",
+	"version": "Version différente : mettez le jeu à jour, ou demandez à l'hôte de le faire",
 	"code": "Code d'invitation refusé : demandez à l'hôte le code de cette salle",
 	"blocked": "Trop de codes refusés : attendez 5 minutes avant de réessayer, " \
 			+ "avec le code de la salle actuelle",
