@@ -27,6 +27,7 @@ var _altar := -1                ## autel visé
 func seek(sim: RefCounted, brain: RefCounted, nav: RefCounted, pos: Vector2, safe: float) -> bool:
 	var f: RefCounted = brain.f
 	if f.power != "" or f.mount != null or brain.team.leader != null:
+		_altar = -1
 		return false
 	var chosen := _altar
 	_altar = -1
@@ -49,7 +50,10 @@ func seek(sim: RefCounted, brain: RefCounted, nav: RefCounted, pos: Vector2, saf
 		brain.halt()
 		f.intent.pickup = Rules.PICK_NEAREST
 		return true
-	return brain.walk_to(nav, pos, Vector2(at.x, at.z), false)
+	if brain.walk_to(nav, pos, Vector2(at.x, at.z), false):
+		return true
+	_altar = -1 # injoignable d'ici : il ne doit pas en masquer un autre
+	return false
 
 
 ## À chaque tic, après la conduite : prier sans bouger, sauter, ou lancer son pouvoir.

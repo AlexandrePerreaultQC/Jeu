@@ -47,6 +47,11 @@ func _test_altar(server: MatchServer, f: RefCounted, brain: RefCounted) -> void:
 	f.pos = Vector3(far.x, altar.y, far.y)
 	_check(brain.powers.seek(sim, brain, server.nav, far, INF),
 			"l'autel est abandonné dès que le chemin s'en éloigne")
+	f.power = "dash"
+	brain.powers.seek(sim, brain, server.nav, far, INF)
+	f.power = ""
+	_check(not brain.powers.seek(sim, brain, server.nav, far, INF),
+			"un autel à 72 m, jamais choisi ou oublié, ne doit pas être visé")
 
 
 ## Le premier vrai pas de ce chemin est-il faisable, sur 2 m au plus ?
