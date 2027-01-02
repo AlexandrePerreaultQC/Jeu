@@ -89,6 +89,8 @@ var targets := PackedVector3Array()  ## pieds des combattants vus, pour la visé
 var ride := {}
 var ride_heading := 0.0     ## la monture regarde où elle va, le cavalier où il vise
 var ride_speed := 0.0       ## m/s le long de la monture, < 0 à reculons
+## En selle, jusqu'où le buste suit le regard (rad) : au repos, et arme en main.
+const RIDE_LOOK := {"idle": 1.0, "busy": 2.1}
 var sit := ""               ## assis sur une charrette (body_motion.gd SEATS) : "driver", "passenger" ou ""
 var aboard := ""            ## sorte de la charrette dont je suis passager
 var seat_at := Vector3.INF  ## sa place passager telle qu'on la voit (match_view.gd)
@@ -859,7 +861,7 @@ func _keep_in_world() -> void:
 func _animate(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z)
 	var speed := flat.length()
-	if speed > 0.3 and _roll_left <= 0.0:
+	if speed > 0.3 and _roll_left <= 0.0 and (ride.is_empty() or sit != "" or _yaw == null):
 		var way := ride_heading if not ride.is_empty() else atan2(-velocity.x, -velocity.z)
 		heading = lerp_angle(heading, way, minf(delta * 12.0, 1.0))
 		_model.rotation.y = heading
@@ -873,7 +875,14 @@ func _animate(delta: float) -> void:
 		heading = rotate_toward(heading, heading + angle_difference(heading, ride_heading), delta * BodyMotion.TURN_SPEED)
 		_model.rotation.y = heading
 		backing = false
-	if (wants_attack or wants_block or swinging or drawing or backing) and _yaw != null \
+	var mounted := not ride.is_empty() and sit == "" and _yaw != null
+	if mounted: # le buste se tourne vers ce qu'on regarde ou frappe, les jambes restent à la monture
+		var most: float = RIDE_LOOK.busy if wants_attack or wants_block or swinging or drawing else RIDE_LOOK.idle
+		var look := angle_difference(ride_heading, _yaw.rotation.y)
+		var wanted := ride_heading + clampf(look, -most, most)
+		heading = rotate_toward(heading, heading + angle_difference(heading, wanted), delta * BodyMotion.TURN_SPEED)
+		_model.rotation.y = heading
+	elif (wants_attack or wants_block or swinging or drawing or backing) and _yaw != null \
 			and _roll_left <= 0.0:
 		# Demi-tour rapide mais continu, sans saut de pose.
 		heading = rotate_toward(heading, heading + angle_difference(heading, _yaw.rotation.y),

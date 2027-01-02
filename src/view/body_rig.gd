@@ -408,6 +408,8 @@ func _pose_rider_leg(i: int, p: BodyPose) -> void:
 	Riding.pose_leg(legs[i], i, true, p.ride_twist)
 	var seated := legs[i].basis
 	var stirrup := legs[i].position + seated * (Body.KNEE + Basis(Vector3.RIGHT, -RIDER_KNEE) * Body.ANKLE)
+	# Le bassin est déjà tourné comme la monture : la hanche, elle, ne l'est pas une seconde fois.
+	legs[i].position = Basis(Vector3.UP, -p.ride_twist) * legs[i].position
 	var into := hips.transform.affine_inverse()
 	var pole := into.basis * (Basis(Vector3.UP, p.ride_twist) * Vector3(side * 0.6, 0.2, -1))
 	var bend := Limbs.solve(legs[i].position, into * stirrup, -Body.KNEE.y, -Body.ANKLE.y, pole, -1.0)
