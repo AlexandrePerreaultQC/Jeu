@@ -8,9 +8,9 @@ VUE={ # oeil, cap de la visee (degres a gauche du nord), hauteur de visee, focal
  'a':((0,-88,13),10.5,2.2,34,(2,-12,4)),
  'b':((0,-88,19),13,1.2,34,(4,-10,-8)),
  'c':((20,-80,9),15,3.0,32,(8,-16,12)),
- 'd':((22,-84,9.5),12.5,1.1,32,(13,-22,13)),
+ 'd':((22,-84,9.5),12.5,1.1,32,(13,-22,27)),
  'e':((14,-86,8),12,2.9,33,(-8,-22,-34))}
-FLOTTE=[(-58,62,8),(74,150,-4),(-118,165,3),(44,300,6),(-28,215,4),(-205,300,0)]      # les autres navires : x, y, ecart de cap
+FLOTTE=[(-58,62,34),(74,150,-4),(-166,165,50),(44,300,6),(-28,215,4),(-205,300,0)]      # les autres navires : x, y, ecart de cap
 eau((.02,.05,.10),.10)
 for o in grp['bateau']: bpy.data.objects.remove(o)
 flat_normals(); m_=grp['eau'][0].data.materials[0]; bpy.data.objects.remove(grp['eau'][0]); grp['bateau']=grp['eau']=[]
@@ -29,7 +29,9 @@ def sans_cygne(o):
     d=bmesh.ops.duplicate(bm,geom=V)['geom']; vs=[g for g in d if isinstance(g,bmesh.types.BMVert)]; fs=[g for g in d if isinstance(g,bmesh.types.BMFace)]
     for v in vs: v.co.y=1.2-v.co.y
     bmesh.ops.reverse_faces(bm,faces=fs); bmesh.ops.delete(bm,geom=X,context='FACES'); bm.to_mesh(o.data); bm.free()
-sans_cygne(nav['navire_coque']); nav=list(nav.values())
+sans_cygne(nav['navire_coque']); import blasons; TB,ECU=blasons.lire(); blasons.effacer(nav['navire_voile']); blasons.effacer(nav['navire_flamme'],None)
+BLASONS=['soleil','sapin','losange','chevrons','lune','trident','tour']      # un par navire : le grand, puis FLOTTE ; pas la croix (signe religieux)
+ecus=[blasons.poser(nav['navire_voile'],k,TB,ECU) for k in BLASONS]; nav=list(nav.values())
 for o in nav: o.pass_index=1
 eq=grp['heros']; pied=Vector((.05,4.0,.60))
 def cap(x,y,e): return rot('Z',math.degrees(math.atan2(CY[1]-y,CY[0]-x))-90+e)
@@ -51,17 +53,17 @@ v=bpy.context.view_layer; v.use_pass_position=v.use_pass_normal=v.use_pass_diffu
 Ms=sorted(bpy.data.materials,key=lambda m:m.name)
 for i,m in enumerate(Ms): m.pass_index=i+1
 noms=lambda *p:[m.pass_index for m in Ms if m.name.startswith(p)]
-voile=noms('toile'); voile+=[m.pass_index for o in nav if 'voile' in o.name for m in o.data.materials if m and m.name.startswith(('laine','toile'))]; vit=noms('vitrail')
+voile=noms('toile','blason'); voile+=[m.pass_index for o in nav if 'voile' in o.name for m in o.data.materials if m and m.name.startswith(('laine','toile'))]; vit=noms('vitrail')
 s_=sc.render.image_settings; s_.media_type='MULTI_LAYER_IMAGE'; s_.file_format='OPEN_EXR_MULTILAYER'; s_.color_depth='32'; os.makedirs(DOS,exist_ok=True); tmp=[]
 def copie(o,M): q=o.copy(); sc.collection.objects.link(q); q.parent=None; q.matrix_world=M; tmp.append(q); return q
-for o in eq+grp['ami']+nav: o.hide_render=True
+for o in eq+grp['ami']+nav+ecus: o.hide_render=True
 for k in VUES:
     t0=time.time(); p,b,h,l,(sx,sy,sc_)=VUE[k]; p=Vector(p); b=math.radians(b); a=p+Vector((-math.sin(b)*60,math.cos(b)*60,h)); SC.CAM,SC.AT=p,a
     for o in tmp: bpy.data.objects.remove(o)
     tmp.clear(); M=[Matrix.Translation((sx,sy,0))@cap(sx,sy,sc_)]+[Matrix.Translation((x,y,0))@cap(x,y,e) for x,y,e in FLOTTE]
     for i,m in enumerate(M):
         m2=m@rot('Y',-2.5+1.7*math.sin(i*2.1))@rot('X',1.5*math.sin(i*1.3))
-        for o in nav: copie(o,m2).hide_render=False
+        for o in nav+[ecus[i%len(ecus)]]: copie(o,m2).hide_render=False
         if i<1:
             for X,Y,Z,r in((-.9,10.2,1.75,4),(.55,10.6,1.75,-10),(1.9,8.4,1.72,-25),(-2.3,7.6,1.72,20),(0,-8.75,3.47,0)):
                 for o in eq: q=copie(o,m2@Matrix.Translation((X,Y,Z))@rot('Z',r)@Matrix.Translation(-pied)@o.matrix_world); q.hide_render=False

@@ -46,4 +46,4 @@ def st5(w0):
 OISEAUX=[(.545,.150,1.3,.4),(.588,.105,1.0,-.3),(.515,.085,.8,.8),(.630,.065,.7,-.6),(.662,.118,.7,.1)]
 if __name__=='__main__':
     D,w=sys.argv[1],int(sys.argv[2])
-    for k in sys.argv[3:]: post.SRC=f'{D}/{k}.exr'; post.CAMF=f'{D}/{k}.json'; post.TPS=5.; cv2.imwrite(f'{D}/{k}.png',(np.clip(st5(w),0,1)*255+.5).astype('u1')[...,::-1])
+    for k in sys.argv[3:]: post.SRC=f'{D}/{k}.exr'; post.CAMF=f'{D}/{k}.json'; post.TPS=5.; cv2.imwrite(f'{D}/{k}.png',(np.clip(st5(w),0,1)*255+.5).astype('u1')[:,::-1,::-1])

@@ -40,3 +40,5 @@ Le même drakkar et les deux mêmes amis, vus de dehors, face à l'île. `python
 La première ressemblait trop à l'intro : Alexandre veut une image différente, même style anime. `python large.py 3840 10 r/g4 d` puis `python post5.py r/g4 3840 d`, à réduire à 2560x1440. Il faut aussi `m/130-2.glb` (le grand navire ; cygne et lanternes retirés comme dans le jeu). Ciel : `sky5.py` ; cadrages et flotte : `VUE` et `FLOTTE`.
 
 Barre choisie par Alexandre : le bateau qui vogue jusqu'à l'île (`barres/barre.html`, fonctions `traversee`, `bateau`, `ile`).
+
+Demandes d'Alexandre (1er janv., 20 h 26 et 20 h 28) : les voiles portent les blasons que les joueurs choisissent, et la flotte avance vers la droite. `blasons.py` lit `CRESTS` et `ESCUTCHEON` dans une copie de `src/game/cosmetics.gd` (à poser à côté), retire le château doré de la voile et du fanion, puis pose l'écu ; la liste `BLASONS` de `large.py` donne un blason par navire (pas la croix). `post5.py` retourne l'image à la fin (d'où les blasons dessinés à l'envers et les caps positifs). Mise en page : `bash barres/finale.sh <dossier>`.
