@@ -28,3 +28,9 @@ Les personnages bougent 12 fois par seconde même à 24 images par seconde, comm
 - Son du plan et main sculptée : `battle-royale/intro/anime-freres-d-armes/reprise/` (`son.wav`, `main.npz`).
 - Assembler : `ffmpeg -framerate 24 -i r/final/%04d.png -i son.wav -vf scale=1920:1080:flags=lanczos -c:v libx264 -crf 15 -pix_fmt yuv420p -c:a aac -b:a 192k -t 8 plan-1.mp4`
 - `sculpt.py` demande aussi `scikit-image`, `meshoptimizer` et `pyfqmr`.
+
+## Image de la page de chargement
+
+Le même drakkar et les deux mêmes amis, vus de dehors, face à l'île. `python charge.py 3840 12 r/c4 h` puis `python charge_fin.py r/c4 3840 h`, à réduire à 2560x1440 (environ 10 minutes en tout). Autres cadrages : `VUE` dans `charge.py`.
+
+`barres/` : maquettes des quatre barres (givre, tresse, traversée, épée), dessinées par code dans `barres.html` (`page(numéro, avancée, temps)`) ; `photo.js essai|finale|film` en tire les images avec Playwright. Chemins à adapter : `fond.jpg` (l'image), polices `assets/fonts/` et `assets/logo/marque.png`.

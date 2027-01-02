@@ -1,6 +1,7 @@
 import post,math
 from post import *
 from numba import njit
+GOELANDS=[(.52,.20,1.5),(.565,.15,1.1),(.60,.235,.8),(.49,.30,.7),(.655,.12,.9),(.47,.36,.5)]   # x, y, taille
 def lum(c): return (c*[.2126,.7152,.0722]).sum(-1)
 def regions(alb,key,dist):
     """couleur moyenne de chaque matiere : l'aplat du dessin anime."""
@@ -46,7 +47,7 @@ def st3(w0):
     if rev<1: W=[(d,hh*(1+1.1*(1-rev)),1-(1-am)**(1+2.2*(1-rev)),s_) for d,hh,am,s_ in W]
     c=c*(1-ink2[...,None]*.7); c=brume(c,dist,dr,cam,3,.0014,70,fc,W,C(.80,.87,.88),base_); c=c*(1-ink[...,None])+C(.030,.022,.026)*ink[...,None]
     v=np.zeros((h,w)); r=np.random.default_rng(5); tt=0 if t is None else t-5
-    for k,(x,y,s_) in enumerate([(.52,.20,1.5),(.565,.15,1.1),(.60,.235,.8),(.49,.30,.7),(.655,.12,.9),(.47,.36,.5)]):   # goelands
+    for k,(x,y,s_) in enumerate(GOELANDS):   # goelands
         an=r.uniform(-.25,.25); x+=.012*tt*s_+.004*math.sin(tt*.9+k); y+=-.004*tt*s_+.006*math.sin(tt*.7+k*2); x,y,s_=x*w,y*h,s_*17*u; b=math.sin(tt*(5.2+.5*k)+k*1.9)*min(1,max(0,.25+math.sin(tt*.8+k)))
         P=np.array([(-1.5,-.35-.5*b),(-.75,-.62-.12*b),(0,.12*b),(.8,-.72-.12*b),(1.6,-.30-.5*b),(.85,-.42-.12*b),(.12,.20+.12*b),(-.05,.22+.12*b),(-.75,-.36-.12*b)])*s_; P=P@np.array([[np.cos(an),np.sin(an)],[-np.sin(an),np.cos(an)]])+[x,y]; cv2.fillPoly(v,[np.round(P*16).astype(int)],1,cv2.LINE_AA,4)
     v=v*(~near)*(.25+.75*rev); c=c*(1-v[...,None])+C(.97,.97,.95)*.92*v[...,None]
