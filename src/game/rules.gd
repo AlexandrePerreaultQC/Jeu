@@ -694,6 +694,8 @@ static func wants(item: Dictionary, armor: int, supplies: Dictionary, arrows: in
 			return item.amount > boots
 		"arrows":
 			return arrows < MAX_ARROWS
+		"wings": # ramassées en passant seulement (match_sim.gd)
+			return false
 	return true
 
 

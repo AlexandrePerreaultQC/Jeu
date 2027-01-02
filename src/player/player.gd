@@ -90,6 +90,8 @@ var ride := {}
 var ride_heading := 0.0     ## la monture regarde où elle va, le cavalier où il vise
 var ride_speed := 0.0       ## m/s le long de la monture, < 0 à reculons
 ## En selle, jusqu'où le buste suit le regard (rad) : au repos, et arme en main.
+const GlideRules := preload("res://src/powers/glide_rules.gd")
+const Wings := preload("res://src/view/powers/wings.gd")
 const RIDE_LOOK := {"idle": 1.0, "busy": 2.1}
 var sit := ""               ## assis sur une charrette (body_motion.gd SEATS) : "driver", "passenger" ou ""
 var aboard := ""            ## sorte de la charrette dont je suis passager
@@ -133,6 +135,9 @@ var _roll_dir := Vector3.ZERO
 var _roll_dashing := false ## la roulade en cours est un Dash
 var _jump_held := false ## un grand saut par appui
 var _leap_left := 0.0     ## grand saut en cours, chez le joueur
+var gliding := false       ## ailes ouvertes
+var _glided := false       ## a plané depuis son dernier appui : le château lui reste fermé
+var _wings: Wings = null
 var _wedged := 0.0        ## s passées pendu entre deux parois trop raides pour s'y tenir
 var _leap_dir := Vector3.ZERO
 ## Coup ou échange parti d'ici, pas encore visible dans « combat » : une roulade
@@ -783,8 +788,11 @@ func _walk_or_swim(delta: float) -> void:
 		var gust := DragonWind.push(data.dragon, p, clock)
 		blown = gust != Vector3.ZERO
 		pace = DragonWind.blown(gust, pace)
+	pace = _glide(pace, delta)
 	velocity.x = pace.x
 	velocity.z = pace.y
+	if gliding:
+		velocity.y = maxf(velocity.y, -float(GlideRules.GLIDE.sink))
 	if swimming:
 		velocity.y = maxf(velocity.y, -SWIM_SINK) # tombé de haut, on ne coule pas au fond
 		velocity.y = move_toward(velocity.y, clampf((SWIM_Y - p.y) * 4.0, -3.0, 3.0), 30.0 * delta)
@@ -798,6 +806,33 @@ func _walk_or_swim(delta: float) -> void:
 	_wedged = _wedged + delta if falls and global_position.distance_to(before.origin) < WEDGED_MOVE else 0.0
 	if grounded and velocity.y <= 0.0 and is_on_wall() and flat.length() > 0.1:
 		_try_step(before, wanted)
+
+
+## Les ailes : saut tenu en tombant de haut. Elles restent ouvertes tant qu'on le tient.
+func _glide(pace: Vector2, delta: float) -> Vector2:
+	if is_on_floor() or swimming:
+		_glided = false
+	gliding = bool(combat.get("glide", false)) and controls_enabled and wants_jump and ride.is_empty() \
+			and not swimming and not is_on_floor() and velocity.y <= 0.0 and _roll_left <= 0.0 \
+			and (gliding or not test_move(global_transform, Vector3.DOWN * float(GlideRules.GLIDE.min_height)))
+	if gliding:
+		_glided = true
+		_leap_left = 0.0
+		var way := Vector2(move_dir.x, move_dir.z)
+		if way.length_squared() < 0.01 and _yaw != null:
+			way = Vector2.UP.rotated(-_yaw.rotation.y)
+		pace = way.normalized() * float(GlideRules.GLIDE.speed)
+	_show_wings()
+	return GlideRules.keep_out(global_position, pace, delta) if _glided else pace
+
+
+func _show_wings() -> void:
+	if gliding and _wings == null:
+		_wings = Wings.new()
+		_wings.position = Vector3(0.0, 1.35, 0.22)
+		_model.add_child(_wings)
+	if _wings != null:
+		_wings.visible = gliding
 
 
 ## S'écarte des autres combattants, sans entrer dans les murs. Fait chez le joueur :

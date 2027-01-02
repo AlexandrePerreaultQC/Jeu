@@ -1,6 +1,7 @@
 extends Node3D
 ## Un autre combattant : silhouette facettée, arme, attaque, coup reçu et mort.
 
+const Wings := preload("res://src/view/powers/wings.gd")
 const Smooth := preload("res://src/view/smooth.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const LootView := preload("res://src/view/loot_view.gd")
@@ -133,6 +134,7 @@ var _dead_tilt := Basis.IDENTITY ## la pente où il se couche
 var _collapse := Collapse.new()
 var _odd := 0             ## son numéro : tous ne tombent pas du même côté
 var _ally_mark: Label3D
+var _wings: Wings
 var _crown: CrownView
 
 
@@ -160,6 +162,15 @@ func setup(info: Dictionary) -> void:
 	apply(info)
 
 
+func _set_wings(open: bool) -> void:
+	if open and _wings == null:
+		_wings = Wings.new()
+		_wings.position = Vector3(0.0, 1.35, 0.22)
+		add_child(_wings)
+	if _wings != null:
+		_wings.visible = open and not dying
+
+
 func apply(info: Dictionary) -> void:
 	if dying:
 		return
@@ -182,6 +193,7 @@ func apply(info: Dictionary) -> void:
 	_sit(stats.get("saddle", 0.0))
 	_mount_heading = info.get("mount_heading", info.get("heading", 0.0))
 	set_crowned(info.get("crown", false))
+	_set_wings(info.get("gliding", false))
 	_set_weapon(anim.shown)
 	var level: int = info.get("armor", 0)
 	if level != armor:

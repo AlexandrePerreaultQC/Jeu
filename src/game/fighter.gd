@@ -95,6 +95,7 @@ var roll_wait := 0.0               ## roulade demandée, encore valable
 var dashing := false               ## la roulade en cours est un Dash
 # Pouvoir des autels de brume (src/powers).
 var power := ""                    ## clé de PowerRules.POWERS, "" : aucun
+var glide := false               ## ailes de brume (glide_rules.gd), en plus du pouvoir
 var power_cd := 0.0
 var sprint_left := 0.0
 var sprint_grace := 0.0            ## vitesse tolérée encore un peu (latence)

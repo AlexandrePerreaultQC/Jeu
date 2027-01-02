@@ -4,6 +4,7 @@ extends RefCounted
 const IslandData := preload("res://src/world/island_data.gd")
 const Rules := preload("res://src/game/rules.gd")
 const Powers := preload("res://src/powers/powers.gd")
+const GlideRules := preload("res://src/powers/glide_rules.gd")
 const PowerRules := preload("res://src/powers/power_rules.gd")
 const Techniques := preload("res://src/game/techniques.gd")
 const Wounds := preload("res://src/game/wounds.gd")
@@ -101,6 +102,7 @@ var crown := Crown.new()
 var pings := Pings.new() ## repères d'équipe
 var revival := Revival.new()
 var dragon := DragonQuest.new() ## le boss caché de la montagne
+var _aloft := {}               ## id humain en vol avec les ailes, jusqu'à ce qu'il se repose
 var meteor := Meteor.new() ## la météorite et son golem de magma
 var loot: Dictionary = {}
 var winner_id := 0
@@ -856,6 +858,8 @@ func _move(f: Fighter, dt: float) -> void:
 		if time < f.chill_until and f.mount == null and f.roll_left <= 0.0: # la roulade garde son élan
 			rate *= Rules.CHILL_PACE
 		rate *= _claim_wade(f)
+		if f.glide and f.pos.y - maxf(ground.support_y(f.pos.x, f.pos.z, f.pos.y), SWIM_Y) > 1.0:
+			rate = maxf(rate, GlideRules.GLIDE.speed)
 		rate = (rate + dragon.run_bonus(self, f)) * CLAIM_SLACK
 		_budget[f.id] = minf(_budget.get(f.id, CLAIM_MARGIN) + rate * dt,
 				CLAIM_MARGIN + rate * CLAIM_BANK)
@@ -1135,7 +1139,7 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	if drop > dist * CLAIM_SLIDE:
 		carried = minf(minf(dist, drop), _slide.get(f.id, CLAIM_SLIDE_BANK))
 		dist -= carried
-	elif f.roll_left <= 0.0 and f.mount == null and f.leap_left <= 0.0 and dist > 0.02: # en saut, l'élan ne se ménage pas
+	elif f.roll_left <= 0.0 and f.mount == null and f.leap_left <= 0.0 and not _aloft.has(f.id) and dist > 0.02: # en saut, l'élan ne se ménage pas
 		var last := Rules.pace_factor(claim - f.pos, f.intent.aim)
 		var own := last if aim == Vector3.ZERO else Rules.pace_factor(claim - f.pos, aim)
 		if tick <= _grace_until: # après un gel du serveur, la rafale couvre des secondes
@@ -1157,7 +1161,7 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		# n'est pas sous terre.
 		var buried := claim.y < floor_y - CLAIM_UNDER \
 				and claim.y < maxf(data.surface_at(claim.x, claim.z), SWIM_Y) - CLAIM_STANDING
-		ok = not buried and (low or claim.y <= _fall_from(f))
+		ok = not buried and (low or claim.y <= _fall_from(f) or (f.glide and claim.y <= _glide_from(f)))
 		# Un grand saut accordé monte plus haut que la marge, jamais plus que sa hauteur.
 		# Après un saut, on peut tenir et marcher sur un toit, un rocher ou des caisses que
 		# seul le client connaît au détail : la même hauteur reste permise au-dessus d'eux.
@@ -1177,7 +1181,11 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 	# On n'entre pas dans la roche d'une montagne ; qui s'y trouve déjà peut bouger et sortir. Un grand saut porte un
 	# peu sur son flanc : on y reste près d'où l'on a sauté, donc du même côté, jusqu'à en redescendre. De même pour qui
 	# la pente raide d'un massif y pousse, sans monter.
-	var walled := ok and Massif.is_wall(data, claim)
+	# Les ailes portent par-dessus la roche, jamais dans les abords du château.
+	var over: bool = f.glide and claim.y > data.surface_at(claim.x, claim.z) + float(GlideRules.GLIDE.clear)
+	if ok and f.glide and (_aloft.has(f.id) or _high(claim)):
+		ok = not GlideRules.enters(f.pos, claim)
+	var walled := ok and not over and Massif.is_wall(data, claim)
 	var perch: Vector3 = f.pos
 	if Massif.is_wall(data, f.pos):
 		if _perch.has(f.id):
@@ -1187,13 +1195,14 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		var slips: bool = claim.y <= f.pos.y + CLAIM_SLIP_RISE and data.slope_at(claim.x, claim.z) >= CLAIM_SLIP_SLOPE \
 				and Massif.is_thick(data, claim)
 		ok = (f.leap_left > 0.0 or slips) and _near_perch(f, perch, claim)
-	elif ok:
+	elif ok and not over:
 		ok = not _through_rock(f, claim)
 	ok = ok and dragon.claim_ok(self, f, claim)
 	if ok:
 		if claim.y - maxf(ground.support_y(claim.x, claim.z, claim.y), SWIM_Y) < CLAIM_STANDING \
 				or ground.homes.on_solid(claim, CLAIM_STANDING):
 			_stand(f, claim)
+			_aloft.erase(f.id)
 			if f.leap_left <= 0.0:
 				_jumped.erase(f.id)
 		elif low:
@@ -1204,6 +1213,8 @@ func _apply_claim(f: Fighter, claim: Vector3, aim := Vector3.ZERO) -> bool:
 		elif not Massif.is_wall(data, f.pos):
 			_perch[f.id] = perch
 		f.pos = claim
+		if f.glide and _high(claim):
+			_aloft[f.id] = true
 		_turn[f.id] = _turn.get(f.id, CLAIM_TURN) - forgiven
 		_slide[f.id] = _slide.get(f.id, CLAIM_SLIDE_BANK) - carried
 		_claimed += dist
@@ -1248,6 +1259,29 @@ func _fall_from(f: Fighter) -> float:
 	var from: Vector2 = _fall.get(f.id, Vector2(f.pos.y, time))
 	var t := maxf(time - from.y - CLAIM_LATE, Rules.jump_seconds() * 0.5)
 	return from.x + CLAIM_AIR + Rules.jump_up() * t - 0.5 * float(Rules.JUMP.gravity) * t * t
+
+
+## Assez haut au-dessus de tout appui pour que les ailes s'ouvrent ?
+func _high(at: Vector3) -> bool:
+	return at.y - maxf(ground.support_y(at.x, at.z, at.y), SWIM_Y) > float(GlideRules.GLIDE.min_height)
+
+
+## Le plus haut où puisse être un joueur ailé depuis son dernier appui : il descend toujours.
+func _glide_from(f: Fighter) -> float:
+	var from: Vector2 = _fall.get(f.id, Vector2(f.pos.y, time))
+	return from.x + CLAIM_AIR - float(GlideRules.GLIDE.sink) * float(GlideRules.GLIDE.ceiling) \
+			* maxf(time - from.y - CLAIM_LATE, 0.0)
+
+
+## Est-il en train de planer ? Lu par le serveur pour l'image des autres.
+func gliding(f: Fighter) -> bool:
+	return f.alive and _aloft.has(f.id)
+
+
+## Le dragon abattu laisse une paire d'ailes par membre d'équipe.
+func drop_wings(at: Vector3) -> void:
+	for k in team_size:
+		_drop(at, "wings", "", 1)
 
 
 ## Un refus de plus. Sans fin et en l'air, un joueur honnête y resterait suspendu : il est reposé. Sur son dernier
@@ -1861,6 +1895,8 @@ func _die(f: Fighter, by: int, cause: String) -> void:
 	f.roll_left = 0.0
 	f.roll_wait = 0.0
 	Powers.clear(f)
+	f.glide = false
+	_aloft.erase(f.id)
 	f.guard = false
 	f.aiming = false
 	f.crouched = false
@@ -1966,6 +2002,11 @@ func _gather(f: Fighter) -> void:
 		if item.kind == "soul":
 			if team_size > 1 and Vector2(item.pos.x - f.pos.x, item.pos.z - f.pos.z).length() <= ReviveRules.SOUL_PULL:
 				take(f, item.id)
+		elif item.kind == "wings":
+			if f.human and not f.glide and not f.seated():
+				events.append({"t": "picked", "id": f.id, "loot": item.id})
+				remove_loot(item.id)
+				f.glide = true
 		elif not f.seated() and Rules.CONSUMABLES.has(item.kind) and int(item.owner) < 0 and f.heal_left <= 0.0 \
 				and not f.left_behind.has(item.id) and not _left_to_mate(f, item.pos):
 			take(f, item.id)
