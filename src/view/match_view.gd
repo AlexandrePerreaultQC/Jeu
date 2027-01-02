@@ -711,7 +711,10 @@ func _update_horse(kind: String, breed := 0) -> void:
 			_horse.set_coat(_mine.horse)
 	if _horse != null:
 		var velocity: Vector3 = _player.velocity
-		_horse.lead(_player.ride_heading, Vector2(velocity.x, velocity.z).length())
+		var along := Vector2(velocity.x, velocity.z).length()
+		if _player.get("ride_speed") != null and float(_player.get("ride_speed")) < 0.0:
+			along = -along # à reculons, les pas et les roues tournent à l'envers
+		_horse.lead(_player.ride_heading, along)
 		# Au saut, l'avant se lève puis pique.
 		var tip := 0.0 if _player.is_on_floor() else clampf(velocity.y * HOP_TILT, -HOP_TILT_MAX, HOP_TILT_MAX)
 		_horse.rotation.x = lerpf(_horse.rotation.x, tip, 1.0 - exp(-HOP_TILT_EASE * get_process_delta_time()))

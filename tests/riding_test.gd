@@ -12,6 +12,7 @@ func _tests() -> void:
 	_test_kinds()
 	_test_mount()
 	_test_speed()
+	_test_steering()
 	_test_claims()
 	_test_saddle_limits()
 	_test_rider_on_foot_rules()
@@ -127,6 +128,36 @@ func _test_mount() -> void:
 	f.intent.mount = true
 	_server.sim.step()
 	_check(f.mount == null, "monté de loin")
+
+
+## Une monture tourne peu à peu, sans demi-tour sur place, et recule sans se retourner.
+func _test_steering() -> void:
+	var ride: Dictionary = Riding.stats("horse")
+	var north := Vector2(0, -1)
+	var velocity := north * float(ride.walk)
+	var heading := 0.0
+	var one := Riding.steer(ride, heading, velocity, -north, ride.walk, false, 0.05)
+	_check(absf(one.heading) < 0.2 and one.speed > 0.0, "pas de demi-tour d'un coup")
+	for k in 60: # en trois secondes, elle a fait le tour
+		one = Riding.steer(ride, one.heading, one.velocity, -north, ride.walk, false, 0.05)
+	_check(absf(angle_difference(one.heading, PI)) < 0.05 and one.velocity.y > 0.0, "elle finit par se retourner")
+	one = {"heading": 0.0, "velocity": Vector2.ZERO}
+	for k in 60:
+		one = Riding.steer(ride, one.heading, one.velocity, -north, ride.run, true, 0.05)
+	_check(absf(one.heading) < 0.01 and one.speed < 0.0 and -one.speed <= Riding.BACK_SPEED + 0.01,
+			"à reculons, au pas, sans se retourner")
+	var side := Vector2(1, 0) - north
+	for k in 20:
+		one = Riding.steer(ride, one.heading, one.velocity, side.normalized(), ride.walk, true, 0.05)
+	_check(absf(one.heading) > 0.3 and one.speed < 0.0, "elle tourne en reculant")
+	# Le serveur garde le cap d'un cheval qui recule.
+	var f := _rider("horse")
+	f.human = true
+	f.speed = 1.5
+	var was: float = f.mount.heading
+	f.pos += Vector3(sin(was), 0, cos(was)) * 0.1
+	Riding.carry(_server.sim, f)
+	_check(f.mount != null and absf(angle_difference(f.mount.heading, was)) < 0.01, "le serveur la retourne en reculant")
 
 
 func _test_speed() -> void:

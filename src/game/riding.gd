@@ -30,6 +30,38 @@ const GALLOP_SPEED := CHARGE_SPEED ## vitesse (m/s) à partir de laquelle on gal
 const HIP := Vector2(0.14, 0.82)   ## hanche d'un corps affiché : écart et hauteur
 
 
+## Conduite : une monture ne va que droit devant ou à reculons, et tourne peu à peu. Une ligne « ride » ou « drive »
+## peut changer « turn » (rad/s : au pas, au galop), « back » (m/s à reculons).
+const TURN := Vector2(2.8, 1.5)
+const BACK_SPEED := 1.8
+const BACK_ANGLE := 1.9       ## rad : demandée plus en arrière que cela, avec la touche reculer, elle recule
+const SHARP_PACE := 0.25      ## part de l'allure gardée tant qu'elle doit encore beaucoup tourner
+
+
+## Un pas de conduite (chez le joueur). velocity, wish : vitesse à plat et direction voulue (ZERO : arrêt) ;
+## pace : allure voulue en m/s ; back : la touche reculer est tenue. Rend {heading, velocity, speed}
+## (speed < 0 : à reculons).
+static func steer(ride: Dictionary, heading: float, velocity: Vector2, wish: Vector2, pace: float,
+		back: bool, delta: float) -> Dictionary:
+	var ahead := Vector2(-sin(heading), -cos(heading))
+	var speed := velocity.dot(ahead)
+	var target := 0.0
+	if wish != Vector2.ZERO:
+		var want := atan2(-wish.x, -wish.y)
+		var reverse := back and absf(angle_difference(heading, want)) > BACK_ANGLE
+		if reverse:
+			want += PI # la croupe vers où l'on va
+			target = -minf(float(ride.get("back", BACK_SPEED)), pace)
+		var turn: Vector2 = ride.get("turn", TURN)
+		var fast := clampf((absf(speed) - float(ride.walk)) / maxf(float(ride.run) - float(ride.walk), 0.1), 0.0, 1.0)
+		heading = rotate_toward(heading, heading + angle_difference(heading, want), lerpf(turn.x, turn.y, fast) * delta)
+		if not reverse:
+			target = pace * maxf(cos(angle_difference(heading, want)), SHARP_PACE)
+	speed = move_toward(speed, target, float(ride.grip) * delta)
+	ahead = Vector2(-sin(heading), -cos(heading))
+	return {"heading": heading, "velocity": ahead * speed, "speed": speed}
+
+
 ## m : hauteur d'un saut en selle. Doit rester sous la marge que le serveur accorde à un
 ## saut (MatchSim.CLAIM_AIR) : il n'a rien à savoir de plus. Une ligne « ride » ou « drive »
 ## peut la changer (« hop » ; 0 : ne saute pas).
@@ -242,6 +274,10 @@ static func carry(sim: RefCounted, f: Fighter) -> void:
 		return
 	var step := Vector2(f.pos.x - horse.pos.x, f.pos.z - horse.pos.z)
 	if step.length_squared() > 0.0001:
+		# Un joueur recule sans que sa monture se retourne : un petit pas vers l'arrière, à petite allure.
+		if f.human and f.speed <= float(stats(horse.kind).get("back", BACK_SPEED)) + 0.3 \
+				and step.dot(Vector2(-sin(horse.heading), -cos(horse.heading))) < 0.0:
+			step = -step
 		horse.heading = atan2(-step.x, -step.y)
 	horse.pos = f.pos
 	horse.speed = f.speed

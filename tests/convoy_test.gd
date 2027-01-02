@@ -262,6 +262,7 @@ func _passenger() -> void:
 	Riding.toggle(s.sim, driver)
 	_check(mate.aboard == cart and driver.mount == null, "il reste à bord")
 	driver.pos = cart.pos + Vector3(12.0, 0, 0)
+	other.pos = cart.pos + Vector3(-12.0, 0, 0) # un passant la pousserait, et c'est normal
 	var parked: Vector3 = cart.pos
 	for k in int(3.0 / Rules.TICK):
 		s.sim.step()

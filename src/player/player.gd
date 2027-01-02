@@ -88,6 +88,7 @@ var targets := PackedVector3Array()  ## pieds des combattants vus, pour la visé
 ## Qualités de ma monture (`ride` du catalogue), {} à pied.
 var ride := {}
 var ride_heading := 0.0     ## la monture regarde où elle va, le cavalier où il vise
+var ride_speed := 0.0       ## m/s le long de la monture, < 0 à reculons
 var sit := ""               ## assis sur une charrette (body_motion.gd SEATS) : "driver", "passenger" ou ""
 var aboard := ""            ## sorte de la charrette dont je suis passager
 var seat_at := Vector3.INF  ## sa place passager telle qu'on la voit (match_view.gd)
@@ -768,8 +769,14 @@ func _walk_or_swim(delta: float) -> void:
 	elif _camera != null and ride.is_empty() and flat != Vector3.ZERO: # reculer est plus lent
 		speed *= Rules.pace_factor(flat, aim_direction())
 	var pace := Vector2(flat.x, flat.z) * speed
-	if not ride.is_empty(): # une monture a de l'élan
-		pace = Vector2(velocity.x, velocity.z).move_toward(pace, float(ride.grip) * delta)
+	if not ride.is_empty(): # elle a de l'élan, tourne peu à peu et recule
+		var wish := Vector2(flat.x, flat.z).normalized()
+		var back := _yaw == null or wish.dot(Vector2.UP.rotated(-_yaw.rotation.y)) < -0.5
+		var step := Riding.steer(ride, ride_heading, Vector2(velocity.x, velocity.z), wish,
+				speed * flat.length(), back, delta)
+		ride_heading = step.heading
+		ride_speed = step.speed
+		pace = step.velocity
 	if data != null: # contre une rafale, rien ne remonte : ni bottes, ni monture, ni roulade
 		var gust := DragonWind.push(data.dragon, p, clock)
 		blown = gust != Vector3.ZERO
@@ -852,10 +859,9 @@ func _keep_in_world() -> void:
 func _animate(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z)
 	var speed := flat.length()
-	if speed > 0.3:
-		ride_heading = lerp_angle(ride_heading, atan2(-velocity.x, -velocity.z), minf(delta * 9.0, 1.0))
 	if speed > 0.3 and _roll_left <= 0.0:
-		heading = lerp_angle(heading, atan2(-velocity.x, -velocity.z), minf(delta * 12.0, 1.0))
+		var way := ride_heading if not ride.is_empty() else atan2(-velocity.x, -velocity.z)
+		heading = lerp_angle(heading, way, minf(delta * 12.0, 1.0))
 		_model.rotation.y = heading
 	var swinging: bool = not combat.is_empty() and combat.windup > 0.0
 	# À reculons, on reste tourné vers ce qu'on regarde.
