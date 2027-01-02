@@ -20,6 +20,15 @@ est devenu le saut de tous : il reste trois pouvoirs.
 
 À la manette : RB + LT.
 
+## Les ailes de brume (dragon)
+
+Demande d'Alexandre (2 janvier). Le dragon abattu laisse une paire d'ailes par membre d'équipe ;
+un joueur les prend en passant dessus (pas les bots). Elles s'ajoutent au pouvoir d'un autel et se
+perdent à la mort. En tombant de plus de 3 m, tenir Saut les ouvre : on descend à 3 m/s et on file
+à 13 m/s, vers la direction tenue, sinon vers où l'on regarde. Un vol ne peut pas entrer à moins de
+30 m des remparts : on glisse le long de la limite (le serveur refuse aussi). Réglages :
+`src/powers/glide_rules.gd` ; dessin : `src/view/powers/wings.gd` ; essai : `tests/glide_test.gd`.
+
 ## Ce qu'on voit et ce qu'on entend
 
 Chaque pouvoir a trois couleurs : la sienne (`color` dans `POWERS`), un cœur clair et un bord

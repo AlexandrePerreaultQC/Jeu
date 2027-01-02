@@ -3,7 +3,7 @@ extends RefCounted
 
 const TEXTS := {
 	"Bouger et courir": "Move and run",
-	"Courez jusqu'au repère. Courir use l'endurance (barre jaune),\nqui revient dès qu'on souffle.": "Run to the marker. Running drains stamina (yellow bar),\nwhich returns once you catch your breath.",
+	"Courez jusqu'au repère. Courir use l'endurance (barre bleue),\nqui revient dès qu'on souffle.": "Run to the marker. Running drains stamina (blue bar),\nwhich returns once you catch your breath.",
 	"Course (s)": "Running (s)",
 	"Repère rejoint": "Marker reached",
 	"Attaquer": "Attack",
@@ -73,7 +73,7 @@ const TEXTS := {
 	"%s %s : %d / %d": "%s %s: %d / %d",
 	"Tutoriel (2 minutes)": "Tutorial (2 minutes)",
 	"Entraînement complet": "Full training",
-	"Première fois ? Le tutoriel est facultatif (touche 3).": "First time? The tutorial is optional (key 3).",
+	"Première fois ? Essayez le tutoriel, facultatif.": "First time? Try the tutorial, it's optional.",
 	"Tutoriel terminé": "Tutorial complete",
 	"Lancez une partie, ou continuez avec l'entraînement complet.": "Start a match, or carry on with the full training.",
 	"Bloquer": "Block",

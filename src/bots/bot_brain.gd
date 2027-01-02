@@ -1341,6 +1341,8 @@ func _careful_heal(sim: MatchSim) -> bool:
 
 ## Intérêt d'un objet, 0 s'il est inutile.
 func _worth(item: Dictionary) -> float:
+	if item.kind == "wings": # les bots ne planent pas
+		return 0.0
 	if item.kind == "soul":
 		return ReviveRules.SOUL_WORTH
 	if Rules.CONSUMABLES.has(item.kind):

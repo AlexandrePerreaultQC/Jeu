@@ -449,6 +449,40 @@ static func in_reach(pos: Vector3, item_pos: Vector3) -> bool:
 			and absf(item_pos.y - pos.y) < MELEE_HEIGHT
 
 
+## Viser un objet le désigne : « angle » (degrés) autour de la visée, vu jusqu'à « show » m, visé
+## à « up » m au-dessus de sa place.
+const AIM_PICK := {"angle": 9.0, "show": 8.0, "up": 0.6}
+## Deux objets posés ne se couvrent pas : écart voulu (m) et nombre d'anneaux essayés autour.
+## « over » : hauteur du trait qui vérifie qu'aucun mur ne sépare les deux places ; « step » : écart de
+## niveau du sol toléré ; « level » : au-delà, un objet est à un autre étage.
+const LOOT_SPREAD := {"gap": 0.7, "rings": 3, "around": 8, "over": 0.4, "step": 0.3, "level": 1.0}
+
+
+## L'objet que vise l'œil (« eye », « forward »), à portée de vue du combattant ({} s'il n'y en a pas).
+static func aimed_item(items: Array, eye: Vector3, forward: Vector3, pos: Vector3) -> Dictionary:
+	var found := {}
+	var best := deg_to_rad(AIM_PICK.angle)
+	for item: Dictionary in items:
+		if Vector2(item.pos.x - pos.x, item.pos.z - pos.z).length() > float(AIM_PICK.show) \
+				or absf(item.pos.y - pos.y) >= MELEE_HEIGHT:
+			continue
+		var off := forward.angle_to(item.pos + Vector3.UP * float(AIM_PICK.up) - eye)
+		if off < best:
+			best = off
+			found = item
+	return found
+
+
+## L'objet visé que la touche prendra : à portée et utile, sinon {} (la touche prend alors le plus
+## proche). Sert à la touche comme à l'étiquette, pour qu'elles disent la même chose.
+static func aimed_pickup(items: Array, eye: Vector3, forward: Vector3, pos: Vector3, me: Dictionary) -> Dictionary:
+	var item := aimed_item(items, eye, forward, pos)
+	if item.is_empty() or not in_reach(pos, item.pos) or not wants(item, me.armor, me.get("supplies", {}),
+			me.arrows, me.get("shield", 0), me.get("boots", 0)):
+		return {}
+	return item
+
+
 ## Bouclier qui sert avec cette arme : aucun avec une arme à deux mains.
 static func usable_shield(weapon: String, shield: int) -> int:
 	return shield if WEAPONS[weapon].hands == 1 else 0
@@ -694,6 +728,8 @@ static func wants(item: Dictionary, armor: int, supplies: Dictionary, arrows: in
 			return item.amount > boots
 		"arrows":
 			return arrows < MAX_ARROWS
+		"wings": # ramassées en passant seulement (match_sim.gd)
+			return false
 	return true
 
 

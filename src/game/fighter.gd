@@ -31,6 +31,7 @@ class Intent extends RefCounted:
 	var drop := -1                 ## 0, 1 : arme à jeter ; 2 et plus : objet du sac
 	var open := -1                 ## numéro du coffre à ouvrir
 	# Humains seulement : position proposée par le client.
+	var glide := false             ## ailes ouvertes, selon le jeu du joueur
 	var has_claim := false
 	var claim := Vector3.ZERO
 	var trail: Array = []          ## [position, visée] reçues avant « claim » depuis le dernier tic
@@ -95,6 +96,7 @@ var roll_wait := 0.0               ## roulade demandée, encore valable
 var dashing := false               ## la roulade en cours est un Dash
 # Pouvoir des autels de brume (src/powers).
 var power := ""                    ## clé de PowerRules.POWERS, "" : aucun
+var glide := false               ## ailes de brume (glide_rules.gd), en plus du pouvoir
 var power_cd := 0.0
 var sprint_left := 0.0
 var sprint_grace := 0.0            ## vitesse tolérée encore un peu (latence)

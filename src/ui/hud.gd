@@ -212,6 +212,7 @@ var _aim_name := AimName.new()
 var _aimed_label: Label
 var _said_time := 0.0
 var _compass: Compass
+var _had_wings := false      ## les ailes de brume sont déjà annoncées
 var _banner: Label         ## grandes annonces
 var _banner_time := 0.0
 var _warned := false       ## ouverture prochaine déjà annoncée
@@ -972,6 +973,14 @@ func _show_banner(text: String, call := true) -> void:
 		banner_called.emit()
 
 
+## Les ailes reçues : dire une fois comment s'en servir.
+func _tell_wings() -> void:
+	var have: bool = _client.me.get("glide", false)
+	if have and not _had_wings:
+		_show_banner(Language.t("Ailes de brume : en tombant de haut, tenez %s pour planer") % Controls.label("jump"))
+	_had_wings = have
+
+
 ## Au premier instantané : dire si je porte la couronne.
 func _tell_crown() -> void:
 	if _crown_told or _client.time <= 0.0:
@@ -1307,6 +1316,7 @@ func _update_game(delta: float, p: Vector3) -> void:
 	_vitals.show_stealth(me)
 	_vitals.show_stamina(delta, me)
 	_tell_crown()
+	_tell_wings()
 	_update_banner(delta)
 	_call_time = maxf(_call_time - delta, 0.0)
 	_call_label.visible = _call_time > 0.0
@@ -1442,7 +1452,20 @@ func _update_pickup(me: Dictionary, p: Vector3) -> void:
 	var best := Rules.nearest_pickup(p, _client.loot.values(), me.armor, supplies, me.arrows,
 			shield, me.get("boots", 0))
 	var takes := not best.is_empty()
-	if not takes:
+	# Ce qu'on vise passe devant s'il sert ; sinon, faute d'objet utile à prendre, on lit son nom.
+	var camera := get_viewport().get_camera_3d()
+	if camera != null:
+		var eye := camera.global_position
+		var forward := -camera.global_basis.z
+		var aimed := {}
+		if int(me.get("altar_near", -1)) < 0:
+			aimed = Rules.aimed_pickup(_client.loot.values(), eye, forward, p, me)
+		if not aimed.is_empty():
+			best = aimed
+			takes = true
+		elif not takes:
+			best = Rules.aimed_item(_client.loot.values(), eye, forward, p)
+	if best.is_empty():
 		var near := INF
 		for item: Dictionary in _client.loot.values():
 			var d := p.distance_squared_to(item.pos)

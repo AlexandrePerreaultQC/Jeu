@@ -113,6 +113,9 @@ const SEATS := {
 	"passenger": {"hips": -0.30, "lean": 0.06, "foot": Vector3(0.17, 0.04, -0.42), "knee": Vector3(0.3, 1.0, -0.6),
 			"hand": Vector3(0.17, 0.66, -0.24), "tug": 0.0},
 }
+## En selle, le bassin et les jambes restent tournés comme la monture ; le buste pivote vers le regard et
+## se penche un peu de ce côté (side : roulis, fore : en avant, en radians à angle droit).
+const LOOK_LEAN := {"side": 0.16, "fore": 0.08}
 const RIDE_GUESS := {"paces": [[7.0, "gallop"], [3.0, "trot"], [0.0, "walk"]], "turns": 0.38}
 ## Tourner sur place : le corps tourne au-dessus de pieds qui restent où ils sont. Quand l'un est de
 ## travers de plus de « slack » (rad), il fait un petit pas : seconds, lift (hauteur, m), toe (pointe
@@ -647,6 +650,10 @@ func _ride(p: BodyPose) -> void:
 	p.hips_at = Vector3(0, float(SADDLE.seat) + float(on.rise) + up * moving, on.slide)
 	p.chest.x = lerpf(float(SADDLE.lean), float(style.lean), moving) - (pitch + rock) * 0.6
 	p.chest.z = -(float(on.roll) + sway) * 0.7
+	p.hips.y = saddle_twist
+	var turned := sin(clampf(-saddle_twist, -PI * 0.5, PI * 0.5)) # + : vers la gauche
+	p.chest.z += turned * float(LOOK_LEAN.side)
+	p.chest.x -= absf(turned) * float(LOOK_LEAN.fore)
 	p.head = Vector3(-p.chest.x * 0.35, p.head.y, sway * 0.3)
 	var give: float = sin(turns * float(style.cycle) - 0.9) * float(style.give) * moving
 	for i in 2:

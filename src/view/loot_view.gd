@@ -2,6 +2,7 @@ extends Node3D
 ## Un objet au sol : forme selon le type, halo selon la valeur.
 ## Fournit aussi les maillages d'armes, partagés avec les combattants.
 
+const Wings := preload("res://src/view/powers/wings.gd")
 const MeshBuilder := preload("res://src/world/mesh_builder.gd")
 const Rules := preload("res://src/game/rules.gd")
 
@@ -93,6 +94,9 @@ func setup(info: Dictionary) -> void:
 		"shield":
 			body = _instance(shield_mesh(amount))
 			body.scale = Vector3.ONE * 1.1
+		"wings":
+			body = Wings.new()
+			body.scale = Vector3.ONE * 0.55
 		_:
 			var look: Dictionary = SMALL.get(kind, SMALL.arrows)
 			body = _instance(painted(look.piece))
@@ -121,6 +125,8 @@ func tier() -> int:
 			return 1
 		"potion", "soul":
 			return 2
+		"wings":
+			return 3
 		"shield":
 			return clampi(amount, 1, 3)
 	return 0

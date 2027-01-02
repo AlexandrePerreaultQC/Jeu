@@ -88,6 +88,11 @@ var targets := PackedVector3Array()  ## pieds des combattants vus, pour la visé
 ## Qualités de ma monture (`ride` du catalogue), {} à pied.
 var ride := {}
 var ride_heading := 0.0     ## la monture regarde où elle va, le cavalier où il vise
+var ride_speed := 0.0       ## m/s le long de la monture, < 0 à reculons
+## En selle, jusqu'où le buste suit le regard (rad) : au repos, et arme en main.
+const GlideRules := preload("res://src/powers/glide_rules.gd")
+const Wings := preload("res://src/view/powers/wings.gd")
+const RIDE_LOOK := {"idle": 1.0, "busy": 2.1}
 var sit := ""               ## assis sur une charrette (body_motion.gd SEATS) : "driver", "passenger" ou ""
 var aboard := ""            ## sorte de la charrette dont je suis passager
 var seat_at := Vector3.INF  ## sa place passager telle qu'on la voit (match_view.gd)
@@ -130,6 +135,10 @@ var _roll_dir := Vector3.ZERO
 var _roll_dashing := false ## la roulade en cours est un Dash
 var _jump_held := false ## un grand saut par appui
 var _leap_left := 0.0     ## grand saut en cours, chez le joueur
+var gliding := false       ## ailes ouvertes
+var loot_items: Array = []  ## le butin connu, pour savoir ce qu'on vise (main.gd)
+var _glided := false       ## a plané depuis son dernier appui : le château lui reste fermé
+var _wings: Wings = null
 var _wedged := 0.0        ## s passées pendu entre deux parois trop raides pour s'y tenir
 var _leap_dir := Vector3.ZERO
 ## Coup ou échange parti d'ici, pas encore visible dans « combat » : une roulade
@@ -421,7 +430,7 @@ func _press(event: InputEvent, captured: bool) -> void:
 	if pick:
 		if pickable:
 			_mount_hold = Interaction.MOUNT_HOLD
-		action_requested.emit("pickup", 0)
+		action_requested.emit("pickup", _aimed_loot())
 	if mount:
 		action_requested.emit("mount", 0)
 	if Controls.hit(event, "ping"):
@@ -489,6 +498,16 @@ func _start_jump(delta: float) -> void:
 	action_requested.emit("jump", angle)
 	if not combat.is_empty(): # compté tout de suite, sans attendre le serveur
 		combat.stamina = maxf(combat.stamina - float(Rules.JUMP.cost), 0.0)
+
+
+## L'objet visé qui servirait, ou Rules.PICK_NEAREST : un coffre, une église ou un autel gardent la touche.
+func _aimed_loot() -> int:
+	if _camera == null or combat.is_empty() or not combat.get("chest_near", {}).is_empty() \
+			or combat.get("church", "") == "ready" or int(combat.get("altar_near", -1)) >= 0:
+		return Rules.PICK_NEAREST
+	var item := Rules.aimed_pickup(loot_items, _camera.global_position, -_camera.global_basis.z,
+			global_position, combat)
+	return Rules.PICK_NEAREST if item.is_empty() else int(item.id)
 
 
 ## Demande de roulade, gardée un court instant si un geste est en cours.
@@ -768,14 +787,23 @@ func _walk_or_swim(delta: float) -> void:
 	elif _camera != null and ride.is_empty() and flat != Vector3.ZERO: # reculer est plus lent
 		speed *= Rules.pace_factor(flat, aim_direction())
 	var pace := Vector2(flat.x, flat.z) * speed
-	if not ride.is_empty(): # une monture a de l'élan
-		pace = Vector2(velocity.x, velocity.z).move_toward(pace, float(ride.grip) * delta)
+	if not ride.is_empty(): # elle a de l'élan, tourne peu à peu et recule
+		var wish := Vector2(flat.x, flat.z).normalized()
+		var back := _yaw == null or wish.dot(Vector2.UP.rotated(-_yaw.rotation.y)) < -0.5
+		var step := Riding.steer(ride, ride_heading, Vector2(velocity.x, velocity.z), wish,
+				speed * flat.length(), back, delta)
+		ride_heading = step.heading
+		ride_speed = step.speed
+		pace = step.velocity
 	if data != null: # contre une rafale, rien ne remonte : ni bottes, ni monture, ni roulade
 		var gust := DragonWind.push(data.dragon, p, clock)
 		blown = gust != Vector3.ZERO
 		pace = DragonWind.blown(gust, pace)
+	pace = _glide(pace, delta)
 	velocity.x = pace.x
 	velocity.z = pace.y
+	if gliding:
+		velocity.y = maxf(velocity.y, -float(GlideRules.GLIDE.sink))
 	if swimming:
 		velocity.y = maxf(velocity.y, -SWIM_SINK) # tombé de haut, on ne coule pas au fond
 		velocity.y = move_toward(velocity.y, clampf((SWIM_Y - p.y) * 4.0, -3.0, 3.0), 30.0 * delta)
@@ -789,6 +817,33 @@ func _walk_or_swim(delta: float) -> void:
 	_wedged = _wedged + delta if falls and global_position.distance_to(before.origin) < WEDGED_MOVE else 0.0
 	if grounded and velocity.y <= 0.0 and is_on_wall() and flat.length() > 0.1:
 		_try_step(before, wanted)
+
+
+## Les ailes : saut tenu en tombant de haut. Elles restent ouvertes tant qu'on le tient.
+func _glide(pace: Vector2, delta: float) -> Vector2:
+	if is_on_floor() or swimming:
+		_glided = false
+	gliding = bool(combat.get("glide", false)) and controls_enabled and wants_jump and ride.is_empty() \
+			and not swimming and not is_on_floor() and velocity.y <= 0.0 and _roll_left <= 0.0 \
+			and (gliding or not test_move(global_transform, Vector3.DOWN * float(GlideRules.GLIDE.min_height)))
+	if gliding:
+		_glided = true
+		_leap_left = 0.0
+		var way := Vector2(move_dir.x, move_dir.z)
+		if way.length_squared() < 0.01 and _yaw != null:
+			way = Vector2.UP.rotated(-_yaw.rotation.y)
+		pace = way.normalized() * float(GlideRules.GLIDE.speed)
+	_show_wings()
+	return GlideRules.keep_out(global_position, pace, delta) if _glided else pace
+
+
+func _show_wings() -> void:
+	if gliding and _wings == null:
+		_wings = Wings.new()
+		_wings.position = Vector3(0.0, 1.35, 0.22)
+		_model.add_child(_wings)
+	if _wings != null:
+		_wings.visible = gliding
 
 
 ## S'écarte des autres combattants, sans entrer dans les murs. Fait chez le joueur :
@@ -852,10 +907,9 @@ func _keep_in_world() -> void:
 func _animate(delta: float) -> void:
 	var flat := Vector2(velocity.x, velocity.z)
 	var speed := flat.length()
-	if speed > 0.3:
-		ride_heading = lerp_angle(ride_heading, atan2(-velocity.x, -velocity.z), minf(delta * 9.0, 1.0))
-	if speed > 0.3 and _roll_left <= 0.0:
-		heading = lerp_angle(heading, atan2(-velocity.x, -velocity.z), minf(delta * 12.0, 1.0))
+	if speed > 0.3 and _roll_left <= 0.0 and (ride.is_empty() or sit != "" or _yaw == null):
+		var way := ride_heading if not ride.is_empty() else atan2(-velocity.x, -velocity.z)
+		heading = lerp_angle(heading, way, minf(delta * 12.0, 1.0))
 		_model.rotation.y = heading
 	var swinging: bool = not combat.is_empty() and combat.windup > 0.0
 	# À reculons, on reste tourné vers ce qu'on regarde.
@@ -867,7 +921,14 @@ func _animate(delta: float) -> void:
 		heading = rotate_toward(heading, heading + angle_difference(heading, ride_heading), delta * BodyMotion.TURN_SPEED)
 		_model.rotation.y = heading
 		backing = false
-	if (wants_attack or wants_block or swinging or drawing or backing) and _yaw != null \
+	var mounted := not ride.is_empty() and sit == "" and _yaw != null
+	if mounted: # le buste se tourne vers ce qu'on regarde ou frappe, les jambes restent à la monture
+		var most: float = RIDE_LOOK.busy if wants_attack or wants_block or swinging or drawing else RIDE_LOOK.idle
+		var look := angle_difference(ride_heading, _yaw.rotation.y)
+		var wanted := ride_heading + clampf(look, -most, most)
+		heading = rotate_toward(heading, heading + angle_difference(heading, wanted), delta * BodyMotion.TURN_SPEED)
+		_model.rotation.y = heading
+	elif (wants_attack or wants_block or swinging or drawing or backing) and _yaw != null \
 			and _roll_left <= 0.0:
 		# Demi-tour rapide mais continu, sans saut de pose.
 		heading = rotate_toward(heading, heading + angle_difference(heading, _yaw.rotation.y),
@@ -876,7 +937,11 @@ func _animate(delta: float) -> void:
 	aim_pitch = 0.0
 	if (aiming or drawing) and _camera != null and _roll_left <= 0.0: # regarde la cible, pas l'axe de la caméra
 		var aim := aim_direction()
-		heading = atan2(-aim.x, -aim.z)
+		var toward := atan2(-aim.x, -aim.z)
+		if mounted: # en selle, le buste ne se tord pas plus qu'à l'épée, et sans saut
+			toward = ride_heading + clampf(angle_difference(ride_heading, toward), -RIDE_LOOK.busy, RIDE_LOOK.busy)
+			toward = rotate_toward(heading, heading + angle_difference(heading, toward), delta * BodyMotion.TURN_SPEED)
+		heading = toward
 		_model.rotation.y = heading
 		aim_pitch = asin(clampf(aim.y, -1.0, 1.0))
 	_move_body(delta)

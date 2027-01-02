@@ -50,7 +50,7 @@ const SPAR_PACE := 0.7     ## à cette part de la marche
 
 const LESSONS: Array[Dictionary] = [
 	{"key": "move", "title": "Bouger et courir",
-			"text": "Courez jusqu'au repère. Courir use l'endurance (barre jaune),\nqui revient dès qu'on souffle.",
+			"text": "Courez jusqu'au repère. Courir use l'endurance (barre bleue),\nqui revient dès qu'on souffle.",
 			"keys": "{walk}  —  {run} : courir",
 			"point": Vector2(0, 11), "mark": "point",
 			"goals": [["run", 2.0, "Course (s)"], ["reach", 1, "Repère rejoint"]]},

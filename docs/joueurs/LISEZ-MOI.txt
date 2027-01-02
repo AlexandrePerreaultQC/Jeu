@@ -1,0 +1,43 @@
+﻿BATTLE ROYALE SUR L'ÎLE
+
+JOUER
+1. Extrayez tout le zip dans un dossier (clic droit, « Extraire tout »). Ne lancez pas le jeu depuis le zip.
+2. Gardez ensemble BattleRoyale.exe et BattleRoyale.pck.
+3. Ouvrez BattleRoyale.exe.
+
+« Windows a protégé votre ordinateur » : le jeu n'est pas signé. Si le fichier vient bien du site du jeu,
+cliquez sur « Informations complémentaires », puis « Exécuter quand même ».
+Pare-feu de Windows : s'il pose la question, acceptez, sinon le jeu en ligne ne marchera pas.
+
+AVEC DES AMIS
+Menu « Jouer avec des amis », écrivez votre nom, puis « Trouver une partie ».
+L'un de vous crée un groupe et donne son code ; les autres le tapent et choisissent « Rejoindre le groupe ».
+Tout le monde doit avoir la même version : elle est écrite en bas à gauche du menu.
+
+SI ÇA NE MARCHE PAS
+- Le jeu rame : Options, « Affichage », choisissez léger ou minimal.
+- Aucun serveur ouvert : réessayez, puis « Signaler le problème ».
+- Autre souci : Options, « Signaler un bogue ».
+
+------------------------------------------------------------------------
+
+BATTLE ROYALE ON THE ISLAND
+
+PLAY
+1. Extract the whole zip into a folder (right-click, "Extract All"). Do not run the game from inside the zip.
+2. Keep BattleRoyale.exe and BattleRoyale.pck together.
+3. Open BattleRoyale.exe. To switch to English: last button of the menu ("Options"), then "Langue / Language".
+
+"Windows protected your PC": the game is not signed. If the file really comes from the game's website,
+click "More info", then "Run anyway".
+Windows firewall: if it asks, allow the game, or online play will not work.
+
+WITH FRIENDS
+Menu "Play with friends", type your name, then "Find a match".
+One of you creates a group and shares its code; the others type it and choose "Join group".
+Everyone needs the same version: it is shown at the bottom left of the menu.
+
+IF SOMETHING GOES WRONG
+- The game is slow: Options, "Display", choose light or minimal.
+- No server is open: try again, then "Report the problem".
+- Anything else: Options, "Report a bug".

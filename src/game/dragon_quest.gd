@@ -159,6 +159,7 @@ func step(sim: RefCounted) -> void:
 		return
 	if not beast.alive:
 		state = DONE
+		sim.drop_wings(Vector3(_site.pos.x, _site.y, _site.pos.y))
 		return
 	var m := beast.boss
 	if m.get("aloft", false):

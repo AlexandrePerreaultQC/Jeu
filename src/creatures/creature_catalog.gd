@@ -334,7 +334,9 @@ const KINDS := {
 			# « ride » : ce n'est pas une monture.
 			"drive": {"walk": 3.5, "run": 6.5, "grip": 5.0, "saddle": 0.75, "hop": 0.0,
 					# Posture assise du conducteur (body_motion.gd SEATS) et places de passager.
-					"sit": "driver", "seats": 1}},
+					"sit": "driver", "seats": 1,
+					# La charrette tourne large et recule au pas.
+					"turn": Vector2(1.5, 0.9), "back": 1.2}},
 	"convoy_guard": {"name": "un garde du convoi", "temper": "escort", "resident": true,
 			"convoy": true, "escort": true, "hp": 85.0, "pace": 1.0, "notice": 26.0, "weapon": "spear",
 			"armor": 1, "strength": 0.6, "grace": 0.5, "block": 0.25, "roam": 0.0, "leash": 40.0,

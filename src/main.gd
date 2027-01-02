@@ -381,10 +381,16 @@ func _show_menu(seed_value: int) -> void:
 			[_plain(ChallengePanel.BUTTON_TEXT), "J", _show_challenges],
 			[SettingsPanel.BUTTON_TEXT, "", _show_match_settings],
 			[_plain(ControlsPanel.BUTTON_TEXT), Controls.MENU_LABEL, _controls_panel.open]],
-			[["Trouver une partie", "", find_game],
-			["Héberger en réseau", "H", show_network_form.bind(true)],
-			["Rejoindre une partie", "N", show_network_form.bind(false)]],
+			[["Trouver une partie", "", find_game,
+					"Le plus simple : rien à régler. Entre amis, l'un crée un groupe et donne son code."],
+			["Héberger en réseau", "H", show_network_form.bind(true),
+					"La partie tourne sur votre ordinateur, vos amis reçoivent un code."],
+			["Rejoindre une partie", "N", show_network_form.bind(false),
+					"Avec le code reçu de la personne qui héberge."]],
 			[_course_choice(Lessons.QUICK), _course_choice(Lessons.FULL)])
+	_menu.ask_name(LobbyScreen.load_prefs().name, func(name: String) -> void:
+		if _keep_saves:
+			LobbyScreen.save_name(name))
 	_menu.add_option(_plain(SoundPanel.BUTTON_TEXT), "O", _show_sound)
 	_add_display_buttons(_menu.options)
 	_add_frame_buttons(_menu.options)
@@ -407,7 +413,7 @@ func _show_menu(seed_value: int) -> void:
 			as Array[CanvasLayer])
 	if first_time:
 		_menu.put_forward(Lessons.COURSES[Lessons.QUICK].mode,
-				"Première fois ? Le tutoriel est facultatif (touche 3).")
+				"Première fois ? Essayez le tutoriel, facultatif.")
 	_menu.chosen.connect(func(key: String) -> void:
 		_menu.queue_free()
 		_menu = null
@@ -1573,13 +1579,14 @@ func _physics_process(delta: float) -> void:
 			and not (training and (server as TrainingServer).lesson_state().finished)
 	player.healing = me.heal_left > 0.0
 	player.combat = me.duplicate()
-	player.pickable = Interaction.can_pick(me, client.loot.values(), player.global_position)
+	player.loot_items = client.loot.values()
+	player.pickable = Interaction.can_pick(me, player.loot_items, player.global_position)
 	var seen := client.bodies()
 	player.targets = seen # avant aim_direction() : la visée s'y règle
 	if player.controls_enabled:
 		client.send_move(player.move_dir, player.wants_run, player.aim_direction(),
 				player.wants_attack, player.global_position,
-				player.wants_block, player.crouching)
+				player.wants_block, player.crouching, player.gliding)
 	var near := PackedVector3Array()
 	if player.controls_enabled:
 		for at in seen:
