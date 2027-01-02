@@ -34,3 +34,9 @@ Les personnages bougent 12 fois par seconde même à 24 images par seconde, comm
 Le même drakkar et les deux mêmes amis, vus de dehors, face à l'île. `python charge.py 3840 12 r/c4 h` puis `python charge_fin.py r/c4 3840 h`, à réduire à 2560x1440 (environ 10 minutes en tout). Autres cadrages : `VUE` dans `charge.py`.
 
 `barres/` : maquettes des quatre barres (givre, tresse, traversée, épée), dessinées par code dans `barres.html` (`page(numéro, avancée, temps)`) ; `photo.js essai|finale|film` en tire les images avec Playwright. Chemins à adapter : `fond.jpg` (l'image), polices `assets/fonts/` et `assets/logo/marque.png`.
+
+### Deuxième image (1er janv. 2027) : la flotte au couchant
+
+La première ressemblait trop à l'intro : Alexandre veut une image différente, même style anime. `python large.py 3840 10 r/g4 d` puis `python post5.py r/g4 3840 d`, à réduire à 2560x1440. Il faut aussi `m/130-2.glb` (le grand navire ; cygne et lanternes retirés comme dans le jeu). Ciel : `sky5.py` ; cadrages et flotte : `VUE` et `FLOTTE`.
+
+Barre choisie par Alexandre : le bateau qui vogue jusqu'à l'île (`barres/barre.html`, fonctions `traversee`, `bateau`, `ile`).
