@@ -1528,7 +1528,8 @@ func _physics_process(delta: float) -> void:
 			and not (training and (server as TrainingServer).lesson_state().finished)
 	player.healing = me.heal_left > 0.0
 	player.combat = me.duplicate()
-	player.pickable = Interaction.can_pick(me, client.loot.values(), player.global_position)
+	player.loot_items = client.loot.values()
+	player.pickable = Interaction.can_pick(me, player.loot_items, player.global_position)
 	var seen := client.bodies()
 	player.targets = seen # avant aim_direction() : la visée s'y règle
 	if player.controls_enabled:

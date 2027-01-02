@@ -449,6 +449,28 @@ static func in_reach(pos: Vector3, item_pos: Vector3) -> bool:
 			and absf(item_pos.y - pos.y) < MELEE_HEIGHT
 
 
+## Viser un objet le désigne : « angle » (degrés) autour de la visée, vu jusqu'à « show » m, visé
+## à « up » m au-dessus de sa place.
+const AIM_PICK := {"angle": 9.0, "show": 8.0, "up": 0.6}
+## Deux objets posés ne se couvrent pas : écart voulu (m) et nombre d'anneaux essayés autour.
+const LOOT_SPREAD := {"gap": 0.7, "rings": 3, "around": 8}
+
+
+## L'objet que vise l'œil (« eye », « forward »), à portée de vue du combattant ({} s'il n'y en a pas).
+static func aimed_item(items: Array, eye: Vector3, forward: Vector3, pos: Vector3) -> Dictionary:
+	var found := {}
+	var best := deg_to_rad(AIM_PICK.angle)
+	for item: Dictionary in items:
+		if Vector2(item.pos.x - pos.x, item.pos.z - pos.z).length() > float(AIM_PICK.show) \
+				or absf(item.pos.y - pos.y) >= MELEE_HEIGHT:
+			continue
+		var off := forward.angle_to(item.pos + Vector3.UP * float(AIM_PICK.up) - eye)
+		if off < best:
+			best = off
+			found = item
+	return found
+
+
 ## Bouclier qui sert avec cette arme : aucun avec une arme à deux mains.
 static func usable_shield(weapon: String, shield: int) -> int:
 	return shield if WEAPONS[weapon].hands == 1 else 0

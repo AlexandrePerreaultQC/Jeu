@@ -1968,6 +1968,8 @@ func revive(f: Fighter, by: Fighter, church: int) -> void:
 
 ## owner : village à qui l'objet appartient ; -1, à personne. Le prendre est un vol.
 func add_loot(kind: String, item: String, amount: int, pos: Vector3, owner := -1) -> int:
+	if owner < 0: # ce qui est à quelqu'un reste où il l'a posé
+		pos = _clear_of_loot(pos)
 	var id := _next_loot
 	_next_loot += 1
 	loot[id] = {"id": id, "kind": kind, "item": item, "amount": amount, "pos": pos, "owner": owner}
@@ -1976,6 +1978,28 @@ func add_loot(kind: String, item: String, amount: int, pos: Vector3, owner := -1
 		_loot_cells[key] = []
 	_loot_cells[key].append(id)
 	return id
+
+
+## Une place sans autre objet, au même niveau, en s'écartant en anneaux ; à défaut, la place voulue.
+func _clear_of_loot(at: Vector3) -> Vector3:
+	var gap: float = Rules.LOOT_SPREAD.gap
+	if _no_loot(at, gap):
+		return at
+	for ring in range(1, int(Rules.LOOT_SPREAD.rings) + 1):
+		for k in int(Rules.LOOT_SPREAD.around) * ring:
+			var off := Vector2.from_angle(TAU * k / (int(Rules.LOOT_SPREAD.around) * ring)) * gap * ring
+			var spot := at + Vector3(off.x, 0.0, off.y)
+			if not _no_loot(spot, gap) or not ground.is_free(spot.x, spot.z, at.y) \
+					or not ground.line_clear(at + Vector3.UP * 0.4, spot + Vector3.UP * 0.4):
+				continue
+			var floor_y := ground.ground_y(spot.x, spot.z, at.y)
+			if absf(floor_y - ground.ground_y(at.x, at.z, at.y)) < 0.3:
+				return Vector3(spot.x, floor_y + at.y - ground.ground_y(at.x, at.z, at.y), spot.z)
+	return at
+
+
+func _no_loot(at: Vector3, gap: float) -> bool:
+	return loot_near(at, gap - 0.01).all(func(l: Dictionary) -> bool: return absf(l.pos.y - at.y) > 1.0)
 
 
 func remove_loot(id: int) -> void:
@@ -2001,7 +2025,7 @@ func _drop(around: Vector3, kind: String, item: String, amount: int) -> int:
 	return add_loot(kind, item, amount, at)
 
 
-## Ce qu'un combattant ramasse en passant, sans touche : les âmes (en équipe) et, à pied, les soins. Jamais ce
+## Ce qu'un combattant ramasse en passant, sans touche : les âmes (en équipe) et, à pied, les soins et les flèches. Jamais ce
 ## qui est à quelqu'un (ce serait un vol), ni ce qu'on a lâché soi-même, ni pendant un soin.
 func _gather(f: Fighter) -> void:
 	if Population.is_creature(f.id):
@@ -2015,7 +2039,7 @@ func _gather(f: Fighter) -> void:
 				events.append({"t": "picked", "id": f.id, "loot": item.id})
 				remove_loot(item.id)
 				f.glide = true
-		elif not f.seated() and Rules.CONSUMABLES.has(item.kind) and int(item.owner) < 0 and f.heal_left <= 0.0 \
+		elif not f.seated() and (Rules.CONSUMABLES.has(item.kind) or (item.kind == "arrows" and f.arrows < Rules.MAX_ARROWS)) and int(item.owner) < 0 and f.heal_left <= 0.0 \
 				and not f.left_behind.has(item.id) and not _left_to_mate(f, item.pos):
 			take(f, item.id)
 

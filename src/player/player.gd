@@ -136,6 +136,7 @@ var _roll_dashing := false ## la roulade en cours est un Dash
 var _jump_held := false ## un grand saut par appui
 var _leap_left := 0.0     ## grand saut en cours, chez le joueur
 var gliding := false       ## ailes ouvertes
+var loot_items: Array = []  ## le butin connu, pour savoir ce qu'on vise (main.gd)
 var _glided := false       ## a plané depuis son dernier appui : le château lui reste fermé
 var _wings: Wings = null
 var _wedged := 0.0        ## s passées pendu entre deux parois trop raides pour s'y tenir
@@ -429,7 +430,7 @@ func _press(event: InputEvent, captured: bool) -> void:
 	if pick:
 		if pickable:
 			_mount_hold = Interaction.MOUNT_HOLD
-		action_requested.emit("pickup", 0)
+		action_requested.emit("pickup", _aimed_loot())
 	if mount:
 		action_requested.emit("mount", 0)
 	if Controls.hit(event, "ping"):
@@ -497,6 +498,16 @@ func _start_jump(delta: float) -> void:
 	action_requested.emit("jump", angle)
 	if not combat.is_empty(): # compté tout de suite, sans attendre le serveur
 		combat.stamina = maxf(combat.stamina - float(Rules.JUMP.cost), 0.0)
+
+
+## L'objet visé et à portée, ou Rules.PICK_NEAREST : un coffre ou une église gardent la touche.
+func _aimed_loot() -> int:
+	if _camera == null or not combat.get("chest_near", {}).is_empty() or combat.get("church", "") == "ready":
+		return Rules.PICK_NEAREST
+	var item := Rules.aimed_item(loot_items, _camera.global_position, -_camera.global_basis.z, global_position)
+	if item.is_empty() or not Rules.in_reach(global_position, item.pos):
+		return Rules.PICK_NEAREST
+	return item.id
 
 
 ## Demande de roulade, gardée un court instant si un geste est en cours.
